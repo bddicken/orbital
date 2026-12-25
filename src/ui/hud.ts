@@ -74,7 +74,7 @@ export class Hud {
   private wasLive?:boolean
   constructor(sim:Simulation){
     this.sim=sim
-    document.body.insertAdjacentHTML('beforeend',layout())
+    document.body.insertAdjacentHTML('beforeend',layout(this.sim.graphics.finest))
     this.prefs=new Preferences(sim)
     this.graphics()
     this.track=sim.track

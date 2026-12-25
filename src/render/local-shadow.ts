@@ -6,6 +6,7 @@ import {
 import {comparisonTarget,ShadowPose,ShadowView,toShadow} from './shadow-view'
 import {StationLight,gridOrigin,gridScale} from './station-light'
 import {WorkLights,workSamples} from './work-lights'
+import {discPhysical,SolarDisc} from './solar-disc'
 import workLight from './work-light.glsl?raw'
 import fragment from './shadows.glsl?raw'
 import earthLight from './earth-light.glsl?raw'
@@ -26,6 +27,10 @@ const receivers=ShaderChunk.lights_fragment_begin.replace(
     directLight.color*=lampVisibility();
   #endif
 `)
+// The same stage without the lookup table. See solar-disc.ts.
+const discReceivers=receivers.replace(
+  /textureLod\( dfgLUT, vec2\( (\S+), (\S+) \), 0\.0 \)\.rg/,'surfaceEnergy($1,$2)')
+if(discReceivers.includes('dfgLUT'))throw Error('Missing multiscatter lookup')
 const forward=new Vector3(),pivot=new Vector3()
 // An older or unavailable articulated suit falls back to independent
 // gloves. Only that fallback needs a simplified shadow around the eyes.
@@ -58,6 +63,7 @@ export class LocalShadow {
   readonly earthGain={value:1}
   readonly bounced=new StationLight()
   readonly work=new WorkLights()
+  readonly disc:SolarDisc
   private depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
   private body=silhouette(this.depth)
   private station:ShadowView
@@ -75,11 +81,12 @@ export class LocalShadow {
   private moving:ShadowPose[]=[]
 
   constructor(private renderer:WebGLRenderer,private scene:Scene,private assembly:Group,
-    private lamp:SpotLight,private limited:boolean,private lighting:Texture) {
+    private lamp:SpotLight,private limited:boolean,private lighting:Texture,sun:DirectionalLight) {
     this.station=new ShadowView(3.28,limited?1024:2048)
     this.walker=new ShadowView(1.66,limited?768:1536)
     this.walker.lens.layers.enable(1)
     this.lampLens=new PerspectiveCamera(MathUtils.radToDeg(lamp.angle)*2,1,.067,26)
+    this.disc=new SolarDisc(sun,2*this.station.lens.right)
     // Convert a shadow texel into normalized depth for each projection.
     const sunLens=this.walker.lens,{near,far}=this.lampLens
     this.slope.value.set((sunLens.right-sunLens.left)/(sunLens.far-sunLens.near),
@@ -92,6 +99,7 @@ export class LocalShadow {
     // the placeholder at its real size before any shader can sample it.
     renderer.domElement.addEventListener('webglcontextlost',()=>{
       for(const target of targets)target.dispose()
+      this.disc.reset()
     })
     renderer.domElement.addEventListener('webglcontextrestored',initialize)
     this.crew.add(this.body)
@@ -150,8 +158,8 @@ export class LocalShadow {
           let copy=materials.get(source)
           if(!copy){
             copy=source.clone()
-            const key=source.customProgramCacheKey()+' moving caster'
-            copy.customProgramCacheKey=()=>key
+            copy.customProgramCacheKey=()=>source.customProgramCacheKey()+' moving caster'
+            this.disc.variant.add(copy)
             copy.onBeforeCompile=(shader,renderer)=>{
               source.onBeforeCompile(shader,renderer)
               shader.uniforms.uToCast=pose.toCast
@@ -182,7 +190,9 @@ export class LocalShadow {
     this.prepared.add(m)
     const prepare=m.onBeforeCompile
     const key=m.customProgramCacheKey()
-    m.customProgramCacheKey=()=>key+' exterior shadow '+layer
+    const {disc}=this
+    disc.variant.add(m)
+    m.customProgramCacheKey=()=>key+' exterior shadow '+layer+(disc.variant.on?' solar disc':'')
     m.onBeforeCompile=(shader,renderer)=>{
       // Three passes material.defines by reference after computing the
       // program key. Keep receiver and hardware defines local to this
@@ -201,8 +211,13 @@ export class LocalShadow {
         uWalkerAmount:this.walkerAmount,uWalkerFromEye:this.walker.fromEye,
         uSuitSlope:this.slope,
         uWalkerDepth:{value:this.walker.target.depthTexture},
+        uBlockers:disc.blockers,uDiscSpread:disc.spread,
         uLampFromEye:this.lampEye,uLampShadow:this.lampShadow,uLampDepth:{value:this.beam.depthTexture},
       })
+      if(disc.variant.on){
+        shader.defines!.SOLAR_DISC=1
+        shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',discPhysical)
+      }
       if(layer==='station'){
         shader.uniforms.uLinearFeed=this.monitor
         shader.fragmentShader='uniform bool uLinearFeed;\n'+shader.fragmentShader
@@ -212,7 +227,7 @@ export class LocalShadow {
       const mirror=shader.uniforms.uEarthshine||shader.uniforms.uOrbitalDisc
       shader.fragmentShader=shader.fragmentShader
         .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n'+fragment+earthLight+workLight)
-        .replace('#include <lights_fragment_begin>',receivers+`
+        .replace('#include <lights_fragment_begin>',(disc.variant.on?discReceivers:receivers)+`
           if(uWorkPower>0.&&workLight(geometryPosition,geometryNormal,directLight)){
             RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
           }

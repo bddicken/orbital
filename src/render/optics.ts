@@ -10,6 +10,7 @@ import type {OccupantLight} from './occupant-light'
 import {CrewShadow} from './crew-shadow'
 import {FeedTarget} from './feed-target'
 import type {Profile} from '../flight/profile'
+import {FineLight} from './fine-light'
 import {cabinTone} from './cabin-response'
 import contact from './contact.frag?raw'
 import combine from './combine.frag?raw'
@@ -65,6 +66,8 @@ export class Optics {
     uPixel:{value:new Vector2()},uClip:{value:new Vector2()},uFov:{value:new Vector2()},
     uCrewSize:{value:0},uBody:{value:new Float32Array(24*8)},
     uCrewCenter:{value:new Vector3()},
+    uSurface:{value:null as Texture|null},uBounce:{value:null as Texture|null},uVeil:{value:null as Texture|null},
+    uBounceSize:{value:new Vector2()},
     uRange:{value:6},uCabin:{value:false},uOcclusion:{value:1.18},uDiffusion:{value:.063},
   }
   private shade=new ShaderMaterial({vertexShader,fragmentShader:contact,uniforms:this.uniforms,depthTest:false,depthWrite:false})
@@ -81,6 +84,9 @@ export class Optics {
     uniforms:{uImage:{value:null as Texture|null}},transparent:true,premultipliedAlpha:true,
     toneMapped:false,depthTest:false,depthWrite:false,
   })
+  readonly fine=new FineLight(this.uniforms)
+  private camera?:PerspectiveCamera
+  private cabin=false
   enabled:boolean
   constructor(private renderer:WebGLRenderer,private limited:boolean) {
     const context=renderer.getContext() as WebGL2RenderingContext
@@ -93,12 +99,14 @@ export class Optics {
     this.enabled=this.available&&!limited
     this.quad.frustumCulled=false
     this.scene.add(this.quad)
+    Object.assign(this.uniforms,this.fine.uniforms)
     // A subsequent window resize must only release attachments created
     // in the current context.
     renderer.domElement.addEventListener('webglcontextlost',()=>{
       this.full.dispose()
       this.ao.dispose()
       this.glow.dispose()
+      this.fine.reset()
       this.releaseForeground()
     })
   }
@@ -106,7 +114,8 @@ export class Optics {
   get sampleCount(){return this.full.samples}
   shadowScene(rig:CrewRig){return this.crewShadow.model(rig).scene}
   get coverage(){return this.full.texture}
-  configure(aa:number,effects:number){
+  /** `fine` adds the Ultra lighting passes. They need the effects. */
+  configure(aa:number,effects:number,fine=false){
     // The canvas sample count is fixed at context creation. Use it directly
     // when it already matches and no post-processing was requested.
     const enabled=this.available&&(effects>0||aa!==this.canvasSamples)
@@ -119,11 +128,20 @@ export class Optics {
       this.ao.dispose()
       this.glow.dispose()
     }
-    if(!!this.finish.defines.USE_FXAA!==(aa===1)||!!effects!==!!this.effects){
+    fine&&=enabled&&effects>0&&!this.limited
+    if(!!this.finish.defines.USE_FXAA!==(aa===1)||!!effects!==!!this.effects||fine!==this.fine.on){
       this.finish.defines={}
       if(aa===1)this.finish.defines.USE_FXAA=1
       if(!effects)this.finish.defines.NO_EFFECTS=1
+      if(fine)this.finish.defines.FINE_LIGHT=1
+      // The lens scatters light past the station's outline.
+      this.finish.premultipliedAlpha=fine
       this.finish.needsUpdate=true
+    }
+    if(fine!==this.fine.on){
+      this.shade.defines=fine?{FINE_LIGHT:1}:{}
+      this.shade.needsUpdate=true
+      this.fine.enable(fine)
     }
     if(this.foreground)this.releaseForeground()
     this.effects=effects
@@ -132,6 +150,9 @@ export class Optics {
   begin(camera:PerspectiveCamera,cabin:boolean,shadows=0,region?:Vector4,caster?:Caster){
     const renderer=this.renderer
     this.saved=false
+    this.camera=camera
+    this.cabin=cabin
+    this.fine.begin(camera,cabin)
     const {x:w,y:h}=screenSize(renderer,this.size)
     if(this.foreground&&(!cabin||this.foreground.width!==w||this.foreground.height!==h))this.releaseForeground()
     const small=Math.max(1,Math.sqrt(w*h/3_000_000))
@@ -156,7 +177,8 @@ export class Optics {
     u.uPixel.value.set(1/w,1/h)
     u.uRange.value=cabin?5.5:48
     u.uCabin.value=cabin
-    u.uCabinShadows.value=cabin?shadows:0
+    // Traced reflections light the corners. Lift the shadows less.
+    u.uCabinShadows.value=cabin?shadows*(this.fine.on?.5:1):0
     u.uOcclusion.value=cabin?1.34:.95
     u.uDiffusion.value=cabin?.088:.058
     // Finish the light maps before clearing the multisample target.
@@ -178,10 +200,14 @@ export class Optics {
     if(this.effects){
       renderer.setRenderTarget(this.ao)
       this.quad.material=this.shade
-      renderer.render(this.scene,this.view)
-      renderer.setRenderTarget(this.glow)
-      this.quad.material=this.scatter
-      renderer.render(this.scene,this.view)
+      // On Ultra this pass only draws the shadow of a crew member.
+      if(!this.fine.on||this.uniforms.uCrewSize.value)renderer.render(this.scene,this.view)
+      if(this.fine.on)this.fine.update(renderer,this.camera!,this.cabin,this.full.width,this.full.height)
+      else{
+        renderer.setRenderTarget(this.glow)
+        this.quad.material=this.scatter
+        renderer.render(this.scene,this.view)
+      }
     }
     renderer.setRenderTarget(null)
     background?.()

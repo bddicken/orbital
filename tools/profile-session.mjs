@@ -24,8 +24,8 @@ import {execFileSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 
 const preset=process.env.QUALITY??'medium'
-const quality=({low:'fast',medium:'auto',high:'ultra',fixed:'high'})[preset]
-if(!quality)throw Error('QUALITY must be low, medium, high or fixed')
+const quality=({low:'fast',medium:'auto',high:'ultra',ultra:'max',fixed:'high'})[preset]
+if(!quality)throw Error('QUALITY must be low, medium, high, ultra or fixed')
 const graphics=JSON.parse(process.env.GRAPHICS??'{}')
 const minify=process.env.MINIFY==='1'
 const hitchMs=Number(process.env.HITCH_MS??40)
