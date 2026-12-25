@@ -926,7 +926,11 @@ export class Simulation {
     try{
       // A small port costs less to shade directly than to refresh a padded
       // full-screen sky. Keep the original lens and an uncached photo path.
-      const stream=this.capture||!!this.pilot.tracking||this.refresh.stream(now,camera)
+      // Keep the sky and station live through a distant hatch. A sliver
+      // of a neighbouring window does not need new close-up maps on Low.
+      const nearby=this.graphics.values.detail!==0||view===this.pilot.room.id||area>=.01
+      const moving=!!this.pilot.traveling||this.pilot.velocity.lengthSq()>.01
+      const stream=this.capture||!!this.pilot.tracking||nearby&&this.refresh.stream(now,camera,moving)
       this.space.render(frame,camera,now,false,!this.capture&&area>.2?'window':undefined,stream)
       exterior.light(frame,now,view==='cupola',view==='poisk')
       const cuts=view==='cupola'||view==='poisk'?clear:view==='kibo'?cutKibo:view==='nauka'?cutNauka:cutDeck

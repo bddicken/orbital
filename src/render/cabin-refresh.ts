@@ -40,10 +40,10 @@ export class CabinRefresh {
 
   // A port can cross the screen in a fraction of a second. Keep the
   // resident terrain during a sweep and request new pages only after
-  // the lens stays within about two degrees of the same ground track.
-  stream(now:number,camera:PerspectiveCamera){
+  // the view settles, including straight approaches to the glass.
+  stream(now:number,camera:PerspectiveCamera,moving=false){
     const m=camera.matrixWorld.elements,aim=this.windowAim
-    if(now-this.lastWindow>800||aim.x*m[8]+aim.y*m[9]+aim.z*m[10]<.9995){
+    if(moving||this.turning(now)||now-this.lastWindow>800||aim.x*m[8]+aim.y*m[9]+aim.z*m[10]<.9995){
       aim.set(m[8],m[9],m[10])
       this.streamAt=now+140
     }
