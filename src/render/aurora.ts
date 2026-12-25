@@ -1,3 +1,4 @@
+import {screenSize} from './display-size'
 import {
   AdditiveBlending,BufferAttribute,BufferGeometry,Color,DataTexture,DataUtils,DoubleSide,HalfFloatType,
   LinearFilter,LinearMipmapLinearFilter,MathUtils,Mesh,RepeatWrapping,RGBAFormat,RGFormat,Scene,
@@ -139,7 +140,7 @@ export class Aurora {
     if(Math.abs(frame.lat)<4||frame.sun.y>.49)return 0
     const renderer=this.renderer
     const old=renderer.getRenderTarget()
-    const {x:w,y:h}=old?this.screen.set(old.width,old.height):renderer.getDrawingBufferSize(this.screen)
+    const {x:w,y:h}=old?this.screen.set(old.width,old.height):screenSize(renderer,this.screen)
     const ratio=Math.min(this.limited?.53:.77,Math.sqrt(1152000/(w*h)))
     const alpha=renderer.getClearAlpha()
     renderer.getClearColor(this.clear)

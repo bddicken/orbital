@@ -37,7 +37,8 @@ export class CabinPrograms {
   // compileAsync waits for links asynchronously, but traverses the model
   // and submits every shader on the calling thread. Limit both submissions
   // and traversal per task while another cabin is on screen.
-  async stream(root:Object3D,scene:Scene,offscreen:boolean,warm?:(batch:Group,added:boolean)=>Promise<void>){
+  async stream(root:Object3D,scene:Scene,offscreen:boolean,warm?:(batch:Group,added:boolean)=>Promise<void>,
+      pause?:()=>Promise<void>){
     const {generation}=this
     const grouped=new Map<unknown,Object3D[]>()
     root.traverse(o=>{
@@ -53,6 +54,8 @@ export class CabinPrograms {
     const pending:Promise<void>[]=[],linking:Promise<void>[]=[]
     let uploads=Promise.resolve()
     for(let i=0;i<queue.length;){
+      // Speculative work waits while a cabin is being prepared.
+      if(pause)await pause()
       if(generation!==this.generation)return
       const objects=queue[i++]
       for(let n=1;n<3&&i<queue.length&&objects.length+queue[i].length<=45;n++)

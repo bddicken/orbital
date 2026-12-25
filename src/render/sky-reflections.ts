@@ -3,6 +3,7 @@ import {
   Vector3,type Texture,
 } from 'three'
 import type {RoomId} from '../station/layout'
+import {readPixels} from './pixels'
 
 const dark=new DataTexture(new Uint8Array([0,0,0,255]),1,1)
 dark.needsUpdate=true
@@ -79,17 +80,9 @@ export class SkyReflectionMap {
 }
 
 async function load(id:RoomId,n:number){
-  const image=new Image()
-  image.src='./interior/light/'+id+'-return.webp'
-  await image.decode()
-  const width=128,height=n*86
-  if(image.naturalWidth!==width||image.naturalHeight!==height)throw Error('Incorrect panorama dimensions')
-  const canvas=document.createElement('canvas')
-  canvas.width=width
-  canvas.height=height
-  const ctx=canvas.getContext('2d')!
-  ctx.drawImage(image,0,0)
-  return new SkyReflectionMap(ctx.getImageData(0,0,width,height).data,n)
+  const {width,height,pixels}=await readPixels('./interior/light/'+id+'-return.webp')
+  if(width!==128||height!==n*86)throw Error('Incorrect panorama dimensions')
+  return new SkyReflectionMap(pixels,n)
 }
 
 export class SkyReflections {

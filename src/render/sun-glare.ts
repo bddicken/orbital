@@ -83,6 +83,8 @@ export class SunGlare {
     blending:CustomBlending,blendSrc:OneMinusDstColorFactor,blendDst:OneFactor,
   }))
   constructor(){this.quad.frustumCulled=false}
+  /** For linking before the Sun first clears the station. */
+  get mesh(){return this.quad}
 
   draw(renderer:WebGLRenderer,camera:PerspectiveCamera,frame:OrbitFrame,gain:number,hull:Hull,
        coverage?:Texture,actor?:Profile){

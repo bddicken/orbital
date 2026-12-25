@@ -4,6 +4,7 @@ import {
 } from 'three'
 import type {Optics} from './optics'
 import {retiredGeometry} from './cabin-buffers'
+import {pendingMaps,stageTexture} from './staged-upload'
 import {FeedTarget} from './feed-target'
 import type {InstrumentView} from '../station/lab-feed'
 
@@ -42,6 +43,8 @@ export class CabinPipelines {
   private quick=0
   private get burst(){return 1+Math.floor(this.quick/3)}
   get busy(){return this.wait>65}
+  /** Milliseconds the GPU took over the latest submission. */
+  last=0
   private uploading=new Set<Object3D>()
   constructor(private renderer:WebGLRenderer,private camera:Camera,private loading:()=>boolean,
     private optics:Pick<Optics,'available'|'canvasSamples'>){}
@@ -69,6 +72,9 @@ export class CabinPipelines {
       .catch(error=>console.warn('Station upload deferred',error))
   }
 
+  /** Resolves when the GPU has finished everything submitted so far. */
+  idle(){return this.enqueue(this.generation,()=>{}).catch(()=>{})}
+
   reset(scene?:Scene){
     this.generation++
     this.wait=0
@@ -83,18 +89,20 @@ export class CabinPipelines {
 
   // Serialize one submission at a time. A texture waiting for a turn to
   // finish must never hold the queue ahead of a requested passage.
-  private enqueue(generation:number,draw:()=>void){
+  private enqueue(generation:number,draw:()=>void|Promise<void>){
     const work=this.queue.then(async()=>{
       const gl=this.renderer.getContext() as WebGL2RenderingContext
       if(generation!==this.generation||gl.isContextLost())return
       const start=performance.now()
-      draw()
+      await draw()
+      if(generation!==this.generation||gl.isContextLost())return
       await this.submitted(gl,generation)
       if(generation!==this.generation)return
       const ms=performance.now()-start
       this.wait+=.12*(Math.min(ms,250)-this.wait)
       if(ms>55)this.quick=0
       else if(ms<30&&this.quick<9)this.quick++
+      this.last=ms
     })
     this.queue=work.catch(()=>{})
     return work
@@ -175,20 +183,15 @@ export class CabinPipelines {
     const pending:Mesh[]=[]
     let remaining=groups.size,added=0
     for(const [material,parts] of groups){
-      // Uploading a large colour map and its normal map back to back
-      // can block the second transfer on generation of the first mip chain.
-      // Give each one a separate turn on the GPU before drawing the rig.
-      if(parts[0] instanceof SkinnedMesh){
-        const {map,normalMap}=material as MeshStandardMaterial
-        for(const texture of [map,normalMap]){
-          const image=texture?.image as {width:number}|undefined
-          if(!texture||!image||image.width<512)continue
-          if(pause)await pause()
-          if(generation!==this.generation||gl.isContextLost())return
-          await this.enqueue(generation,()=>{
-            if(!retiredGeometry(parts[0].geometry))renderer.initTexture(texture)
-          })
-        }
+      // A large colour map and its normal map would each hold a frame if
+      // the first draw of the mesh sent them whole. Send every map this
+      // material still needs in rows, before the mesh is submitted.
+      for(const texture of pendingMaps(material,renderer)){
+        if(pause)await pause()
+        if(generation!==this.generation||gl.isContextLost())return
+        await this.enqueue(generation,async()=>{
+          if(!retiredGeometry(parts[0].geometry))await stageTexture(texture,renderer)
+        })
       }
       if(!added&&pause)await pause()
       if(generation!==this.generation||gl.isContextLost())return

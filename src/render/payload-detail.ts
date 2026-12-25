@@ -1,3 +1,4 @@
+import {screenSize} from './display-size'
 import {Box3,Frustum,Matrix4,Ray,ShaderChunk,Vector2,Vector3,WebGLCubeRenderTarget,
   type Camera,type MeshStandardMaterial,type Texture,type WebGLRenderer} from 'three'
 import {cabinTexture} from './cabin-texture'
@@ -153,7 +154,7 @@ export class PayloadDetail {
     const select=this.ready||this.frame++%5===0
     if(!select&&!this.fading)return
     if(select){
-      const height=target?.height??renderer.getDrawingBufferSize(this.resolution).y
+      const height=target?.height??screenSize(renderer,this.resolution).y
       this.select(camera,.5*height*camera.projectionMatrix.elements[5],projection)
     }
     const left=this.advance(elapsed/150)

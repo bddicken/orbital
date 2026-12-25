@@ -1,5 +1,6 @@
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,Vector3,type Texture} from 'three'
 import {cabinTexture} from './cabin-texture'
+import {stageTexture} from './staged-upload'
 import type {RoomId} from '../station/layout'
 
 const blank=new DataTexture(new Uint8Array([0]),1,1,RedFormat)
@@ -122,12 +123,23 @@ export class CabinLightmaps {
       texture.magFilter=LinearFilter
       texture.minFilter=LinearMipmapLinearFilter
       texture.needsUpdate=true
-      slot.bytes=Math.ceil(width*height*4/3)
-      if(local&&slot.indicators){
+      if(local){
         local.flipY=false
         local.magFilter=local.minFilter=LinearFilter
         local.generateMipmaps=false
         local.needsUpdate=true
+      }
+      // The room is already on screen. Send the map over several frames
+      // and switch to it only once it is resident.
+      await stageTexture(texture)
+      if(local)await stageTexture(local)
+      if(stamp!==slot.generation){
+        discard(texture)
+        if(local)discard(local)
+        return
+      }
+      slot.bytes=Math.ceil(width*height*4/3)
+      if(local&&slot.indicators){
         slot.indicators.value=local
         slot.bytes+=4*local.image.width*local.image.height
       }

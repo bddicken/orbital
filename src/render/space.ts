@@ -1,3 +1,4 @@
+import {screenRatio} from './display-size'
 import {
   ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, Matrix3, Mesh, PerspectiveCamera,
   PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial,
@@ -24,6 +25,11 @@ import {Regional} from './regional'
 import {sightPoint} from '../earth'
 import vertex from './background.vert?raw'
 import fragment from './background.frag?raw'
+import reproject from './reproject.frag?raw'
+
+// Everything the planet's shader reads that changes from frame to frame.
+const held=['uRegion','uScenePlace','uPosition','uSun','uMoon','uMoonRadius','uWorldToEarth','uWorldToStars','uClock',
+  'uClear','uWind','uDetailed','uMonitor','uSunRadius','uAppSun','uBeam','uExposure','uStarGain']
 
 const loadTexture=async (name:string,limited=false) => {
   const tex=await new TextureLoader().loadAsync('./earth/'+(limited?'small/':'')+name)
@@ -68,7 +74,7 @@ export class Space {
   readonly terrain:Terrain
   readonly regional=new Regional()
   readonly earthshine:Earthshine
-  private readonly screen:Mesh
+  readonly screen:Mesh
   private look=new Vector3()
   readonly material:ShaderMaterial
   readonly celestial=new Celestial()
@@ -89,7 +95,10 @@ export class Space {
   clear=false
   constructor(renderer:WebGLRenderer,private limited:boolean){
     this.renderer=renderer
-    this.sky=new SkyCache(renderer,this.cameraMatrix,this.angle)
+    this.sky=new SkyCache(renderer,new ShaderMaterial({
+      vertexShader:vertex,fragmentShader:reproject,depthTest:false,depthWrite:false,
+      uniforms:SkyCache.uniforms(this.cameraMatrix,this.angle),
+    }))
     this.terrain=new Terrain(renderer,limited)
     this.earthshine=new Earthshine(limited)
     this.clouds=new Weather(limited)
@@ -108,6 +117,8 @@ export class Space {
     quad.frustumCulled=false
     quad.renderOrder=-20
   }
+  /** Everything this class draws to the canvas, for linking in advance. */
+  get parts(){return [this.screen,this.scene,this.sky.mesh]}
   async init(){
     const uniforms=this.material.uniforms
     const detail=turbulence(this.limited)
@@ -164,7 +175,7 @@ export class Space {
     u.uBeam.value=view==='live'||view==='photo'?this.noGlare:lighting.color
     u.uExposure.value=(.94+night*1.65)*this.exposure
     u.uStarGain.value=(.27+night*2.32)*this.gain
-    this.celestial.update(frame,(.41+night*.82)*this.gain,this.renderer.getPixelRatio())
+    this.celestial.update(frame,(.41+night*.82)*this.gain,screenRatio(this.renderer))
     const blend=this.aurora.update(frame,now)
     const detail=this.detail?this.terrain.table.version+.5*this.regional.placement.z:0
     if(!monitor)this.earthshine.update(this.renderer,this.screen,camera,frame,now,this.clouds.time,
@@ -179,7 +190,32 @@ export class Space {
       const key=[view,this.detail,this.clear,this.gain,this.exposure,this.weather,this.cloudTime,
         this.aurora.forecast.observation,this.regional.texture?.id].join('/')
       const fade=[this.terrain.table.version,this.regional.placement.z,blend].join('/')
-      this.sky.draw(frame,camera,this.cameraMatrix,this.angle,{key,fade,now},paint)
+      // A cached image painted over several frames must not mix their
+      // lighting. Keep this frame's values and put the current ones back
+      // after each band.
+      const hold=()=>{
+        const kept=held.map(name=>u[name].value)
+        kept[held.indexOf('uScenePlace')]=this.regional.placement.clone()
+        return (lens:PerspectiveCamera,shift:Vector2,angle:Vector2,pose:Matrix3)=>{
+          const live=held.map(name=>u[name].value)
+          const {uShift,uAngle,uCamera,uAurora}=u
+          const current=[uShift.value,uAngle.value,uCamera.value,uAurora.value]
+          held.forEach((name,i)=>{u[name].value=kept[i]})
+          uShift.value=shift
+          uAngle.value=angle
+          uCamera.value=pose
+          try{
+            uAurora.value=this.aurora.render(frame,lens)
+            this.material.uniformsNeedUpdate=true
+            this.renderer.render(this.screen,lens)
+          }finally{
+            held.forEach((name,i)=>{u[name].value=live[i]})
+            ;[uShift.value,uAngle.value,uCamera.value,uAurora.value]=current
+            this.material.uniformsNeedUpdate=true
+          }
+        }
+      }
+      this.sky.draw(frame,camera,this.cameraMatrix,this.angle,{key,fade,now},paint,hold)
     }else paint(camera)
     this.renderer.render(this.scene,camera)
   }

@@ -1,4 +1,5 @@
 import {cabinTexture} from '../render/cabin-texture'
+import {stageTexture} from '../render/staged-upload'
 import {DataTexture,RepeatWrapping,type MeshStandardMaterial,type Texture} from 'three'
 
 const flat=new DataTexture(new Uint8Array([128,128,128,255]),1,1)
@@ -10,10 +11,12 @@ function textile(id:string){
   const tile={value:flat as Texture}
   if(typeof document==='undefined')return tile
   samples.set(id,tile)
-  void cabinTexture('./models/crew/'+id+'.webp',true).then(t=>{
+  void cabinTexture('./models/crew/'+id+'.webp',true).then(async t=>{
     t.wrapS=t.wrapT=RepeatWrapping
     t.anisotropy=8
     t.needsUpdate=true
+    // The crew may already be on screen. Swap the weave in once resident.
+    await stageTexture(t)
     tile.value=t
   },()=>samples.delete(id))
   return tile

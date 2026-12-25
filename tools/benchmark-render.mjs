@@ -280,7 +280,7 @@ try{
         }
       }
       const sizes=[s.resolution.toArray().join('×')]
-      let scale=r.getPixelRatio()
+      let scale=s.renderScale
       let last=await tick(),wall=performance.now(),elapsed=0
       s.loop(last)
       // rAF timestamps can snap to refresh boundaries even when callbacks
@@ -349,8 +349,8 @@ try{
         }
         calls+=r.info.render.calls
         triangles+=r.info.render.triangles
-        if(scale!==r.getPixelRatio()){
-          scale=r.getPixelRatio()
+        if(scale!==s.renderScale){
+          scale=s.renderScale
           sizes.push(s.resolution.toArray().join('×'))
         }
         intervals.push(dt)

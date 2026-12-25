@@ -4,6 +4,8 @@ import {openingArc,type Shutters} from '../station/cupola'
 import {modules,type RoomId} from '../station/layout'
 import {incidentSun,windowsOf} from '../station/window-layout'
 import {stationSun} from './solar'
+import {readResponse} from './pixels'
+import {unpackResponse} from './response-rows'
 
 const empty=new DataTexture(new Float32Array(1),1,1,RedFormat,FloatType)
 empty.needsUpdate=true
@@ -13,31 +15,12 @@ empty.needsUpdate=true
 // Their individual throughput is carried with the geometry.
 export class ResponseTable {
   readonly values:Uint8Array
-  constructor(readonly panes:number,readonly size:number,readonly count:number){
-    this.values=new Uint8Array(count*panes*size*size)
+  constructor(readonly panes:number,readonly size:number,readonly count:number,values?:Uint8Array){
+    this.values=values??new Uint8Array(count*panes*size*size)
   }
   static decode(panes:number,width:number,height:number,pixels:(y:number,rows:number)=>Uint8ClampedArray){
-    const stride=width/(16*panes)
-    const count=height/stride*16
-    if(!Number.isInteger(stride)||stride<8||stride>48||count<32||count%32||count>2048)throw Error('Invalid sun transfer map')
-    const size=stride-3
-    const result=new ResponseTable(panes,size,count)
-    for(let y=0;y<height;y+=stride){
-      // Decode in strips to avoid a second RGBA copy of the full map.
-      const strip=pixels(y+1,size)
-      for(let k=0;k<16;k++){
-        const group=16*y/stride+k
-        for(let pane=0;pane<panes;pane++){
-          const x0=(k*panes+pane)*stride+1
-          for(let v=0;v<size;v++){
-            const from=4*(width*v+x0)
-            let to=(pane*size+v)*size*count+group
-            for(let u=0;u<size;u++,to+=count)result.values[to]=strip[from+4*u]
-          }
-        }
-      }
-    }
-    return result
+    const {size,count,values}=unpackResponse(panes,width,height,pixels)
+    return new ResponseTable(panes,size,count,values)
   }
   accumulate(out:Float32Array,pane:number,u:number,v:number,power:number){
     // Bilinear interpolation in energy, not in the square-root encoding.
@@ -57,19 +40,10 @@ export class ResponseTable {
   }
 }
 
+// The largest table is over nine megapixels. Decode it off this thread.
 async function curves(id:RoomId,panes:number){
-  const image=new Image()
-  image.src='./interior/light/'+id+'-bounce.webp'
-  await image.decode()
-  const {naturalWidth:w,naturalHeight:h}=image
-  const canvas=document.createElement('canvas')
-  canvas.width=w
-  canvas.height=48
-  const ctx=canvas.getContext('2d',{willReadFrequently:true})!
-  return ResponseTable.decode(panes,w,h,(y,rows)=>{
-    ctx.drawImage(image,0,y,w,rows,0,0,w,rows)
-    return ctx.getImageData(0,0,w,rows).data
-  })
+  const {size,count,values}=await readResponse('./interior/light/'+id+'-bounce.webp',panes)
+  return new ResponseTable(panes,size,count,values)
 }
 
 export class CabinSun {

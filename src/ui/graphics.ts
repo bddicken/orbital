@@ -1,3 +1,4 @@
+import {screenRatio} from '../render/display-size'
 import {pixelBudget,type GraphicsSettings} from '../render/graphics'
 import type {Simulation} from '../simulation'
 import {el,icon,tool} from './icons'
@@ -102,7 +103,7 @@ export class GraphicsPanel {
     return document.querySelector<HTMLButtonElement>('[data-auto="'+key+'"]')!
   }
   private effective(key:Setting){
-    if(key==='resolution')return Math.round(this.sim.renderer.getPixelRatio()*100)
+    if(key==='resolution')return Math.round(screenRatio(this.sim.renderer)*100)
     return Math.min(this.sim.limited?4:8,this.sim.graphics.choices.filtering.at(-1)!)
   }
   private apply(key:keyof GraphicsSettings,value:number){
