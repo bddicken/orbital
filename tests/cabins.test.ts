@@ -392,6 +392,43 @@ test('open, enter, close and leave each of the four crew quarters in Harmony',()
 })
 
 
+test('curved hatch linings and tunnel walls carry their own fine light map',async()=>{
+  // Vertex light alone draws each triangle of these broad surfaces.
+  const p=new Vector3(),a=new Vector3(),local=new Matrix4()
+  for(const [id,name,z,low,high,minimum] of [
+    ['cupola','soft',[-1.35,-.66],.55,.76,8000],
+    ['crewlock','paint',[-.8,.8],.846,.851,1800],
+    ['poisk','soft',[-1.4,1.4],.9,1.13,9000],
+    ['beam','rubber',[-1.4,1.4],.9,1.37,50000],
+  ] as const){
+    const room=modules[id]
+    const {width,height}=await sharp(fileURLToPath(new URL('../public/interior/light/'+id+'-surfaces.webp',import.meta.url))).metadata()
+    let mapped=0,coarse=0
+    for(const {mesh,pose} of pilot.fixtures.get(id)!.surfaces){
+      if(Array.isArray(mesh.material)||mesh.material.name!==name)continue
+      local.multiplyMatrices(room.inverse,pose)
+      const {position,uv1}=mesh.geometry.attributes
+      if(!uv1)continue
+      const index=mesh.geometry.index!
+      for(let j=0;j<index.count;j+=3){
+        const ids=[0,1,2].map(k=>index.getX(j+k))
+        if(!ids.every(i=>{
+          p.fromBufferAttribute(position,i).applyMatrix4(local)
+          return p.z>z[0]&&p.z<z[1]&&Math.hypot(p.x,p.y)>low&&Math.hypot(p.x,p.y)<high
+        })||!ids.every(i=>uv1.getX(i)>0))continue
+        mapped++
+        const [i,k]=ids
+        const span=p.fromBufferAttribute(position,i).applyMatrix4(local)
+          .distanceTo(a.fromBufferAttribute(position,k).applyMatrix4(local))
+        const texels=Math.hypot((uv1.getX(i)-uv1.getX(k))*width,(uv1.getY(i)-uv1.getY(k))*height)
+        if(span>.02&&span/texels>.0095)coarse++
+      }
+    }
+    assert.ok(mapped>minimum,id+' has only '+mapped+' mapped faces')
+    assert.ok(coarse<mapped*.01,id+' has '+coarse+' coarse faces')
+  }
+})
+
 test('sewn bags carry unbroken material coordinates and dimensions in the exported cabin',()=>{
   for(const id of ['kibo','columbus','leonardo'] as const){
     let count=0,interiorPoints=0

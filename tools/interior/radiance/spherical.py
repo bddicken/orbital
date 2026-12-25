@@ -48,6 +48,9 @@ class Shell:
             directions[i,:,:,z] = 1 if i%2==0 else -1
         return unit(directions),rect,height
 
+    def height(self, p, width, pad):
+        return self.chart(p,np.zeros((len(p),2)),width,pad)[2]
+
     def place(self, coords, width, offset, height):
         # Ordinary charts already have normalized UVs. The new lining
         # still has pixel coordinates local to the strip being appended.

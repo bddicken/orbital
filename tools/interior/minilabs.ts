@@ -72,9 +72,9 @@ function shell(b:Build,r:Random,room:Room,side:number,wall:boolean){
       const radius=cone(x)
       return [x,radius*Math.sin(y),-radius*Math.cos(y)]
     })
-    for(let i=0;i<18;i++){
-      b.strip(profile((i+1)/18),profile(i/18),wall?lining:side===1?0xc4b792:0xe0d8bd,'soft')
-    }
+    // Seams follow the corners, where the four quilted panels meet.
+    b.lining(Array.from({length:19},(_,i)=>profile(1-i/18)),wall?lining:side===1?0xc4b792:0xe0d8bd,'soft',
+      {cuts:[12,36,60,84]})
     if(wall){
       b.strip(profile(0),outline(.607,.607,-1.116,1,steps,x0,0),0x8f8e80,'metal')
       b.at([x0,0,-1.119],()=>evaPanel(b,r,side))

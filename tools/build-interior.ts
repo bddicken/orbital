@@ -48,7 +48,7 @@ function bundle(title:string){
     scene.addChild(doc.createNode(nodeName).setMesh(mesh).setExtras(extras))
     const prims:Primitive[]=[]
     for(const [key,batch] of b.batches){
-      const attr=(type:'VEC2'|'VEC3',values:number[])=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(new Float32Array(values))
+      const attr=(type:'VEC2'|'VEC3',values:ArrayLike<number>)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(new Float32Array(values))
       if(!materials[finishes.indexOf(key)])throw Error('Unknown finish '+key)
       const p=doc.createPrimitive().setMaterial(materials[finishes.indexOf(key)])
         .setAttribute('POSITION',attr('VEC3',batch.positions)).setAttribute('NORMAL',attr('VEC3',batch.normals))
@@ -58,6 +58,8 @@ function bundle(title:string){
       const cloth=key==='soft'?batch.weave():undefined
       if(cloth)p.setAttribute('_SEWN',doc.createAccessor().setBuffer(buffer)
         .setType('VEC4').setArray(cloth).setNormalized(true))
+      const sheets=batch.lining()
+      if(sheets)p.setAttribute('_SHEET',attr('VEC3',sheets))
       weldPrimitive(p)
       mesh.addPrimitive(p)
       prims.push(p)
@@ -83,6 +85,15 @@ const portables=new Set<RoomId>()
 const glazing:RoomId[]=[]
 const consoles=new Set<RoomId>()
 const triangles=(list:Primitive[])=>list.reduce((n,p)=>n+p.getIndices()!.getCount()/3,0)
+// Only the light solver needs the sheet coordinates. Its result is an
+// ordinary second UV set, so drop them before the models are written.
+const linings=(prims:Primitive[])=>prims.flatMap(p=>{
+  const count=p.getAttribute('POSITION')!.getCount()
+  const sheets=p.getAttribute('_SHEET')?.getArray()
+  p.setAttribute('_SHEET',null)
+  if(transparent(p.getMaterial()!.getName()))return []
+  return [sheets?new Float32Array(sheets):new Float32Array(3*count)]
+})
 const lights=(stream:number,colors:number,prims:Primitive[])=>{
   for(const p of prims){
     const key=p.getMaterial()!.getName()
@@ -146,6 +157,7 @@ for(const room of cabins){
   for(const [bay,group] of b.bays)micro.push(...detailed.emit(group,'Rack '+bay,{bay}))
   console.log(room.id,triangles(base),'triangles +',triangles(micro),'close up,',b.assemblies.length,'assemblies')
   prepared.set(room.id,{base,hasDetail,doc})
+  const curved=linings([...base,...micro])
   if(!fast){
     const stream=fs.openSync(folder+room.id+'.bin','w')
     const colors=fs.openSync(folder+room.id+'.rgb','w')
@@ -154,6 +166,7 @@ for(const room of cabins){
     fs.closeSync(stream)
     fs.closeSync(colors)
     fs.writeFileSync(folder+room.id+'.json',JSON.stringify(b.lamps))
+    fs.writeFileSync(folder+room.id+'.sheets',curved.some(a=>a.some(v=>v>0))?Buffer.concat(curved.map(a=>Buffer.from(a.buffer))):'')
     fs.writeFileSync(folder+room.id+'.shell',JSON.stringify(b.shell??null))
     const parts=[]
     let first=0

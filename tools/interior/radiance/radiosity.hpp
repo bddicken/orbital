@@ -59,7 +59,7 @@ struct Integrator {
         visible=sum/sample.size();
         return bounce*(1.f/sample.size());
     }
-    void solve(Vec* out,const Vec* initial,int passes,int directions,float* access)const {
+    void solve(Vec* out,const Vec* initial,int passes,int directions,float* access,const uint8_t* fine=nullptr)const {
         std::vector<Vec> direct(count),previous(count);
         incident(direct.data());
         parallel(count,threads,[&](int i){
@@ -69,9 +69,13 @@ struct Integrator {
         });
         for(int step=0;step<passes;step++){
             const auto sample=hemisphere(directions,step*1.71f+.159f);
+            // A broad, closely tessellated liner makes the pattern of a
+            // few shared directions visible as clouds. Resolve its final
+            // bounce with enough rays for neighbouring points to agree.
+            const auto dense=fine&&step==passes-1?hemisphere(directions*12,.159f):sample;
             parallel(count,threads,[&](int i){
                 if(active&&!active[i])return;
-                auto indirect=gather(previous.data(),origin(i),normals[i],sample,access[i]);
+                auto indirect=gather(previous.data(),origin(i),normals[i],fine&&fine[i]?dense:sample,access[i]);
                 // Estimate the remaining low-frequency tail after the
                 // second reflection. The floor is small inside sealed bays.
                 float tail=step==passes-1?(passes>1?1.21f:1.49f):1.f;

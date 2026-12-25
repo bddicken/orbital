@@ -290,3 +290,27 @@ test('berthing covers keep the blanket, four shield faces and four hinge axles a
     }
   }
 })
+
+test('the zenith face of Z1 has open bores, relieved channels and a raised berthing ring',async()=>{
+  const {solids,hull}=await worksites
+  assert.equal(solids.filter(m=>/^Z1 /.test(m.userData.worksite)).length,4)
+  const down=new Vector3(0,-1,0),aft=new Vector3(-1,0,0)
+  const top=(x:number,z:number)=>hull.contact(new Vector3(x,.8,z),down,.4)
+  for(const z of [-1.067,1.067])for(const x of [-3.574,-5.478]){
+    const cup=top(x,z)
+    assert.equal(cup?.element,558)
+    assert.ok(Math.abs(cup!.point.y-.547)<.0004,'blocked bore at '+x+' '+z)
+    const rim=top(x,z+Math.sign(z)*.1095)
+    assert.ok(Math.abs(rim!.point.y-.7025)<.0004,'missing flange at '+x+' '+z)
+  }
+  // The flange on a beam, then its hollow centre.
+  assert.ok(Math.abs(top(-4.756,.75)!.point.y-.697)<.0005)
+  const floor=top(-4.823,.75)
+  assert.ok(!floor||floor.point.y<.57)
+  for(let i=0;i<8;i++){
+    const t=(i+.35)*Math.PI/4
+    const hit=hull.contact(new Vector3(-3.18,-.4795+.95*Math.cos(t),.0015+.95*Math.sin(t)),aft,.13)
+    assert.equal(hit?.element,558)
+    assert.ok(Math.abs(hit!.point.x+3.251)<.0004)
+  }
+})

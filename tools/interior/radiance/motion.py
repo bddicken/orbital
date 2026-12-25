@@ -72,10 +72,10 @@ def powered(light,board):
     return np.rint(fraction*255).astype(np.uint8)
 
 
-def solve(p,n,f,albedo,lights,independent,initial=None,active=None,isolated=False):
+def solve(p,n,f,albedo,lights,independent,initial=None,active=None,isolated=False,fine=None):
     def pass_light(sources,board):
         seed=None if initial is None else (initial.board if board else initial.light)
-        return illuminate(p,n,f,albedo,sources,seed,active,isolated=board or isolated)
+        return illuminate(p,n,f,albedo,sources,seed,active,isolated=board or isolated,fine=fine)
     total,visibility=pass_light(lights,False)
     board=pass_light(independent,True)[0] if independent else None
     return State(p,n,total,board),visibility

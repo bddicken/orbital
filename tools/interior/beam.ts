@@ -1,5 +1,4 @@
-import {Color, Matrix4, Vector3} from 'three'
-import {ParametricGeometry} from 'three/addons/geometries/ParametricGeometry.js'
+import {Color, Vector3} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, Z, Y, outline} from './mesh'
 import {bag, bolts} from './equipment'
 import {label} from './atlas'
@@ -25,17 +24,18 @@ function liner(b:Build){
   const segments=16
   for(let g=0;g<segments;g++){
     const phase=rnd.range(0,TAU)
-    const fold=(u:number,v:number,target:Vector3)=>{
+    const fold=(u:number,v:number):XYZ=>{
       const a=TAU*(u+g)/segments
       const z=half*(1-2*v)
       const sin=Math.sin
       const dr=.022*sin(Math.PI*u)**2 + (.009*sin(61*v+phase+u*1.7)+
         .006*sin(99*v+3*sin(u*3.9+v*9)+phase)+.004*sin(167*v-7*u))*
         (.24+.76*(1-Math.abs(2*u-1)**2))+.006*sin(u*33+v*12+phase)
-      target.set(...polar(a,z,dr))
+      return polar(a,z,dr)
     }
     const paint=new Color(0x3c4654).multiplyScalar(rnd.range(.79,1.03))
-    b.piece(new ParametricGeometry(fold,12,70),new Matrix4(),paint,'rubber')
+    // Resolve the shortest folds, 11 cm apart along the module.
+    b.lining(Array.from({length:131},(_,j)=>Array.from({length:15},(_,i)=>fold(i/14,j/130))),paint,'rubber',{open:true})
     const a=g*TAU/segments
     for(const [width,inset,color] of [[.046,.026,0x765c36],[.041,.03,0x171d26]]){
       for(let j=0;j<28;j++){
