@@ -38,12 +38,28 @@ const reach=(q:Quality,limited:boolean)=>
 export const fitted:ReadonlySet<RoomId>=new Set<RoomId>(['bishop','columbus','cupola','destiny','harmony','kibo',
   'leonardo','logistics','nauka','poisk','quest','rassvet','tranquility','unity','zarya','zvezda'])
 const file=(id:RoomId)=>'./interior/detail/'+id+'.glb'
+interface Transfer {encodedBodySize:number;responseStart:number;responseEnd:number}
+const transfers=():Transfer[]=>typeof performance!=='undefined'&&performance.getEntriesByType?
+  performance.getEntriesByType('resource') as unknown as Transfer[]:[]
+/** True where the larger files of this visit have arrived at eight
+ * megabytes a second or more, or from the cache. Fetching the fittings
+ * beside their room shares the connection between the two. At that rate
+ * the room is a fraction of a second later and opens complete. At 25
+ * megabits a second Kibo opened seven seconds later, so a slow connection
+ * fetches the room alone, as it always did, and the fittings after it. */
+export function swiftLink(entries:Iterable<Transfer>=transfers()){
+  const rates:number[]=[]
+  for(const {encodedBodySize:size,responseStart:from,responseEnd:to} of entries)
+    if(size>=1048576&&to>from)rates.push(size/(to-from))
+  const recent=rates.slice(-7).sort((a,b)=>a-b)
+  return !recent.length||recent[recent.length>>1]>=8388.608
+}
 // A room is requested before its fittings can be registered, on the first
 // visit before this class exists. Keep the early download here.
 const early=new Map<RoomId,{scene:Promise<Group|undefined>;at:number}>()
 /** Begin downloading a room's fittings at the same time as the room. */
 export function expectFittings(id:RoomId){
-  if(!fitted.has(id)||early.has(id))return
+  if(!fitted.has(id)||early.has(id)||!swiftLink())return
   early.set(id,{scene:cabinModel(file(id)).catch(()=>undefined),at:performance.now()})
 }
 function discard(id:RoomId){
@@ -86,16 +102,29 @@ export class CabinFittings {
     if(this.memory<this.limit&&!this.limited&&!this.furnished(id))expectFittings(id)
   }
   /** True while fittings that will be drawn are still to come, where the
-   * first appearance of the room beyond a hatch can wait for them. */
+   * first appearance of the room beyond a hatch can wait for them. On a
+   * slow connection they are seconds away, and the room is not held. */
   awaited(id:RoomId){
     const entry=this.rooms.get(id)
-    return !!entry&&!entry.root&&this.memory<this.limit&&!this.limited&&entry.retry<=this.now
+    return !!entry&&!entry.root&&this.memory<this.limit&&!this.limited&&entry.retry<=this.now&&this.swift(this.now)
+  }
+  private held=new Set<RoomId>()
+  /** A room in view that is kept back until its fittings arrive. It is
+   * not drawn, and is still asked for as one that is seen. */
+  hold(id:RoomId,on:boolean){
+    if(on)this.held.add(id)
+    else this.held.delete(id)
   }
   release(id:RoomId){
     const entry=this.rooms.get(id)
     if(!entry)return
     entry.last=-Infinity
     this.dispose(entry)
+  }
+  private link={swift:true,until:-Infinity}
+  private swift(now:number){
+    if(now>this.link.until)this.link={swift:swiftLink(),until:now+2000}
+    return this.link.swift
   }
   private dispose(entry:Package){
     if(!entry.root)return
@@ -177,6 +206,10 @@ export class CabinFittings {
     for(const [other,{at}] of early)if(other!==id&&now-at>30000)discard(other)
     let next:RoomId|undefined
     let priority=Infinity
+    // A slow connection asks for the fittings of another room in view
+    // from as close as it always did. Asked from across a lab, they
+    // would share the connection with the rooms still being fetched.
+    const near=this.swift(now)?this.radius:Math.min(this.radius,4.3)
     for(const [key,entry] of this.rooms){
       if(!this.limit){
         this.dispose(entry)
@@ -185,22 +218,23 @@ export class CabinFittings {
       // Give the full room its first draw before competing for the same
       // GPU queue with close-up hardware.
       if(this.ready&&!this.ready(key))continue
-      const hidden=!entry.parent.visible&&id!==key
+      const hidden=!entry.parent.visible&&id!==key&&!this.held.has(key)
       // A room on the other side of an open hatch is furnished before the
       // eye turns to it or crosses, one request at a time and after
       // anything in view, within the same memory budget. That work is for
       // a view at rest: a flight through a node would otherwise prepare
       // four rooms nobody is looking at, and drop frames for each. A
-      // phone keeps to what it can see.
+      // phone keeps to what it can see, and a slow connection is left
+      // to the rooms themselves.
       const adjacent=entry.parent.parent&&modules[id].openings.some(h=>h.destination.id===key)
-      if(hidden&&(this.limited||!adjacent||!calm&&!entry.root))continue
+      if(hidden&&(this.limited||!adjacent||!entry.root&&!(calm&&this.swift(now))))continue
       const distance=Math.max(0,modules[key].distance(position))
       const cost=key===id?-1:distance
       const rank=hidden?cost+this.radius+1:cost
       if(entry.root){
         if(!hidden)this.cull(entry)
         if(cost<this.radius||adjacent&&!this.limited)entry.last=now+(key===id?1:0)
-      }else if(!this.requests&&entry.retry<=now&&(cost<this.radius+.64||adjacent&&!this.limited)&&rank<priority){
+      }else if(!this.requests&&entry.retry<=now&&(cost<near+.64||adjacent&&!this.limited)&&rank<priority){
         next=key
         priority=rank
       }

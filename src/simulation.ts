@@ -17,7 +17,7 @@ import {CabinRegion} from './render/cabin-region'
 import {CabinPrograms} from './render/cabin-programs'
 import {CabinPipelines} from './render/cabin-pipelines'
 import {Graphics,cabinDetail,type Quality} from './render/graphics'
-import {expectFittings} from './station/fittings'
+import {expectFittings,swiftLink} from './station/fittings'
 import {Downlink} from './station/downlink'
 import {Exterior} from './station/exterior'
 import {Interior} from './station/interior'
@@ -549,12 +549,14 @@ export class Simulation {
       this.graphics.values.windows||windowView?this.setupWindows():undefined])
     // Open on the furnished room. Its racks and loose equipment used to
     // arrive a second or more after the walls, in full view, and the fine
-    // light on its surfaces a little later. The equipment was downloading
-    // beside the room, so this is short. On a slow connection it is not
-    // allowed to become long: the room is complete enough to fly through.
+    // light on its surfaces a little later. On a fast connection the
+    // equipment was downloading beside the room, so this is short, and
+    // three seconds at most. On a slow one it has only now been asked
+    // for: the room is complete enough to fly through, has been waited
+    // for long enough already, and opens at once as it always did.
     const furnished=this.interior.furnish(id,detail,this.graphics.values.lighting>0,performance.now())
       .catch(error=>console.warn('Cabin detail deferred',error))
-    await Promise.race([furnished,new Promise(resolve=>setTimeout(resolve,3000))])
+    if(swiftLink())await Promise.race([furnished,new Promise(resolve=>setTimeout(resolve,3000))])
   }
   resize=()=>{
     this.keepPacing()

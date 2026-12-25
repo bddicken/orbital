@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {Group,MeshBasicMaterial,PerspectiveCamera,Scene,Texture,Vector3} from 'three'
-import {CabinFittings,expectFittings,fitted} from '../src/station/fittings'
+import {CabinFittings,expectFittings,fitted,swiftLink} from '../src/station/fittings'
 import {modules,type RoomId} from '../src/station/layout'
 import {Interior} from '../src/station/interior'
 import {Hull} from '../src/flight/collision'
@@ -163,4 +163,21 @@ test('the room beyond a hatch changes once, from its shell to the furnished cabi
     assert.ok(low.cabins.get('quest')!.visible)
     assert.ok(!low.scene.getObjectByName('quest distant')!.visible)
   }finally{files.restore()}
+})
+
+test('only a fast connection fetches the fittings beside their room',()=>{
+  const file=(megabytes:number,seconds:number,from=100)=>(
+    {encodedBodySize:megabytes*1048576,responseStart:from,responseEnd:from+seconds*1000})
+  // Nothing large has arrived yet, or everything came from the cache.
+  assert.ok(swiftLink([]))
+  assert.ok(swiftLink([file(.2,3)]))
+  assert.ok(swiftLink([file(12,.01),file(6,.004)]))
+  // Twenty-five megabits a second: the room first.
+  assert.ok(!swiftLink([file(12,3.9),file(20,6.4),file(6.8,2.2)]))
+  // A hundred, and the two together cost a fraction of a second.
+  assert.ok(swiftLink([file(12,.96),file(20,1.6),file(6.8,.55)]))
+  // The latest files decide, not a slow start half an hour ago.
+  assert.ok(swiftLink([...Array.from({length:6},()=>file(8,4)),...Array.from({length:7},()=>file(8,.4))]))
+  // A response with no body time, such as one still arriving, is not a measurement.
+  assert.ok(swiftLink([{encodedBodySize:9e6,responseStart:50,responseEnd:0}]))
 })

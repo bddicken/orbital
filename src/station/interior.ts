@@ -516,7 +516,11 @@ export class Interior {
   }
   showCabins(visible:ReadonlySet<RoomId>){
     // Keep the distant shell in the hatch until its replacement can draw.
-    for(const [id,model] of this.cabins)model.visible=visible.has(id)&&this.presentable(id)
+    for(const [id,model] of this.cabins){
+      const seen=visible.has(id)
+      model.visible=seen&&this.presentable(id)
+      this.fittings?.hold(id,seen&&!model.visible&&this.ready(id))
+    }
     for(const [id,entry] of this.preparing)if(entry.model)entry.model.visible=visible.has(id)
     for(const [id,model] of this.distance)model.visible=visible.has(id)&&!this.presentable(id)&&!this.preparing.get(id)?.model
   }
