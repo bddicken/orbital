@@ -360,9 +360,15 @@ export class Simulation {
   // a second. Link them in the background once the visitor is outside.
   private visorWarm?:Promise<void>
   private warmVisor(){
-    if(this.optics.active)return
     const {scene}=this.exterior
-    return this.visorWarm??=this.programs.stream(scene,scene,true).catch(()=>{})
+    // Its faces have their own format and sample count, and the GPU builds
+    // a pipeline for each program the first time one is drawn into them:
+    // over a second with the figure already on screen. Send the station
+    // through a small target of that kind instead, a material at a time,
+    // leaving the frames in between most of the GPU.
+    const spare=()=>new Promise<void>(resolve=>setTimeout(resolve,this.waiting?0:Math.min(160,2*this.pipelines.last)))
+    return this.visorWarm??=(this.optics.active?Promise.resolve():this.programs.stream(scene,scene,true))
+      .then(()=>this.pipelines.prepare(scene,scene,0,false,spare)).catch(()=>{})
   }
   private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig,prop=false){
     // A large buffer or character texture can flush the GPU queue even
