@@ -41,7 +41,7 @@ export class Aurora {
   private next=0
   private changed=0
   private pole=-1
-  private sky=new Scene()
+  readonly sky=new Scene()
   private target:WebGLRenderTarget
   private material:ShaderMaterial
   private colors=new Uint8Array(2*columns*rows)

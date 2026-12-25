@@ -1,6 +1,6 @@
 import {
   Box3,Euler,Frustum,Group,MathUtils,Matrix4,Mesh,MeshBasicMaterial,MeshStandardMaterial,Quaternion,Ray,Sphere,Vector3,
-  type Material,type Object3D,type PerspectiveCamera,type Scene,type WebGLRenderer,
+  type Material,type Object3D,type PerspectiveCamera,
 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -326,6 +326,15 @@ export class Keepsakes {
   find(id:string){return this.all.find(k=>k.egg.id===id)}
   present(k:Keepsake,when:number){return !k.egg.seasonal||festive(when)}
 
+  // Start the small models while their room downloads. A failed prop is
+  // optional and must not delay entering the room.
+  prefetch(room:RoomId,when:number){
+    const now=performance.now()
+    for(const k of this.all){
+      if(k.room!==room||k.ready||!this.present(k,when)||(this.failed.get(k)??0)>now)continue
+      void this.load(k)
+    }
+  }
   private material(key:string,k:Keepsake):Material{
     if(key==='glow'){
       const glow=new MeshBasicMaterial({vertexColors:true})
@@ -356,14 +365,15 @@ export class Keepsakes {
     if(running)return running
     const task=(async()=>{
       const {lightVolumes,lighting}=this.interior
-      if(k.room)k.light=new KeepsakeLight(lightVolumes,lighting)
       if(k.egg.model==='water'){
-        k.water=new WaterBall(.047,lighting)
+        if(!k.room)throw Error('Water needs a cabin')
+        k.water=await WaterBall.load(.047,lighting,modules[k.room])
         k.root.add(k.water.mesh)
         k.bounds.setFromCenterAndSize(v.setScalar(0),new Vector3(.1,.1,.1))
         k.measure()
       }else{
         const {scene}=await loader.loadAsync('./interior/keepsakes/'+k.egg.model+'.glb')
+        if(k.room)k.light=new KeepsakeLight(lightVolumes,lighting)
         const materials=new Map<string,Material>()
         for(const node of [...scene.children]){
           const pivot=node.userData.pivot as number[]|undefined
@@ -403,6 +413,8 @@ export class Keepsakes {
       }
       k.dress()
       k.loose=loose.has(k.egg.id)
+      // Link custom film, fabric and glass before a turn can reveal them.
+      if(k.room)await this.interior.prepareProp(k.root,k.room)
       k.ready=true
       k.state.arcv=0
       this.interior.invalidate?.()
@@ -421,7 +433,7 @@ export class Keepsakes {
     return true
   }
   /** Bring everything in this room, and in the rooms you can see from it. */
-  update(renderer:WebGLRenderer,scene:Scene,inside:boolean,room:RoomId,camera:Vector3,when:number,now:number){
+  update(inside:boolean,room:RoomId,camera:Vector3,when:number,now:number){
     const dt=clamp((now-this.last)*.001,0,.05)
     this.last=now
     if(this.room!==room){
@@ -433,7 +445,6 @@ export class Keepsakes {
           k.state.seen=k.state.rise=0
           k.settle(k.spot+1)
         }
-        if(k.room!==room)k.water?.release()
       }
     }
     const near=inside?new Set([room,...modules[room].openings.map(o=>o.destination.id)]):undefined
@@ -462,10 +473,7 @@ export class Keepsakes {
       k.root.updateMatrixWorld(true)
       // Never fill the view with the inside of a gorilla.
       k.root.visible=k.radius<.3||!k.room||local.distanceTo(k.root.position)>.34
-      if(k.room){
-        k.light!.update(k.world(origin),k.room,now)
-        if(k.water&&k.room===room&&inside&&scene.environment&&this.interior.cabins.get(room)?.visible)k.water.capture(renderer,scene)
-      }
+      if(k.room)k.light?.update(k.world(origin),k.room,now)
     }
   }
   /** How soon the cabin has to be drawn again for the props in view.

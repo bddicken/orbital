@@ -179,7 +179,7 @@ export class Simulation {
     this.interior=new Interior(this.exterior.scene.environment!)
     this.programs=new CabinPrograms(renderer,this.camera)
     this.pipelines=new CabinPipelines(renderer,this.camera,()=>this.waiting,this.optics)
-    this.interior.prepare=(group,source)=>this.prepareCabin(group,source)
+    this.interior.prepare=(group,source,prop)=>this.prepareCabin(group,source,prop)
     this.interior.invalidate=()=>this.refresh.invalidate()
     this.pilot.quarters=this.interior.quarters
     this.cabinStream=new CabinStream(this.interior,this.pilot.fixtures,text=>this.announcements(text),
@@ -256,7 +256,7 @@ export class Simulation {
       this.pilot.hull.prepare(this.exterior.meshes),this.suit.init(),
     ]).then(()=>{})
   }
-  private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig){
+  private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig,prop=false){
     // A large buffer or character texture can flush the GPU queue even
     // during background loading. Give a turn first use of the queue. Bound
     // the total pause for each asset, and never hold up a requested trip.
@@ -266,7 +266,7 @@ export class Simulation {
     let held=0
     const yieldToTurn=async()=>{
       let start=performance.now()
-      const delay=cabin&&!this.pipelines.busy?860:7600
+      const delay=prop||cabin&&!this.pipelines.busy?860:7600
       while(held<delay&&this.mode==='inside'&&!this.waiting&&(this.pilot.traveling||this.refresh.turning(this.last))){
         await new Promise(resolve=>setTimeout(resolve,32))
         const now=performance.now()
@@ -274,7 +274,9 @@ export class Simulation {
         start=now
       }
     }
-    if(source&&!cabin)await yieldToTurn()
+    // Small discoveries can link while turning. Their uploads still
+    // wait for a quiet moment, like the room they belong to.
+    if(source&&!cabin&&!prop)await yieldToTurn()
     this.interior.lighting.panels.enable(this.graphics.values.lighting===2)
     const visor=typeof source==='string'&&this.interior.needsVisor(source)
     const reflected=visor||!!this.windowSetup&&(source==='cupola'||source==='tranquility')
@@ -335,6 +337,7 @@ export class Simulation {
           }).then(()=>this.pipelines.station(scene)):
           this.programs.prepare(station,scene,false),
         this.programs.prepare(this.space.scene,undefined,false),
+        this.programs.prepare(this.space.aurora.sky,undefined,true),
       ])),
     ]).then(()=>{}).catch(error=>{
       this.cabinSetup=undefined
@@ -362,7 +365,9 @@ export class Simulation {
   }
   private async prepareInterior(id:RoomId,windowView:boolean){
     this.interior.workstations??=new Workstations(this.orbit,this.track,this.limited,this.optics.canvasSamples)
-    await Promise.all([this.setupCabin(),this.cabinStream.require(id),
+    const setup=this.setupCabin()
+    this.discovery.keepsakes.prefetch(id,this.frame.when)
+    await Promise.all([setup,this.cabinStream.require(id),
       this.graphics.values.windows||windowView?this.setupWindows():undefined])
   }
   resize=()=>{

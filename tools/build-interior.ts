@@ -14,6 +14,7 @@ import {sections} from './interior/sections'
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {cabins,modules,type RoomId} from '../src/station/layout'
+import {eggs} from '../src/discovery/eggs'
 import {Build} from './interior/mesh'
 import type {Motion} from '../src/station/mechanisms'
 import {cabin} from './interior/racks'
@@ -193,6 +194,11 @@ if(process.argv.includes('--prepare'))process.exit(0)
 if(!fast&&!process.argv.includes('--reuse-light')){
   execFileSync(process.env.PYTHON||'.work/venv/bin/python',['tools/interior/lighting.py',
     ...(rebake?['--rebake']:[]),...prepared.keys()],{stdio:'inherit'})
+}
+const drop=eggs.find(egg=>egg.model==='water')?.spots[0]
+if(!fast&&drop?.room&&prepared.has(drop.room)){
+  execFileSync(process.env.PYTHON||'.work/venv/bin/python',['tools/interior/probes.py',
+    folder+drop.room+'.bin',output+'light/water.webp',...drop.at.map(String)],{stdio:'inherit'})
 }
 if(signals.size)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
   ['tools/interior/signal_light.py',...(rebake?['--rebake']:[]),...signals],{stdio:'inherit'})
