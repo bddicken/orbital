@@ -11,6 +11,10 @@
 // MOBILE=1 emulates a coarse pointer, viewport and compact assets on the host
 // GPU. Camera turns use the same scripted input on both browser engines.
 // MOBILE=1 BROWSER=webkit FRAMES=90 npm run bench:render -- hatch/tranquility/cupola
+// MOUSE_HZ drives a steady Chromium mouse drag at the requested input
+// rate for FRAMES/60 seconds. speedVariationPct is the standard deviation
+// of angular speed as a percentage of its mean during the steady portion.
+// BENCH_BUILD=1 QUALITY=low MOUSE_HZ=90 SETTLE_MS=3500 FRAMES=129 npm run bench:render -- destiny destiny kibo
 // TOUCH=1 on Chromium drives the real pointer handlers with horizontal
 // swipes. FRAMES selects the number of moves, independent of callback count.
 // MOBILE=1 TOUCH=1 FRAMES=48 IMMEDIATE=1 GLIDE=1 npm run bench:render -- hatch/unity/quest hatch/harmony/kibo
@@ -74,6 +78,7 @@ const base=offline?'http://localhost/':process.env.ORBITAL_URL??'http://localhos
 const origin=new URL(base).origin
 const mobile=process.env.MOBILE==='1'
 const touch=process.env.TOUCH==='1'
+const mouseHz=Number(process.env.MOUSE_HZ??0)
 const engine=process.env.BROWSER??'chromium'
 assert.ok(['chromium','webkit'].includes(engine),'BROWSER must be chromium or webkit')
 const preset=process.env.QUALITY??(mobile?'low':'medium')
@@ -94,7 +99,7 @@ const roomDelay=Number(process.env.ROOM_DELAY_MS??0)
 const settle=Number(process.env.SETTLE_MS??0)
 const viewport={width:Number(process.env.WIDTH??(mobile?844:1512)),height:Number(process.env.HEIGHT??(mobile?390:982))}
 const deviceScaleFactor=Number(process.env.DPR??(mobile?3:2))
-const views=process.argv.length>2?process.argv.slice(2):['orbit','eva/truss','kibo','cupola','window/worf','destiny']
+const views=process.argv.length>2?process.argv.slice(2):mouseHz?['destiny','kibo','unity']:['orbit','eva/truss','kibo','cupola','window/worf','destiny']
 assert.equal(typeof quality,'string','QUALITY must be low, medium, high, or fixed')
 assert.ok(Number.isInteger(frames)&&frames>=30,'Use at least 30 frames')
 assert.ok(Number.isFinite(rate)&&rate>=0&&rate<=600,'RATE must be between 0 and 600')
@@ -105,6 +110,9 @@ assert.ok(cpu===1||engine==='chromium','CPU_RATE requires Chromium')
 assert.ok(!memory||engine==='chromium','MEMORY requires Chromium')
 assert.ok(Number.isFinite(roomDelay)&&roomDelay>=0,'ROOM_DELAY_MS must be a nonnegative number')
 assert.ok(!glide||views.some(v=>v.startsWith('hatch/')),'GLIDE requires a hatch route')
+assert.ok(Number.isFinite(mouseHz)&&mouseHz>=0,'MOUSE_HZ must be a nonnegative number')
+assert.ok(!mouseHz||!mobile&&engine==='chromium'&&views.every(v=>!['orbit','eva'].includes(v.split('/')[0])),
+  'MOUSE_HZ requires desktop Chromium and interior views')
 assert.ok(!touch||mobile&&engine==='chromium'&&views.every(v=>v.startsWith('hatch/')),
   'TOUCH requires MOBILE=1, Chromium and hatch routes')
 assert.ok(Object.values(viewport).every(v=>Number.isInteger(v)&&v>0)&&Number.isFinite(deviceScaleFactor)&&deviceScaleFactor>0,'Invalid display size')
@@ -119,7 +127,7 @@ try{
     if(message.type()==='error'&&!/Failed to load resource|CORS policy|blocked by access|Fetch API cannot load/i.test(line))
       errors.push(line)
     // A missing crew member or cabin can make a broken run look faster.
-    if(message.type()==='warning'&&/^(Crew unavailable|Neighbouring cabin unavailable|Cabin detail unavailable|Shader preparation unavailable|.*upload deferred)/.test(line))
+    if(message.type()==='warning'&&/^(Crew unavailable|Keepsake unavailable|Neighbouring cabin unavailable|Cabin detail unavailable|Shader preparation unavailable|.*upload deferred)/.test(line))
       errors.push(line)
   })
   await page.route(/^https?:/,async route=>{
@@ -152,9 +160,9 @@ try{
   assert.equal(hardware.quality,quality)
   if(mobile)assert.ok(hardware.limited,'The touch configuration must exercise compact assets')
   for(const [key,value] of Object.entries(graphics))assert.equal(hardware.graphics[key],value,'Unsupported setting '+key)
-  const session=cpu>1||memory||touch?await page.context().newCDPSession(page):undefined
+  const session=cpu>1||memory||touch||mouseHz?await page.context().newCDPSession(page):undefined
   if(cpu>1)await session.send('Emulation.setCPUThrottlingRate',{rate:cpu})
-  if(touch)await page.exposeFunction('swipeAcrossHatch',async({x,y,width,strokes})=>{
+  if(touch)await page.exposeFunction('dragAcrossCabin',async({x,y,width,strokes})=>{
     const send=(type,offset=0)=>session.send('Input.dispatchTouchEvent',{type,
       touchPoints:type==='touchEnd'?[]:[{x:x-offset,y,id:1,radiusX:4,radiusY:4,force:.4}],
     })
@@ -166,12 +174,33 @@ try{
       await send('touchEnd')
     }
   })
-  console.log({engine,browser:browser.version(),mobile,touch,offline,preset,...hardware,viewport,deviceScaleFactor,
+  if(mouseHz)await page.exposeFunction('dragAcrossCabin',async({x,y,width})=>{
+    const send=(type,offset=0,at=performance.now())=>session.send('Input.dispatchMouseEvent',{
+      type,x:Math.round(x-offset),y,button:'left',buttons:type==='mouseReleased'?0:1,
+      timestamp:(performance.timeOrigin+at)/1000,clickCount:type==='mouseMoved'?0:1,
+    })
+    await send('mousePressed')
+    // Pace independently of display callbacks. If a timer wakes late,
+    // follow the actual clock so the drag still has constant speed.
+    const start=performance.now(),duration=frames*1000/60,events=[]
+    const period=1000/mouseHz
+    for(let next=period;;next+=period){
+      const wait=Math.min(next,duration)-(performance.now()-start)
+      if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait))
+      const at=performance.now(),t=at-start
+      events.push(send('mouseMoved',width*Math.min(1,t/duration),at))
+      if(t>=duration)break
+      if(t>=next+period)next=t
+    }
+    await Promise.all(events)
+    await send('mouseReleased',width)
+  })
+  console.log({engine,browser:browser.version(),mobile,touch,mouseHz,offline,preset,...hardware,viewport,deviceScaleFactor,
     frames,rate,pan,turn,immediate,settle,glide,gpuQueue,roomDelay,cpu,memory:natural?'natural':memory})
   if(/swiftshader|llvmpipe/i.test(hardware.gpu))console.warn('Software rendering detected')
   const results=[]
   for(const view of views){
-    const result=await page.evaluate(async({view,frames,rate,pan,turn,touch,immediate,settle,glide,gpuQueue,initialScale})=>{
+    const result=await page.evaluate(async({view,frames,rate,pan,turn,touch,mouseHz,immediate,settle,glide,gpuQueue,initialScale})=>{
       const s=window.sim,r=s.renderer,epoch=Date.parse('2026-12-24T06:13:00Z')
       const hatch=view.startsWith('hatch/')
       const destination=hatch?view.split('/')[1]:view
@@ -245,43 +274,52 @@ try{
       // Count actual links, including background submissions between ticks.
       const link=gl.linkProgram
       let drawn=0,links=0,syncLinks=0,calls=0,triangles=0
-      const swipe={}
+      const swipe={},drag=touch||mouseHz>0,speeds=[]
+      const previous=s.camera.quaternion.clone()
+      let started=0,expected=180
       let swiping=false,lastMove=0,moves=0,lag=0,failure
       const move=e=>{
-        if(e.pointerType!=='touch')return
+        if(e.pointerType!==(touch?'touch':'mouse')||!e.buttons)return
+        if(!started)started=e.timeStamp
         if(!lastMove)lastMove=e.timeStamp
         moves++
       }
       const facing=s.camera.quaternion.clone()
-      if(touch){
-        const gain=Math.min(1.5,Math.max(1,600/Math.min(innerWidth,innerHeight)))
+      if(drag){
+        const gain=touch?Math.min(1.5,Math.max(1,600/Math.min(innerWidth,innerHeight))):1
         const distance=Math.PI*s.pilot.zoom/(.0031*s.controls.sensitivity*gain)
-        const strokes=Math.ceil(distance/(innerWidth*.8)),width=distance/strokes
+        const strokes=touch?Math.ceil(distance/(innerWidth*.8)):1,width=Math.min(innerWidth*.8,distance/strokes)
+        expected*=width*strokes/distance
         const x=(innerWidth+width)/2
         const y=[.38,.3,.42,.24,.5,.18].map(v=>v*innerHeight)
           .find(v=>document.elementFromPoint(x,v)===r.domElement)
-        if(!y||width<=8||frames<2*strokes)throw Error('No room for a touch turn in '+view)
+        if(!y||width<=8||frames<2*strokes)throw Error('No room for a drag in '+view)
         r.domElement.addEventListener('pointermove',move)
         swiping=true
-        window.swipeAcrossHatch({x,y,width,strokes})
+        window.dragAcrossCabin({x,y,width,strokes})
           .catch(error=>{failure=error}).finally(()=>{swiping=false})
       }
       gl.linkProgram=function(program){links++;return link.call(gl,program)}
       let follow=0
-      for(let i=0;touch?swiping||follow++<2:i<frames;i++){
+      for(let i=0;drag?swiping||follow++<2:i<frames;i++){
         if(failure)throw failure
-        if(touch&&elapsed>60000)throw Error('Timed out swiping in '+view)
+        if(drag&&elapsed>60000)throw Error('Timed out swiping in '+view)
         const now=await tick(),start=performance.now(),dt=now-last
         arrivals.push(start-wall)
         wall=start
         elapsed+=dt
-        if(!touch&&view!=='orbit'){
+        if(!drag&&view!=='orbit'){
           if(hatch||turn)s.controls.look.x=(hatch?1:2)*Math.PI*s.pilot.zoom/(.0031*s.controls.sensitivity*frames)
           else if(pan)s.controls.look.x=pan*Math.cos(elapsed*.0038)*Math.min(3,dt*.06)
         }
         const before=links
         s.loop(now)
         syncLinks+=links-before
+        if(mouseHz){
+          const t=now-started
+          if(started&&dt>0&&t>300&&t<frames*1000/60-90)speeds.push(previous.angleTo(s.camera.quaternion)/dt)
+          previous.copy(s.camera.quaternion)
+        }
         if(r.info.render.calls){
           draws.push(start-lastDraw)
           lastDraw=start
@@ -303,10 +341,16 @@ try{
         last=now
       }
       gl.linkProgram=link
-      if(touch){
+      if(drag){
         r.domElement.removeEventListener('pointermove',move)
         const degrees=Math.round(facing.angleTo(s.camera.quaternion)*180/Math.PI)
-        if(moves<10||degrees<145)throw Error('Swipe did not turn toward '+view+' ('+moves+' moves, '+degrees+'°)')
+        if(moves<10||degrees<expected*.8)throw Error('Swipe did not turn toward '+view+' ('+moves+' moves, '+degrees+'°)')
+        if(mouseHz){
+          const mean=speeds.reduce((sum,x)=>sum+x,0)/speeds.length
+          if(!(mean>0))throw Error('Too few samples to measure a steady drag in '+view)
+          const variance=speeds.reduce((sum,x)=>sum+(x/mean-1)**2,0)/speeds.length
+          swipe.speedVariationPct=Number((100*Math.sqrt(variance)).toFixed(2))
+        }
         Object.assign(swipe,{moves,degrees,maxInputToDrawMs:Number(lag.toFixed(1))})
       }
       const crossing={}
@@ -368,7 +412,7 @@ try{
         drawOver100:draws.filter(t=>t>100).length,
         ...(gpuQueue?{gpuSamples:completed.length,gpuByP50Ms:percentile(.5,completed),gpuByP95Ms:percentile(.95,completed)}:{}),
         wallMaxMs:percentile(1,arrivals),over100ms:arrivals.filter(t=>t>100).length,...swipe,...crossing}
-    },{view,frames,rate,pan,turn,touch,immediate,settle,glide,gpuQueue,initialScale:hardware.initialScale})
+    },{view,frames,rate,pan,turn,touch,mouseHz,immediate,settle,glide,gpuQueue,initialScale:hardware.initialScale})
     if(memory){
       await session.send('HeapProfiler.collectGarbage')
       const {backingStorageSize}=await session.send('Runtime.getHeapUsage')

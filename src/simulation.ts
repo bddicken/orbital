@@ -985,7 +985,7 @@ export class Simulation {
       }
       if(inside)this.crew.advance(this.interior,pilot,now,this.limited,
         !this.capture&&!this.waiting&&this.refresh.betweenDraws(now))
-      pilot.tick(controls,dt,frame)
+      pilot.tick(controls,dt,frame,now)
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
         this.announcements('End of pass · Free view')
       this.project((inside?76:this.avatar.active?65.7:73)+Math.max(0,1-camera.aspect)*21,pilot.zoom,eva?.046:.021)

@@ -1,4 +1,5 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
+import {LookMotion} from './look-motion'
 import { accessible, locate, modules, poiskPorts, transitAt, tunnelOwner, findPath, bodyRadius, type Opening, type RoomId, type XYZ } from '../station/layout'
 import type {QuarterDoor,Quarters} from '../station/quarters'
 import {hatchX,hatchY} from '../station/berths'
@@ -59,6 +60,7 @@ interface Transit {
 export class Pilot {
   position=new Vector3()
   velocity=new Vector3()
+  private motion=new LookMotion()
   attitude=new Quaternion()
   target=new Quaternion()
   readonly hull=new Hull()
@@ -270,6 +272,7 @@ export class Pilot {
     this.zoom=this.zoomTarget=1
   }
   stop(){
+    this.motion.reset()
     this.hatchGuide.reset()
     this.coast=0
     this.grip=undefined
@@ -281,6 +284,7 @@ export class Pilot {
     this.rollSpeed=0
   }
   level(){
+    this.motion.reset()
     this.tracking=undefined
     if(this.ride){ this.ride.resetLook();return }
     const next=this.forward
@@ -539,10 +543,12 @@ export class Pilot {
       }
     }
   }
-  tick(c:Controls,dt:number,frame?:OrbitFrame){
+  tick(c:Controls,dt:number,frame?:OrbitFrame,now=0){
     if(this.inside)this.quarters?.update(dt,this.position,this.fixtures.get('harmony'))
-    const dx=c.look.x*-.0031*c.sensitivity/this.zoom+dt*1.23*(c.key('ArrowLeft')-c.key('ArrowRight'))
-    const dy=c.look.y*-.0031*c.sensitivity/this.zoom+dt*1.23*(c.key('ArrowUp')-c.key('ArrowDown'))
+    const yaw=c.key('ArrowLeft')-c.key('ArrowRight')
+    const pitch=c.key('ArrowUp')-c.key('ArrowDown')
+    const dx=c.look.x*-.0031*c.sensitivity/this.zoom+dt*1.23*yaw
+    const dy=c.look.y*-.0031*c.sensitivity/this.zoom+dt*1.23*pitch
     const roll=c.key('KeyQ')-c.key('KeyE')
     const horizontal=c.key('KeyD')-c.key('KeyA')+c.stick.x
     const vertical=c.key('Space')-c.key('ControlLeft','ControlRight','KeyC')
@@ -568,7 +574,8 @@ export class Pilot {
       .multiply(rot.setFromAxisAngle(xAxis,dy))
       .multiply(rot.setFromAxisAngle(zAxis,this.rollSpeed*dt+(c.twist||0))).normalize()
     if(this.grip&&!horizontal&&!vertical&&!axial)this.grip.limitLook(this.target,this.attitude)
-    this.attitude.slerp(this.target,1-Math.exp(-23*dt))
+    const drag=this.inside&&now>0&&!this.grip&&!yaw&&!pitch&&!roll&&!c.twist
+    this.motion.follow(this.attitude,this.target,dt,now,drag?c:undefined)
     if(horizontal||vertical||axial){
       if(this.grip)this.velocity.copy(this.grip.velocity)
       this.grip=undefined

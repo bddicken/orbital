@@ -23,6 +23,10 @@ export class Controls {
   readonly cursor=new Vector2()
   hovering=false
   readonly look=new Vector2()
+  /** Time of the last look event in this batch and the previous one,
+   * on the same clock as requestAnimationFrame. Zero means no event. */
+  lookTime=0
+  priorLookTime=0
   readonly pan=new Vector2()
   readonly stick=new Vector2()
   /** Pushing the stick past its ring asks for extra speed. */
@@ -113,6 +117,7 @@ export class Controls {
         // A small screen leaves little room to turn. Give a thumb the
         // same reach a mouse has, without changing the orbit camera.
         const gain=touch.finger&&this.mode!=='orbit'?Math.min(1.5,Math.max(1,600/Math.min(innerWidth,innerHeight))):1
+        if(target===this.look)this.lookTime=e.timeStamp
         target.x+=dx*gain
         target.y+=dy*gain*(this.invertY?-1:1)
       }
@@ -141,6 +146,7 @@ export class Controls {
       document.addEventListener(type,e=>e.preventDefault(),{passive:false})
     document.addEventListener('mousemove',e=>{
       if(this.enabled&&document.pointerLockElement===canvas){
+        this.lookTime=e.timeStamp
         this.look.x+=e.movementX
         this.look.y+=e.movementY*(this.invertY?-1:1)
         this.onActivity()
@@ -170,6 +176,8 @@ export class Controls {
   /** Start measuring a pinch from wherever the two fingers are now. */
   private pair(){
     const fingers=this.looking()
+    // Start a fresh drag even if the other thumb stayed on the stick.
+    if(fingers.length)this.priorLookTime=0
     this.turned=0
     this.turning=false
     if(fingers.length<2)return
@@ -238,6 +246,8 @@ export class Controls {
   }
   key(...keys:string[]){return keys.some(key=>this.down.has(key))?1:0}
   afterFrame(){
+    if(this.lookTime)this.priorLookTime=this.lookTime
+    this.lookTime=0
     this.look.set(0,0)
     this.pan.set(0,0)
     this.zoom=0
@@ -250,5 +260,6 @@ export class Controls {
     this.turning=false
     this.release()
     this.afterFrame()
+    this.priorLookTime=0
   }
 }
