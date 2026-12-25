@@ -1090,7 +1090,9 @@ export class Simulation {
     if(!this.pacing.gate(now)&&!this.snap&&this.last&&!this.capture)return
     hurryUploads(this.waiting)
     const start=performance.now()
-    this.gpuClock.begin()
+    // adapt() discards idle samples. Avoid sending empty timer queries
+    // to the GPU on every tick while the room is resting.
+    if(!this.resting)this.gpuClock.begin()
     try{this.step(now)}
     finally{
       this.gpuClock.end()
