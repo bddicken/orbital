@@ -1,19 +1,24 @@
 import {
   Color,CubeCamera,DepthTexture,HalfFloatType,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,PerspectiveCamera,
   UnsignedByteType,UnsignedIntType,Vector3,WebGLCoordinateSystem,WebGLCubeRenderTarget,WebGLRenderTarget,
-  type Camera,type WebGLRenderer,
+  type Camera,type ColorSpace,type Texture,type WebGLRenderer,
 } from 'three'
+import {FeedTarget} from './feed-target'
 import type {Spacewalker} from '../crew/emu'
 import type {Exterior} from '../station/exterior'
 import glass from './visor.glsl?raw'
 
 const sight=new Vector3(),clear=new Color()
 
+/** The sample count of the target the main view is drawn into, and for
+ * the canvas the colour space it is shown in. */
+export type MainView={samples:number;display?:ColorSpace}
+
 /** A probe is only needed when the gold shield faces the observer.
  * Reprojecting into an Earth disc and a local cubemap keeps the cost of
  * refraction, weather and the planet's terrain independent of face count. */
 export class Visor {
-  private target:WebGLCubeRenderTarget
+  private target!:WebGLCubeRenderTarget
   private cube:CubeCamera
   private gain={value:1}
   private last=Number.NEGATIVE_INFINITY
@@ -35,18 +40,14 @@ export class Visor {
   // view's format and sample count instead, where those pipelines already
   // exist, and copy the result across.
   private stage?:WebGLRenderTarget
-  constructor(private body:Spacewalker,private exterior:Exterior,renderer:WebGLRenderer,limited:boolean,samples?:number){
-    const size=limited?144:256
-    this.target=new WebGLCubeRenderTarget(size,{
-      type:renderer.extensions.has('EXT_color_buffer_float')?HalfFloatType:UnsignedByteType,
-      minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter,generateMipmaps:true,
-    })
-    if(samples!==undefined&&renderer.extensions.has('EXT_color_buffer_float')){
-      this.stage=new WebGLRenderTarget(size,size,{type:HalfFloatType,depthTexture:new DepthTexture(size,size,UnsignedIntType),samples})
-      // Nothing is drawn into the cube itself any more. Create it now.
-      renderer.initRenderTarget(this.target)
-    }
-    this.target.texture.name='EVVA surroundings'
+  private kind=''
+  private size:number
+  private float:boolean
+  private surroundings:{value:Texture|null}={value:null}
+  constructor(private body:Spacewalker,private exterior:Exterior,renderer:WebGLRenderer,limited:boolean,like?:MainView){
+    this.size=limited?144:256
+    this.float=renderer.extensions.has('EXT_color_buffer_float')
+    this.match(renderer,like)
     // Project from inside the clear bubble, beyond its own rim but close
     // enough to see the hands and chest unit in the lower half.
     this.cube=new CubeCamera(.249,182,this.target)
@@ -57,7 +58,7 @@ export class Visor {
     m.customProgramCacheKey=()=> 'EMU gold outer shield'
     m.onBeforeCompile=(shader,renderer)=>{
       setup.call(m,shader,renderer)
-      shader.uniforms.uLocalScene={value:this.target.texture}
+      shader.uniforms.uLocalScene=this.surroundings
       shader.uniforms.uOrbitalDisc={value:exterior.earthshine}
       shader.uniforms.uVisorGain=this.gain
       shader.fragmentShader=shader.fragmentShader
@@ -70,6 +71,28 @@ export class Visor {
   }
 
   reset(){this.last=-Infinity;this.age=0;this.filling=0}
+  /** Follow the main view when a setting moves it between the canvas and
+   * an HDR target. Without `like` the faces are drawn into the cube. */
+  match(renderer:WebGLRenderer,like?:MainView){
+    const kind=like?like.samples+' '+(like.display??'linear'):'cube'
+    if(kind===this.kind)return
+    this.kind=kind
+    this.stage?.dispose()
+    this.target?.dispose()
+    const {size}=this,display=like?.display
+    // The canvas holds eight bits. Copying needs the cube to hold the same.
+    this.target=new WebGLCubeRenderTarget(size,{
+      type:this.float&&display===undefined?HalfFloatType:UnsignedByteType,
+      minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter,generateMipmaps:true,
+    })
+    this.target.texture.name='EVVA surroundings'
+    this.surroundings.value=this.target.texture
+    this.stage=!like?undefined:display!==undefined?new FeedTarget(size,size,like.samples,display):
+      this.float?new WebGLRenderTarget(size,size,{type:HalfFloatType,depthTexture:new DepthTexture(size,size,UnsignedIntType),samples:like.samples}):undefined
+    // Nothing is drawn into the cube itself then. Create it now.
+    if(this.stage)renderer.initRenderTarget(this.target)
+    this.reset()
+  }
   private handle(renderer:WebGLRenderer){
     return (renderer.properties.get(this.target.texture) as {__webglTexture?:WebGLTexture}).__webglTexture
   }

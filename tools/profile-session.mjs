@@ -177,9 +177,12 @@ function install(){
     const s=window.sim,r=s.renderer,gl=r.getContext()
     let current
     const direct=r.renderBufferDirect
+    // Three also sends buffers and images while it sorts a scene, before
+    // any of its draws. Name a part only while that part is being drawn.
     r.renderBufferDirect=function(camera,scene,geometry,material,object,group){
       current={material,object}
-      return direct.call(this,camera,scene,geometry,material,object,group)
+      try{return direct.call(this,camera,scene,geometry,material,object,group)}
+      finally{current=undefined}
     }
     const describe=()=>{
       if(!current)return 'outside a draw'
@@ -357,6 +360,18 @@ const scripts={
   ],
   // Things a first visit rarely reaches: night, the aurora, a visiting
   // ship, the arm, the airlock, a tracked pass and a change of preset.
+  // A change of preset in each kind of view, for the pause it causes.
+  settings:[
+    ['enter destiny',async()=>{await sim.go('destiny');await __p.fly(2500,__p.turn(1.2))}],
+    ['inside to low',async()=>{sim.quality='fast';await __p.fly(4000,__p.turn(1.2))}],
+    ['inside to medium',async()=>{sim.quality='auto';await __p.fly(4000,__p.turn(1.2))}],
+    ['to orbit',async()=>{await sim.go('orbit');await __p.fly(2500,__p.turn(.6))}],
+    ['orbit to low',async()=>{sim.quality='fast';await __p.fly(4000,__p.turn(.6))}],
+    ['orbit to medium',async()=>{sim.quality='auto';await __p.fly(4000,__p.turn(.6))}],
+    ['enter eva/truss',async()=>{await sim.go('eva/truss');await __p.fly(2500,__p.turn(.8))}],
+    ['eva to low',async()=>{sim.quality='fast';await __p.fly(4000,__p.turn(.8))}],
+    ['eva to medium',async()=>{sim.quality='auto';await __p.fly(4000,__p.turn(.8))}],
+  ],
   extras:[
     ['night side',async()=>{
       // Half an orbit on from the default start puts the station in eclipse.
