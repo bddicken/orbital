@@ -48,6 +48,31 @@ test('a steady drag stays steady when input and display rates differ',()=>{
   }
 })
 
+test('integer mouse coordinates and uneven event delivery still give a steady turn',()=>{
+  // Repeat a 90 Hz drag at 470 CSS pixels per second. Alternate long and
+  // short frames and hold back some events for the next browser callback.
+  const motion=new LookMotion(),view=new Quaternion(),target=new Quaternion()
+  let now=1000,next=now+4,prior=0,error=0,samples=0
+  for(let i=0;i<120;i++){
+    const ms=[16,17,17,18,15,17][i%6]
+    now+=ms
+    const cutoff=now-[0,4,2,7,2][i%5]
+    let at=0
+    while(next<=cutoff){
+      at=next
+      next+=1000/90
+    }
+    if(at)target.copy(aim(.0031*Math.round((at-1000)*.47)))
+    const previous=view.clone()
+    motion.follow(view,target,ms*.001,now,{lookTime:at,priorLookTime:prior})
+    if(at)prior=at
+    if(i<25)continue
+    error+=(view.angleTo(previous)/(.0031*.47*ms)-1)**2
+    samples++
+  }
+  assert.ok(Math.sqrt(error/samples)<.03)
+})
+
 test('new drags, keyboard motion and long input gaps take effect immediately',()=>{
   const motion=new LookMotion(),view=new Quaternion()
   const first=(at:number,prior:number)=>{
