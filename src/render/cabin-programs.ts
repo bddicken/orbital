@@ -35,6 +35,25 @@ export class CabinPrograms {
     return this.prepare(root,scene,true)
   }
 
+  // Objects grouped so that each batch holds a few materials. Every link
+  // submitted at once delays the frames drawn while they finish.
+  batches(root:Object3D,size=16){
+    const grouped=new Map<unknown,Object3D[]>()
+    root.traverse(o=>{
+      if(!('material' in o))return
+      const items=grouped.get(o.material)
+      if(items)items.push(o)
+      else grouped.set(o.material,[o])
+    })
+    const groups=[...grouped.values()],batches:Group[]=[]
+    for(let i=0;i<groups.length;i+=size){
+      const objects=groups.slice(i,i+size).flat(),batch=new Group()
+      batch.traverse=visit=>objects.forEach(o=>visit(o))
+      batches.push(batch)
+    }
+    return batches
+  }
+
   // compileAsync waits for links asynchronously, but traverses the model
   // and submits every shader on the calling thread. Limit both submissions
   // and traversal per task while another cabin is on screen.

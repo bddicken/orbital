@@ -1,5 +1,5 @@
 import {DisplaySize} from './render/display-size'
-import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector3,Vector4,WebGLRenderer,type ColorSpace,type Material,type Mesh,type Object3D} from 'three'
+import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector3,Vector4,WebGLRenderer,type ColorSpace,type Material,type Mesh,type Object3D,type Scene} from 'three'
 import {Orbit,FlightTime,type OrbitFrame} from './orbit'
 import {startUpdates} from './data'
 import {Space} from './render/space'
@@ -16,7 +16,7 @@ import {CabinRefresh} from './render/cabin-refresh'
 import {CabinRegion} from './render/cabin-region'
 import {CabinPrograms} from './render/cabin-programs'
 import {CabinPipelines} from './render/cabin-pipelines'
-import {Graphics,cabinDetail,type Quality} from './render/graphics'
+import {Graphics,cabinDetail,type GraphicsSettings,type Quality} from './render/graphics'
 import {Downlink} from './station/downlink'
 import {Exterior} from './station/exterior'
 import {Interior} from './station/interior'
@@ -104,9 +104,17 @@ export class Simulation {
     this.graphics.tune(changes)
     this.applyGraphics(!!changes&&typeof changes==='object'&&'resolution' in changes)
   }
-  private applyGraphics(resize:boolean){
+  private applyGraphics(resize:boolean,linked=false){
     this.refresh.wake()
     const {aa,effects,filtering,lighting,windows}=this.graphics.values
+    // Low draws straight to the canvas, which takes another version of
+    // every material. Keep the current picture while those link.
+    if(!linked&&this.last>0&&!this.graphicsLost&&this.optics.active&&!this.optics.needed(aa,effects)){
+      if(resize)this.resize()
+      void this.linkCanvas()
+      return
+    }
+    this.applied={...this.graphics.values}
     if(windows){
       this.windowSeat=undefined
       if(this.cabinSetup)void this.setupWindows()
@@ -128,6 +136,43 @@ export class Simulation {
     }
     if(this.interior.fittings&&(enhanced!==this.optics.active||fine!==this.optics.fine.on||this.interior.lighting.panels.active!==(lighting>=2)))
       void this.prepareCabin()
+  }
+  private leaving?:Promise<void>
+  private applied?:GraphicsSettings
+  /** The settings on screen. A new choice waits here for its programs. */
+  private get shown(){return this.leaving&&this.applied||this.graphics.values}
+  private linkCanvas(){
+    return this.leaving??=(async()=>{
+      const {optics,exterior,interior,programs}=this,{fine}=optics,{variant}=exterior.nearby.disc
+      const {panels}=interior.lighting
+      // Each batch restores the versions on screen before the next frame.
+      const link=async(root:Object3D,scene:Scene|undefined,offscreen:boolean)=>{
+        for(const batch of programs.batches(root)){
+          if(this.graphicsLost)return
+          const extended=panels.active,finest=fine.mirror.on,disc=variant.on
+          fine.mirror.enable(false)
+          variant.enable(false)
+          if(this.cabinSetup)panels.enable(this.graphics.values.lighting>=2)
+          let ready:Promise<void>
+          try{ready=programs.prepare(batch,scene,offscreen)}
+          finally{
+            if(this.cabinSetup)panels.enable(extended)
+            fine.mirror.enable(finest)
+            variant.enable(disc)
+          }
+          await ready
+        }
+      }
+      // The cabin links after the change when nobody is in it.
+      if(this.mode!=='inside'){await link(exterior.scene,exterior.scene,false);return}
+      await link(interior.depth.parts,interior.scene,false)
+      await link(interior.scene,interior.scene,false)
+      // Visors and dome glass still draw linear cube faces.
+      await link(interior.scene,interior.scene,true)
+    })().finally(()=>{
+      this.leaving=undefined
+      if(!this.graphicsLost)this.applyGraphics(true,true)
+    })
   }
   private linking?:Promise<void>
   // Three retains every version of a material by its key. Submit the
@@ -252,6 +297,7 @@ export class Simulation {
     // Starting at the top made the first seconds of every visit drop
     // frames until the resolution had come down.
     this.automaticScale=this.limited?.94:1.2
+    this.applied={...this.graphics.values}
     this.pacing.adaptive=!this.graphics.values.resolution
     this.resize()
     window.addEventListener('resize',this.resize)
@@ -287,6 +333,9 @@ export class Simulation {
       this.space.earthshine.reset()
       this.reflection?.reset()
       this.panes?.reset()
+      // A change of level may have been waiting for the lost programs.
+      const {aa,effects}=this.graphics.values
+      if(this.optics.active!==this.optics.needed(aa,effects))this.applyGraphics(true,true)
       if(this.mode==='inside'){
         void this.setupCabin().catch(error=>console.warn('Cabin reload deferred',error))
         if(this.graphics.values.windows||this.windowSeat||this.pilot.tracking)void this.setupWindows()
@@ -451,7 +500,7 @@ export class Simulation {
     // Small discoveries can link while turning. Their uploads still
     // wait for a quiet moment, like the room they belong to.
     if(source&&!cabin&&!prop)await yieldToTurn()
-    this.interior.lighting.panels.enable(this.graphics.values.lighting>=2)
+    this.interior.lighting.panels.enable(this.shown.lighting>=2)
     const visor=typeof source==='string'&&this.interior.needsVisor(source)
     const reflected=visor||!!this.windowSetup&&(source==='cupola'||source==='tranquility')
     const output=this.optics.active?this.optics.sampleCount:'canvas'
@@ -854,7 +903,7 @@ export class Simulation {
     controls.afterFrame()
     this.suit.update(pose.outside&&pose.hands>0,camera,pilot,now,dt,pose.hands)
     exterior.details(camera.position)
-    exterior.nearby.update(camera,exterior.sun,this.graphics.values.lighting>0,
+    exterior.nearby.update(camera,exterior.sun,this.shown.lighting>0,
       pose.hands>.5&&this.suit.showHands&&!this.suit.focus,false,this.suit.focus)
     // In the opening both worlds share the same depth buffer. The near
     // lip, the far lip, and the flaps occlude one another from either side.
@@ -1139,7 +1188,7 @@ export class Simulation {
       // full-screen sky. Keep the original lens and an uncached photo path.
       // Keep the sky and station live through a distant hatch. A sliver
       // of a neighbouring window does not need new close-up maps on Low.
-      const nearby=this.graphics.values.detail!==0||view===this.pilot.room.id||area>=.01
+      const nearby=this.shown.detail!==0||view===this.pilot.room.id||area>=.01
       const moving=!!this.pilot.traveling||this.pilot.velocity.lengthSq()>.01
       const stream=this.capture||!!this.pilot.tracking||nearby&&this.refresh.stream(now,camera,moving)
       this.space.render(frame,camera,now,false,!this.capture&&area>.2?'window':undefined,stream)
@@ -1237,7 +1286,7 @@ export class Simulation {
     const walker=eva&&this.avatar.active?this.avatar.outside:undefined
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
     if(!inside)exterior.details(camera.position)
-    const {lighting,detail}=this.graphics.values
+    const {lighting,detail}=this.shown
     exterior.nearby.update(camera,exterior.sun,lighting>0&&(eva||
       mode==='orbit'&&!this.overview.following&&camera.position.length()<70),
       eva&&!walker&&this.suit.showHands&&!this.suit.focus,eva&&!!pilot.ride,this.suit.focus)

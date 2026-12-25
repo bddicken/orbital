@@ -114,11 +114,13 @@ export class Optics {
   get sampleCount(){return this.full.samples}
   shadowScene(rig:CrewRig){return this.crewShadow.model(rig).scene}
   get coverage(){return this.full.texture}
+  /** Whether these settings draw through an intermediate image. */
+  needed(aa:number,effects:number){return this.available&&(effects>0||aa!==this.canvasSamples)}
   /** `fine` adds the Ultra lighting passes. They need the effects. */
   configure(aa:number,effects:number,fine=false){
     // The canvas sample count is fixed at context creation. Use it directly
     // when it already matches and no post-processing was requested.
-    const enabled=this.available&&(effects>0||aa!==this.canvasSamples)
+    const enabled=this.needed(aa,effects)
     const samples=aa>1?aa:0
     if(this.full.samples!==samples||this.enabled&&!enabled){
       this.full.dispose()
