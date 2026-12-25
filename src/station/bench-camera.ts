@@ -71,6 +71,7 @@ function optics(group:Group){
 // Off-axis subfrusta leave the measured plane sharp while the rest of
 // the view falls out of focus. No camera work once the image settles.
 export class BenchCamera implements LabFeed{
+  get views(){return [{scene:this.scene,target:this.lens},{scene:this.develop,target:this.image}]}
   private sample=new PerspectiveCamera(35,ratio,.0011,.36)
   private stamp=reticle()
   private scene:Scene

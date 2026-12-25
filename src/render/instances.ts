@@ -30,8 +30,8 @@ export class InstanceView {
     mesh.onAfterRender=()=>{mesh.count=group.full}
     this.groups.push(group)
   }
-  view(camera:Camera,depth:boolean){
-    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+  view(camera:Camera,depth:boolean,projection=camera.projectionMatrix){
+    clip.multiplyMatrices(projection,camera.matrixWorldInverse)
     for(const group of this.groups){
       const {mesh}=group
       group.limit=Infinity

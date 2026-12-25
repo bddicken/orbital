@@ -1,5 +1,6 @@
-import {Box3,Frustum,Matrix4,Ray,ShaderChunk,TextureLoader,Vector2,Vector3,WebGLCubeRenderTarget,
+import {Box3,Frustum,Matrix4,Ray,ShaderChunk,Vector2,Vector3,WebGLCubeRenderTarget,
   type Camera,type MeshStandardMaterial,type Texture,type WebGLRenderer} from 'three'
+import {cabinTexture} from './cabin-texture'
 
 // Authoritative bounds and URLs travel with the geometry in station.glb.
 // The same image can be used by several materials with different UV
@@ -7,6 +8,11 @@ import {Box3,Frustum,Matrix4,Ray,ShaderChunk,TextureLoader,Vector2,Vector3,WebGL
 interface Refinement {url:string;small?:string;size:number;boxes:number[][]}
 interface Binding {material:MeshStandardMaterial;base:Texture;active?:Texture}
 interface Instrument {box:Box3;scale:number}
+
+function releasePixels(map:Texture|undefined){
+  const image=map?.image as ImageBitmap|undefined
+  image?.close?.()
+}
 interface Image {
   url:string;small?:string;cost:number;bindings:Binding[];parts:Instrument[]
   score:number;active:number;failed:boolean;wanted:number
@@ -25,7 +31,6 @@ export class PayloadDetail {
   private frame=0
   private last=0
   private fading=false
-  private loader=new TextureLoader()
   private ready?:{item:Image;map:Texture;cost:number}
   constructor(private limited:boolean){}
 
@@ -71,10 +76,10 @@ export class PayloadDetail {
   // A few frames of prefetch leave time for decoding as the camera moves.
   // Rank in projected pixels with hysteresis to keep adjacent experiments
   // from displacing each other on every slight change in view direction.
-  private select(camera:Camera,focalPixels:number){
+  private select(camera:Camera,focalPixels:number,projection:Matrix4){
     this.aim.origin.setFromMatrixPosition(camera.matrixWorld)
     camera.getWorldDirection(this.aim.direction)
-    this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(projection,camera.matrixWorldInverse))
     const candidates=this.candidates
     candidates.length=0
     for(const item of this.images.values()){
@@ -122,11 +127,13 @@ export class PayloadDetail {
       item.progress=leaving?Math.max(0,item.progress-step):Math.min(1,item.progress+step)
       const x=item.progress
       if(leaving&&!x){
+        const previous=item.bindings[0].active
         for(const binding of item.bindings){
           binding.material.map=binding.base
           binding.active!.dispose()
           binding.active=undefined
         }
+        releasePixels(previous)
         item.blend.value=1
         item.active=0
       }else{
@@ -138,7 +145,7 @@ export class PayloadDetail {
     return left
   }
 
-  view(renderer:WebGLRenderer,camera:Camera,now=performance.now()){
+  view(renderer:WebGLRenderer,camera:Camera,now=performance.now(),projection=camera.projectionMatrix){
     const target=renderer.getRenderTarget()
     if(target instanceof WebGLCubeRenderTarget||camera.projectionMatrix.elements[15]===1)return
     const elapsed=Math.min(40,Math.max(0,now-this.last))
@@ -147,7 +154,7 @@ export class PayloadDetail {
     if(!select&&!this.fading)return
     if(select){
       const height=target?.height??renderer.getDrawingBufferSize(this.resolution).y
-      this.select(camera,.5*height*camera.projectionMatrix.elements[5])
+      this.select(camera,.5*height*camera.projectionMatrix.elements[5],projection)
     }
     const left=this.advance(elapsed/150)
     if(!select)return
@@ -159,7 +166,10 @@ export class PayloadDetail {
       // draw. Keep the decoded replacement on the CPU until it fits.
       if(item.wanted===cost&&cost-item.active>left)return
       this.ready=undefined
+      // All bindings share the same decoded pixels. Close them once
+      // when the last binding has switched or the request went stale.
       if(item.wanted===cost){
+        const previous=item.bindings[0].active
         for(const binding of item.bindings){
           binding.active?.dispose()
           // Keep wrap, colour space, filtering and KHR_texture_transform.
@@ -175,8 +185,9 @@ export class PayloadDetail {
           item.progress=0
           this.fading=true
         }
+        releasePixels(previous)
         item.active=cost
-      }
+      }else releasePixels(map)
       map.dispose()
     }
     for(const item of this.candidates){
@@ -194,9 +205,10 @@ export class PayloadDetail {
     this.loading=true
     const cost=item.wanted
     const file=cost<item.cost?item.small:item.url
-    this.loader.loadAsync('./models/near/'+file).then(map=>{
+    cabinTexture('./models/near/'+file).then(map=>{
       if(map.image.width!==1024*Math.sqrt(cost)||map.image.height!==map.image.width){
         item.failed=true
+        releasePixels(map)
         map.dispose()
       }else this.ready={item,map,cost}
     }).catch(()=>{item.failed=true}).finally(()=>{this.loading=false})

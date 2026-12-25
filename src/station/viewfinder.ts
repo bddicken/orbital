@@ -1,6 +1,7 @@
+import {FeedTarget} from '../render/feed-target'
 import {
   CanvasTexture, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, SRGBColorSpace,
-  Vector3, WebGLRenderTarget, type WebGLRenderer,
+  Vector3, type WebGLRenderer,
 } from 'three'
 import {recorded} from '../render/screen-meter'
 import type {OrbitFrame} from '../orbit'
@@ -57,16 +58,16 @@ export class Viewfinder {
   readonly screen:Mesh<PlaneGeometry,MeshBasicMaterial>
   private source:MeshBasicMaterial
   private camera=new PerspectiveCamera(verticalAngle,1.5,.009,187)
-  private image:WebGLRenderTarget
+  private image:FeedTarget
   private hud=readout()
   private step=0
   private lastTime=-Infinity
   private lastDraw=-Infinity
   private shutter=-1
   private pending=true
-  constructor(private limited:boolean){
+  constructor(private limited:boolean,samples:number){
     const w=limited?288:576
-    this.image=new WebGLRenderTarget(w,w*2/3)
+    this.image=new FeedTarget(w,w*2/3,samples)
     const source=this.source=new MeshBasicMaterial({map:this.image.texture})
     source.customProgramCacheKey=()=>'camera LCD'
     source.onBeforeCompile=shader=>{
@@ -95,13 +96,15 @@ export class Viewfinder {
   }
   // Live view shares the rendering budget of the robotics monitors.
   // Changes in magnification or shutter position can refresh even when paused.
-  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,frame:OrbitFrame,now:number,fast:boolean){
+  due(exterior:Exterior,frame:OrbitFrame,now:number,fast:boolean){
+    if(this.pending)return -Infinity
+    const changed=exterior.shutters.open[4]!==this.shutter
+    const interval=changed?84:this.limited||fast?940:195
+    if(now-this.lastDraw<interval||!changed&&Math.abs(frame.when-this.lastTime)<115)return Infinity
+    return this.lastDraw
+  }
+  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,frame:OrbitFrame,now:number){
     const opening=exterior.shutters.open[4]
-    const changed=opening!==this.shutter
-    if(!this.pending){
-      const interval=changed?84:this.limited||fast?940:195
-      if(now-this.lastDraw<interval||!changed&&Math.abs(frame.when-this.lastTime)<115)return false
-    }
     alignViewfinder(this.camera,this.screen)
     const old=renderer.getRenderTarget()
     try{
@@ -118,7 +121,6 @@ export class Viewfinder {
     this.lastTime=frame.when
     this.lastDraw=now
     this.pending=false
-    return true
   }
 }
 

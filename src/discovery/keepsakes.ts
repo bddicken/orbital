@@ -1,6 +1,6 @@
 import {
-  Box3,Euler,Group,MathUtils,Matrix4,Mesh,MeshBasicMaterial,MeshStandardMaterial,Quaternion,Ray,Vector3,
-  type Material,type Object3D,type Scene,type WebGLRenderer,
+  Box3,Euler,Frustum,Group,MathUtils,Matrix4,Mesh,MeshBasicMaterial,MeshStandardMaterial,Quaternion,Ray,Sphere,Vector3,
+  type Material,type Object3D,type PerspectiveCamera,type Scene,type WebGLRenderer,
 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -20,6 +20,7 @@ const finishes:Record<string,[metalness:number,roughness:number]>={
   cloth:[0,.95],brick:[0,.29],shell:[0,.42],skin:[0,.5],grip:[0,.68],soft:[0,.95],rubber:[0,.7],paint:[0,.6],visor:[.82,.1],
 }
 const v=new Vector3(),q=new Quaternion(),m=new Matrix4(),ray=new Ray(),grown=new Box3(),part=new Box3(),turn=new Euler()
+const frustum=new Frustum(),bubble=new Sphere()
 const y=new Vector3(0,1,0),z=new Vector3(0,0,1)
 
 interface Behaviour {
@@ -48,6 +49,8 @@ export class Keepsake {
   spot=0
   ready=false
   loose=false
+  /** Until when a touch or a passing visitor keeps it in motion. */
+  livelyUntil=-Infinity
   constructor(readonly egg:Egg){
     this.root.name='keepsake '+egg.id
     this.settle(0)
@@ -137,6 +140,7 @@ const behaviours:Record<string,Behaviour>={
       // Stay low until a visitor is close, then rise to look at them.
       const want=smoothstep(3.6-d,0,2.1)
       k.state.rise=damp(k.state.rise??0,want,2.4,dt)
+      if(Math.abs(want-k.state.rise)>.01)k.livelyUntil=now+200
       const up=v.set(0,1,0).applyQuaternion(k.rest)
       k.offset.copy(up).multiplyScalar(-.17*(1-k.state.rise))
       k.state.wave=Math.max(0,(k.state.wave??0)-dt)
@@ -307,6 +311,8 @@ const behaviours:Record<string,Behaviour>={
     act(k){k.state.arcv=(k.state.arcv??0)+1.5;chirp(1568,1568,.35,.05);setTimeout(()=>chirp(2093,2093,.5,.05),130)},
   },
 }
+// The rest hang still until somebody touches them.
+const still=new Set(['bell','chess','spatula'])
 const loose=new Set(['int-ball','brick-station','little-earth','water-ball','guitar','tomatoes'])
 
 /** Loads each prop near its room, animates it and keeps it lit. */
@@ -399,6 +405,7 @@ export class Keepsakes {
       k.loose=loose.has(k.egg.id)
       k.ready=true
       k.state.arcv=0
+      this.interior.invalidate?.()
     })().catch(error=>{
       this.loading.delete(k)
       this.failed.set(k,performance.now()+20000)
@@ -449,6 +456,7 @@ export class Keepsakes {
         if(d<reach&&d>.001)k.velocity.addScaledVector(gap.divideScalar(d),(reach-d)*9*dt)
         k.velocity.addScaledVector(k.offset,-1.1*dt).multiplyScalar(Math.exp(-1.1*dt))
         k.offset.addScaledVector(k.velocity,dt).clampLength(0,.42)
+        if(k.velocity.lengthSq()>2e-4)k.livelyUntil=now+200
       }
       behaviours[k.egg.id].update?.(k,dt,now,local)
       k.root.updateMatrixWorld(true)
@@ -460,7 +468,27 @@ export class Keepsakes {
       }
     }
   }
+  /** How soon the cabin has to be drawn again for the props in view.
+   * One that was just touched needs every frame. A slow drift can share
+   * the reduced rate of the other moving equipment. */
+  motion(camera:PerspectiveCamera,now:number):'lively'|'drifting'|undefined{
+    frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    let result:'drifting'|undefined
+    for(const k of this.all){
+      if(!k.room||!k.ready||!k.root.visible||!this.interior.cabins.get(k.room)?.visible)continue
+      const lively=now<k.livelyUntil
+      if(!lively&&(result||still.has(k.egg.id)||!calm&&k.egg.id!=='int-ball'))continue
+      k.world(bubble.center)
+      bubble.radius=k.radius+.05
+      if(!frustum.intersectsSphere(bubble))continue
+      if(lively)return 'lively'
+      result='drifting'
+    }
+    return result
+  }
   act(k:Keepsake,camera:Vector3){
+    // Long enough for the slowest swing to die away.
+    k.livelyUntil=performance.now()+8000
     const eye=camera.clone()
     if(k.room)eye.applyMatrix4(modules[k.room].inverse)
     return behaviours[k.egg.id].act(k,eye)

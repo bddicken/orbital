@@ -1,10 +1,28 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,Frustum,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three'
+import {Box3,BoxGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three'
 import {cabinSections} from '../src/render/cabin-sections'
 import {cabinAssets} from './cabin-assets'
 
 const source=cabinAssets(new URL('../public/interior/',import.meta.url))
+
+test('moving parts use the current hatch opening and keep their own visibility test in other views',()=>{
+  const room=new Group(),drawer=new Mesh(new BoxGeometry(.4,.4,.4))
+  const latch=drawer.clone()
+  drawer.position.set(2,0,-4)
+  latch.position.z=-4
+  room.add(drawer,latch)
+  room.updateMatrixWorld()
+  const lens=(fov:number)=>new Frustum().setFromProjectionMatrix(new PerspectiveCamera(fov,1,.01,8).projectionMatrix)
+  const pilot=lens(85),hatch=lens(18),instrument=lens(85)
+  cabinSections(room,f=>f===pilot?hatch:f)
+  assert.equal(drawer.intersectsFrustum(pilot),false)
+  assert.equal(latch.intersectsFrustum(pilot),true)
+  assert.equal(drawer.intersectsFrustum(instrument),true)
+  drawer.position.x=0
+  room.updateMatrixWorld()
+  assert.equal(drawer.intersectsFrustum(pilot),true)
+})
 
 test('all section boxes contain every corner of the indexed triangles they cover',async()=>{
   const layout=await source.distant()

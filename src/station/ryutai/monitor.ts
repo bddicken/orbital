@@ -122,6 +122,7 @@ function suspension(index:{value:number},width:number){
 }
 
 export class Ryutai implements LabFeed{
+  get views(){return [{scene:this.scene,target:this.target}]}
   private scene=new Scene()
   private camera=new OrthographicCamera(-1,1,1,-1,0,2)
   private mode={value:0}

@@ -51,8 +51,7 @@ export class CrewShadow {
   private eye=new PerspectiveCamera(76,1,.022,8)
   private mid={value:0}
   private depth=new ShaderMaterial({vertexShader,fragmentShader,side:DoubleSide,uniforms:{uMiddle:this.mid}})
-  private scene=new Scene()
-  private proxy=new WeakMap<CrewRig,()=>void>()
+  private proxy=new WeakMap<CrewRig,{scene:Scene;update:()=>void}>()
   private old=new Color()
   private x=new Vector3()
   private y=new Vector3()
@@ -63,21 +62,25 @@ export class CrewShadow {
     this.uniforms.uCaster.value=this.target.texture
   }
 
-  private model(rig:CrewRig){
+  model(rig:CrewRig){
+    const existing=this.proxy.get(rig)
+    if(existing)return existing
+    const scene=new Scene()
     const casters=rig.meshes.filter(m=>m.castShadow).map(source=>{
       const proxy=source.clone(false)
       proxy.material=this.depth
       proxy.matrixAutoUpdate=false
       proxy.morphTargetInfluences=source.morphTargetInfluences
+      scene.add(proxy)
       return {source,proxy}
     })
-    return ()=>{
+    const update=()=>{
       rig.model.updateMatrixWorld(true)
-      for(const {source,proxy} of casters){
-        proxy.matrix.copy(source.matrixWorld)
-        this.scene.add(proxy)
-      }
+      for(const {source,proxy} of casters)proxy.matrix.copy(source.matrixWorld)
     }
+    const model={scene,update}
+    this.proxy.set(rig,model)
+    return model
   }
 
   private align(i:number,view:PerspectiveCamera){
@@ -112,17 +115,13 @@ export class CrewShadow {
     u.uPower.value[i].set(source.power,source.strength,.5*(i%2),.5*(i>>1))
   }
   capture(renderer:WebGLRenderer,view:PerspectiveCamera,rig:CrewRig,profile:Profile,light:OccupantLight){
-    const {target,scene,uniforms:u}=this
+    const {target,uniforms:u}=this
     const count=this.emitters.update(light.active,profile,rig)
     u.uSources.value=count
     u.uFill.value=this.emitters.fill
     if(!count)return
-    let pose=this.proxy.get(rig)
-    if(!pose){
-      pose=this.model(rig)
-      this.proxy.set(rig,pose)
-    }
-    pose()
+    const {scene,update}=this.model(rig)
+    update()
     const previous=renderer.getRenderTarget()
     renderer.getClearColor(this.old)
     const alpha=renderer.getClearAlpha()
@@ -140,7 +139,6 @@ export class CrewShadow {
         renderer.render(scene,this.eye)
       }
     }finally{
-      scene.clear()
       renderer.setClearColor(this.old,alpha)
       renderer.setRenderTarget(previous)
     }

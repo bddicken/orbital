@@ -123,6 +123,17 @@ export class PlantCamera implements LabFeed{
     this.last=-Infinity
     return modes[this.selection]
   }
+  private enclosure(){
+    if(!this.housing?.parent&&this.group.children[0].userData.id){
+      this.housing=chamberView(this.group.children[0],this.optics,
+        new Box3(new Vector3(-.264,-.083,-.267),new Vector3(.264,.471,.262)))
+      this.scene.add(this.housing)
+    }
+  }
+  get views(){
+    this.enclosure()
+    return [{scene:this.scene,target:this.image}]
+  }
   update(renderer:WebGLRenderer,_eye:Vector3,visible:boolean,time:number,now:number,fast:boolean){
     if(!visible||now-this.last<(this.limited||fast?364:139))return
     this.last=now
@@ -130,11 +141,7 @@ export class PlantCamera implements LabFeed{
     const {selection,camera}=this
     this.ir.value=Number(selection===2)
     this.scene.background=selection===0?background:back
-    if(!this.housing?.parent&&this.group.children[0].userData.id){
-      this.housing=chamberView(this.group.children[0],this.optics,
-        new Box3(new Vector3(-.264,-.083,-.267),new Vector3(.264,.471,.262)))
-      this.scene.add(this.housing)
-    }
+    this.enclosure()
     this.caption.update(time,selection)
     this.crop.matrix.copy(this.position.matrixWorld)
     this.crop.matrixWorldNeedsUpdate=true

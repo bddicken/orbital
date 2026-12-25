@@ -508,7 +508,10 @@ export class Pilot {
     for(let i=0;i<count;i++){
       if(this.inside){
         // A hand, elbow or hip can drift into a resting pilot.
-        if(this.velocity.lengthSq()===0&&!this.crew.has(this.room.id))break
+        if(this.velocity.lengthSq()===0){
+          const worker=this.crew.get(this.room.id)
+          if(!worker||worker.profile.gap(this.position)>bodyRadius)break
+        }
         trial.copy(this.position).addScaledVector(this.velocity,step)
         if(this.fixtures.size)this.cabinContact(trial)
         if(accessible(trial)&&!this.waitingAtGate(trial))this.position.copy(trial)

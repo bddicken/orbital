@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {
-  BufferGeometry,Color,Mesh,RectAreaLight,RedFormat,Scene,Texture,Uint8BufferAttribute,Vector3,
+  BufferGeometry,Color,Float32BufferAttribute,InterleavedBuffer,InterleavedBufferAttribute,Mesh,
+  RectAreaLight,RedFormat,Scene,Texture,Uint8BufferAttribute,Vector3,
 } from 'three'
 import {CabinPanels,panel} from '../src/render/cabin-panels'
 import {CabinLightmaps,type LightTexture} from '../src/render/cabin-lightmaps'
@@ -75,6 +76,24 @@ test('an illuminated bay can be retired without leaking callbacks or changing it
   assert.deepEqual([...mesh.geometry.getAttribute('_powered').array],[12,28,56,0,0,0])
   mesh.geometry.dispose()
   assert.equal(bindings.size,0)
+})
+
+test('packed cabin lighting respects GLB offsets, padding, unassigned vertices and float fields',()=>{
+  const mesh=build(true),g=mesh.geometry
+  const interleaved=(values:number[])=>new InterleavedBufferAttribute(
+    new InterleavedBuffer(new Uint8Array(values),6),4,1,true)
+  g.setAttribute('_irradiance',interleaved([99,5,12,76,4,0,99,90,79,3,6,0]))
+  g.setAttribute('color_1',interleaved([99,58,63,72,0,1,99,58,94,125,1,2]))
+  g.setAttribute('_powered_1',new Float32BufferAttribute([0,0,0,.25,1,.5],3))
+  let move!:(open:number)=>void
+  lightCompartment(mesh,[{onLight(fn){move=fn;return ()=>{}}}])
+  const field=()=>[...g.getAttribute('_irradiance').array]
+  assert.deepEqual(field(),[5,12,76,255,90,79,3,255])
+  move(1)
+  assert.deepEqual(field(),[5,12,76,255,58,94,125,0])
+  assert.deepEqual([...g.getAttribute('_powered').array],[236,209,173,64,255,128])
+  move(0)
+  assert.deepEqual(field(),[5,12,76,255,90,79,3,255])
 })
 
 test('mapped panels and their fixed surrounds switch texture halves only for the right door',()=>{
@@ -207,4 +226,20 @@ test('indicator and overhead maps both release after a cancelled transfer',async
   await next()
   assert.equal(released,2)
   assert.equal(room.bytes,0)
+})
+
+test('a graphics reset retires old handles while keeping both decoded cabin maps',async()=>{
+  const main=map(),indicators=map()
+  let dropped=0
+  for(const t of [main,indicators])t.addEventListener('dispose',()=>dropped++)
+  const maps=new CabinLightmaps(160000,async()=>main,false,async()=>indicators)
+  const slot=maps.register('kibo',true)
+  maps.update('kibo',performance.now())
+  await next()
+  const bytes=slot.bytes
+  maps.resetTextures()
+  assert.equal(dropped,2)
+  assert.equal(slot.sampler.value,main)
+  assert.equal(slot.indicators?.value,indicators)
+  assert.equal(slot.bytes,bytes)
 })

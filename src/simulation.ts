@@ -1,4 +1,4 @@
-import {ACESFilmicToneMapping,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector2,Vector3,Vector4,WebGLRenderer} from 'three'
+import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector2,Vector3,Vector4,WebGLRenderer,type Object3D} from 'three'
 import {Orbit,FlightTime,type OrbitFrame} from './orbit'
 import {startUpdates} from './data'
 import {Space} from './render/space'
@@ -6,6 +6,11 @@ import {orbitNear} from './render/orbit-depth'
 import {SunGlare} from './render/sun-glare'
 import {Optics} from './render/optics'
 import {FramePacing} from './render/frame-pacing'
+import {WindowClip} from './render/window-clip'
+import {CabinRefresh} from './render/cabin-refresh'
+import {CrewRegion} from './render/crew-region'
+import {CabinPrograms} from './render/cabin-programs'
+import {CabinPipelines} from './render/cabin-pipelines'
 import {Graphics,cabinDetail,type Quality} from './render/graphics'
 import {Downlink} from './station/downlink'
 import {Exterior} from './station/exterior'
@@ -24,6 +29,7 @@ import {questMouth} from './station/quest'
 import {Visor} from './render/visor'
 import {Avatar} from './flight/avatar'
 import {StationCrew} from './crew/station-crew'
+import type {CrewRig} from './crew/rig'
 import {Suit} from './flight/suit'
 import {ArmRide} from './flight/robotics'
 import {Observation,type Pass} from './flight/observation'
@@ -61,6 +67,11 @@ export class Simulation {
   readonly avatar=new Avatar()
   private crew=new StationCrew()
   private panes?:Panes
+  private windowSeat?:Vector3
+  private windowSetup?:Promise<void>
+  private windowsReady=false
+  private shade=new Color()
+  private priorClear=new Color()
   private windowSize=new Vector2()
   private windowRect=new Vector4()
   private priorScissor=new Vector4()
@@ -88,18 +99,27 @@ export class Simulation {
     this.applyGraphics(!!changes&&typeof changes==='object'&&'resolution' in changes)
   }
   private applyGraphics(resize:boolean){
-    const {aa,effects,filtering}=this.graphics.values
+    this.refresh.wake()
+    const {aa,effects,filtering,lighting,windows}=this.graphics.values
+    if(windows){
+      this.windowSeat=undefined
+      if(this.cabinSetup)void this.setupWindows()
+    }
+    const enhanced=this.optics.active
     this.optics.configure(aa,effects)
-    this.interior.filtering.apply(filtering)
-    this.exterior.filtering.apply(filtering)
+    this.interior.filtering.apply(filtering,this.renderer)
+    this.exterior.filtering.apply(filtering,this.renderer)
+    this.exterior.mobileMaps?.select(this.graphics.values.detail===0)
     if(resize)this.resize()
     else this.pacing.reset()
+    if(this.interior.fittings&&(enhanced!==this.optics.active||this.interior.lighting.panels.active!==(lighting===2)))
+      void this.prepareCabin()
   }
   capture=false
   lastRoom:RoomId='destiny'
   inspected?:Ship
   announcements:(message:string)=>void=()=>{}
-  updated:(now:number)=>void=()=>{}
+  updated:(now:number,drawn:boolean)=>void=()=>{}
   onEnter:()=>void=()=>{}
   onInspect:(sight:Sight)=>void=()=>{}
   onResize:()=>void=()=>{}
@@ -107,13 +127,20 @@ export class Simulation {
   private last=0
   private graphicsLost=false
   private evaReady?:Promise<void>
+  private ahead=new Vector3()
   private cabinStream:CabinStream
+  private programs:CabinPrograms
+  private pipelines:CabinPipelines
+  private cabinSetup?:Promise<void>
   private pending=0
   passage?:Passage
   private renderScale=1
   private automaticScale=1
   private automaticLimit=1
   private pacing=new FramePacing()
+  private refresh=new CabinRefresh()
+  private crewRegion=new CrewRegion()
+  get resting(){return this.mode==='inside'&&!this.passage&&this.refresh.resting}
   private canvas:HTMLCanvasElement
   private oldClockRate=1
   private entering?:Mode
@@ -150,6 +177,10 @@ export class Simulation {
     this.exterior=new Exterior(renderer,this.limited,this.space.earthshine)
     this.armRide=new ArmRide(this.exterior.arm)
     this.interior=new Interior(this.exterior.scene.environment!)
+    this.programs=new CabinPrograms(renderer,this.camera)
+    this.pipelines=new CabinPipelines(renderer,this.camera,()=>this.waiting,this.optics)
+    this.interior.prepare=(group,source)=>this.prepareCabin(group,source)
+    this.interior.invalidate=()=>this.refresh.invalidate()
     this.pilot.quarters=this.interior.quarters
     this.cabinStream=new CabinStream(this.interior,this.pilot.fixtures,text=>this.announcements(text),
       (this.limited?43:105)*1048576)
@@ -167,9 +198,15 @@ export class Simulation {
     canvas.addEventListener('webglcontextlost',e=>{
       e.preventDefault()
       this.graphicsLost=true
+      this.programs.reset()
+      this.pipelines.reset(this.interior.scene)
+      this.cabinSetup=undefined
+      this.windowSetup=undefined
+      this.windowsReady=false
       // These reflection targets belong to the lost context. Releasing
       // them after restoration would delete old handles on the new one.
-      this.interior.resetReflections()
+      this.interior.resetGraphics()
+      this.exterior.mobileMaps?.reset()
       this.announcements('Graphics paused. Restoring the view…')
     })
     canvas.addEventListener('webglcontextrestored',()=>{
@@ -180,6 +217,10 @@ export class Simulation {
       this.space.earthshine.reset()
       this.reflection?.reset()
       this.panes?.reset()
+      if(this.mode==='inside'){
+        void this.setupCabin().catch(error=>console.warn('Cabin reload deferred',error))
+        if(this.graphics.values.windows||this.windowSeat||this.pilot.tracking)void this.setupWindows()
+      }
       this.announcements('View restored')
     })
   }
@@ -215,15 +256,122 @@ export class Simulation {
       this.pilot.hull.prepare(this.exterior.meshes),this.suit.init(),
     ]).then(()=>{})
   }
-  private async prepareInterior(id:RoomId){
-    this.interior.workstations??=new Workstations(this.orbit,this.track,this.limited)
-    await Promise.all([this.interior.load(this.limited),this.cabinStream.require(id)])
+  private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig){
+    // A large buffer or character texture can flush the GPU queue even
+    // during background loading. Give a turn first use of the queue. Bound
+    // the total pause for each asset, and never hold up a requested trip.
+    const cabin=typeof source==='string'&&root===this.interior.cabins.get(source)
+    // Cached draws can often finish before the pilot reaches the hatch.
+    // Hold off longer if recent uploads have blocked multiple frames.
+    let held=0
+    const yieldToTurn=async()=>{
+      let start=performance.now()
+      const delay=cabin&&!this.pipelines.busy?860:7600
+      while(held<delay&&this.mode==='inside'&&!this.waiting&&(this.pilot.traveling||this.refresh.turning(this.last))){
+        await new Promise(resolve=>setTimeout(resolve,32))
+        const now=performance.now()
+        held+=now-start
+        start=now
+      }
+    }
+    if(source&&!cabin)await yieldToTurn()
+    this.interior.lighting.panels.enable(this.graphics.values.lighting===2)
+    const visor=typeof source==='string'&&this.interior.needsVisor(source)
+    const reflected=visor||!!this.windowSetup&&(source==='cupola'||source==='tranquility')
+    const output=this.optics.active?this.optics.sampleCount:'canvas'
+    const scene=this.interior.scene
+    // Start linking while the camera is turning. Only the GPU uploads
+    // have to wait. Rooms with a second, reflected view need both sets
+    // of programs before we can submit their buffers.
+    const warm=cabin&&!this.waiting&&!reflected?
+      (batch:Object3D)=>this.pipelines.prepare(batch,scene,output,false,yieldToTurn):undefined
+    const program=(offscreen:boolean,upload?:typeof warm)=>source&&!this.waiting?
+      this.programs.stream(root,scene,offscreen,upload):
+      this.programs.prepare(root,scene,offscreen)
+    const tasks=[program(this.optics.active,warm)]
+    // The dome glass and airlock visors render linear cubemap faces even
+    // on Low, where the main view goes straight to the canvas.
+    if(!this.optics.active&&(!source||reflected))tasks.push(program(true))
+    // A visor sees the room behind the pilot, including the other end of
+    // an open hatch. Prepare those meshes for a single-sample HDR draw.
+    if(cabin&&visor&&output!==0){
+      for(const {destination} of modules[source].openings){
+        const neighbor=this.interior.cabins.get(destination.id)
+        if(neighbor)tasks.push(this.programs.stream(neighbor,scene,true,
+          batch=>this.pipelines.prepare(batch,scene,0,false,yieldToTurn)))
+      }
+    }
+    if(typeof source==='object'){
+      if(!this.limited)tasks.push(this.programs.prepareSunShadows(source.meshes,this.interior.scene))
+      if(this.optics.active)tasks.push(this.programs.prepare(this.optics.shadowScene(source),undefined,true))
+    }
+    if(this.windowSetup&&root===this.interior.cabins.get('cupola')){
+      this.panes??=new Panes(this.renderer,this.interior,this.limited)
+      tasks.push(this.programs.prepare(this.panes.optics,this.interior.scene,this.optics.active))
+    }
+    const views=this.interior.workstations?.views(root)??[]
+    for(const view of views)tasks.push(this.programs.prepare(view.scene,undefined,true))
+    await Promise.all(tasks)
+    if(source){
+      if(!warm)await this.pipelines.prepare(root,this.interior.scene,output,reflected,yieldToTurn)
+      if(views.length)await this.pipelines.instruments(views,yieldToTurn)
+    }
+  }
+  private setupCabin(){
+    if(this.cabinSetup)return this.cabinSetup
+    const {station,scene}=this.exterior
+    const assets=this.interior.load(this.limited)
+    // Station cameras and windows both use the display programs.
+    // The camera feeds can be active even with the windows shaded.
+    return this.cabinSetup=Promise.all([
+      assets.then(()=>this.prepareCabin()),
+      assets.then(()=>this.interior.filtering.upload(this.renderer)
+        .catch(error=>console.warn('Cabin texture upload deferred',error))),
+      // Start the requested cabin download before queuing the station.
+      Promise.resolve().then(()=>Promise.all([
+        this.optics.active?
+          this.programs.stream(station,scene,false,async(batch,added)=>{
+            if(added)await this.pipelines.prepare(batch,scene,'canvas',false)
+          }).then(()=>this.pipelines.station(scene)):
+          this.programs.prepare(station,scene,false),
+        this.programs.prepare(this.space.scene,undefined,false),
+      ])),
+    ]).then(()=>{}).catch(error=>{
+      this.cabinSetup=undefined
+      throw error
+    })
+  }
+  private setupWindows(){
+    if(this.windowSetup)return this.windowSetup
+    // Enabling windows in an occupied cabin must not expose the new
+    // graphics programs to the live draw until they have finished linking.
+    const dome=['cupola','tranquility'] as const
+    const ready=Promise.resolve().then(async()=>{
+      // Include mounted cabins that were still preparing their main
+      // view while the pilot switched the windows back on.
+      await Promise.all(dome.map(id=>{
+        const room=this.interior.cabins.get(id)
+        if(room)return this.prepareCabin(room,id)
+      }))
+    }).then(()=>{
+      if(this.windowSetup!==ready)return
+      this.windowsReady=true
+      this.refresh.invalidate()
+    })
+    return this.windowSetup=ready
+  }
+  private async prepareInterior(id:RoomId,windowView:boolean){
+    this.interior.workstations??=new Workstations(this.orbit,this.track,this.limited,this.optics.canvasSamples)
+    await Promise.all([this.setupCabin(),this.cabinStream.require(id),
+      this.graphics.values.windows||windowView?this.setupWindows():undefined])
   }
   resize=()=>{
     this.pacing.reset()
     this.applySize()
   }
   private applySize(){
+    // Automatic resolution changes also invalidate the cached cabin.
+    this.refresh.wake()
     const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
     const {scale,automaticLimit}=this.graphics.size(w,h,devicePixelRatio,this.automaticScale)
     this.automaticLimit=automaticLimit
@@ -235,7 +383,7 @@ export class Simulation {
   }
   private adapt(dt:number){
     if(this.graphics.values.resolution)return
-    if(this.snap||!this.last||this.waiting||this.passage||this.capture){this.pacing.reset();return}
+    if(this.snap||!this.last||this.waiting||this.passage||this.capture||this.resting){this.pacing.reset();return}
     const resident=this.mode==='inside'?this.cabinStream.bytes+(this.interior.fittings?.bytes??0):0
     const scale=this.pacing.sample(dt,this.renderScale,this.automaticLimit,resident)
     if(scale===undefined)return
@@ -276,7 +424,7 @@ export class Simulation {
       if(this.pending===token)document.body.classList.add('loading-view')
     },230)
     try{
-      if(mode==='inside')await this.prepareInterior(room)
+      if(mode==='inside')await this.prepareInterior(room,!!view)
       if(mode==='eva')await this.prepareEva()
       if(this.pending!==token)return
       if((this.cameraRequest??this.avatar.enabled)&&mode!=='orbit'){
@@ -318,6 +466,7 @@ export class Simulation {
       }
       if(!this.passage&&this.mode==='inside')this.lastRoom=this.pilot.room.id
       this.pilot.stop()
+      this.windowSeat=undefined
       if(mode!=='orbit'&&this.cameraRequest!==undefined)this.avatar.enabled=this.cameraRequest
       this.avatar.reset()
       this.reflection?.reset()
@@ -346,6 +495,9 @@ export class Simulation {
         this.lastRoom=room
         if(view){
           this.pilot.observe(view)
+          // Explicit window destinations stay useful with shades enabled.
+          // Return to the saved choice as soon as the visitor moves away.
+          if(!this.graphics.values.windows)this.windowSeat=this.pilot.position.clone()
           if(room==='cupola'){
             const shutters=this.exterior.shutters
             if(view===windows.dome)shutters.all(1,true)
@@ -400,8 +552,10 @@ export class Simulation {
       }
     }
   }
-  private prepareBody(mode:Mode){
-    return mode==='eva'?this.avatar.prepareSuit(this.suit):this.avatar.prepare(this.interior.scene)
+  private async prepareBody(mode:Mode){
+    if(mode==='eva')return this.avatar.prepareSuit(this.suit)
+    await this.avatar.prepare(this.interior.scene)
+    await this.interior.preparePerson(this.avatar.cabin!.rig)
   }
   async perspective(){
     if(this.passage||(this.entering??this.mode)==='orbit')return
@@ -421,6 +575,7 @@ export class Simulation {
       if(revision!==this.cameraChange||this.passage)return
       avatar.enabled=third
       avatar.reset()
+      this.refresh.wake()
       if(third)this.pilot.zoom=this.pilot.zoomTarget=1
       this.announcements(!third?'First person':matchMedia('(pointer:coarse)').matches?
         'Third person · Drag two fingers to look around':'Third person · Right-drag to look around')
@@ -596,10 +751,17 @@ export class Simulation {
 
   interact(){
     if(this.waiting)return
+    this.refresh.wake()
     const action=this.focused()
     if(action)void action.perform()
     else if(this.mode==='inside')this.announcements('Look toward an open hatch')
     else if(this.mode==='eva')this.announcements('Reach for a handrail or approach Quest or Poisk')
+  }
+
+  private hatch(ray:Vector3,onScreen:boolean){
+    const p=this.pilot
+    const door=p.openingAt(ray,onScreen?this.camera.position:p.position)
+    if(door)return {label:'Enter '+door.destination.name,perform:()=>p.cross(door)}
   }
 
   /** The cursor, the center prompt, and F resolve the same hardware.
@@ -612,6 +774,8 @@ export class Simulation {
     if(prop)return prop
     if(this.mode==='inside'){
       const id=p.room.id,hull=p.fixtures.get(id)
+      // Hatches keep working while the final control surfaces arrive.
+      if(!this.interior.ready(id))return this.hatch(ray,onScreen)
       const displays=this.interior.workstations
       const panel=displays?.resolve(p.position,aim,id,hull)
       if(panel)return {label:displays!.label(panel),perform:()=>this.announcements(displays!.next(panel))}
@@ -634,8 +798,8 @@ export class Simulation {
           if(!berth.door.toggle(p.position))this.announcements('Float clear of the doors to move them')
         }else p.useBerth(berth.door,berth.kind==='enter')
       }}
-      const door=p.openingAt(ray,onScreen?camera.position:p.position)
-      if(door)return {label:'Enter '+door.destination.name,perform:()=>p.cross(door)}
+      const hatch=this.hatch(ray,onScreen)
+      if(hatch)return hatch
       const side=p.poiskExit(aim)
       if(side)return {label:'Begin spacewalk',perform:()=>this.go('eva/poisk',side)}
       if(p.questExit(aim))return {label:'Begin spacewalk',perform:()=>this.go('eva/quest',1,true)}
@@ -675,6 +839,7 @@ export class Simulation {
   }
   private tap(x:number,y:number){
     if(this.waiting||this.passage)return
+    this.refresh.wake()
     const {camera,pilot}=this
     const look=this.sightline(x,y)
     const sight=this.discovery.resolve(look)
@@ -726,6 +891,20 @@ export class Simulation {
     this.camera.zoom=zoom
     this.camera.updateProjectionMatrix()
   }
+  private clearCabin(shaded:boolean){
+    const {renderer}=this
+    if(!shaded){renderer.clear();return}
+    // A matte blue-grey shade follows orbital daylight without sampling
+    // Earth, the exterior station or the glass reflection cameras.
+    const light=.32+.68*this.frame.illumination
+    this.shade.setRGB(.022*light,.042*light,.068*light)
+    renderer.getClearColor(this.priorClear)
+    const alpha=renderer.getClearAlpha()
+    renderer.setClearColor(this.shade,1)
+    renderer.clear()
+    renderer.setClearColor(this.priorClear,alpha)
+  }
+  private windowClip=new WindowClip()
   private throughWindow(view:RoomId,frame:OrbitFrame,now:number){
     const {renderer,camera,exterior,interior}=this
     const {x:w,y:h}=renderer.getSize(this.windowSize)
@@ -733,6 +912,7 @@ export class Simulation {
     if(!area)return
     const clipped=area<1,priorTest=renderer.getScissorTest()
     const planes=renderer.clippingPlanes
+    let oblique=false
     if(clipped){
       renderer.getScissor(this.priorScissor)
       renderer.setScissor(this.windowRect)
@@ -741,11 +921,15 @@ export class Simulation {
     try{
       // A small port costs less to shade directly than to refresh a padded
       // full-screen sky. Keep the original lens and an uncached photo path.
-      this.space.render(frame,camera,now,false,!this.capture&&area>.2?'window':undefined)
+      const stream=this.capture||!!this.pilot.tracking||this.refresh.stream(now,camera)
+      this.space.render(frame,camera,now,false,!this.capture&&area>.2?'window':undefined,stream)
       exterior.light(frame,now,view==='cupola',view==='poisk')
-      renderer.clippingPlanes=view==='cupola'||view==='poisk'?clear:view==='kibo'?cutKibo:view==='nauka'?cutNauka:cutDeck
-      renderer.render(exterior.scene,camera)
+      const cuts=view==='cupola'||view==='poisk'?clear:view==='kibo'?cutKibo:view==='nauka'?cutNauka:cutDeck
+      oblique=!!cuts.length&&this.windowClip.clip(camera,cuts[0])
+      renderer.clippingPlanes=oblique?clear:cuts
+      exterior.window(renderer,camera,stream&&!this.pilot.traveling&&interior.ready(view))
     }finally{
+      if(oblique)this.windowClip.restore(camera)
       renderer.clippingPlanes=planes
       if(clipped){
         renderer.setScissor(this.priorScissor)
@@ -755,14 +939,23 @@ export class Simulation {
   }
   private loop=(now:number)=>{
     if(document.hidden||this.graphicsLost)return
+    if(this.snap||!this.last)this.refresh.wake()
     const elapsed=this.last?(now-this.last)*.001:1/60
     this.adapt(elapsed)
     this.last=now
     const dt=this.snap?1/60:clamp(elapsed,.0001,.065)
     const {camera,renderer,controls,pilot,exterior,mode}=this
+    // Retain the last orbit image during entry. Redrawing the planet
+    // competes with cabin uploads and can block the loading indicator.
+    if(mode==='orbit'&&this.entering==='inside'&&!this.capture){
+      renderer.info.reset()
+      this.updated(now,false)
+      return
+    }
     const frame=this.frame=this.orbit.frame(this.time.read())
     exterior.shutters.tick(dt)
     if(this.interior.shutterControls.update(exterior.shutters)){
+      this.refresh.wake()
       this.interior.lighting.shutters(exterior.shutters)
       pilot.fixtures.get('cupola')?.update()
     }
@@ -770,7 +963,7 @@ export class Simulation {
     if(this.passage){
       this.crossLock(frame,now,dt)
       if(this.capture)this.savePhoto()
-      this.updated(now)
+      this.updated(now,true)
       return
     }
     const inside=mode==='inside',eva=mode==='eva'
@@ -786,9 +979,12 @@ export class Simulation {
       this.project(camera.fov,camera.zoom,orbitNear(camera,pilot.hull,exterior.meshes.length))
     }else{
       const watch=pilot.tracking
-      if(inside&&this.interior.mechanisms.update(pilot.room.id,dt,pilot.position,pilot.fixtures.get(pilot.room.id)))
+      if(inside&&this.interior.mechanisms.update(pilot.room.id,dt,pilot.position,pilot.fixtures.get(pilot.room.id))){
+        this.refresh.wake()
         this.interior.lighting.changed()
-      if(inside)this.crew.advance(this.interior,pilot,now,this.limited)
+      }
+      if(inside)this.crew.advance(this.interior,pilot,now,this.limited,
+        !this.capture&&!this.waiting&&this.refresh.betweenDraws(now))
       pilot.tick(controls,dt,frame)
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
         this.announcements('End of pass · Free view')
@@ -811,18 +1007,68 @@ export class Simulation {
       eva&&!walker&&this.suit.showHands&&!this.suit.focus,eva&&!!pilot.ride,this.suit.focus)
     this.space.clear=!!pilot.tracking?.pass.clear
     const room=inside?pilot.room:modules.unity
-    if(inside&&!this.waiting)this.cabinStream.update(room,pilot.position,pilot.traveling,now)
+    if(inside&&!this.waiting){
+      const ahead=this.limited&&detail===0?this.ahead.copy(pilot.position).addScaledVector(pilot.velocity,1.8):undefined
+      this.cabinStream.update(room,pilot.position,pilot.traveling,now,ahead)
+    }
     const observer=inside&&this.avatar.active?locate(camera.position):room
-    const view=inside?this.interior.visibleFrom(observer,camera):undefined
-    if(inside)this.crew.frame(this.interior,pilot,camera)
-    const dome=view==='cupola'
-    if(inside)this.interior.fittings?.update(observer.id,camera.position,now,cabinDetail[detail],this.automaticScale)
-    if(inside)this.interior.workstations?.update(renderer,exterior,this.space,camera,frame,now,detail===0)
+    const opening=inside?this.interior.visibleFrom(observer,camera):undefined
+    if(this.windowSeat&&this.windowSeat.distanceToSquared(pilot.position)>.16)this.windowSeat=undefined
+    const view=this.windowsReady&&(this.graphics.values.windows||this.windowSeat||pilot.tracking)?opening:undefined
+    const shaded=!!opening&&!view
+    if(shaded&&opening==='cupola')this.panes?.cover()
     const enhanced=this.optics.active
+    let reuse=false
+    let region:Vector4|undefined
+    if(inside){
+      const props=this.discovery.keepsakes.motion(camera,now)
+      const moving=props==='lively'||this.capture||!!pilot.traveling||!!pilot.tracking||this.time.rate>1||
+        this.interior.quarters.doors.some(door=>door.moving)
+      const outside=view&&this.time.rate>0&&this.interior.sightlines.windowFraction>.01
+      const working=this.crew.frame(this.interior,pilot,camera)
+      const screens=this.interior.workstations
+      const live=this.avatar.active||screens?.animated||!!props
+      // A phone drawing directly to the canvas can skip identical poses.
+      // It still needs a full draw whenever the person or the view moves.
+      const actor=!live&&(enhanced||!outside)?this.crew.singleProfile:undefined
+      const feeds=view||screens?.videoVisible||frame.illumination>0&&frame.illumination<1
+      const clock=screens?.visible||this.interior.sightlines.visible.has('zvezda')
+      const activity=actor?'crew':live||working?'animated':outside?enhanced?'window':'animated':
+        feeds?'instruments':clock?'telemetry':'quiet'
+      let draw=this.refresh.draw(now,camera,this.time.revision,this.interior.lighting.cd,moving,activity,renderer.toneMappingExposure)
+      if(!actor||!this.resting)this.crewRegion.reset()
+      else if(draw!=='skip'){
+        const area=this.crewRegion.update(actor,camera,now,this.canvas.width,this.canvas.height,draw==='crew')
+        if(area==='unchanged')draw=outside?'window':'skip'
+        else if(enhanced)region=area
+      }
+      if(draw==='skip'){
+        renderer.info.reset()
+        this.updated(now,false)
+        return
+      }
+      reuse=this.resting&&activity==='window'
+      if(draw==='window'&&view){
+        renderer.info.reset()
+        renderer.clear()
+        this.throughWindow(view,frame,now)
+        this.optics.composite(reuse)
+        this.updated(now,true)
+        return
+      }
+    }
+    const dome=view==='cupola'
+    // Include offscreen instrument cameras in the frame's GPU counters.
     renderer.info.reset()
+    if(inside&&!region){
+      this.interior.fittings?.update(observer.id,camera.position,now,cabinDetail[detail],this.automaticScale)
+      this.interior.workstations?.update(renderer,exterior,this.space,camera,frame,now,
+        detail===0,this.refresh.turning(now),pilot.fixtures.get(observer.id))
+    }
     // Keep all canvas draws together. The HDR cabin and its filters use
     // offscreen targets and can finish before drawing the view outside.
-    if(!inside||!enhanced)renderer.clear()
+    if(!inside)renderer.clear()
+    else if(!enhanced)this.clearCabin(shaded)
     if(!inside){
       this.space.render(frame,camera,now,false,this.capture?'photo':'live')
       if(walker?.visor){
@@ -836,30 +1082,35 @@ export class Simulation {
         enhanced?this.optics.coverage:undefined,eva?this.suit.outline:undefined)
     }else{
       if(view&&!enhanced)this.throughWindow(view,frame,now)
-      this.interior.reflect(renderer,frame,observer,lighting>0,lighting===2)
-      this.interior.update(pilot.position,frame,now)
+      if(!region){
+        this.interior.reflect(renderer,frame,observer,lighting>0,lighting===2)
+        this.interior.update(pilot.position,frame,now)
+      }
       const occupant=this.avatar.active?this.avatar.cabin?.rig:undefined
       const fine=detail>0&&this.optics.available&&!this.limited
       const worker=this.crew.illuminate(this.interior,camera,now,frame.when,fine)
       if(occupant?.model.visible)occupant.detail(camera,fine)
       const field=occupant?.model.visible?this.interior.lightPerson(occupant,this.avatar.profile,room.id,now):undefined
-      if(dome&&this.interior.cabins.has('cupola')&&this.interior.cabins.has('tranquility')){
-        this.panes??=new Panes(renderer,this.interior,this.limited)
-        this.panes.update(renderer,frame,exterior.shutters,now,this.avatar.active,this.capture)
+      if(dome&&this.interior.ready('cupola')&&this.interior.ready('tranquility')){
+        this.panes?.update(renderer,frame,exterior.shutters,now,this.avatar.active,this.capture)
       }
-      if(enhanced)this.optics.begin(camera,true,this.interior.lighting.response.shadows.value)
-      else renderer.clearDepth()
-      if(enhanced&&occupant&&field)this.optics.shadow(camera,this.avatar.profile,occupant,field)
-      else if(enhanced&&worker?.person&&worker.field)
-        this.optics.shadow(camera,worker.person.profile,worker.person.rig,worker.field)
-      this.interior.depth.draw(renderer,this.interior.scene,camera,enhanced||lighting===2)
+      if(enhanced){
+        const caster=occupant&&field?{profile:this.avatar.profile,rig:occupant,light:field}:
+          worker?.person&&worker.field?{profile:worker.person.profile,rig:worker.person.rig,light:worker.field}:undefined
+        this.optics.begin(camera,true,this.interior.lighting.response.shadows.value,region,caster)
+      }else renderer.clearDepth()
+      if(region)this.interior.sightlines.scissor(region,this.canvas.width,this.canvas.height)
+      // On a phone at Basic detail, FXAA and Off can use a separate
+      // render target. Neither needs a second pass over all the racks.
+      const prepass=lighting===2||enhanced&&(!this.limited||detail>0)
+      this.interior.depth.draw(renderer,this.interior.scene,camera,prepass)
       if(enhanced)this.optics.end(()=>{
-        renderer.clear()
+        this.clearCabin(shaded)
         if(view)this.throughWindow(view,frame,now)
-      })
+      },reuse)
     }
     if(this.capture)this.savePhoto()
-    this.updated(now)
+    this.updated(now,true)
   }
   get resolution(){return this.renderer.getDrawingBufferSize(new Vector2())}
   private savePhoto(){

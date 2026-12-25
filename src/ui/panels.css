@@ -203,11 +203,12 @@ body[data-panel=graphics] .panel{
 #graphics-reset{margin-left:auto;gap:5px;font-size:12px;color:var(--accent);height:34px;padding:0 5px;border-radius:10px}
 #graphics-reset:disabled{color:#b3bfce}
 .graphics-meter,.graphics-meter>span,.graphics-setting>div{display:flex;align-items:center}
-.graphics-meter{margin:0 var(--pad);padding:9px 11px;justify-content:space-between;gap:4px;
+.graphics-overview{margin:0 var(--pad)}
+.graphics-meter{padding:9px 11px;justify-content:space-between;gap:4px;
   font:12px/1.2 var(--mono);letter-spacing:-.02em;border-radius:10px;background:#080f19aa;color:#d6e4f1}
 .graphics-meter>span{gap:7px;white-space:nowrap}
 .graphics-meter>span:last-child{color:var(--accent)}
-.graphics-list{padding:13px var(--pad) 10px;display:grid;gap:5px}
+.graphics-list{padding:0 var(--pad) 10px;display:grid;gap:5px}
 .graphics-setting>div{height:25px;gap:8px}
 .graphics-setting label{font-size:13px;line-height:1.2;font-weight:510;letter-spacing:-.01em;cursor:pointer;margin-right:auto}
 .graphics-setting output{font:12px var(--mono);color:#c3d2df;white-space:nowrap}
@@ -232,10 +233,12 @@ body[data-panel=graphics] .panel{
   .graphics-setting label{font-size:12px}
 }
 @media(max-height:540px) and (min-width:380px){
-  body[data-panel=graphics] .panel{--pad:14px;width:min(362px,100vw - 2 * var(--edge))}
+  body[data-panel=graphics] .panel{--pad:14px;width:min(386px,100vw - 2 * var(--edge))}
   [data-panel=graphics] .panel-header{padding-block:3px}
-  .graphics-meter{padding-block:6px}
-  .graphics-list{padding-block:7px;gap:1px}
+  .graphics-overview{display:flex;gap:13px;align-items:center}
+  .graphics-overview .switch{gap:8px;min-height:40px;font-size:12px}
+  .graphics-meter{flex:1;padding:6px 8px;font-size:11px}
+  .graphics-list{padding-block:0 7px;gap:1px}
   .graphics-setting{display:grid;grid-template-columns:96px 43px minmax(60px,1fr) 60px;gap:8px;align-items:center;min-height:34px}
   .graphics-setting>div{display:contents}
   .graphics-setting label{grid-area:1/1;font-size:12px}

@@ -1,11 +1,13 @@
+import {FeedTarget} from '../render/feed-target'
+import {ScreenView} from './screen-view'
 import {
   CanvasTexture, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry,
-  Raycaster, Vector3, WebGLRenderTarget,type Group,type WebGLRenderer,
+  Raycaster, Vector3, type Group, type Object3D, type WebGLRenderer, type WebGLRenderTarget,
 } from 'three'
 import type {WindowGlints} from '../render/window-glints'
 import type {DisplayGlass} from '../render/display-glass'
 import {recorded,ScreenMeter,type ScreenField} from '../render/screen-meter'
-import {feed as lab,type LabFeed} from './lab-feed'
+import {feed as lab,type LabFeed,type InstrumentView} from './lab-feed'
 import {Furnace} from './furnace'
 import {Viewfinder} from './viewfinder'
 import {Rendezvous} from './rendezvous'
@@ -35,7 +37,7 @@ export interface ConsoleLocation {
   work?:{power:number;white:XYZ}
 }
 
-const feedSize=[492,257]
+const feedSize=[492,257] as const
 const coord=new Vector3(),eye=new Vector3()
 const ray=new Raycaster()
 const channels=displayNames.map((_,idx)=>{
@@ -67,19 +69,24 @@ export class Workstations {
   meshes:Mesh[]=[]
   private meter=new ScreenMeter()
   private lights=new Map<Mesh,WorkLight>()
-  private feed=new WebGLRenderTarget(...feedSize)
+  private feed:FeedTarget
   private camera=new PerspectiveCamera(58,feedSize[0]/feedSize[1],.15,190)
   private panels:FlightDisplays
   private material:MeshBasicMaterial
   readonly video:VideoBank
   private viewfinder?:Viewfinder
   private experiments=new Map<Mesh,LabFeed>()
+  private view=new ScreenView()
   private showing=new Set<Mesh>()
+  animated=false
+  videoVisible=false
+  get visible(){return this.showing.size>0}
   private lastTime=-Infinity
   private lastRefresh=-Infinity
-  constructor(orbit:Orbit,track:Track,private limited:boolean){
-    this.video=new VideoBank(limited)
-    this.feed.samples=limited?0:4
+  constructor(orbit:Orbit,track:Track,private limited:boolean,private samples:number){
+    setTimeout(Rendezvous.prepareFont,0)
+    this.video=new VideoBank(limited,samples)
+    this.feed=new FeedTarget(...feedSize,samples)
     this.panels=new FlightDisplays(orbit,track)
     this.material=displayMaterial(this.panels.texture,this.feed)
     this.camera.position.set(14.65,6.74,13.7)
@@ -92,7 +99,7 @@ export class Workstations {
     if(this.viewfinder)this.viewfinder.brightness=value*.91
     for(const feed of this.experiments.values())feed.monitor.material.color.setScalar(value)
   }
-  mount(group:Group,positions:ConsoleLocation[],buttons:VideoControl[]=[],tanks:TankAnchor[]=[],field?:ScreenField,glass?:DisplayGlass,sky?:WindowGlints){
+  *assemble(group:Group,positions:ConsoleLocation[],buttons:VideoControl[]=[],tanks:TankAnchor[]=[],field?:ScreenField,glass?:DisplayGlass,sky?:WindowGlints){
     let index=0
     for(const site of positions){
       const {at,width,height,normal,up,channel,monitor}=site
@@ -111,7 +118,7 @@ export class Workstations {
         channel===lab.plant?new PlantCamera(group,this.limited):
         channel===lab.simvol||channel===lab.klest?new Rendezvous(channel===lab.klest):
         channel===lab.ryutai?new Ryutai(group,this.limited):undefined
-      const finder=channel===lab.viewfinder?(this.viewfinder??=new Viewfinder(this.limited)):undefined
+      const finder=channel===lab.viewfinder?(this.viewfinder??=new Viewfinder(this.limited,this.samples)):undefined
       const panel=finder?.screen??experiment?.monitor??(monitor===undefined?new Mesh(channels[channel],this.material):this.video.add(monitor))
       if(experiment)this.experiments.set(panel,experiment)
       const vertical=new Vector3(...up),axis=new Vector3(...normal)
@@ -128,8 +135,20 @@ export class Workstations {
       }
       group.add(panel)
       this.meshes.push(panel)
+      yield
     }
     if(buttons.length)this.video.keypad(group,buttons)
+  }
+  views(room:Object3D){
+    const views:InstrumentView[]=[]
+    for(const [panel,feed] of this.experiments){
+      if(panel.parent===room)views.push(...feed.views??[])
+    }
+    if(!this.limited){
+      const meter=this.meter.sources(room)
+      if(meter)views.push(meter)
+    }
+    return views
   }
   resolve(pos:Vector3,direction:Vector3,room:RoomId,hull?:Hull){
     ray.set(pos,direction)
@@ -173,33 +192,52 @@ export class Workstations {
     this.meter.changed(panel,id)
     return displayNames[id]
   }
-  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,camera:PerspectiveCamera,frame:OrbitFrame,now:number,fast=false){
+  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,camera:PerspectiveCamera,frame:OrbitFrame,now:number,fast=false,turning=false,hull?:Hull){
     let active=false,live=false
+    this.animated=this.videoVisible=false
     this.showing.clear()
+    this.view.update(camera)
     for(const lamp of this.lights.values())if(lamp.housing.parent?.visible)lamp.update(now)
     for(const panel of this.meshes){
       if(!panel.parent?.visible)continue
       coord.setFromMatrixPosition(panel.matrixWorld)
       eye.subVectors(camera.position,coord)
       if(eye.lengthSq()>44||eye.dot(coord.set(0,0,1).transformDirection(panel.matrixWorld))<0)continue
-      coord.setFromMatrixPosition(panel.matrixWorld).project(camera)
-      if(coord.z< -1||coord.z>1||Math.abs(coord.x)>1.43||Math.abs(coord.y)>1.43)continue
+      if(!this.view.visible(panel,camera.position,hull,now))continue
       this.showing.add(panel)
-      if(panel.userData.monitor!==undefined){this.video.show(panel.userData.monitor);continue}
-      if(this.experiments.has(panel)||panel===this.viewfinder?.screen)continue
+      if(panel.userData.monitor!==undefined){
+        this.videoVisible=true
+        this.video.show(panel.userData.monitor)
+        continue
+      }
+      if(this.experiments.has(panel)||panel===this.viewfinder?.screen){
+        this.videoVisible=true
+        // A distant display can remain legible at instrument cadence.
+        // Switch to live motion when it occupies ~10% of the screen height.
+        const height=panel.scale.y*camera.projectionMatrix.elements[5]*.5
+        if(height*height>.1**2*eye.lengthSq())this.animated=true
+        continue
+      }
       active=true
-      if(panel.userData.channel===2)live=true
+      if(panel.userData.channel===2)this.videoVisible=live=true
     }
     for(const [monitor,feed] of this.experiments){
       feed.update(renderer,camera.position,this.showing.has(monitor),frame.when,now,fast,frame)
     }
-    const video=this.video.update(renderer,exterior,sky,frame,now,fast)
-    const captured=video||!!(this.viewfinder&&this.showing.has(this.viewfinder.screen)&&
-      this.viewfinder.update(renderer,exterior,sky,frame,now,fast))
+    // Render at most one exterior feed per refresh. At idle three robotics
+    // monitors could otherwise consume every slot and starve the viewfinder
+    // or the laptop. A turn can reuse recent video until the view settles.
+    const slow=fast||turning
+    const feed=live&&now-this.lastRefresh>=(this.limited||slow?2100:575)&&
+      Math.abs(frame.when-this.lastTime)>=480?this.lastRefresh:Infinity
+    const finder=this.viewfinder
+    const cameraDue=finder&&this.showing.has(finder.screen)?finder.due(exterior,frame,now,slow):Infinity
+    const video=this.video.update(renderer,exterior,sky,frame,now,slow,Math.min(feed,cameraDue))
+    const capture=!video&&finder&&cameraDue<Infinity&&cameraDue<=feed
+    if(capture)finder.update(renderer,exterior,sky,frame,now)
     if(active)this.panels.update(frame,now)
     if(!this.limited&&!fast)this.meter.update(renderer,camera.position,now,this.showing)
-    if(!active)return
-    if(captured||!live||now-this.lastRefresh<(this.limited||fast?2100:575)||Math.abs(frame.when-this.lastTime)<480)return
+    if(video||capture||feed===Infinity)return
     this.lastRefresh=now;this.lastTime=frame.when
     recorded(this.material,frame)
     const old=renderer.getRenderTarget()

@@ -1,4 +1,4 @@
-import type {Texture} from 'three'
+import {LinearMipmapLinearFilter,NearestFilter,NearestMipmapLinearFilter,type Texture,type WebGLRenderer} from 'three'
 
 export type Quality='auto'|'fast'|'high'|'ultra'
 export const cabinDetail:readonly Quality[]=['fast','auto','high','ultra']
@@ -10,6 +10,7 @@ export interface GraphicsSettings {
   effects:number
   detail:number
   filtering:number // 0 uses the texture's authored anisotropy
+  windows:number // 0 shades the windows during free flight inside
 }
 interface Capabilities {
   available:boolean
@@ -35,6 +36,7 @@ export class Graphics {
       effects:available?[0,1,2]:[0],
       detail:[0,1,2,3],
       filtering:[1,2,4,8,16].filter(v=>v<=Math.max(1,anisotropy)),
+      windows:[0,1],
     }
     this.defaults=this.settings(this.preset)
     this.values={...this.defaults}
@@ -46,7 +48,7 @@ export class Graphics {
       resolution:fast?81:preset==='ultra'?240:preset==='high'?150:0,
       aa:enhanced?samples.at(-1)??0:canvasSamples,
       lighting:fast?0:limited?1:2,
-      effects:enhanced?2:0,detail:cabinDetail.indexOf(preset),filtering:0,
+      effects:enhanced?2:0,detail:cabinDetail.indexOf(preset),filtering:0,windows:1,
     }
   }
   select(preset:Quality){
@@ -104,14 +106,40 @@ export class TextureFiltering {
     this.maps.set(texture,original)
     this.set(texture,this.level||original)
   }
-  apply(level:number){
+  // Upload the shared cabin atlas and finishes during entry. Otherwise the
+  // first turn towards a new material can pay for decoding and mipmaps.
+  async upload(renderer:WebGLRenderer){
+    for(const map of this.maps.keys()){
+      if(renderer.getContext().isContextLost())return
+      renderer.initTexture(map)
+      await new Promise(resolve=>setTimeout(resolve,0))
+    }
+  }
+  apply(level:number,renderer?:WebGLRenderer){
     if(level===this.level)return
     this.level=level
-    for(const [texture,original] of this.maps)this.set(texture,level||original)
+    for(const [texture,original] of this.maps)this.set(texture,level||original,renderer)
   }
-  private set(texture:Texture,value:number){
+  private set(texture:Texture,value:number,renderer?:WebGLRenderer){
     if(texture.anisotropy===value)return
     texture.anisotropy=value
-    texture.needsUpdate=true
+    if(!renderer||!this.resample(renderer,texture))texture.needsUpdate=true
+  }
+  // Three includes anisotropy in its upload cache key. For these static
+  // 2D maps only the sampler changes. A pending upload, an unavailable
+  // handle or a restored context still uses Three's normal upload path.
+  private resample(renderer:WebGLRenderer,texture:Texture){
+    if(texture.magFilter===NearestFilter||
+      texture.minFilter!==LinearMipmapLinearFilter&&texture.minFilter!==NearestMipmapLinearFilter)return false
+    const gl=renderer.getContext()
+    if(gl.isContextLost())return false
+    const ext=gl.getExtension('EXT_texture_filter_anisotropic')
+    const props=renderer.properties.get(texture) as {__webglTexture?:WebGLTexture; __version?:number}
+    if(!ext||!props.__webglTexture||props.__version!==texture.version)return false
+    const limit=renderer.capabilities.getMaxAnisotropy()
+    renderer.state.bindTexture(gl.TEXTURE_2D,props.__webglTexture)
+    gl.texParameterf(gl.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(texture.anisotropy,limit))
+    renderer.state.unbindTexture()
+    return true
   }
 }

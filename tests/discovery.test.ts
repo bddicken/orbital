@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
-import {Group,Mesh,Texture,Vector3} from 'three'
+import {Group,Mesh,PerspectiveCamera,Texture,Vector3} from 'three'
 import {cabinAssets} from './cabin-assets'
 import {stationOperators} from './crew-asset'
 import {Hull} from '../src/flight/collision'
@@ -10,6 +10,7 @@ import {cabins,modules,type RoomId} from '../src/station/layout'
 import {exhibits,moduleText} from '../src/discovery/catalog'
 import {eggs,festive} from '../src/discovery/eggs'
 import {contains,exhibitAt,outline,vantage} from '../src/discovery/finder'
+import {Keepsakes} from '../src/discovery/keepsakes'
 import {DiscoveryLog,eggTotal} from '../src/discovery/log'
 import {opening,place,ranks} from '../src/discovery/chess'
 
@@ -96,6 +97,45 @@ test('the smallest matching box wins and the outline sits on the rack',async()=>
     assert.ok(c.x<-.75&&c.x>-1.35,String(c.x))
     assert.ok(contains(zone,c))
   }
+})
+
+test('only props in view keep the cabin redrawing',()=>{
+  const room=modules.unity,cabin=new Group()
+  cabin.position.copy(room.center)
+  cabin.quaternion.copy(room.rotation)
+  const props=new Keepsakes({cabins:new Map([['unity',cabin]])} as unknown as Interior,{} as never)
+  const show=(id:string)=>{
+    const k=props.find(id)!
+    k.ready=true
+    k.bounds.min.setScalar(-.1)
+    k.bounds.max.setScalar(.1)
+    cabin.add(k.root)
+    cabin.updateMatrixWorld(true)
+    return k
+  }
+  const camera=new PerspectiveCamera(70,1.6,.02,100)
+  const face=(id:string,away=false)=>{
+    const at=props.find(id)!.world()
+    camera.position.copy(at).addScaledVector(room.axis,1)
+    camera.up.copy(room.up)
+    camera.lookAt(away?camera.position.clone().add(room.axis):at)
+    camera.updateMatrixWorld()
+  }
+  const now=performance.now()
+  const bell=show('bell')
+  face('bell')
+  assert.equal(props.motion(camera,now),undefined)
+  bell.livelyUntil=now+500
+  assert.equal(props.motion(camera,now),'lively')
+  assert.equal(props.motion(camera,now+501),undefined)
+  show('water-ball')
+  face('water-ball')
+  assert.equal(props.motion(camera,now+501),'drifting')
+  face('water-ball',true)
+  assert.equal(props.motion(camera,now+501),undefined)
+  face('water-ball')
+  cabin.visible=false
+  assert.equal(props.motion(camera,now+501),undefined)
 })
 
 test('the log survives a reload and ignores ids it does not know',()=>{

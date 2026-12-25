@@ -6,8 +6,9 @@ import {StationCrew} from '../src/crew/station-crew'
 import {CrewStation} from '../src/crew/station'
 import {Operator} from '../src/crew/operator'
 import {Pilot} from '../src/flight/pilot'
+import {Hull} from '../src/flight/collision'
 import {Interior} from '../src/station/interior'
-import {modules} from '../src/station/layout'
+import {bodyRadius,modules} from '../src/station/layout'
 import {cabinAssets} from './cabin-assets'
 import {crewModel,stationOperators} from './crew-asset'
 
@@ -117,4 +118,42 @@ test('a late crew download never displaces a pilot and unloading clears the movi
   crew.advance(cabin,pilot,32,true)
   assert.equal(model.parent,null)
   assert.equal(pilot.crew.size,0)
+})
+
+test('a distant crew pose can wait between draws, but a nearby hand still moves a stationary pilot',async()=>{
+  const pilot=new Pilot(),cabin=new Interior(new Texture())
+  const room=modules.kibo
+  cabin.install(await files.room(room.id),new Texture())
+  pilot.enter(room.id)
+  const model=await crewModel('mina',true)
+  const crew=new StationCrew(async()=>model)
+  crew.advance(cabin,pilot,0,true)
+  await Promise.resolve()
+  crew.advance(cabin,pilot,1,true)
+  const profile=pilot.crew.get(room.id)!.profile
+  const prior=profile.head.clone()
+  assert.ok(profile.gap(pilot.position)>.72)
+  crew.advance(cabin,pilot,27,true,true)
+  assert.deepEqual(profile.head,prior)
+  crew.advance(cabin,pilot,55,true)
+  assert.ok(profile.head.distanceTo(prior)>1e-6)
+  prior.copy(profile.head)
+  const resting=pilot.position.clone()
+  pilot.position.copy(profile.head)
+  crew.advance(cabin,pilot,88,true,true)
+  assert.ok(profile.head.distanceTo(prior)>1e-6)
+
+  const hull=new Hull()
+  let tests=0
+  hull.resolve=()=>{tests++}
+  pilot.fixtures.set(room.id,hull)
+  pilot.position.copy(resting)
+  pilot.move(1/60)
+  assert.equal(tests,0)
+  const palm=resting.clone().addScaledVector(room.axis,.24)
+  profile.begin(palm,palm)
+  profile.add(palm,palm,.08)
+  pilot.move(1/60)
+  assert.equal(tests,1)
+  assert.ok(profile.gap(pilot.position)>=bodyRadius-.0001)
 })

@@ -1,5 +1,5 @@
 import {
-  MathUtils,Mesh,OrthographicCamera,Scene,Vector3,WebGLRenderTarget,type MeshBasicMaterial,type WebGLRenderer,
+  MathUtils,Mesh,OrthographicCamera,Scene,Vector3,WebGLRenderTarget,type MeshBasicMaterial,type Object3D,type WebGLRenderer,
 } from 'three'
 import type {OrbitFrame} from '../orbit'
 import {feed as lab} from '../station/lab-feed'
@@ -134,6 +134,13 @@ export class ScreenMeter {
   }
   add(panel:Mesh,light:ScreenLight){
     this.panels.push({panel,light,feed:panel.material as MeshBasicMaterial})
+  }
+  // The meter samples the original video material, before the display
+  // glass is added. Prepare it with the same unlit scene as the readback.
+  sources(room:Object3D){
+    const scene=new Scene()
+    for(const {panel,feed} of this.panels)if(panel.parent===room)scene.add(new Mesh(panel.geometry,feed))
+    if(scene.children.length)return {scene,target:this.target}
   }
   update(renderer:WebGLRenderer,eye:Vector3,now:number,showing:Set<Mesh>){
     if(this.busy||this.failed||now<this.next)return

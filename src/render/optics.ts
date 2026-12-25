@@ -1,12 +1,13 @@
 import {
-  DepthTexture,HalfFloatType,MathUtils,Mesh,NearestFilter,OrthographicCamera,
+  Color,DepthTexture,HalfFloatType,MathUtils,Mesh,NearestFilter,OrthographicCamera,
   PerspectiveCamera,PlaneGeometry,RGFormat,Scene,ShaderMaterial,UnsignedIntType,Vector2,Vector3,
-  WebGLRenderer,WebGLRenderTarget,
+  WebGLRenderer,WebGLRenderTarget,type ColorSpace,type Texture,type Vector4,
 } from 'three'
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js'
 import type {CrewRig} from '../crew/rig'
 import type {OccupantLight} from './occupant-light'
 import {CrewShadow} from './crew-shadow'
+import {FeedTarget} from './feed-target'
 import type {Profile} from '../flight/profile'
 import {cabinTone} from './cabin-response'
 import contact from './contact.frag?raw'
@@ -36,6 +37,8 @@ void main(){
   outColor+=.03285*(bright(vUV+uStep*5.25)+bright(vUV-uStep*5.25));
   gl_FragColor=vec4(outColor,1.);
 }`
+
+interface Caster {profile:Profile; rig:CrewRig; light:OccupantLight}
 
 export class Optics {
   readonly available:boolean
@@ -68,8 +71,17 @@ export class Optics {
     uniforms:{uInput:{value:this.full.texture},uStep:{value:new Vector2()}}})
   private finish=new ShaderMaterial({vertexShader,fragmentShader:composite,uniforms:this.uniforms,depthTest:false,depthWrite:false,transparent:true})
   private quad=new Mesh(new PlaneGeometry(2,2),this.shade)
+  private foreground?:FeedTarget
+  private saved=false
+  private clearColor=new Color()
+  private copy=new ShaderMaterial({
+    vertexShader,fragmentShader:`uniform sampler2D uImage;
+      void main(){gl_FragColor=texelFetch(uImage,ivec2(gl_FragCoord.xy),0);}`,
+    uniforms:{uImage:{value:null as Texture|null}},transparent:true,premultipliedAlpha:true,
+    toneMapped:false,depthTest:false,depthWrite:false,
+  })
   enabled:boolean
-  constructor(private renderer:WebGLRenderer,limited:boolean) {
+  constructor(private renderer:WebGLRenderer,private limited:boolean) {
     const context=renderer.getContext() as WebGL2RenderingContext
     this.available=!!context.getExtension('EXT_color_buffer_float')
     const samples:Int32Array=this.available?context.getInternalformatParameter(context.RENDERBUFFER,context.RGBA16F,context.SAMPLES):new Int32Array()
@@ -86,9 +98,12 @@ export class Optics {
       this.full.dispose()
       this.ao.dispose()
       this.glow.dispose()
+      this.releaseForeground()
     })
   }
   get active(){return this.available&&this.enabled}
+  get sampleCount(){return this.full.samples}
+  shadowScene(rig:CrewRig){return this.crewShadow.model(rig).scene}
   get coverage(){return this.full.texture}
   configure(aa:number,effects:number){
     // The canvas sample count is fixed at context creation. Use it directly
@@ -109,18 +124,25 @@ export class Optics {
       if(!effects)this.finish.defines.NO_EFFECTS=1
       this.finish.needsUpdate=true
     }
+    if(this.foreground)this.releaseForeground()
     this.effects=effects
     this.enabled=enabled
   }
-  begin(camera:PerspectiveCamera,cabin:boolean,shadows=0){
+  begin(camera:PerspectiveCamera,cabin:boolean,shadows=0,region?:Vector4,caster?:Caster){
     const renderer=this.renderer
+    this.saved=false
     const {x:w,y:h}=renderer.getDrawingBufferSize(this.size)
+    if(this.foreground&&(!cabin||this.foreground.width!==w||this.foreground.height!==h))this.releaseForeground()
     const small=Math.max(1,Math.sqrt(w*h/3_000_000))
     const res=Math.min(.59,.53/small)*(this.effects===1?.66:1)
     const aw=Math.ceil(w*res),ah=Math.ceil(h*res)
     const spread=this.effects===1?8:5
     const gw=Math.ceil(w/spread),gh=Math.ceil(h/spread)
     this.full.setSize(w,h)
+    // Only restrict the cabin draw and its resolve. Re-evaluate contact
+    // shadows and glow over the whole image, including the surrounding walls.
+    this.full.scissorTest=!!region
+    if(region)this.full.scissor.copy(region)
     this.ao.setSize(aw,ah)
     this.glow.setSize(gw,gh)
     this.scatter.uniforms.uStep.value.set(1/gw,0)
@@ -132,23 +154,24 @@ export class Optics {
     u.uFov.value.set(d*camera.aspect,d)
     u.uPixel.value.set(1/w,1/h)
     u.uRange.value=cabin?5.5:48
-    u.uCrewSize.value=0
     u.uCabin.value=cabin
     u.uCabinShadows.value=cabin?shadows:0
     u.uOcclusion.value=cabin?1.34:.95
     u.uDiffusion.value=cabin?.088:.058
+    // Finish the light maps before clearing the multisample target.
+    // Switching targets between clear and draw can force tile-based
+    // GPUs to store and reload full-resolution colour and depth.
+    if(this.effects&&caster){
+      const {profile,rig,light}=caster
+      u.uCrewSize.value=profile.pack(camera.matrixWorldInverse,u.uBody.value)
+      this.crewShadow.capture(renderer,camera,rig,profile,light)
+      u.uCrewCenter.value.copy(profile.center).applyMatrix4(camera.matrixWorldInverse)
+    }else u.uCrewSize.value=0
     renderer.setRenderTarget(this.full)
     renderer.setClearAlpha(0)
     renderer.clear()
   }
-  shadow(camera:PerspectiveCamera,profile:Profile,rig:CrewRig,light:OccupantLight){
-    if(!this.effects)return
-    const u=this.uniforms
-    u.uCrewSize.value=profile.pack(camera.matrixWorldInverse,u.uBody.value)
-    this.crewShadow.capture(this.renderer,camera,rig,profile,light)
-    u.uCrewCenter.value.copy(profile.center).applyMatrix4(camera.matrixWorldInverse)
-  }
-  end(background?:()=>void){
+  end(background?:()=>void,reuse=false){
     const renderer=this.renderer
     renderer.setClearAlpha(1)
     if(this.effects){
@@ -161,7 +184,42 @@ export class Optics {
     }
     renderer.setRenderTarget(null)
     background?.()
-    this.quad.material=this.finish
-    renderer.render(this.scene,this.view)
+    this.composite(reuse)
+  }
+  private releaseForeground(){
+    this.foreground?.dispose()
+    this.foreground=undefined
+    this.copy.uniforms.uImage.value=null
+    this.saved=false
+  }
+  // Only Earth and the station move behind the windows. Resolve the
+  // unchanged HDR, contact shadows and bloom to premultiplied display
+  // pixels once per cabin draw. Leave compact devices on the direct path.
+  composite(reuse=false){
+    const {renderer,quad,scene,view}=this
+    quad.material=this.finish
+    if(reuse&&this.effects&&!this.limited){
+      if(!this.saved){
+        const {width,height}=this.full
+        const target=this.foreground??=new FeedTarget(width,height,0,renderer.outputColorSpace as ColorSpace)
+        target.depthBuffer=false
+        target.setSize(width,height)
+        const alpha=renderer.getClearAlpha()
+        renderer.getClearColor(this.clearColor)
+        try{
+          renderer.setRenderTarget(target)
+          renderer.setClearColor(0,0)
+          renderer.clear()
+          renderer.render(scene,view)
+        }finally{
+          renderer.setRenderTarget(null)
+          renderer.setClearColor(this.clearColor,alpha)
+        }
+        this.copy.uniforms.uImage.value=target.texture
+        this.saved=true
+      }
+      quad.material=this.copy
+    }
+    renderer.render(scene,view)
   }
 }

@@ -1,6 +1,7 @@
+import {FeedTarget} from '../render/feed-target'
 import {
   CanvasTexture,Mesh,MeshBasicMaterial,PerspectiveCamera,PlaneGeometry,SRGBColorSpace,Vector3,
-  WebGLRenderTarget,type Group,type WebGLRenderer,
+  type Group,type WebGLRenderer,
 } from 'three'
 import {recorded} from '../render/screen-meter'
 import type {OrbitFrame} from '../orbit'
@@ -120,9 +121,9 @@ function overlay(){
   return {texture,paint}
 }
 
-function createMonitor(index:number,limited:boolean){
+function createMonitor(index:number,limited:boolean,samples:number){
   const h=limited?216:360,w=Math.round(h*1.4136)
-  const target=new WebGLRenderTarget(w,h,{samples:limited?0:2})
+  const target=new FeedTarget(w,h,samples)
   const camera=new PerspectiveCamera(52,w/h,.122,190)
   const text=overlay()
   const mat=new MeshBasicMaterial({map:target.texture})
@@ -188,15 +189,17 @@ const mount=(node:Mesh,at:XYZ,normal:XYZ,up:XYZ)=>{
 export class VideoBank{
   private route=new VideoRouter()
   private indicators:{control:VideoControl,lens:Mesh}[]=[]
-  private records:ReturnType<typeof createMonitor>[]=[]
+  // Kibo installs channels 1, 2, 0 in that order. A frame can run
+  // between those installations while the new room is still hidden.
+  private records:(ReturnType<typeof createMonitor>|undefined)[]=[]
   readonly keys:Mesh[]=[]
-  constructor(private limited:boolean){}
+  constructor(private limited:boolean,private samples=limited?0:2){}
   add(index:number){
     // Both RWS locations can watch one routed feed. Each has a separate
     // physical display, with one render target and overlay per channel.
     const existing=this.records[index]
     if(existing)return existing.plane.clone()
-    const record=createMonitor(index,this.limited)
+    const record=createMonitor(index,this.limited,this.samples)
     this.records[index]=record
     record.select(this.route)
     return record.plane.clone()
@@ -222,7 +225,7 @@ export class VideoBank{
     this.select()
   }
   private select(){
-    for(const r of this.records)r.select(this.route)
+    for(const r of this.records)r?.select(this.route)
     for(const {control,lens} of this.indicators)lens.material=statusMaterials[Number(this.route.isLit(control))]
   }
   act(mesh:Mesh){
@@ -232,23 +235,24 @@ export class VideoBank{
     return message
   }
   brightness(value:number){
-    for(const r of this.records)r.plane.material.color.setScalar(value)
+    for(const r of this.records)r?.plane.material.color.setScalar(value)
   }
   show(i:number){
-    this.records[i].visible=true
+    const record=this.records[i]
+    if(record)record.visible=true
   }
   // Each selected feed can update with the simulation paused. Stagger
   // the three draws, and drop work for off-camera and distant monitors.
-  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,frame:OrbitFrame,now:number,fast:boolean){
+  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,frame:OrbitFrame,now:number,fast:boolean,oldest=Infinity){
     let next:typeof this.records[number]|undefined
     const delay=(this.limited||fast)?2060:668
     for(const m of this.records){
-      if(!m.visible)continue
+      if(!m?.visible)continue
       m.visible=false
       if(now-m.refresh<delay||Math.abs(m.when-frame.when)<280)continue
       if(!next||next.refresh>m.refresh)next=m
     }
-    if(!next)return false
+    if(!next||next.refresh>oldest)return false
     const old=renderer.getRenderTarget()
     try{
       renderer.setRenderTarget(next.target)

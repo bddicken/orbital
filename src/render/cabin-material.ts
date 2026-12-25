@@ -1,19 +1,18 @@
+import {cabinTexture} from './cabin-texture'
 import {wovenSurface} from './flight-fabric'
 import {
-  RepeatWrapping,TextureLoader,type MeshStandardMaterial,type Texture,
+  RepeatWrapping,type MeshStandardMaterial,type Texture,
 } from 'three'
 
 const maps=['coat','alloy','weave','wear','folds','polymer','stipple'] as const
 type Field=typeof maps[number]
 export type CabinMaterials=Partial<Record<Field,Texture>>
-const loader=new TextureLoader()
-
 export async function cabinMaterials(limited:boolean){
   const result:CabinMaterials={}
   await Promise.all(maps.map(async key=>{
     if(limited&&key!=='folds')return
     try{
-      const data=await loader.loadAsync('./interior/surfaces/'+key+'.webp')
+      const data=await cabinTexture('./interior/surfaces/'+key+'.webp')
       data.wrapS=data.wrapT=RepeatWrapping
       data.anisotropy=limited?2:4
       data.flipY=false

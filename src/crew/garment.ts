@@ -1,4 +1,5 @@
-import {DataTexture,RepeatWrapping,TextureLoader,type MeshStandardMaterial,type Texture} from 'three'
+import {cabinTexture} from '../render/cabin-texture'
+import {DataTexture,RepeatWrapping,type MeshStandardMaterial,type Texture} from 'three'
 
 const flat=new DataTexture(new Uint8Array([128,128,128,255]),1,1)
 flat.needsUpdate=true
@@ -9,12 +10,12 @@ function textile(id:string){
   const tile={value:flat as Texture}
   if(typeof document==='undefined')return tile
   samples.set(id,tile)
-  new TextureLoader().load('./models/crew/'+id+'.webp',t=>{
+  void cabinTexture('./models/crew/'+id+'.webp',true).then(t=>{
     t.wrapS=t.wrapT=RepeatWrapping
     t.anisotropy=8
     t.needsUpdate=true
     tile.value=t
-  },undefined,()=>samples.delete(id))
+  },()=>samples.delete(id))
   return tile
 }
 

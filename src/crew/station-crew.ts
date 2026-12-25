@@ -1,6 +1,6 @@
 import {Frustum,Matrix4,Sphere,type Group,type MeshStandardMaterial,type PerspectiveCamera} from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {cabinModel} from '../render/cabin-model'
+import {geometryBuffers,releaseBuffers,retireGeometry} from '../render/cabin-buffers'
 import {CrewAisle} from '../flight/crew-aisle'
 import type {Pilot} from '../flight/pilot'
 import type {OccupantLight} from '../render/occupant-light'
@@ -13,10 +13,8 @@ import {Operator} from './operator'
 const bounds=new Sphere(undefined,1.17)
 const frustum=new Frustum(),view=new Matrix4()
 const phase={mina:2.91,rae:8.17,lev:5.96}
-async function loadModel(id:Specialist,compact:boolean){
-  const file=`./models/crew/${id}${compact?'-compact':''}.glb`
-  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  return (await loader.loadAsync(file)).scene
+function loadModel(id:Specialist,compact:boolean){
+  return cabinModel(`./models/crew/${id}${compact?'-compact':''}.glb`)
 }
 
 interface Assignment {
@@ -25,17 +23,21 @@ interface Assignment {
   aisle?:CrewAisle
   field?:OccupantLight
   retry:number
+  posed?:number
 }
 
 function release(rig:CrewRig){
   rig.model.removeFromParent()
   for(const mesh of rig.meshes){
     const m=mesh.material as MeshStandardMaterial
-    m.map?.dispose()
-    m.normalMap?.dispose()
+    for(const texture of [m.map,m.normalMap]){
+      texture?.dispose()
+      if(typeof ImageBitmap!=='undefined'&&texture?.image instanceof ImageBitmap)texture.image.close()
+    }
     m.dispose()
-    mesh.geometry.dispose()
+    retireGeometry(mesh.geometry)
   }
+  releaseBuffers(geometryBuffers(rig.model))
   for(const skeleton of new Set(rig.meshes.map(mesh=>mesh.skeleton)))skeleton.dispose()
 }
 
@@ -44,6 +46,7 @@ function release(rig:CrewRig){
 export class StationCrew {
   private assignments=new Map<RoomId,Assignment>()
   private visible:Assignment[]=[]
+  get singleProfile(){return this.visible.length===1?this.visible[0].person?.profile:undefined}
   constructor(private load:(id:Specialist,compact:boolean)=>Promise<Group>=loadModel){}
 
   private async assign(id:RoomId,desk:WorkSite,interior:Interior,compact:boolean){
@@ -54,6 +57,14 @@ export class StationCrew {
       const model=await this.load(desk.person,compact)
       rig=new CrewRig(model)
       if(this.assignments.get(id)!==task){release(rig);return}
+      if(interior.prepare){
+        await interior.preparePerson(rig)
+        if(this.assignments.get(id)!==task){
+          interior.releasePerson(rig)
+          release(rig)
+          return
+        }
+      }
       const job=new Operator(rig,new CrewStation(modules[id],desk))
       task.aisle=new CrewAisle(job.site,job.profile)
       model.visible=false
@@ -69,7 +80,7 @@ export class StationCrew {
     }
   }
 
-  advance(interior:Interior,pilot:Pilot,now:number,compact:boolean){
+  advance(interior:Interior,pilot:Pilot,now:number,compact:boolean,betweenDraws=false){
     for(const [id,job] of this.assignments){
       if(job.desk===interior.cabins.get(id)?.userData.desk)continue
       pilot.crew.delete(id)
@@ -81,7 +92,7 @@ export class StationCrew {
     }
     for(const [id,cabin] of interior.cabins){
       const desk=cabin.userData.desk as WorkSite|undefined
-      if(!desk)continue
+      if(!desk||!interior.ready(id))continue
       const job=this.assignments.get(id)
       if(!job||job.retry<=now){
         const neighbour=!compact&&pilot.room.openings.some(h=>h.destination.id===id)
@@ -90,6 +101,11 @@ export class StationCrew {
       }
       if(!job.person||!job.aisle)continue
       const {site,profile}=job.person
+      // Only the nearby moving collider needs a fresh pose between
+      // displays. Keep distant hair dynamics within their integration step.
+      if(betweenDraws&&job.posed!==undefined&&now-job.posed<145&&
+        pilot.crew.has(id)&&profile.gap(pilot.position)>.72)continue
+      job.posed=now
       job.person.update(now*.001+phase[site.person])
       // On a slow connection the player may have swum up to the keys
       // before the rig arrives. Wait to introduce it in clear space.

@@ -99,7 +99,9 @@ export class Mechanism {
         if(solve)this.relight.add(solve)
       }
     })
-    this.bounds.setFromObject(node,true)
+    // The packed parts use axis-aligned positions and scales in their
+    // rest pose. Their glTF bounds are exact here, before pivot rotation.
+    this.bounds.setFromObject(node)
     this.apply()
   }
   onLight(handler:(fraction:number)=>void){

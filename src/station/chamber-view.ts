@@ -1,4 +1,4 @@
-import {Box3,BufferGeometry,DoubleSide,Group,Matrix4,Mesh,MeshLambertMaterial,Vector3,
+import {Box3,BufferGeometry,DoubleSide,Group,Matrix4,Mesh,MeshLambertMaterial,Sphere,Vector3,
   type MeshStandardMaterial,type Object3D} from 'three'
 
 import {instrumentShade} from './instrument-scene'
@@ -42,6 +42,11 @@ export function chamberView(room:Object3D,origin:Matrix4,volume:Box3){
     }else collect(0,indices.count)
     if(!subset.length)return
     const geometry=new BufferGeometry()
+    // Three uses a sphere for sorting, even with culling off. Its default
+    // calculation walks the whole room's position buffer on the first
+    // monitor frame. The original bounds also enclose this index subset.
+    geometry.boundingBox=g.boundingBox
+    geometry.boundingSphere=g.boundingSphere??g.boundingBox!.getBoundingSphere(new Sphere())
     geometry.attributes=g.attributes
     geometry.setIndex(subset)
     const material=new MeshLambertMaterial({vertexColors:true,side:DoubleSide,map:mat.map})
@@ -54,9 +59,14 @@ export function chamberView(room:Object3D,origin:Matrix4,volume:Box3){
     view.add(surface)
     // A room may be evicted while the panel and tray remain resident.
     // Recreate the index against the next visit's geometry on demand.
-    g.addEventListener('dispose',()=>{
+    g.addEventListener('dispose',event=>{
       geometry.dispose()
       material.dispose()
+      if('contextLost' in event)return
+      // The lens can keep its last render list until the next visit.
+      // Detach borrowed room buffers without altering the source mesh.
+      geometry.attributes={}
+      geometry.setIndex(null)
       surface.removeFromParent()
       if(!view.children.length)view.removeFromParent()
     })

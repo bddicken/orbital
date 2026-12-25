@@ -25,6 +25,7 @@ type Readings=ReturnType<typeof exercise>
 type Context=CanvasRenderingContext2D
 const degrees=180/Math.PI
 const white='#d3d9dd'
+const font='bold 21px monospace'
 const number=(x:number,n=2)=>x.toFixed(n).replace('.',',')
 const signed=(x:number,n=2)=>(x<0?'−':'+')+number(Math.abs(x),n)
 
@@ -103,7 +104,7 @@ function frame(g:Context,orbit:OrbitFrame,training:boolean,wide:boolean){
   const q=exercise(orbit.when)
   const utc=new Date(orbit.when).toISOString().slice(11,19)
   g.fillStyle='#191f29';g.fillRect(0,0,576,432)
-  g.font='bold 21px monospace'
+  g.font=font
   if(training){
     if(!wide)target(g,q)
     reticle(g)
@@ -141,6 +142,14 @@ function frame(g:Context,orbit:OrbitFrame,training:boolean,wide:boolean){
 }
 
 export class Rendezvous implements LabFeed{
+  // Select fallback fonts for Cyrillic and Greek during cabin setup.
+  // Doing this in the first fillText can stall a turn into Zvezda.
+  static prepareFont(){
+    const ctx=document.createElement('canvas').getContext('2d')
+    if(!ctx)return
+    ctx.font=font
+    ctx.measureText('МКС 12′ ρ γ ψ ϑ° Δ −')
+  }
   readonly monitor:Mesh<PlaneGeometry,MeshBasicMaterial>
   private readonly ctx:Context
   private readonly image:CanvasTexture

@@ -73,6 +73,7 @@ export class CabinReflections {
   private cache=new Map<RoomId,WebGLCubeRenderTarget>()
   private pending=new Set<RoomId>()
   private generation=0
+  private filter?:PMREMGenerator
   private original:Texture|null
   private inverse={value:new Matrix4()}
   private box={value:new Vector3(1,1,1)}
@@ -97,6 +98,12 @@ export class CabinReflections {
       shader.fragmentShader=boxProjection+shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>',indirect)
     }
   }
+  // Capture directly into the shared HDR convolution pass. A separate
+  // LDR cube would be copied and filtered on the visor's first draw.
+  airlock(renderer:WebGLRenderer,position:Vector3){
+    const filter=this.filter??=new PMREMGenerator(renderer)
+    return filter.fromScene(this.scene,0,.025,18,{position})
+  }
   private async load(id:RoomId,renderer:WebGLRenderer){
     const stamp=this.generation
     this.pending.add(id)
@@ -105,11 +112,12 @@ export class CabinReflections {
       if(stamp!==this.generation){map.dispose();return}
       // Finish specular convolution between frames. Triggering a nested
       // PMREM pass in the middle of a draw can exhaust sampler units.
-      const pmrem=new PMREMGenerator(renderer)
+      // The probes share a resolution. Reuse the convolution programs
+      // and scratch cubemap across rooms instead of linking on every visit.
+      const pmrem=this.filter??=new PMREMGenerator(renderer)
       try{
         this.cache.set(id,pmrem.fromEquirectangular(map))
       }finally{
-        pmrem.dispose()
         map.dispose()
       }
       const max=this.limited?2:4
@@ -150,6 +158,8 @@ export class CabinReflections {
   }
   reset(){
     this.generation++
+    this.filter?.dispose()
+    this.filter=undefined
     this.active=undefined
     this.gain=0
     this.scene.environment=this.original

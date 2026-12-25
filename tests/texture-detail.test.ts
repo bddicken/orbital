@@ -236,3 +236,33 @@ test('a reversing camera can cancel a fade without a second upload or a flash',a
   await frames(detail,120)
   assert.equal(material.map,base)
 })
+
+test('a small window requests only visible payloads and closes shared image data after the last binding',async t=>{
+  const {frames,renderer,uploads}=render()
+  const detail=new PayloadDetail(false)
+  const a=instrument('shared',-1),b=instrument('shared',-1)
+  detail.add(a.material)
+  detail.add(b.material)
+  let requests=0,closed=0
+  t.mock.method(TextureLoader.prototype,'loadAsync',async()=>{
+    requests++
+    const texture=image(2048)
+    Object.assign(texture.image as object,{close(){closed++}})
+    return texture
+  })
+  camera.position.set(0,0,0)
+  camera.updateMatrixWorld(true)
+  const sliver=camera.clone()
+  sliver.setViewOffset(1600,900,0,0,200,900)
+  detail.view(renderer,camera,0,sliver.projectionMatrix)
+  assert.equal(requests,0)
+  await frames(detail)
+  assert.equal(requests,1)
+  assert.equal(uploads.length,2)
+  assert.equal(a.material.map?.source,b.material.map?.source)
+  assert.equal(closed,0)
+  await frames(detail,120)
+  assert.equal(closed,1)
+  assert.equal(a.material.map,a.base)
+  assert.equal(b.material.map,b.base)
+})

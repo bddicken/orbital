@@ -140,6 +140,10 @@ export class CrewRig {
       // A mesh's AABB describes the fitted pose. Culling it independently
       // could leave the outfit behind when the astronaut folds into a hatch.
       node.frustumCulled=false
+      // Three still uses the sphere centre for sorting. Start with the
+      // fitted bounds so the first draw doesn't skin every vertex on the
+      // CPU (once for the upload pass and again for the visible rig).
+      if(node.geometry.boundingSphere)node.boundingSphere=node.geometry.boundingSphere.clone()
       node.receiveShadow=node.castShadow=true
       const m=node.material as MeshStandardMaterial
       if(m.map)m.map.anisotropy=8
