@@ -91,9 +91,12 @@ export function pma(b:Build,dx:number,dy:number,l:number){
     const a=TAU*i/n,r=extent(a,t,grow)
     return path(t,Math.cos(a)*r,Math.sin(a)*r)
   })
+  const wall=(from:number,to:number)=>Array.from({length:2*(to-from)+1},(_,i)=>boundary((from+i/2)/19))
+  b.lining(wall(0,2),0x999587,'metal')
+  b.lining(wall(2,17),0x999587,'soft')
+  b.lining(wall(17,19),0xbab4a6,'metal')
   for(let j=0;j<19;j++){
-    const a=j/19,d=(j+1)/19
-    b.strip(boundary(a),boundary(d),j>16?0xbab4a6:0x999587,j>1&&j<17?'soft':'metal')
+    const a=j/19
     if(j%3===1){
       b.strip(boundary(a),boundary(a+.003,-.015),p.gray,'metal')
       b.strip(boundary(a+.003,-.015),boundary(a+.009,-.017),p.alum,'metal')

@@ -121,7 +121,11 @@ const dRing=(d:number,z:number):XYZ[]=>outline(d,d,z,1,112).map(([x,y])=>[x,Math
 function hatchCover(b:Build,r:number,L:number){
   const side=r*Math.sin(Math.PI/3)
   const outer:XYZ[]=outline(side,L,0,0,112).map(([x,y])=>[x,y+questOffset,r-Math.sqrt(r*r-x*x)])
-  b.strip(outer,dRing(.633,.268),enamel)
+  const collar=dRing(.633,.268)
+  b.lining(Array.from({length:13},(_,i)=>outer.map((p,j):XYZ=>{
+    const t=i/12
+    return [p[0]+(collar[j][0]-p[0])*t,p[1]+(collar[j][1]-p[1])*t,p[2]+(collar[j][2]-p[2])*t]
+  })),enamel,'paint')
   b.strip(dRing(.633,.268),dRing(.603,.203),0xbcbdb8)
   b.strip(dRing(.603,.203),dRing(.575,.211),0xbebfbf,'metal')
   b.strip(dRing(.575,.211),dRing(.557,.198),0x515659,'rubber')
@@ -211,17 +215,19 @@ function umbilical(b:Build,side:number,points:XYZ[]){
 
 export function crewLock(b:Build,room:Room,rng:Random){
   const L=room.length/2,r=room.radius,rad=room.openings[0].connection.radius
-  const a=outline(r,r,-L,1,96),c=outline(r,r,L,1,96)
+  const a=outline(r,r,-L,1,96)
   // Split the curved skin at the tangent of the EVA hatch surround.
   for(let i=0;i<96;i++){
     if(i>=56&&i<88)continue
-    const j=(i+1)%96
-    b.quad(a[i],c[i],c[j],a[j],enamel)
     if(i%12===0){
       const [x,y]=a[i]
       b.rod([x*.998,y*.998,-L],[x*.998,y*.998,L],.002,0x969992)
     }
   }
+  b.lining(Array.from({length:17},(_,k)=>Array.from({length:65},(_,i):XYZ=>{
+    const [x,y]=a[(88+i)%96]
+    return [x,y,L*(1-k/8)]
+  })),enamel,'paint',{open:true})
   b.face([0,0,-L],Z,Y,()=>{
     b.strip(outline(r,r,0,1,96),outline(.78,.78,.018,1,96),p.silver,'metal')
     b.strip(outline(.78,.78,.018,1,96),seal(rad+.06,.017,96),enamel)

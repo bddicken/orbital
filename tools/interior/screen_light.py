@@ -6,7 +6,7 @@ import sys
 from time import perf_counter
 
 import numpy as np
-from radiance import illuminate, key, read
+from radiance import illuminate, key, lined, read
 
 
 def tiles(screen):
@@ -83,6 +83,7 @@ def screens(path,force=False):
     dst=path.with_suffix('.screens')
     stamp=path.with_suffix('.screen-stamp')
     digest=hashlib.blake2s(key())
+    digest.update(lined(path).tobytes())
     for src in (Path(__file__),source,path,path.with_suffix('.rgb')):
         digest.update(src.read_bytes())
     checksum=digest.hexdigest()
@@ -96,10 +97,11 @@ def screens(path,force=False):
     result=np.zeros((len(displays),len(p)),np.float32)
     black=np.zeros_like(p)
     active=albedo.max(axis=1)>0
+    fine=lined(path,len(p))[:,0]>0
     for i,display in enumerate(displays):
         d2=np.sum((p-np.asarray(display['at'],np.float32))**2,axis=1)
         mask=(d2<7.84)&active
-        light,_=illuminate(p,n,solid,albedo,tiles(display),initial=black,subset=mask,isolated=True)
+        light,_=illuminate(p,n,solid,albedo,tiles(display),initial=black,subset=mask,isolated=True,fine=fine)
         result[i]=light@np.array([.213,.715,.072],np.float32)
         result[i]*=np.clip((7.84-d2)/3.19,0,1)
         print('  display',path.stem,i,'peak',round(float(result[i].max()),4),

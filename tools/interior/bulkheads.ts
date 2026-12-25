@@ -95,7 +95,8 @@ export function tunnel(b:Build,room:Room,opening:Opening){
     for(let k=0;k<count;k++){
       const a=-l*k/count,c=-l*(k+1)/count
       b.strip(ring(r,a),ring(r+.024,a-.035),p.gray,'metal')
-      b.strip(ring(r+.024,a-.035),ring(r+.024,c+.035),gate.round?0xc1bcaa:0xd5d4c9,'soft')
+      const wall=Array.from({length:7},(_,i)=>ring(r+.024,a-.035+(c-a+.07)*i/6))
+      b.lining(wall,gate.round?0xc1bcaa:0xd5d4c9)
       b.strip(ring(r+.024,c+.035),ring(r,c),p.silver,'metal')
     }
     for(const s of [-1,1]){

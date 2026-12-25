@@ -43,9 +43,9 @@ def emitters(lights):
     ], np.float32).reshape(-1, 4, 3)
 
 
-def illuminate(p, n, f, albedo, lights, initial=None, subset=None, preview=False, isolated=False):
+def illuminate(p, n, f, albedo, lights, initial=None, subset=None, preview=False, isolated=False, fine=None):
     lib = library()
-    lib.solve.argtypes = [ct.c_int]*3 + [ct.c_void_p]*9 + [ct.c_int]*5
+    lib.solve.argtypes = [ct.c_int]*3 + [ct.c_void_p]*10 + [ct.c_int]*5
     lib.solve.restype = ct.c_int
     out = np.empty_like(p)
     access = np.zeros(len(p), np.float32)
@@ -62,14 +62,25 @@ def illuminate(p, n, f, albedo, lights, initial=None, subset=None, preview=False
         subset = np.ascontiguousarray(subset, np.uint8)
         if len(subset)!=len(p) or initial is None:
             raise ValueError('A partial update needs an existing light field')
+    if fine is not None:
+        fine = np.ascontiguousarray(fine, np.uint8)
+        if len(fine)!=len(p):
+            raise ValueError('Lining mask does not match the mesh')
     options = (1, 10, 2) if preview else (2, 24, 5)
     threads = max(1, int(os.environ.get('CABIN_THREADS', min(6, os.cpu_count() or 2))))
     status = lib.solve(len(p), len(f), len(lamps), address(p), address(n), address(f,np.int32),
-                       address(albedo), address(lamps), address(subset,np.uint8), address(initial),
+                       address(albedo), address(lamps), address(subset,np.uint8), address(fine,np.uint8), address(initial),
                        address(out), address(access), threads, *options, int(isolated))
     if status or not np.isfinite(out).all():
         raise RuntimeError('Cabin transport failed')
     return out, access
+
+
+def lined(path, count=0):
+    """Sheet addresses of the curved linings, padded with ordinary points."""
+    source = path.with_suffix('.sheets')
+    data = np.fromfile(source,np.float32).reshape(-1,3) if source.is_file() else np.zeros((0,3),np.float32)
+    return np.concatenate((data,np.zeros((max(0,count-len(data)),3),np.float32)))
 
 
 def read(path, with_casting=False):

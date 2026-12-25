@@ -25,7 +25,7 @@ async function packLamp(file:string,output:string,lamp:string){
       }
     }
   }
-  await sharp(pixels,{raw:{width:w,height,channels:1}}).webp({quality:97}).toFile(output)
+  await sharp(pixels,{raw:{width:w,height,channels:1}}).webp({lossless:true,effort:5}).toFile(output)
   return h/height
 }
 
@@ -38,7 +38,7 @@ export async function copyIllumination(folder:string,out:string,id:string,work=f
   const map=sharp(path)
   const {width,height}=await map.metadata()
   if(!width||!height||width%2||height%2)throw Error('Invalid cabin light map '+id)
-  await map.resize(width/2,height/2,{kernel:'linear'}).webp({quality:91}).toFile(out+id+'-compact.webp')
+  await map.resize(width/2,height/2,{kernel:'linear'}).webp({lossless:true,effort:5}).toFile(out+id+'-compact.webp')
   return scale
 }
 

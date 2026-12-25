@@ -58,13 +58,20 @@ def slopes(surface):
     return [(np.roll(surface,1,k)-np.roll(surface,-1,k))*.5 for k in (1,0)]
 
 
+def enlarge(field):
+    # Double the grid without a seam. The broad shapes keep their place,
+    # and finer marks can then be drawn at the new pitch.
+    y,x = np.indices((2*len(field),2*len(field)),np.float32)*.5
+    return map_coordinates(field,[y,x],order=3,mode='grid-wrap')
+
+
 def save(name, value, dx, dy, size=N, quality=88):
     # R-G and B-G survive the WebP RGB to YCbCr conversion. Film grain
     # stays in Y, which retains full resolution at grazing angles.
     g = 127.5+value*28.-.299*dx*46.-.114*dy*46.
     image = np.stack([g+dx*46.,g,g+dy*46.],axis=-1)
     pic = Image.fromarray(np.clip(image+.5,0,255).astype('uint8'))
-    if size!=N:
+    if size!=len(value):
         pic = pic.resize((size,size),Image.Resampling.LANCZOS)
     path = DEST/(name+'.webp')
     pic.save(path,quality=quality,method=5)
@@ -95,7 +102,22 @@ def folds():
     surface = crease(25,83)*(.54+.18*drift(41,75))+crease(54,13)*.282+drift(12,6)*.055
     surface += drift(4,2)*.012+drift(93,47)*.63
     dx,dy = slopes(surface)
-    save('folds',unit(.77*surface+.25*drift(13,21)+.11*drift(2,3)),unit(dx),unit(dy),768,92)
+    # Phones keep the broad folds alone, on a compact grid.
+    save('folds-small',unit(.77*surface+.25*drift(13,21)+.11*drift(2,3)),unit(dx),unit(dy),768,92)
+    # Close up, worn cloth also has short, sharp crinkles between the
+    # folds. They follow the same slack, and fade where it is pulled flat.
+    slack = enlarge(.62+.38*np.tanh(drift(47,61)))
+    broad = enlarge(surface)
+    grain = lambda y,x:unit(blur(rng.standard_normal((2*N,2*N),dtype=np.float32),(y,x)))
+    warp = [np.indices((2*N,2*N),np.float32)[k]+grain(19,23)*9 for k in (0,1)]
+    def crinkle(y,x,width):
+        line = np.exp(-(grain(y,x)/width)**2)
+        return map_coordinates(line,warp,order=1,mode='grid-wrap')
+    crinkles = crinkle(9,31,.16)*.62+crinkle(23,8,.15)*.55+crinkle(5,13,.19)*.24
+    fine = broad+slack*(.21*unit(crinkles)+.018*grain(3,3))
+    dx,dy = slopes(blur(fine,.7))
+    save('folds',unit(.77*broad+.3*slack*unit(crinkles)+.09*grain(3,4)),
+         np.clip(unit(dx),-2.6,2.6),np.clip(unit(dy),-2.6,2.6),1536,92)
 
 
 def painted():
@@ -121,18 +143,22 @@ def metals():
     save('alloy',unit(.69*strokes-.52*unit(rough)),unit(dx),unit(dy),768,87)
     # Matte fingerprints and shallow tool scuffs are common to the
     # oxide layer and painted handles. No repeating dirt decals.
-    scratches = np.zeros((N,N),np.float32)
+    # Draw them on twice the grid of the source scans. A hairline mark is
+    # a fraction of a millimetre wide next to the pilot's hand.
+    M = 2*N
+    scratches = np.zeros((M,M),np.float32)
     for _ in range(306):
-        x,y = rng.random(2)*N
+        x,y = rng.random(2)*M
         angle = rng.random()*np.pi
-        t = np.arange(3+int(rng.random()**2*70))
-        u = np.rint(x+t*np.cos(angle)).astype(int)%N
-        v = np.rint(y+t*np.sin(angle)).astype(int)%N
+        t = np.arange(6+int(rng.random()**2*140))
+        u = np.rint(x+t*np.cos(angle)).astype(int)%M
+        v = np.rint(y+t*np.sin(angle)).astype(int)%M
         scratches[v,u] = np.sin(t*np.pi/len(t))**.5*rng.uniform(.45,1.1)
-    scratches = blur(scratches,.56)
-    finish = unit(blur(wear,1.18))*.51+unit(blur(oxide,3.5))*.39+unit(blur(rough,4.8))*.23
+    scratches = blur(scratches,.68)
+    finish = enlarge(unit(blur(wear,1.18))*.51+unit(blur(oxide,3.5))*.39+unit(blur(rough,4.8))*.23)
+    finish += .055*unit(blur(rng.standard_normal((M,M),dtype=np.float32),1.1))
     dx,dy = slopes(.035*finish-scratches)
-    save('wear',unit(-finish-5.*scratches),np.clip(dx*34,-2,2),np.clip(dy*34,-2,2),768,91)
+    save('wear',unit(-finish-5.*scratches),np.clip(dx*34,-2,2),np.clip(dy*34,-2,2),1536,91)
 
 
 def polymer():

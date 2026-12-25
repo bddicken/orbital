@@ -1,5 +1,5 @@
 import type {Opening,Room} from '../../src/station/layout'
-import {Build,TAU,outline,palette as p,type XYZ,type Paint,type Finish,Random} from './mesh'
+import {Build,TAU,outline,subdivide,palette as p,type XYZ,type Paint,type Finish,Random} from './mesh'
 import {flag,handle,vent} from './equipment'
 import {label,kiboCurtain} from './atlas'
 import {controls} from './fittings/controls'
@@ -131,36 +131,38 @@ const aluminum=0xbdbab1
 // between each pair of CBMs. The underlying middle section is octagonal.
 // The cloth is stretched at fasteners, draping into the open corners.
 // NASA, Operating an Outpost, chapter 3, figs. 8 and 9.
-function cuff(b:Build,outer:XYZ[],inner:XYZ[],start:boolean,phase:number){
-  const rows:XYZ[][]=[]
-  const at=(a:XYZ,j:number,t:number,lift=0):XYZ=>{
-    const [x,y,z]=a,[X,Y,Z]=inner[j%n]
-    const angle=TAU*j/n
+const fine=3,columns=n*fine
+function cuff(b:Build,outer:XYZ[],inner:XYZ[],profile:XYZ[],start:boolean,phase:number){
+  // The edge rows follow the chords of the seal and of the middle ring.
+  // Between them the cloth takes the smooth outline of the opening.
+  const edge=subdivide(outer,fine),end=subdivide(inner,fine)
+  const at=(j:number,t:number,lift=0):XYZ=>{
+    const [x,y,z]=(t===0?edge:profile)[j%columns],[X,Y,Z]=end[j%columns]
+    const angle=TAU*j/columns
     const seam=Math.pow(Math.abs(Math.sin(4*angle)),15)
     const u=Math.sin(Math.PI*t)
     const fold=.012*Math.cos(11*angle+phase+.63*Math.sin(t*10))+
-      .005*Math.cos(23*angle+t*7)+.004*Math.sin(49*angle+phase-t*11)
+      .005*Math.cos(23*angle+t*7)+.003*Math.sin(41*angle+phase-t*11)
     const pressure=1+lift-u*(.019+fold+.025*seam)-.003*Math.sin(9*Math.PI*t)
     return [(x*(1-t)+X*t)*pressure,(y*(1-t)+Y*t)*pressure,
       z*(1-t)+Z*t+u*(.008*Math.sin(15*angle+phase)+.012*Math.cos(4*angle))]
   }
-  for(let j=0;j<=10;j++){
-    const t=j/10
-    rows.push(outer.map((p,k)=>at(p,k,t)))
-  }
-  b.loft(start?rows:rows.reverse(),(i,j)=>{
-    if(j%10===5)return 0xcac7bb
-    return i===0||i===9?0xcfcabe:i===3||i===7?0xede8dd:0xe4e0d6
-  })
-  // Retaining snaps, stitched tapes and Velcro patches on the curved hem.
-  for(let i=0;i<8;i++){
-    const k=(i*10+5)%n
-    const path=Array.from({length:9},(_,j)=>at(outer[k],k,j/8,-.004))
-    b.cable(path,.0041,0xede9de,'soft',9,4)
+  // Points on the edge itself sit behind the seal in the dark. Keep the
+  // next row close, or that darkness would fade across a wide triangle.
+  const steps=[0,.018,...Array.from({length:15},(_,i)=>(i+1)/16),.982,1]
+  const rows=steps.map(t=>Array.from({length:columns},(_,k)=>at(k,t)))
+  // Eight tailored panels meet under a stitched webbing tape at every tie.
+  const ties=Array.from({length:8},(_,i)=>(i*10+5)*fine)
+  const tape=(col:number)=>ties.some(k=>col===k||col===k-1)
+  b.lining(start?rows:rows.reverse(),(_,j)=>tape(j)?0xcac7bb:0xe4e0d6,'soft',{cuts:ties.flatMap(k=>[k-1,k+1]),stitched:true})
+  // Retaining snaps and lacing on the curved hem.
+  for(const k of ties){
+    const path=Array.from({length:9},(_,j)=>at(k,j/8,-.004))
+    b.cable(path,.0041,0xede9de,'soft',24,8)
     const [x,y,z]=path[2]
     b.at([x,y,z],()=>{
-      b.box([0,0,0],[.006,.034,.062],0x9b998d,'soft')
-      b.rod([-.005,0,0],[.002,0,0],.0075,0xaaa99f,'metal',8)
+      b.box([0,0,0],[.006,.034,.062],0x9b998d,'soft',.0024)
+      b.rod([-.005,0,0],[.002,0,0],.0075,0xaaa99f,'metal',14)
     },[0,0,Math.atan2(y,x)])
   }
 }
@@ -232,8 +234,8 @@ export function vestibule(b:Build,port:Opening){
   const shell=r-.032
   const a=(mid-l)*.5,c=a-mid
   const solid=(z:number,k=0)=>outline(shell+k,shell+k,z,.29,n)
-  cuff(b,mouth,solid(a),true,phase)
-  cuff(b,exit,solid(c),false,phase+1.91)
+  cuff(b,mouth,solid(a),curved(r,0,.283,columns),true,phase)
+  cuff(b,exit,solid(c),dome?outline(.713,.713,-l,1,columns):curved(r,-l,.283,columns),false,phase+1.91)
   const lip=0x737574
   b.strip(solid(a),solid(a-.012,-.007),aluminum,'metal')
   b.strip(solid(a-.012,-.007),solid(a-.022),lip,'rubber')

@@ -4,6 +4,7 @@ import {
   TubeGeometry, Vector2, Vector3,
 } from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {stitching} from './weave'
 import type {XYZ} from '../../src/station/layout'
 import type {WorkSite} from '../../src/crew/station'
 import type {Motion} from '../../src/station/mechanisms'
@@ -39,6 +40,7 @@ export class Batch {
   uv:number[]=[]
   indices:number[]=[]
   private panels:{first:number;count:number;size:[number,number]}[]=[]
+  private charts:{first:number;count:number;id:number}[]=[]
   constructor(public finish:Finish){}
   weave(){
     if(!this.panels.length)return
@@ -58,12 +60,26 @@ export class Batch {
     }
     return data
   }
+  // Sheet number and position within it for each point on a curved
+  // lining. The light solver samples these surfaces on their own grid.
+  // The attribute also keeps the two sides of a seam apart in the weld.
+  lining(){
+    if(!this.charts.length)return
+    const data=new Float32Array(this.positions.length)
+    for(const {first,count,id} of this.charts)for(let i=first;i<first+count;i++){
+      data[3*i]=id
+      data[3*i+1]=this.uv[2*i]
+      data[3*i+2]=this.uv[2*i+1]
+    }
+    return data
+  }
   push(g:BufferGeometry,m:Matrix4,shade:Paint,rect?:Rect){
     const base=this.positions.length/3
     const color=new Color(shade),tint=g.getAttribute('color')
     nm.getNormalMatrix(m)
     const pos=g.getAttribute('position'),norm=g.getAttribute('normal'),tex=g.getAttribute('uv')
     if(this.finish==='soft'&&g.userData.sewn)this.panels.push({first:base,count:pos.count,size:g.userData.sewn})
+    if(g.userData.chart)this.charts.push({first:base,count:pos.count,id:g.userData.chart})
     for(let i=0;i<pos.count;i++){
       position.fromBufferAttribute(pos,i).applyMatrix4(m)
       normal.fromBufferAttribute(norm,i).applyNormalMatrix(nm)
@@ -337,6 +353,73 @@ export class Build {
     }
     mesh.dispose()
   }
+  // A large curved wall or liner built from closed rings. Vertex light
+  // smears any small shadow into the shape of the triangles, so give each
+  // sheet its own patch of the light map. The rings share one set of
+  // smooth normals. Cuts are the first column of every sheet, and a
+  // stitched sheet also carries the material coordinates of its cloth.
+  // An open lining is a single sheet between its first and last column.
+  private sheets=0
+  lining(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish='soft',{cuts=[0],stitched=false,open=false}:{cuts?:number[];stitched?:boolean;open?:boolean}={}){
+    if(this.singlePiece||this.extra)throw Error('A lining belongs to the fixed cabin structure')
+    const n=rows[0].length
+    if(open&&cuts.length>1)throw Error('An open lining has no seams')
+    const shape=new BufferGeometry()
+    shape.setAttribute('position',new Float32BufferAttribute(rows.flat(2),3))
+    const faces:number[]=[]
+    for(let i=0;i<rows.length-1;i++)for(let j=0;j<(open?n-1:n);j++){
+      const a=i*n+j,b=i*n+(j+1)%n
+      faces.push(a,b,b+n,a,b+n,a+n)
+    }
+    shape.setIndex(faces)
+    shape.computeVertexNormals()
+    const at=shape.getAttribute('position'),facing=shape.getAttribute('normal')
+    // Place each row and column by the length of the material. Rows
+    // may crowd together at a hem without stretching the light or weave.
+    const measure=(count:number,step:(i:number)=>number)=>{
+      const out=[0]
+      for(let i=0;i<count;i++)out.push(out[i]+step(i))
+      return out.map(x=>x/out[count])
+    }
+    const mean=(count:number,distance:(i:number)=>number)=>{
+      let total=0
+      for(let i=0;i<count;i++)total+=distance(i)
+      return total/count
+    }
+    const gap=(i:number,j:number,k:number,l:number)=>Math.hypot(...rows[i][j%n].map((x,axis)=>x-rows[k][l%n][axis]))
+    const v=measure(rows.length-1,i=>mean(n,j=>gap(i,j,i+1,j)))
+    for(const [k,first] of cuts.entries()){
+      const last=cuts[k+1]??cuts[0]+(open?n-1:n)
+      const width=last-first,stride=width+1
+      if(width<1)throw Error('Empty sheet in a curved lining')
+      const u=measure(width,j=>mean(rows.length,i=>gap(i,first+j,i,first+j+1)))
+      const positions:number[]=[],normals:number[]=[],tex:number[]=[]
+      const sheet=new BufferGeometry()
+      const colors=new Map<Paint,number[]>()
+      for(let i=0;i<rows.length;i++)for(let j=0;j<=width;j++){
+        const src=i*n+(first+j)%n
+        positions.push(at.getX(src),at.getY(src),at.getZ(src))
+        normals.push(facing.getX(src),facing.getY(src),facing.getZ(src))
+        tex.push(u[j],v[i])
+        if(i===rows.length-1||j===width)continue
+        const paint=typeof shade==='function'?shade(i,(first+j)%n):shade
+        const a=i*stride+j
+        if(!colors.has(paint))colors.set(paint,[])
+        colors.get(paint)!.push(a,a+1,a+1+stride,a,a+1+stride,a+stride)
+      }
+      sheet.setAttribute('position',new Float32BufferAttribute(positions,3))
+      sheet.setAttribute('normal',new Float32BufferAttribute(normals,3))
+      sheet.setAttribute('uv',new Float32BufferAttribute(tex,2))
+      if(stitched)stitching(sheet,width,rows.length-1)
+      sheet.userData.chart=++this.sheets
+      for(const [paint,indices] of colors){
+        sheet.setIndex(indices)
+        this.piece(sheet,identity,paint,f)
+      }
+      sheet.dispose()
+    }
+    shape.dispose()
+  }
   strip(a:XYZ[],b:XYZ[],c:Paint,f:Finish='paint'){
     for(let i=0;i<a.length;i++){
       const j=(i+1)%a.length
@@ -346,6 +429,17 @@ export class Build {
 }
 export function square(w:number,h:number,z:number,k=0):XYZ[]{
   return [[w-k,h,z],[-w+k,h,z],[-w,h-k,z],[-w,-h+k,z],[-w+k,-h,z],[w-k,-h,z],[w,-h+k,z],[w,h-k,z]]
+}
+// Insert evenly spaced points on each side of a ring. A finer lining
+// then meets the original ring exactly, without a crack between chords.
+export function subdivide(ring:XYZ[],count:number):XYZ[]{
+  return ring.flatMap((a,i)=>{
+    const b=ring[(i+1)%ring.length]
+    return Array.from({length:count},(_,k):XYZ=>{
+      const t=k/count
+      return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]
+    })
+  })
 }
 // A radial parameterization matches up the octagonal frames, circular seals
 // and square wall outlines without any triangles across the open aperture.
