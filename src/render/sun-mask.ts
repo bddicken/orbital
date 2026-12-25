@@ -1,5 +1,5 @@
 import {
-  BufferAttribute,BufferGeometry,DoubleSide,DynamicDrawUsage,Mesh,MeshBasicMaterial,
+  BufferAttribute,BufferGeometry,DoubleSide,DynamicDrawUsage,Mesh,MeshDepthMaterial,
   ShapeUtils,Vector2,Vector3,
 } from 'three'
 import type {Profile} from '../flight/profile'
@@ -65,12 +65,14 @@ const size=3.7
 const frame=[new Vector2(-size,-size),new Vector2(size,-size),new Vector2(size,size),new Vector2(-size,size)]
 const shapes=new Map<RoomId,ReturnType<typeof bores>>()
 
-export class SunMask extends Mesh<BufferGeometry,MeshBasicMaterial>{
+export class SunMask extends Mesh<BufferGeometry,MeshDepthMaterial>{
   private shafts:{start:Vector3;end:Vector3;radius:number}[]=[]
   private coords=new BufferAttribute(new Float32Array(256*3),3).setUsage(DynamicDrawUsage)
   private order=new BufferAttribute(new Uint16Array(256*3),1).setUsage(DynamicDrawUsage)
   constructor(){
-    super(new BufferGeometry(),new MeshBasicMaterial({side:DoubleSide}))
+    // Only the shadow camera sees this mask. Using its actual depth
+    // variant here also lets the cabin warm it before the first sunlit turn.
+    super(new BufferGeometry(),new MeshDepthMaterial({side:DoubleSide}))
     this.geometry.setAttribute('position',this.coords)
     this.geometry.setIndex(this.order)
     this.geometry.setDrawRange(0,0)

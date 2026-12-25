@@ -1,8 +1,9 @@
 import {
-  CubeCamera,HalfFloatType,IcosahedronGeometry,LinearMipmapLinearFilter,Mesh,ShaderMaterial,Vector3,
-  WebGLCubeRenderTarget,type Object3D,type Scene,type WebGLRenderer,
+  IcosahedronGeometry,Mesh,RepeatWrapping,ShaderMaterial,Sphere,Vector3,Vector4,type Texture,type Object3D,
 } from 'three'
+import type {Room} from '../station/layout'
 import {cabinTone} from './cabin-response'
+import {cabinTexture} from './cabin-texture'
 import type {CabinLighting} from '../station/lighting'
 
 const vertexShader=`
@@ -31,10 +32,22 @@ const vertexShader=`
   }
 `
 const fragmentShader=`
-  uniform samplerCube uRoom;
+  uniform sampler2D uRoom;
+  uniform mat4 uLocal;
   uniform float uLevel,uRadius,uCabinShadows;
   varying vec3 vPoint,vNormalW,vCentre;
-  vec3 room(vec3 d){return textureCube(uRoom,d).rgb*uLevel;}
+  // The HDR map is traced from the centre of the floating drop
+  // when the room is built. Invert its cube root encoding after filtering.
+  vec3 room(vec3 d){
+    vec3 v=normalize(mat3(uLocal)*d);
+    vec2 uv=vec2(atan(v.z,v.x)*.15915494,asin(clamp(v.y,-1.,1.))*.31830989)+.5;
+    // Keep longitude derivatives continuous across the wrap seam.
+    vec2 dx=dFdx(uv),dy=dFdy(uv);
+    dx.x-=round(dx.x);
+    dy.x-=round(dy.x);
+    vec3 rgb=textureGrad(uRoom,uv,dx,dy).rgb*2.5;
+    return rgb*rgb*rgb*uLevel;
+  }
   void main(){
     vec3 v=normalize(vPoint-cameraPosition),n=normalize(vNormalW);
     if(dot(v,n)>0.)n=-n;
@@ -58,40 +71,27 @@ const fragmentShader=`
 
 export class WaterBall {
   readonly mesh:Mesh
-  private target=new WebGLCubeRenderTarget(256,{type:HalfFloatType,generateMipmaps:true,minFilter:LinearMipmapLinearFilter})
   private material:ShaderMaterial
+  private wave=new Vector4(0,0,0,0)
   private energy=0
   private phase=0
-  private captured=false
-  private brightness=1
-  constructor(readonly radius:number,private lamps:CabinLighting){
+  static async load(radius:number,lamps:CabinLighting,room:Room){
+    const map=await cabinTexture('./interior/light/water.webp')
+    map.wrapS=RepeatWrapping
+    return new WaterBall(radius,lamps,room,map)
+  }
+  private constructor(readonly radius:number,private lamps:CabinLighting,room:Room,private map:Texture){
     this.material=new ShaderMaterial({vertexShader,fragmentShader,uniforms:{
-      uRoom:{value:this.target.texture},uLevel:{value:1},uRadius:{value:radius},
-      uWave:{value:[0,0,0,0]},uKick:{value:new Vector3(1,0,0)},uCabinShadows:lamps.response.shadows,
+      uRoom:{value:map},uLevel:{value:this.level},uRadius:{value:radius},
+      uLocal:{value:room.inverse},
+      uWave:{value:this.wave},uKick:{value:new Vector3(1,0,0)},uCabinShadows:lamps.response.shadows,
     }})
     this.mesh=new Mesh(new IcosahedronGeometry(1,24),this.material)
-    // The unit geometry is resized in the shader.
-    this.mesh.frustumCulled=false
+    // Bound the shader's displacement, including a fully excited drop.
+    this.mesh.geometry.boundingSphere=new Sphere(new Vector3(),radius*1.5)
     this.mesh.name='water'
   }
-  /** See the surroundings once per visit from the middle of the ball. */
-  capture(renderer:WebGLRenderer,scene:Scene){
-    if(this.captured)return
-    this.captured=true
-    this.brightness=this.level
-    const eye=new CubeCamera(.03,14,this.target)
-    this.mesh.getWorldPosition(eye.position)
-    const visible=this.mesh.visible,clear=renderer.autoClear
-    this.mesh.visible=false
-    renderer.autoClear=true
-    try{eye.update(renderer,scene)}
-    finally{
-      renderer.autoClear=clear
-      this.mesh.visible=visible
-    }
-  }
-  private get level(){return .02+this.lamps.brightness}
-  release(){this.captured=false}
+  private get level(){return .02+.82*this.lamps.brightness}
   poke(direction:Vector3,amount=1){
     this.material.uniforms.uKick.value.copy(direction).normalize()
     this.energy=Math.min(1.3,this.energy+amount)
@@ -103,13 +103,14 @@ export class WaterBall {
     const t=this.phase,e=.035+this.energy
     // Rayleigh frequencies scale as sqrt(n(n-1)(n+2)) for each mode.
     const w=5.2*Math.sqrt(.045/this.radius)
-    this.material.uniforms.uWave.value=[.115*e*Math.sin(w*t),.1*e*Math.sin(w*1.03*t+1.3),.075*e*Math.cos(w*.97*t),.05*e*Math.sin(w*1.936*t+.4)]
-    this.material.uniforms.uLevel.value=this.level/this.brightness
+    this.wave.set(.115*e*Math.sin(w*t),.1*e*Math.sin(w*1.03*t+1.3),.075*e*Math.cos(w*.97*t),.05*e*Math.sin(w*1.936*t+.4))
+    this.material.uniforms.uLevel.value=this.level
   }
   dispose(parent?:Object3D){
     parent?.remove(this.mesh)
     this.mesh.geometry.dispose()
     this.material.dispose()
-    this.target.dispose()
+    this.map.dispose()
+    if(typeof ImageBitmap!=='undefined'&&this.map.image instanceof ImageBitmap)this.map.image.close()
   }
 }

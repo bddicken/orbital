@@ -13,15 +13,15 @@ function phone(mode:Mode,width=390,height=664){
   const listen=(type:string,run:Handler)=>handlers.set(type,run)
   const canvas={addEventListener:listen,focus(){},setPointerCapture(){},classList}
   Object.assign(globalThis,{innerWidth:width,innerHeight:height,window:{addEventListener(){}},document:{
-    addEventListener(){},getElementById:(id:string)=>id==='joystick'?stick:null,
+    addEventListener:listen,getElementById:(id:string)=>id==='joystick'?stick:null,
   }})
   const controls=new Controls(canvas as unknown as HTMLCanvasElement)
   controls.mode=mode
   const taps:number[][]=[]
   controls.onTap=(x,y)=>taps.push([x,y])
-  const send=(type:string)=>(id:number,x:number,y:number)=>
-    handlers.get(type)!({type,pointerId:id,pointerType:'touch',clientX:x,clientY:y,button:0,buttons:1})
-  return {controls,taps,names,down:send('pointerdown'),move:send('pointermove'),up:send('pointerup')}
+  const send=(type:string)=>(id:number,x:number,y:number,timeStamp=0)=>
+    handlers.get(type)!({type,timeStamp,pointerId:id,pointerType:'touch',clientX:x,clientY:y,button:0,buttons:1})
+  return {controls,taps,names,canvas,handlers,down:send('pointerdown'),move:send('pointermove'),up:send('pointerup')}
 }
 
 test('the resting stick moves without selecting what is behind it',()=>{
@@ -115,4 +115,63 @@ test('orbit keeps the whole screen for the camera',()=>{
   p.down(1,70,486);p.move(1,100,486)
   assert.equal(p.controls.stick.length(),0)
   assert.equal(p.controls.look.x,30)
+})
+
+test('look timing follows the last move in a batch and resets for a new drag',()=>{
+  const p=phone('inside'),c=p.controls
+  p.down(1,310,200,101)
+  p.move(1,280,200,110)
+  p.move(1,251,200,117)
+  assert.equal(c.lookTime,117)
+  c.afterFrame()
+  assert.equal(c.priorLookTime,117)
+  assert.equal(c.lookTime,0)
+  c.afterFrame()
+  assert.equal(c.priorLookTime,117)
+  p.move(1,237,201,140)
+  assert.equal(c.lookTime,140)
+  p.up(1,237,201,142)
+  c.afterFrame()
+  p.down(2,305,210,177)
+  assert.equal(c.priorLookTime,0)
+  p.move(2,281,215,184)
+  c.clear()
+  assert.equal(c.priorLookTime,0)
+  assert.equal(c.lookTime,0)
+})
+
+test('mouse lock shares the display clock and discards times on release',()=>{
+  const p=phone('inside'),c=p.controls
+  Object.assign(document,{pointerLockElement:p.canvas,body:{classList:{toggle(){}}}})
+  p.handlers.get('mousemove')!({movementX:-5,movementY:3,timeStamp:110})
+  p.handlers.get('mousemove')!({movementX:2,movementY:1,timeStamp:118})
+  assert.deepEqual(c.look.toArray(),[-3,4])
+  assert.equal(c.lookTime,118)
+  c.afterFrame()
+  assert.equal(c.priorLookTime,118)
+  Object.assign(document,{pointerLockElement:null})
+  p.handlers.get('pointerlockchange')!({})
+  assert.equal(c.priorLookTime,0)
+  assert.equal(c.lookTime,0)
+})
+
+test('a fresh look while moving and a released pinch both discard the old drag',()=>{
+  const p=phone('inside'),c=p.controls
+  p.down(1,70,486,100)
+  p.move(1,70,438,105)
+  assert.equal(c.lookTime,0)
+  p.down(2,300,210,110)
+  p.move(2,273,210,116)
+  c.afterFrame()
+  p.up(2,273,210,120)
+  p.down(3,303,210,123)
+  assert.equal(c.priorLookTime,0)
+  p.move(3,277,210,127)
+  c.afterFrame()
+  p.down(4,160,210,131)
+  p.move(4,145,210,137)
+  assert.equal(c.lookTime,0)
+  p.up(4,145,210,140)
+  assert.equal(c.priorLookTime,0)
+  assert.ok(c.stick.y<-.9)
 })

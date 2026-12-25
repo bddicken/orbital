@@ -81,7 +81,7 @@ export class Discovery {
   }
   update(now:number){
     const {sim}=this,{controls}=sim
-    this.keepsakes.update(sim.renderer,sim.interior.scene,sim.mode==='inside',sim.pilot.room.id,
+    this.keepsakes.update(sim.mode==='inside',sim.pilot.room.id,
       sim.camera.position,sim.frame.when,now)
     if(now-this.checked<70)return
     this.checked=now
@@ -145,6 +145,7 @@ export class Discovery {
       await this.keepsakes.load(k)
       // Let the next frame hang it in the room.
       await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+      if(!k.ready||sim.mode!=='inside'||sim.pilot.room.id!==id)return
       const view=facing(modules[id],modules[id].world(...k.home.toArray()),k.front(),Math.min(.3,k.radius),sim.pilot.fixtures.get(id)!)
       if(view)this.stand(view)
       return

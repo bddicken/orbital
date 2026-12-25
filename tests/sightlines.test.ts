@@ -146,6 +146,48 @@ test('the Kibo scissor contains both clear openings at every roll and releases t
   assert.equal(view.windowRect(1512,982,rect),0)
 })
 
+test('the deep deck window in Destiny stays hidden behind its rim, even on a diagonal',()=>{
+  const camera=new PerspectiveCamera(76,1.7,.021,800),sight=new Sightlines()
+  const room=modules.destiny,deck=deckWindows.destiny!
+  const glass=room.world(0,-room.radius-deck.depth,deck.offset)
+  camera.up.copy(room.axis)
+  for(const tilt of [0,.3,.7,1.1,1.5]){
+    for(const [x,y,z,visible] of [
+      [.182,.127,-2.71,false],
+      [-.62,-.45,3.2,false],
+      [0,0,deck.offset,true],
+      [.32,-room.radius+.05,deck.offset,true],
+      [0,-.844,deck.offset,true],
+    ] as const){
+      camera.position.copy(room.world(x,y,z))
+      camera.lookAt(glass)
+      camera.rotateZ(tilt)
+      camera.updateMatrixWorld()
+      sight.update(room,camera)
+      assert.equal(sight.window,visible?'destiny':undefined,[x,y,z,tilt].join(','))
+    }
+  }
+})
+
+test('a ray passing just inside a deck rim still reaches the glass at any roll',()=>{
+  const camera=new PerspectiveCamera(76,.48,.021,800),sight=new Sightlines()
+  for(const id of ['destiny','nauka','zvezda'] as const){
+    const room=modules[id],deck=deckWindows[id]!,height=deck.height??room.radius
+    const size=id==='destiny'?.423:id==='zvezda'?.317:.307
+    for(const offset of [-1,1])for(const z of [.31,.75,1.1]){
+      const target=room.world(0,-height-deck.depth,deck.offset-offset*(deck.radius-.01))
+      const edge=room.world(0,-height,deck.offset+offset*(size-.01))
+      camera.position.copy(target).lerp(edge,1+z/deck.depth)
+      camera.up.copy(room.axis)
+      camera.lookAt(target)
+      camera.rotateZ(.72)
+      camera.updateMatrixWorld()
+      sight.update(room,camera)
+      assert.equal(sight.window,id)
+    }
+  }
+})
+
 test('the rectangle includes the visible rim of each deck and airlock window even at the screen edge',()=>{
   const camera=new PerspectiveCamera(76,1,.021,800),view=new Sightlines(),rect=new Vector4()
   const ports=poiskPorts.map(({center,normal})=>({

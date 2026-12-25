@@ -77,3 +77,57 @@ test('slow cabin updates share the exterior camera with a visible viewfinder',()
   }
   assert.deepEqual(hits,[5,5,5,5])
 })
+
+test('quick turns reuse live video without hiding a new camera, a time jump or an old frame',()=>{
+  const bank=new VideoBank(true)
+  const screen={
+    visible:false,when:-Infinity,refresh:-Infinity,
+    timecode({when}:OrbitFrame){this.when=when},
+  }
+  Object.assign(bank,{records:[screen]})
+  const renderer={
+    getRenderTarget:()=>null,setRenderTarget:()=>{},clear:()=>{},render:()=>{},
+  } as unknown as WebGLRenderer
+  const exterior={light(){}} as unknown as Exterior,sky={render(){}} as unknown as Space
+  const draw=(now:number,when:number,turning=true)=>{
+    bank.show(0)
+    const changed=bank.update(renderer,exterior,sky,{when} as OrbitFrame,now,true,Infinity,turning)
+    assert.ok(!screen.visible)
+    return changed
+  }
+  assert.ok(draw(0,0,false))
+  assert.ok(!draw(3500,3500))
+  assert.ok(draw(3600,3600,false))
+  assert.ok(!draw(6850,6850))
+  assert.ok(draw(6900,70000))
+  assert.ok(draw(17500,80600))
+  assert.ok(!draw(30000,80600)) // time paused
+  screen.when=screen.refresh=-Infinity // new source or magnification
+  assert.ok(draw(30001,80600))
+})
+
+test('a turn past one monitor does not expire the grace period of the next',()=>{
+  const bank=new VideoBank(false)
+  const records=[0,1].map(()=>({
+    visible:false,when:0,refresh:0,
+    timecode({when}:OrbitFrame){this.when=when},
+  }))
+  Object.assign(bank,{records})
+  const renderer={
+    getRenderTarget:()=>null,setRenderTarget:()=>{},clear:()=>{},render:()=>{},
+  } as unknown as WebGLRenderer
+  const exterior={light(){}} as unknown as Exterior,sky={render(){}} as unknown as Space
+  const draw=(now:number,...visible:number[])=>{
+    for(const index of visible)bank.show(index)
+    return bank.update(renderer,exterior,sky,{when:now} as OrbitFrame,now,true,Infinity,true)
+  }
+  assert.ok(!draw(2500,0))
+  assert.ok(!draw(3500,0,1))
+  assert.ok(draw(3850,0,1))
+  assert.equal(records[0].refresh,3850)
+  assert.ok(!draw(3980,1))
+  assert.ok(draw(4810,1))
+  assert.equal(records[1].refresh,4810)
+  assert.ok(!draw(6250,0))
+  assert.ok(draw(7600,0))
+})

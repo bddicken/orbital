@@ -83,7 +83,7 @@ export class Interior {
   scene=new Scene()
   workstations?:Workstations
   fittings?:CabinFittings
-  prepare?: (group:Group,source:RoomId|CrewRig)=>Promise<void>
+  prepare?: (group:Group,source:RoomId|CrewRig,prop?:boolean)=>Promise<void>
   invalidate?:()=>void
   private changed=(id:RoomId)=>{
     if(this.sightlines.visible.has(id))this.invalidate?.()
@@ -113,6 +113,16 @@ export class Interior {
       this.occupants.set(rig,field)
     }
     return field
+  }
+  async prepareProp(model:Group,id:RoomId){
+    try{
+      await this.assets
+      await this.prepare?.(model,id,true)
+    }catch(error){
+      // The model is complete. Leave it available for a normal first
+      // draw instead of rebuilding its parts after a failed warm-up.
+      console.warn('Keepsake upload deferred',error)
+    }
   }
   preparePerson(rig:CrewRig){
     // OccupantLight installs the final skin, eye and fabric shaders.

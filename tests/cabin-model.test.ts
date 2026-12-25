@@ -2,6 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {Mesh,type Object3D} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {cabinModel,type DecodeInput} from '../src/render/cabin-model'
 
 function surfaces(scene:Object3D){
@@ -45,11 +47,16 @@ test('a worker failure returns pending cabin buffers to the local decoder and pe
   }
 })
 
-test('revisiting Kibo decodes the fixed racks without a second set of mechanisms',async()=>{
+test('the staged Kibo load preserves part order and revisiting only decodes the fixed racks',async()=>{
   const data=await readFile(new URL('../public/interior/rooms/kibo.glb',import.meta.url))
   const path=URL.createObjectURL(new Blob([new Uint8Array(data)]))
   try{
     const [room,revisit]=await Promise.all([cabinModel(path),cabinModel(path,true)])
+    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    const {scene}=await loader.parseAsync(new Uint8Array(data).buffer,'')
+    const parts=(root:Object3D)=>root.children.map(o=>[o.name,o.userData,o.position.toArray()])
+    assert.deepEqual(parts(room),parts(scene))
+    assert.deepEqual(surfaces(room),surfaces(scene))
     const racks=room.children.find(o=>o.userData.id==='kibo')!
     assert.ok(room.children.some(o=>o.userData.motion))
     assert.equal(revisit.children.length,1)

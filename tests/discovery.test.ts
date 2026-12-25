@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
-import {Group,Mesh,PerspectiveCamera,Texture,Vector3} from 'three'
+import {Group,Mesh,PerspectiveCamera,ShaderMaterial,Texture,TextureLoader,Vector3} from 'three'
 import {cabinAssets} from './cabin-assets'
 import {stationOperators} from './crew-asset'
 import {Hull} from '../src/flight/collision'
@@ -99,6 +99,57 @@ test('the smallest matching box wins and the outline sits on the rack',async()=>
   }
 })
 
+test('Unity prepares the water once and keeps it off screen until its shader is ready',async t=>{
+  const interior=new Interior(new Texture()),cabin=new Group()
+  const props=new Keepsakes(interior,{} as never)
+  const k=props.find('water-ball')!
+  props.all.splice(0,props.all.length,k)
+  interior.cabins.set('unity',cabin)
+  const room=modules.unity
+  let downloads=0,links=0,release!:()=>void
+  const waiting=new Promise<void>(done=>{release=done})
+  t.mock.method(TextureLoader.prototype,'loadAsync',async(path:string)=>{
+    assert.equal(path,'./interior/light/water.webp')
+    downloads++
+    const map=new Texture()
+    map.image={width:1536,height:768}
+    return map
+  })
+  interior.prepare=async(root,id,prop)=>{
+    if(root===k.root&&id==='unity'&&prop)links++
+    await waiting
+  }
+  const when=Date.now()
+  props.prefetch('kibo',when)
+  assert.equal(downloads,0)
+  props.prefetch('unity',when)
+  const ready=props.load(k)
+  await new Promise(done=>setTimeout(done,0))
+  assert.equal(links,1)
+  assert.equal(k.ready,false)
+  props.update(true,'unity',room.center,when,10)
+  assert.equal(k.root.parent,null)
+  release()
+  await ready
+  assert.ok(k.ready&&k.water)
+  props.update(true,'unity',room.center,when,26)
+  assert.equal(k.root.parent,cabin)
+  const material=k.water.mesh.material
+  assert.ok(material instanceof ShaderMaterial)
+  const map=material.uniforms.uRoom.value
+  assert.ok(map instanceof Texture&&!map.isRenderTargetTexture)
+  k.water.poke(new Vector3(1,0,0))
+  props.update(true,'unity',room.center,when,42)
+  assert.ok(material.uniforms.uWave.value.length()>.05)
+  props.update(true,'kibo',modules.kibo.center,when,58)
+  props.update(true,'unity',room.center,when,74)
+  assert.equal(material.uniforms.uRoom.value,map)
+  assert.equal(k.root.children.length,1)
+  assert.equal(downloads,1)
+  assert.equal(links,1)
+  k.water.dispose(k.root)
+})
+
 test('only props in view keep the cabin redrawing',()=>{
   const room=modules.unity,cabin=new Group()
   cabin.position.copy(room.center)
@@ -162,6 +213,7 @@ test('the stockings hang only around the turn of the year',()=>{
 })
 
 test('all props are bundled and the replayed chess moves are legal squares',()=>{
+  assert.ok(existsSync(new URL('../public/interior/light/water.webp',import.meta.url)))
   for(const egg of eggs)if(egg.model!=='water')
     assert.ok(existsSync(new URL('../public/interior/keepsakes/'+egg.model+'.glb',import.meta.url)),egg.model)
   const board=new Map(ranks.map(man=>[man.square,man.kind]))

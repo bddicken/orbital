@@ -96,6 +96,32 @@ test('a fast turn past a window does not upload terrain for a fleeting view',()=
   assert.equal(stream(2710),true)
 })
 
+test('straight approaches and slow pans keep resident detail until the window settles',()=>{
+  const {refresh,camera,draw}=cabin()
+  const stream=(now:number,moving=false)=>{
+    draw(now,moving)
+    camera.updateMatrixWorld()
+    return refresh.stream(now,camera,moving)
+  }
+  assert.equal(stream(0),false)
+  assert.equal(stream(150),true)
+  for(let t=160;t<800;t+=16){
+    camera.position.z-=.005
+    assert.equal(stream(t,true),false)
+  }
+  assert.equal(stream(830),false)
+  assert.equal(stream(960),true)
+  // Three milliradians per frame stays within the two-degree cone
+  // for more than 140 ms, even though the view is still turning.
+  for(let t=976;t<1600;t+=16){
+    camera.rotateX(.003)
+    assert.equal(stream(t),false)
+  }
+  assert.equal(stream(1690),false)
+  assert.equal(stream(1770),false)
+  assert.equal(stream(1850),true)
+})
+
 test('a newly visible room replaces the entire cached image without waking a still camera',()=>{
   for(const activity of ['crew','window','instruments'] as const){
     const {refresh,camera}=cabin()

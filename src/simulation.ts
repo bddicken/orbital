@@ -191,7 +191,7 @@ export class Simulation {
     this.interior=new Interior(this.exterior.scene.environment!)
     this.programs=new CabinPrograms(renderer,this.camera)
     this.pipelines=new CabinPipelines(renderer,this.camera,()=>this.waiting,this.optics)
-    this.interior.prepare=(group,source)=>this.prepareCabin(group,source)
+    this.interior.prepare=(group,source,prop)=>this.prepareCabin(group,source,prop)
     this.interior.invalidate=()=>this.refresh.invalidate()
     this.pilot.quarters=this.interior.quarters
     this.cabinStream=new CabinStream(this.interior,this.pilot.fixtures,text=>this.announcements(text),
@@ -364,7 +364,7 @@ export class Simulation {
     const {scene}=this.exterior
     return this.visorWarm??=this.programs.stream(scene,scene,true).catch(()=>{})
   }
-  private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig){
+  private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig,prop=false){
     // A large buffer or character texture can flush the GPU queue even
     // during background loading. Give a turn first use of the queue. Bound
     // the total pause for each asset, and never hold up a requested trip.
@@ -386,7 +386,7 @@ export class Simulation {
     }
     const yieldToTurn=async()=>{
       let start=performance.now()
-      const delay=cabin&&!this.pipelines.busy?860:7600
+      const delay=prop||cabin&&!this.pipelines.busy?860:7600
       while(held<(wanted()?delay:Math.max(delay,5200))&&this.mode==='inside'&&!this.waiting&&(this.pilot.traveling||this.refresh.turning(this.last))){
         await new Promise(resolve=>setTimeout(resolve,32))
         const now=performance.now()
@@ -399,7 +399,9 @@ export class Simulation {
       if(!wanted()&&this.mode==='inside'&&!this.waiting&&(this.pilot.traveling||this.refresh.turning(this.last)||this.controls.down.size))
         await new Promise(resolve=>setTimeout(resolve,Math.min(160,2*this.pipelines.last)))
     }
-    if(source&&!cabin)await yieldToTurn()
+    // Small discoveries can link while turning. Their uploads still
+    // wait for a quiet moment, like the room they belong to.
+    if(source&&!cabin&&!prop)await yieldToTurn()
     this.interior.lighting.panels.enable(this.graphics.values.lighting===2)
     const visor=typeof source==='string'&&this.interior.needsVisor(source)
     const reflected=visor||!!this.windowSetup&&(source==='cupola'||source==='tranquility')
@@ -460,6 +462,7 @@ export class Simulation {
           }).then(()=>this.pipelines.station(scene)):
           this.programs.prepare(station,scene,false),
         this.programs.prepare(this.space.scene,undefined,false),
+        this.programs.prepare(this.space.aurora.sky,undefined,true),
       ])),
     ]).then(()=>{}).catch(error=>{
       this.cabinSetup=undefined
@@ -487,7 +490,9 @@ export class Simulation {
   }
   private async prepareInterior(id:RoomId,windowView:boolean){
     this.interior.workstations??=new Workstations(this.orbit,this.track,this.limited,this.optics.canvasSamples)
-    await Promise.all([this.setupCabin(),this.cabinStream.require(id),
+    const setup=this.setupCabin()
+    this.discovery.keepsakes.prefetch(id,this.frame.when)
+    await Promise.all([setup,this.cabinStream.require(id),
       this.graphics.values.windows||windowView?this.setupWindows():undefined])
   }
   resize=()=>{
@@ -1058,7 +1063,11 @@ export class Simulation {
     try{
       // A small port costs less to shade directly than to refresh a padded
       // full-screen sky. Keep the original lens and an uncached photo path.
-      const stream=this.capture||!!this.pilot.tracking||this.refresh.stream(now,camera)
+      // Keep the sky and station live through a distant hatch. A sliver
+      // of a neighbouring window does not need new close-up maps on Low.
+      const nearby=this.graphics.values.detail!==0||view===this.pilot.room.id||area>=.01
+      const moving=!!this.pilot.traveling||this.pilot.velocity.lengthSq()>.01
+      const stream=this.capture||!!this.pilot.tracking||nearby&&this.refresh.stream(now,camera,moving)
       this.space.render(frame,camera,now,false,!this.capture&&area>.2?'window':undefined,stream)
       exterior.light(frame,now,view==='cupola',view==='poisk')
       const cuts=view==='cupola'||view==='poisk'?clear:view==='kibo'?cutKibo:view==='nauka'?cutNauka:cutDeck
@@ -1135,7 +1144,7 @@ export class Simulation {
       }
       if(inside)this.crew.advance(this.interior,pilot,now,this.limited,
         !this.capture&&!this.waiting&&this.refresh.betweenDraws(now))
-      pilot.tick(controls,dt,frame)
+      pilot.tick(controls,dt,frame,now)
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
         this.announcements('End of pass · Free view')
       this.project((inside?76:this.avatar.active?65.7:73)+Math.max(0,1-camera.aspect)*21,pilot.zoom,eva?.046:.021)
@@ -1213,7 +1222,7 @@ export class Simulation {
     if(inside&&!region){
       this.interior.fittings?.update(observer.id,camera.position,now,cabinDetail[detail],this.automaticScale)
       this.interior.workstations?.update(renderer,exterior,this.space,camera,frame,now,
-        detail===0,this.refresh.turning(now),pilot.fixtures.get(observer.id))
+        observer,pilot.fixtures.get(observer.id),detail===0,this.refresh.turning(now))
     }
     // Keep all canvas draws together. The HDR cabin and its filters use
     // offscreen targets and can finish before drawing the view outside.
