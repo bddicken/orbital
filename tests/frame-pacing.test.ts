@@ -415,3 +415,63 @@ test('a fixed resolution returns to the faster rate although a slowed GPU reads 
   sixty.run(6)
   assert.equal(sixty.pacing.cadence,1)
 })
+
+test('a burst of work from elsewhere does not leave a view at thirty frames a second',()=>{
+  // Sixty hertz, Auto. Drawing half as often, the GPU's clock drops and
+  // every reading is seventeen milliseconds or more.
+  const view=session({hz:60,gpu:pixels(7),reading:ms=>view.pacing.cadence>1?Math.max(17,ms*2.4):ms})
+  view.run(10)
+  assert.equal(view.pacing.cadence,1)
+  // Another program takes the GPU: forty milliseconds at any size.
+  view.set({gpu:()=>40})
+  view.run(12)
+  assert.equal(view.pacing.cadence,2)
+  assert.ok(view.run(1).scale<.7)
+  view.set({gpu:pixels(7)})
+  const after=view.run(40)
+  assert.equal(view.pacing.cadence,1)
+  assert.ok(after.scale>1.2,String(after.scale))
+  assert.ok(view.run(10).even>.995)
+})
+
+test('sixty frames a second are tried at a size that interval can pay for',()=>{
+  // Eighteen milliseconds at full size: thirty frames a second there,
+  // sixty at a little under three quarters of it.
+  // Drawing half as often, no reading is small enough to prove the faster
+  // rate, though all of them leave room for more pixels.
+  const view=session({hz:60,gpu:pixels(15),reading:ms=>view.pacing.cadence>1?Math.max(9,ms*.8):ms})
+  view.run(20)
+  assert.equal(view.pacing.cadence,1)
+  const held=view.run(1).scale
+  assert.ok(held>1&&held<1.45,String(held))
+  view.set({gpu:()=>40})
+  view.run(12)
+  assert.equal(view.pacing.cadence,2)
+  view.set({gpu:pixels(15)})
+  // The size grows to fill the longer interval while nothing else fits.
+  assert.ok(view.run(15).scale>1.5)
+  const after=view.run(40)
+  assert.equal(view.pacing.cadence,1)
+  assert.ok(after.scale>1&&after.scale<1.45,String(after.scale))
+  assert.ok(view.run(10).even>.99)
+})
+
+test('a machine that needs thirty frames a second is rarely asked for sixty',()=>{
+  // Twenty-five milliseconds whatever the size: geometry, not pixels.
+  const view=session({hz:60,gpu:()=>25,reading:ms=>ms*1.3})
+  view.run(20)
+  assert.equal(view.pacing.cadence,2)
+  let uneven=0,trials=0,prior=2
+  const rooms=['destiny','unity','harmony','kibo','columbus','zarya','zvezda','quest']
+  for(let i=0;i<300;i++){
+    // A new room every twenty seconds, each of them untried.
+    if(i%20===0)view.set({place:rooms[i/20%rooms.length|0]+(i/160|0)})
+    view.run(1)
+    const cadence:number=view.pacing.cadence
+    if(cadence===1)uneven++
+    if(cadence<prior)trials++
+    prior=cadence
+  }
+  assert.ok(trials>=1&&trials<=9,'trials '+trials)
+  assert.ok(uneven<=14,'seconds at an uneven rate '+uneven)
+})

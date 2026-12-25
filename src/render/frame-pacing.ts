@@ -65,6 +65,10 @@ export class FramePacing {
   private history=0
   // Times the full rate of a fast display was tried here and given up.
   private strikes=0
+  // When the faster rate was last tried without proof that it fits, and
+  // how many such attempts in a row had to be given up at once.
+  private trial=-Infinity
+  private failed=0
   // The largest recent GPU reading, fading slowly. Moving through a view
   // costs more than looking at it, and the next movement will again.
   private peak=0
@@ -101,7 +105,8 @@ export class FramePacing {
     this.eased=0
     this.retry=3
     this.sinceSlower=0
-    this.strikes=this.peak=this.history=0
+    this.strikes=this.peak=this.history=this.failed=0
+    this.trial=-Infinity
   }
 
   /** The scale each place was last brought down to, where one was. */
@@ -164,6 +169,9 @@ export class FramePacing {
   // to be given up in this place, wait twice as long before trying it again.
   private slower(){
     if(this.cadence>=this.slowestCadence)return
+    // A machine that cannot hold the faster rate anywhere is asked less
+    // and less often, in new places too.
+    this.failed=this.clock-this.trial<6?Math.min(5,this.failed+1):0
     if(this.cadence===1){
       this.strikes=Math.min(5,this.strikes+1)
       this.retry=Math.min(300,12*2**this.strikes)
@@ -228,7 +236,7 @@ export class FramePacing {
       this.peak=0
       // A place that has never had to give up the faster rate is another
       // view altogether. Try it there after a few seconds, not a dozen.
-      if(this.cadence>1)this.retry=this.strikes?Math.min(300,12*2**this.strikes):3
+      if(this.cadence>1)this.retry=this.strikes?Math.min(300,12*2**this.strikes):Math.min(60,3*2**this.failed)
       this.heldUntil=known?this.clock+Math.max(30,this.hold):-Infinity
       this.clear()
       this.steady=this.marginal=this.eased=0
@@ -308,10 +316,14 @@ export class FramePacing {
     // Halving sixty frames a second is a real loss. Halving 120 is not,
     // so there even a few late frames each second are reason enough.
     const strained=late>(next*refresh>.026?.45:bonus?.05:.15)
-    if(strained&&this.cadence<this.slowestCadence&&(!adaptive||bonus||scale<=least+.015||timed&&load<settle*target)){
+    // Sixty frames a second that were only being tried, from thirty, are
+    // given up at the first sample that shows they do not fit, whatever
+    // the resolution. A fast display has its own quicker test above.
+    const tried=next*refresh>.026&&this.clock-this.trial<6
+    if(strained&&this.cadence<this.slowestCadence&&(tried||!adaptive||bonus||scale<=least+.015||timed&&load<settle*target)){
       // Two windows in a row: one burst of uploads is not a slow scene.
       // Thirty frames a second is a last resort, so that takes four.
-      if(++this.strained>=(next*refresh>.026?4:2))this.slower()
+      if(++this.strained>=(tried?1:next*refresh>.026?4:2))this.slower()
       return
     }
     this.strained=0
@@ -325,14 +337,28 @@ export class FramePacing {
       // at thirty. Only a reading beyond that rules the faster rate out.
       // With the resolution left to this class the limit stays low: the
       // size has grown to fill the slower interval, and would not fit.
-      const heavy=(this.adaptive?.75:1.5)*faster
+      // Below fifty frames a second no reading is trusted at all. Staying
+      // there with the GPU idle, at the lowest resolution, is far worse
+      // than a second of uneven frames now and then: a burst of work from
+      // another program once left a view at thirty for half a minute.
+      const heavy=target>.02?Infinity:(this.adaptive?.75:1.5)*faster
       const room=late<.02&&work<.5*faster&&(proven||this.sinceSlower>this.retry&&(!timed||this.peak<heavy))
       if(room){
         if(++this.relaxed>=2&&this.sinceSlower>Math.min(this.retry,3)){
           this.relaxed=this.strained=0
           this.sinceSlower=0
+          this.trial=proven?-Infinity:this.clock
           this.cadence--
           this.steady=0
+          // At thirty frames a second the size has grown to fill the longer
+          // interval, and at that size sixty cannot hold: the trial failed
+          // every time, and the view stayed at thirty with the GPU half
+          // idle. Begin the faster rate with the pixels its interval pays
+          // for. What fits beyond that is earned back in the usual way.
+          if(adaptive&&!proven&&target>.02){
+            const fit=Math.max(least,Math.round(scale*Math.sqrt(faster/target)*100)/100)
+            if(fit<scale-.015)return fit
+          }
           return
         }
       }else this.relaxed=0
