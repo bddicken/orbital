@@ -16,6 +16,8 @@ vec4 roomMirror(vec3 eyeP,vec3 N,vec3 V,float rough,float brightest){
   if(uMirrorLens.z<=0.||gloss<=0.)return vec4(0.);
   mat3 turn=mat3(uMirrorFromEye);
   vec3 R=turn*reflect(-V,N);
+  float outward=1.-smoothstep(.55,.95,R.z);
+  if(outward<=0.)return vec4(0.);
   vec3 P=(uMirrorFromEye*vec4(eyeP,1.)).xyz+turn*N*(.004+.0016*length(eyeP));
   // Whatever faces the camera's own side of the room is out of the frame.
   float limit=R.z>0.?min(7.5,(-P.z-.06)/R.z):7.5;
@@ -26,8 +28,8 @@ vec4 roomMirror(vec3 eyeP,vec3 N,vec3 V,float rough,float brightest){
   float ka=-1./P.z,kb=-1./Q.z;
   float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float before=0.,s=0.,hit=-1.,previous=-P.z;
-  for(int i=0;i<16;i++){
-    float t=(float(i)+.35+.65*jitter)/16.;
+  for(int i=0;i<11;i++){
+    float t=(float(i)+.35+.65*jitter)/11.;
     s=t*t;
     vec2 uv=mix(a,b,s);
     if(any(greaterThan(abs(uv-.5),vec2(.5))))break;
@@ -53,7 +55,7 @@ vec4 roomMirror(vec3 eyeP,vec3 N,vec3 V,float rough,float brightest){
   float cone=1.1*rough*rough*distance(found,P)/(z*uMirrorLens.y);
   float level=clamp(log2(max(1.,cone*float(textureSize(uMirror,0).y))),0.,6.);
   vec2 edge=smoothstep(vec2(0.),vec2(.09),uv)*smoothstep(vec2(0.),vec2(.09),1.-uv);
-  float seen=edge.x*edge.y*(1.-smoothstep(.55,.95,R.z))*(1.-smoothstep(5.6,7.5,distance(found,P)));
+  float seen=edge.x*edge.y*outward*(1.-smoothstep(5.6,7.5,distance(found,P)));
   vec3 color=textureLod(uMirror,uv,level).rgb;
   float peak=max(color.r,max(color.g,color.b));
   color*=min(peak,brightest)/max(peak,.0001);

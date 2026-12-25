@@ -6,7 +6,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from radiance import key, read, illuminate
+from radiance import key, lined, read, illuminate
 from sunbounce import reflected
 from sky_reflections import bake_probes
 from lighting import adjacent_lighting
@@ -30,6 +30,9 @@ def bake(path,force=False):
         other=path.with_name(item['id']+'.bin')
         dependencies.extend([other,other.with_suffix('.rgb')])
         outputs.append(other.with_suffix('.sky'))
+    linings=[path,*(path.with_name(item['id']+'.bin') for item in neighbors)]
+    for file in linings:
+        digest.update(lined(file).tobytes())
     for p in dependencies:
         digest.update(p.read_bytes())
     checksum=digest.hexdigest()
@@ -44,6 +47,7 @@ def bake(path,force=False):
         addition=adjacent_lighting(other,item['matrix'],len(p),[])
         p,n,rho,solid=(np.concatenate(pair) for pair in zip((p,n,rho,solid),addition))
         sizes.append(len(p))
+    fine=np.concatenate([lined(file,count)[:,0]>0 for file,count in zip(linings,np.diff([0,*sizes]))])
     result=np.empty((len(p),len(glass)),np.uint8)
     seed=np.zeros_like(p)
     for i,sources in enumerate(glass):
@@ -52,7 +56,7 @@ def bake(path,force=False):
         center=np.array([s['at'] for s in sources],np.float32).mean(axis=0)
         d2=np.sum((p-center)**2,axis=1)
         mask=(d2<36)&(rho.max(axis=1)>0)
-        light,access=illuminate(p,n,solid,rho,sources,initial=seed,subset=mask,isolated=True)
+        light,access=illuminate(p,n,solid,rho,sources,initial=seed,subset=mask,isolated=True,fine=fine)
         # Encode scalar luminous transfer. The window spectrum and its
         # brightness are evaluated separately during the orbit.
         coeff=light@np.array([.213,.715,.072],np.float32)

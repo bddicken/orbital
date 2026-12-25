@@ -5,7 +5,7 @@ import numpy as np
 from probes import radiance
 from embreex import rtcore_scene
 from embreex.mesh_construction import TriangleMesh
-from radiance import key, read
+from radiance import key, lined, read
 from radiance.motion import Motion, encode, powered, solve
 from radiance.pages import prepare
 
@@ -40,6 +40,8 @@ def bake(path):
     shell=json.loads(shell_path.read_text()) if shell_path.is_file() else None
     if shell:
         digest.update(shell_path.read_bytes())
+    sheets=lined(path)
+    digest.update(sheets.tobytes())
     for file in [path,path.with_suffix('.json'),path.with_suffix('.rgb'),src,src.with_name('probes.py')]:
         digest.update(file.read_bytes())
     adjacent={}
@@ -66,11 +68,14 @@ def bake(path):
             return
     P,N,F,C,solid=read(path,True)
     count=len(P)
+    if len(sheets) and len(sheets)!=count:
+        raise ValueError('Curved lining does not match the cabin mesh')
     for neighbor,matrix in adjacent.items():
         addition=adjacent_lighting(neighbor,matrix,len(P),lights)
         P,N,C,solid=(np.concatenate(pair) for pair in zip((P,N,C,solid),addition))
     isolated=bool(adjacent)
-    base,visibility=solve(P,N,solid,C,lights,independent,isolated=isolated)
+    base,visibility=solve(P,N,solid,C,lights,independent,isolated=isolated,
+                          fine=lined(path,len(P))[:,0]>0)
     motion=Motion(base,motions) if motions else None
     if motion:
         motion.solve(solid,C,lights,independent)
@@ -78,7 +83,8 @@ def bake(path):
     scene=rtcore_scene.EmbreeScene()
     geo=TriangleMesh(scene,P,solid)
     radiance(scene,solid,path,lit,adjacent)
-    prepare(path,scene,base,F,C,lights,motion,casting=solid,local_count=count,isolated=isolated,shell=shell)
+    prepare(path,scene,base,F,C,lights,motion,casting=solid,local_count=count,isolated=isolated,shell=shell,
+            sheets=sheets if len(sheets) else None)
     del scene,geo
     if motion:
         motion.save(path)

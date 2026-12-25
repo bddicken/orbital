@@ -53,7 +53,15 @@ const swaps=new Map([
   ]]],
   ['541/ELC_Base',[237,range(194,197)]],
   ['545/MLI.Generic',[13,[12]]],
-  ['553/ELC_Base',[509,[36,37,...range(260,302),...range(355,384),400,...range(405,407),...range(409,412)]]],
+  ['553/ELC_Base',[509,[36,37,...range(260,302),330,334,...range(355,384),400,...range(405,407),...range(409,412)]]],
+  // The channels, bores, clevises and claw on top of Z1, its forward
+  // berthing ring and bracket, the visual targets and both Ku-band boxes.
+  ['555/MLI.Generic',[2,[0]]],
+  ['555/ELC_Base',[78,[76,77]]],
+  ['555/Truss',[12,range(6,10)]],
+  ['558/ELC_Base',[220,[...range(0,10),12,14,17,19,20,23,24,26,...range(28,38),40,41,42,43,...range(45,49),52,...range(55,58),62,63,64,...range(122,130)]]],
+  ['558/Truss',[98,[9,33,39,43,44,53,67,73,75,76,87,89,90,92]]],
+  ['558/MLI.Generic',[36,[3]]],
   ['557/ELC_Base',[22,range(5,20)]],
 ])
 

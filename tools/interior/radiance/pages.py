@@ -8,6 +8,7 @@ from scipy.ndimage import gaussian_filter
 from . import emitters, library
 from .charts import islands, layout
 from .spherical import Shell
+from .linings import Sheets
 
 
 def sample(p,f,reflectance,lights,lit,chart,width,height,boxes,preview=False,isolated=False):
@@ -51,12 +52,14 @@ def filter_samples(result,rect,fields,pad):
     return atlas
 
 
-def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=None,local_count=None,isolated=False,shell=None):
+def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=None,local_count=None,isolated=False,shell=None,sheets=None):
     start = perf_counter()
     solid = f if casting is None else casting
     eligible = np.any(reflectance>0,axis=1)
-    lining = Shell(base.p,base.n,f,**shell) if shell else None
-    if lining:
+    linings = [Shell(base.p,base.n,f,**shell)] if shell else []
+    if sheets is not None:
+        linings.append(Sheets(base.p,base.n,f,sheets))
+    for lining in linings:
         eligible[lining.vertices] = False
     views = motion.views(solid) if motion else ()
     charts = islands(scene,base.p,base.n,f,eligible,views)
@@ -66,7 +69,14 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
     # parts. Reserve space for them before filling the page with walls.
     # Keep even the largest room at one 4096² R8 texture or smaller.
     dense = not preview and paired is not None and len(paired)>2500
-    width,height,fields,boxes,uv,pad = (layout(fixed,width=4096,max_height=2752)
+    # The page table for instrument lights addresses 4096 rows at most.
+    # Leave space below the panels for curved walls and their padding.
+    extra = 0
+    if linings:
+        extra = sum(lining.height(base.p,4096 if dense else 3072,3) for lining in linings)
+        if paired is not None and not preview:
+            maximum = 3840
+    width,height,fields,boxes,uv,pad = (layout(fixed,width=4096,max_height=2752-extra)
                                          if dense else layout(fixed,maximum))
     coords = np.zeros((len(base.p),2),np.float32)
     mask = np.zeros(len(f),np.uint8)
@@ -85,7 +95,7 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
         # half the texture width to the right of the same closed patch.
         # One UV and a single sampler suffice for either pose and the
         # interpolation never crosses another piece of hardware.
-        limit = 3072 if preview else 4096
+        limit = 3072 if preview else 4096-extra
         w,h,initial,cells,local,border = layout(paired,width=width//2,max_height=limit-height)
         if border!=pad or 2*w!=width or h+height>limit:
             raise ValueError('Moving surface atlas exceeds its bounds')
@@ -105,7 +115,7 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
         print('  paired',len(paired),'of which',insert.sum(),'on inserts, total',
               atlas.shape,round(perf_counter()-start,2),'s',flush=True)
 
-    if lining:
+    for lining in linings:
         def trace(fields,cells,w,h):
             return sample(base.p,solid,reflectance,lamps,base.light,fields,w,h,cells,preview,isolated)
         values,rect,steps = lining.sample(base.p,coords,width,pad,trace)
@@ -113,7 +123,7 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
         old = len(atlas)
         atlas = np.vstack((atlas,row))
         if len(atlas)>4096:
-            raise ValueError('Spherical lighting exceeds atlas height')
+            raise ValueError('Curved lighting exceeds atlas height')
         lining.place(coords,width,old,len(atlas))
         mask[lining.faces] = 3
 
@@ -121,5 +131,5 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
     # The exporter gives them a private unmapped copy of the vertex.
     coords[:local_count].tofile(path.with_suffix('.uv'))
     mask.tofile(path.with_suffix('.faces'))
-    Image.fromarray(atlas).save(path.with_suffix('.illumination.webp'),quality=95,method=4)
+    Image.fromarray(atlas).save(path.with_suffix('.illumination.webp'),lossless=True,quality=80,method=5)
     print('  filtered',path.stem,round(perf_counter()-start,2),'s',flush=True)

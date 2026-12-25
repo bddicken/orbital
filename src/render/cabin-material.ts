@@ -12,9 +12,9 @@ export async function cabinMaterials(limited:boolean){
   await Promise.all(maps.map(async key=>{
     if(limited&&key!=='folds')return
     try{
-      const data=await cabinTexture('./interior/surfaces/'+key+'.webp')
+      const data=await cabinTexture('./interior/surfaces/'+key+(limited?'-small':'')+'.webp')
       data.wrapS=data.wrapT=RepeatWrapping
-      data.anisotropy=limited?2:4
+      data.anisotropy=limited?2:8
       data.flipY=false
       result[key]=data
     }catch{

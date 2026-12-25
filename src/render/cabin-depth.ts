@@ -1,5 +1,5 @@
 import {
-  DoubleSide,LessEqualDepth,Material,MeshDepthMaterial,type Camera,type GeometryGroup,type MeshStandardMaterial,
+  BoxGeometry,DoubleSide,Group,InstancedMesh,LessEqualDepth,Material,Mesh,MeshDepthMaterial,type Camera,type GeometryGroup,type MeshStandardMaterial,
   type Scene,type WebGLRenderer,
 } from 'three'
 
@@ -9,6 +9,12 @@ import {
 export class CabinDepth {
   private readonly depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
   private camera?:Camera
+  /** For linking in advance. */
+  readonly parts=new Group()
+  constructor(){
+    const box=new BoxGeometry()
+    this.parts.add(new Mesh(box,this.depth),new InstancedMesh(box,this.depth,1))
+  }
 
   include(surface:MeshStandardMaterial){
     if(surface.side!==DoubleSide||!surface.depthWrite||!surface.depthTest||surface.depthFunc!==LessEqualDepth)return
