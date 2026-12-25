@@ -419,6 +419,19 @@ const scripts={
     ['first person',async()=>{await __p.fly(4000,__p.turn(1.2))}],
     ['third person inside',async()=>{await sim.perspective();await __p.fly(6000,__p.turn(1.2));await sim.perspective();await __p.fly(600)}],
   ],
+  // Half a minute behind the pilot's own figure, the heaviest view inside,
+  // to see where the pacing settles and how long that takes.
+  chase:[
+    ['enter destiny',async()=>{await sim.go('destiny');await __p.fly(2500,__p.turn(1))}],
+    ['flight',async()=>{__p.keys('KeyW');await __p.fly(5000,__p.turn(.5));__p.keys()}],
+    ['third person 0-5 s',async()=>{await sim.perspective();await __p.fly(5000,__p.turn(1.2))}],
+    ['third person 5-10 s',async()=>{await __p.fly(5000,__p.turn(1.2))}],
+    ['third person 10-20 s',async()=>{await __p.fly(10000,__p.turn(1.2))}],
+    ['third person 20-30 s',async()=>{await __p.fly(10000,__p.turn(1.2))}],
+    ['glide to unity',async()=>{await __p.cross('unity');await __p.fly(3000,__p.turn(1.2))}],
+    ['back to destiny',async()=>{await __p.cross('destiny');await __p.fly(5000,__p.turn(1.2))}],
+    ['first person again',async()=>{await sim.perspective();await __p.fly(4000,__p.turn(1.2))}],
+  ],
   modes:[
     ['to orbit',async()=>{await sim.switchTo('orbit');await __p.fly(2000,__p.turn(.5))}],
     ['to inside',async()=>{await sim.switchTo('inside');await __p.fly(2500,__p.turn(1))}],
