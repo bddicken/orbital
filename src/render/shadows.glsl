@@ -38,6 +38,46 @@ float coverage(vec3 q){
   vec2 d=abs(q.xy-.5);
   return (1.-smoothstep(.418,.496,max(d.x,d.y)))*step(.0,q.z)*step(q.z,1.);
 }
+#ifdef SOLAR_DISC
+uniform highp sampler2D uBlockers;
+uniform vec2 uDiscSpread;
+// Turn the same well-spaced spiral by a different angle at each pixel.
+float discTurn(){
+  return 6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+}
+vec2 discPoint(float i,float count,float turn){
+  float a=2.39996323*i+turn;
+  return sqrt((i+.5)/count)*vec2(cos(a),sin(a));
+}
+// Mean depth between this point and whatever hides part of the Sun. A
+// blocker only counts if it lies inside the cone subtended by the disc.
+float blockerGap(vec3 q,vec2 slope,vec2 pitch,float turn){
+  float reach=uDiscSpread.x*min(q.z,.62);
+  vec2 grade=slope/pitch;
+  float total=0.,weight=0.;
+  for(int i=0;i<14;i++){
+    vec2 o=discPoint(float(i),14.,turn)*reach;
+    float gap=q.z+dot(o,grade)-textureLod(uBlockers,q.xy+o,0.).r;
+    // Closer than 11 cm, the edge is narrower than a millimetre.
+    float w=step(.0006,gap)*step(length(o)*.8,uDiscSpread.x*gap+.00012);
+    total+=w*gap;
+    weight+=w;
+  }
+  return total/max(1.,weight);
+}
+// Average the comparison over the part of the disc seen from here.
+float filterDisc(sampler2DShadow depth,vec3 q,vec2 pitch,vec2 slope,float bias,float radius,float gap,float turn){
+  if(radius<.9*pitch.x)return filterDepth(depth,q,pitch,slope,bias,.52);
+  q.z-=bias+.94*(abs(slope.x)+abs(slope.y))+.004*gap;
+  vec2 grade=slope/pitch;
+  float sum=0.;
+  for(int i=0;i<18;i++){
+    vec2 o=discPoint(float(i),18.,turn)*radius;
+    sum+=texture(depth,q+vec3(o,dot(o,grade)));
+  }
+  return sum/18.;
+}
+#endif
 // The single directional light also illuminates the back of each solar
 // blanket. Reuse this exact result for the transmitted component.
 float solarVisibility=1.;
@@ -46,6 +86,10 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
   vec2 slope=stationSlope(q,pitch);
   float nearWeight=0.;
   float shadow=1.;
+  #ifdef SOLAR_DISC
+    float turn=discTurn();
+    float gap=blockerGap(q,slope,pitch,turn);
+  #endif
   if(uLocalAmount>0.){
     vec3 nearCoord=(uLocalFromEye*vec4(-vViewPosition,1.)).xyz;
     vec2 stepUV=1./vec2(textureSize(uLocalDepth,0));
@@ -55,10 +99,18 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
     vec2 offset=abs(nearCoord.xy-uLocalCenter.xy);
     float edge=max(offset.x,offset.y);
     nearWeight=(1.-smoothstep(.312,.433,edge))*uLocalAmount*step(0.,nearCoord.z)*step(nearCoord.z,1.);
+    #ifdef SOLAR_DISC
+      if(nearWeight>0.)shadow=filterDisc(uLocalDepth,nearCoord,stepUV,gradient,.0000024,uDiscSpread.y*gap,gap,turn);
+    #else
     if(nearWeight>0.)shadow=filterDepth(uLocalDepth,nearCoord,stepUV,gradient,.0000024,.53);
+    #endif
   }
   if(nearWeight<1.){
+    #ifdef SOLAR_DISC
+      float farValue=filterDisc(distant,q,pitch,slope,.000011,uDiscSpread.x*gap,gap,turn);
+    #else
     float farValue=filterDepth(distant,q,pitch,slope,.000011,.52);
+    #endif
     shadow=mix(farValue,shadow,nearWeight);
   }
   // A moving astronaut can cast onto the hull many metres away, outside

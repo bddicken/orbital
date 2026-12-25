@@ -89,7 +89,7 @@ function session(options:{hz:number;gpu:(scale:number)=>number;cpu?:number;timed
   pacing.adaptive=options.adaptive??true
   const refresh=1000/hz
   let scale=options.scale??1.48,gpu=options.gpu,cpu=options.cpu??2
-  let now=0,last=0,measured:number|undefined
+  let now=0,last=0,measured:number|undefined,place=''
   const resizes:number[]=[]
   function run(seconds:number){
     const intervals:number[]=[]
@@ -98,7 +98,7 @@ function session(options:{hz:number;gpu:(scale:number)=>number;cpu?:number;timed
       if(last){
         const dt=now-last
         intervals.push(dt)
-        const next=pacing.sample(dt*.001,scale,pacing.adaptive?limit:scale,0,timed?measured:undefined,cpu)
+        const next=pacing.sample(dt*.001,scale,pacing.adaptive?limit:scale,0,timed?measured:undefined,cpu,place)
         if(next!==undefined){
           assert.ok(pacing.adaptive&&next<=limit&&next>=.64&&next!==scale)
           resizes.push(scale=next)
@@ -119,7 +119,7 @@ function session(options:{hz:number;gpu:(scale:number)=>number;cpu?:number;timed
     const [steps,count]=[...counts].sort((a,b)=>b[1]-a[1])[0]
     return {scale,steps,even:count/intervals.length,fps:1000*intervals.length/intervals.reduce((a,b)=>a+b,0)}
   }
-  return {run,pacing,resizes,set(next:{gpu?:(scale:number)=>number;cpu?:number}){gpu=next.gpu??gpu;cpu=next.cpu??cpu}}
+  return {run,pacing,resizes,set(next:{gpu?:(scale:number)=>number;cpu?:number;place?:string}){gpu=next.gpu??gpu;cpu=next.cpu??cpu;place=next.place??place}}
 }
 const pixels=(ms:number,fixed=1)=>(scale:number)=>fixed+ms*scale*scale/(1.48*1.48)
 
@@ -377,4 +377,41 @@ test('what an earlier visit learned about a place is used on arrival and can be 
   // Recalling again never replaces what this visit has shown.
   second.recall({harmony:.7,zarya:.7})
   assert.deepEqual(second.remembered(),{})
+})
+
+test('a fixed resolution returns to the faster rate although a slowed GPU reads long',()=>{
+  // Low on a fast display. One heavy view costs it the full rate.
+  // Drawing half as often, the GPU's clock drops and 4 ms reads as 7.
+  const slowed=(ms:number)=>Math.max(ms,7)
+  const stay=session({hz:120,gpu:()=>10,adaptive:false,scale:.81,reading:slowed})
+  stay.run(4)
+  assert.equal(stay.pacing.cadence,2)
+  stay.set({gpu:()=>4})
+  // In the same place it waits out the first retry, then holds.
+  stay.run(10)
+  assert.equal(stay.pacing.cadence,2)
+  stay.run(20)
+  assert.equal(stay.pacing.cadence,1)
+  assert.ok(stay.run(5).even>.995)
+  // Another place is tried within a few seconds of arriving.
+  const move=session({hz:120,gpu:()=>10,adaptive:false,scale:.81,reading:slowed})
+  move.set({place:'destiny with crew'})
+  move.run(4)
+  assert.equal(move.pacing.cadence,2)
+  move.set({gpu:()=>4,place:'cupola'})
+  move.run(6)
+  assert.equal(move.pacing.cadence,1)
+  // A view that is as heavy as it reads is left at the even half rate.
+  const heavy=session({hz:120,gpu:()=>13,adaptive:false,scale:.81})
+  heavy.run(60)
+  assert.equal(heavy.pacing.cadence,2)
+  assert.ok(heavy.run(10).even>.995)
+  // Sixty hertz, fallen to thirty: the same view reads 17 ms there.
+  const sixty=session({hz:60,gpu:()=>19,adaptive:false,scale:.81,reading:ms=>Math.max(ms,17)})
+  sixty.set({place:'orbit'})
+  sixty.run(8)
+  assert.equal(sixty.pacing.cadence,2)
+  sixty.set({gpu:()=>7,place:'eva'})
+  sixty.run(6)
+  assert.equal(sixty.pacing.cadence,1)
 })

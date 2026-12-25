@@ -1,13 +1,14 @@
 import {LinearMipmapLinearFilter,NearestFilter,NearestMipmapLinearFilter,type Texture,type WebGLRenderer} from 'three'
 import {stageTexture} from './staged-upload'
 
-export type Quality='auto'|'fast'|'high'|'ultra'
+// The Ultra button selects 'max'. 'ultra' is the older name of High.
+export type Quality='auto'|'fast'|'high'|'ultra'|'max'
 export const cabinDetail:readonly Quality[]=['fast','auto','high','ultra']
 export const pixelBudget=10_000_000
 export interface GraphicsSettings {
   resolution:number // CSS pixel percentage, or 0 for adaptive resolution
   aa:number // 0 off, 1 FXAA, otherwise the number of MSAA samples
-  lighting:number
+  lighting:number // 3 traces a further reflection and the solar disc
   effects:number
   detail:number
   filtering:number // 0 uses the texture's authored anisotropy
@@ -33,7 +34,7 @@ export class Graphics {
     const {available,samples,canvasSamples,limited,anisotropy}=device
     this.choices={
       aa:available?[0,1,...samples]:[canvasSamples],
-      lighting:limited?[0,1]:[0,1,2],
+      lighting:limited?[0,1]:available?[0,1,2,3]:[0,1,2],
       effects:available?[0,1,2]:[0],
       detail:[0,1,2,3],
       filtering:[1,2,4,8,16].filter(v=>v<=Math.max(1,anisotropy)),
@@ -42,14 +43,19 @@ export class Graphics {
     this.defaults=this.settings(this.preset)
     this.values={...this.defaults}
   }
+  /** The finest lighting needs half-float targets and a desktop GPU. */
+  get finest(){return this.choices.lighting.includes(3)}
   private settings(preset:Quality):GraphicsSettings{
     const {available,limited,samples,canvasSamples}=this.device
-    const fast=preset==='fast',enhanced=!fast&&available&&!limited
+    const fast=preset==='fast',max=preset==='max'
+    const enhanced=!fast&&available&&!limited
     return {
-      resolution:fast?81:preset==='ultra'?240:preset==='high'?150:0,
+      // Ultra stays at the pixels of a Retina display. High draws more and
+      // scales them down, which costs as much as the finer lighting.
+      resolution:fast?81:max?200:preset==='ultra'?240:preset==='high'?150:0,
       aa:enhanced?samples.at(-1)??0:canvasSamples,
-      lighting:fast?0:limited?1:2,
-      effects:enhanced?2:0,detail:cabinDetail.indexOf(preset),filtering:0,windows:1,
+      lighting:fast?0:limited?1:max&&this.finest?3:2,
+      effects:enhanced?2:0,detail:max?3:cabinDetail.indexOf(preset),filtering:0,windows:1,
     }
   }
   select(preset:Quality){
@@ -87,7 +93,7 @@ export class Graphics {
     const {resolution}=this.values
     // A fixed percentage can supersample a 1× screen. Retain the original
     // device and pixel budgets for all three presets and the benchmark.
-    const full=resolution>0&&(this.manualScale||this.preset==='ultra'||this.preset==='auto')
+    const full=resolution>0&&(this.manualScale||this.preset==='ultra'||this.preset==='max'||this.preset==='auto')
     const max=full?pixelBudget:resolution===81?1_400_000:this.device.limited?1_800_000:4_950_000
     const limit=Math.min(full?2.4:Math.max(1,dpr),Math.sqrt(max/(width*height)))
     return {

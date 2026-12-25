@@ -35,7 +35,6 @@ const replaceIcon=(button:HTMLElement,name:Glyph,hint:string,sz=19)=>{
   button.innerHTML=icon(name,sz)
 }
 const keyName=(action:string)=>action.replace('mode-','')
-const makeHint=(data:string[][])=>data.map(([key,line])=>`<span>${key?keys(key):''}${line}</span>`).join('<i></i>')
 
 export class Hud {
   private sim:Simulation
@@ -52,10 +51,8 @@ export class Hud {
   private noticeId?:number
   private showUntil=0
   private dismissed=false
-  private hinted=new Set<string>()
-  private hintTime=0
+  private entered=0
   private revealAt?:number
-  private activityTime=0
   private focus?:HTMLElement
   private base=0
   private scrubSpeed=0
@@ -74,7 +71,7 @@ export class Hud {
   private wasLive?:boolean
   constructor(sim:Simulation){
     this.sim=sim
-    document.body.insertAdjacentHTML('beforeend',layout())
+    document.body.insertAdjacentHTML('beforeend',layout(this.sim.graphics.finest))
     this.prefs=new Preferences(sim)
     this.graphics()
     this.track=sim.track
@@ -87,10 +84,6 @@ export class Hud {
     }
     sim.onEnter=()=>this.enter()
     sim.controls.onAction=key=>this.key(key)
-    sim.controls.onActivity=()=>{
-      this.activityTime=performance.now()
-      if(this.activityTime-this.hintTime>2800)el('hint').classList.add('dim')
-    }
     document.addEventListener('click',this.click)
     document.addEventListener('input',this.input)
     document.addEventListener('change',e=>{
@@ -339,7 +332,6 @@ export class Hud {
   notify(message:string,duration=2250){
     const box=el('notice')
     box.textContent=message
-    el('hint').classList.add('dim')
     box.classList.add('visible')
     window.clearTimeout(this.noticeId)
     this.noticeId=window.setTimeout(()=>box.classList.remove('visible'),duration)
@@ -357,39 +349,18 @@ export class Hud {
     el('eva-tools').hidden=!eva
     el('cabin-tools').hidden=sim.mode!=='inside'
     actionButton('lamp').setAttribute('aria-pressed',String(sim.pilot.lamp))
-    this.hints()
+    this.entered=performance.now()
     document.body.classList.toggle('visor',eva&&!sim.avatar.active&&sim.pilot.visor)
     this.lastAction=this.lastStatus='?'
     this.lastUpdate=-Infinity
     this.mapTime=-Infinity
     el('veil').getAnimations().forEach(a=>a.cancel())
     this.revealAt=sim.mode!=='orbit'&&!sim.passage&&!matchMedia('(prefers-reduced-motion: reduce)').matches
-      ?this.hintTime:undefined
-  }
-  private hints(){
-    const sim=this.sim,eva=sim.mode==='eva'
-    const select=this.coarse?'Tap':'Click',zoom=this.coarse?'Pinch':'Scroll'
-    const hints=sim.mode==='orbit'
-      ?[['Drag','Orbit'],[zoom,'Zoom'],[select,'Inspect']]
-      :this.coarse?[['Drag','Look'],['Twist','Roll']]:[['W A S D','Move'],['Drag','Look']]
-    if(sim.mode==='inside')hints.push([select,this.coarse?'Explore':'Hatches'])
-    if(!this.coarse&&sim.mode!=='orbit')hints.push(['I','Info'])
-    if(eva){
-      if(this.coarse)hints.push([select,'Handrails'])
-      else hints.push(['Q E','Roll'],['T','Tether'])
-    }
-    const ride=this.coarse?[['Drag','Look'],['Release','Float']]:[['Drag','Look'],['T','Pause'],['Z','Center']]
-    const observation=this.coarse?[[zoom,'Zoom'],['Drag','Look']]:[[zoom,'Zoom'],['N','Clouds'],['K','Pause'],['P','Photo']]
-    el('hint').innerHTML=makeHint(sim.pilot.tracking?observation:sim.pilot.ride?ride:hints)
-    const event=sim.pilot.tracking?'observe':sim.pilot.ride?'ride':sim.mode
-    el('hint').classList.toggle('dim',this.hinted.has(event)||!!sim.passage)
-    if((document.body.classList.contains('ready')||sim.mode==='orbit')&&!sim.passage)this.hinted.add(event)
-    this.hintTime=performance.now()
+      ?this.entered:undefined
   }
   open(panel:Panel,tab:StationTab=this.sim.mode==='eva'?'walk':this.sim.inspected?'vehicles':'rooms'){
     this.releaseScrub()
     el('notice').classList.remove('visible')
-    el('hint').classList.add('dim')
     if(!this.active)this.focus=document.activeElement as HTMLElement
     const sim=this.sim
     if(document.pointerLockElement)document.exitPointerLock()
@@ -550,8 +521,6 @@ export class Hud {
     const tracking=p.tracking
     const id=tracking?'watch/'+tracking.pass.target.name:sim.passage?'crossing':eva?'eva/'+sim.sortie+(p.ride?'/riding':''):quarters||p.room.id
     if(id!==this.lastStatus){
-      if(eva&&this.lastStatus.startsWith('eva/')&&this.lastStatus.endsWith('/riding')!==!!p.ride)this.hints()
-      if(!tracking&&this.lastStatus.startsWith('watch/'))this.hints()
       this.lastStatus=id
       text('local-title',tracking?tracking.pass.target.name:sim.passage?'Quest':eva?hardwareName(sim.label):quarters?quarters+' quarters':hardwareName(p.room.name))
       el('tether-meter').hidden=!eva||!!sim.passage||!!p.ride
@@ -663,7 +632,6 @@ export class Hud {
     if(now-this.lastUpdate<84)return
     this.lastUpdate=now
     if(now>this.showUntil)document.body.classList.remove('show-reveal')
-    if(now-this.hintTime>6400||this.activityTime-this.hintTime>2800)el('hint').classList.add('dim')
     const {frame,mode,time,geography}=this.sim
     if(this.dismissed&&!this.active)return
     this.timer()
@@ -671,7 +639,6 @@ export class Hud {
     const ship=this.sim.inspected??focus?.ship
     const label=el('focus-label')
     label.hidden=!(focus||ship)
-    el('hint').hidden=!label.hidden
     el('step-inside').hidden=!focus?.room
     if(!label.hidden){
       const title=ship?ship.name:hardwareName(focus!.name)

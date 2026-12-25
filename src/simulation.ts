@@ -111,8 +111,13 @@ export class Simulation {
       this.windowSeat=undefined
       if(this.cabinSetup)void this.setupWindows()
     }
-    const enhanced=this.optics.active
-    this.optics.configure(aa,effects)
+    const enhanced=this.optics.active,fine=this.optics.fine.on
+    const finest=lighting===3
+    // Keep drawing the current picture while the new programs link.
+    const link=finest&&effects>0&&!fine&&this.last>0&&!this.graphicsLost
+    this.optics.configure(aa,effects,finest&&!link)
+    this.exterior.nearby.disc.enable(finest&&!link)
+    if(link)void this.linkFinest()
     this.interior.filtering.apply(filtering,this.renderer)
     this.exterior.filtering.apply(filtering,this.renderer)
     this.exterior.mobileMaps?.select(this.graphics.values.detail===0)
@@ -121,8 +126,43 @@ export class Simulation {
       this.keepPacing()
       this.pacing.restart()
     }
-    if(this.interior.fittings&&(enhanced!==this.optics.active||this.interior.lighting.panels.active!==(lighting===2)))
+    if(this.interior.fittings&&(enhanced!==this.optics.active||fine!==this.optics.fine.on||this.interior.lighting.panels.active!==(lighting>=2)))
       void this.prepareCabin()
+  }
+  private linking?:Promise<void>
+  // Three retains every version of a material by its key. Submit the
+  // Ultra versions, return to the current ones at once, and only change
+  // over when the driver has them ready.
+  private linkFinest(){
+    return this.linking??=(async()=>{
+      const {optics,exterior,interior,programs}=this,{fine}=optics,{variant}=exterior.nearby.disc
+      const tasks:Promise<void>[]=[]
+      fine.mirror.enable(true)
+      variant.enable(true)
+      try{
+        const outside=exterior.scene
+        tasks.push(programs.prepare(outside,undefined,true),
+          ...fine.parts.map(part=>programs.prepare(part,undefined,true)))
+        if(this.cabinSetup){
+          tasks.push(programs.prepare(interior.scene,undefined,true))
+          // The view through a window goes straight to the canvas.
+          tasks.push(programs.prepare(outside,undefined,false))
+        }
+      }finally{
+        fine.mirror.enable(false)
+        variant.enable(false)
+      }
+      await Promise.all(tasks)
+    })().finally(()=>{
+      this.linking=undefined
+      const {aa,effects,lighting}=this.graphics.values
+      if(lighting!==3||this.graphicsLost)return
+      this.optics.configure(aa,effects,true)
+      this.exterior.nearby.disc.enable(true)
+      this.refresh.wake()
+      this.pacing.restart()
+      if(this.interior.fittings)void this.prepareCabin()
+    })
   }
   capture=false
   lastRoom:RoomId='destiny'
@@ -193,6 +233,7 @@ export class Simulation {
     this.exterior=new Exterior(renderer,this.limited,this.space.earthshine)
     this.armRide=new ArmRide(this.exterior.arm)
     this.interior=new Interior(this.exterior.scene.environment!)
+    if(this.graphics.finest)this.interior.fine=this.optics.fine
     this.programs=new CabinPrograms(renderer,this.camera)
     this.pipelines=new CabinPipelines(renderer,this.camera,()=>this.waiting,this.optics)
     this.interior.prepare=(group,source,prop)=>this.prepareCabin(group,source,prop)
@@ -284,6 +325,7 @@ export class Simulation {
     await Promise.all([
       this.programs.prepare(scene,undefined,this.optics.active),
       ...[...this.space.parts,this.sunGlare.mesh].map(part=>this.programs.prepare(part,undefined,false)),
+      ...(this.optics.fine.on?this.optics.fine.parts:[]).map(part=>this.programs.prepare(part,undefined,true)),
       this.warmShadows(scene),
     ])
     for(let i=0;i<2;i++){
@@ -409,7 +451,7 @@ export class Simulation {
     // Small discoveries can link while turning. Their uploads still
     // wait for a quiet moment, like the room they belong to.
     if(source&&!cabin&&!prop)await yieldToTurn()
-    this.interior.lighting.panels.enable(this.graphics.values.lighting===2)
+    this.interior.lighting.panels.enable(this.graphics.values.lighting>=2)
     const visor=typeof source==='string'&&this.interior.needsVisor(source)
     const reflected=visor||!!this.windowSetup&&(source==='cupola'||source==='tranquility')
     const output=this.optics.active?this.optics.sampleCount:'canvas'
@@ -1280,7 +1322,7 @@ export class Simulation {
     }else{
       if(view&&!enhanced)this.throughWindow(view,frame,now)
       if(!region){
-        this.interior.reflect(renderer,frame,observer,lighting>0,lighting===2)
+        this.interior.reflect(renderer,frame,observer,lighting>0,lighting>=2)
         this.interior.update(pilot.position,frame,now)
       }
       const occupant=this.avatar.active?this.avatar.cabin?.rig:undefined
@@ -1303,7 +1345,7 @@ export class Simulation {
       // Measured on an integrated desktop GPU it also pays for itself on
       // Low, in a long view by a sixth of the frame, although the scene is
       // submitted twice. Phones at Basic detail are left as they were.
-      const prepass=lighting===2||!this.limited||enhanced&&detail>0
+      const prepass=lighting>=2||!this.limited||enhanced&&detail>0
       this.interior.depth.draw(renderer,this.interior.scene,camera,prepass)
       if(enhanced)this.optics.end(()=>{
         this.clearCabin(shaded)

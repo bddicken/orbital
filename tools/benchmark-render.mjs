@@ -91,7 +91,7 @@ assert.ok(['chromium','webkit'].includes(engine),'BROWSER must be chromium or we
 const preset=process.env.QUALITY??(mobile?'low':'medium')
 const graphics=JSON.parse(process.env.GRAPHICS??'{}')
 assert.ok(graphics&&typeof graphics==='object'&&!Array.isArray(graphics),'GRAPHICS must be a JSON object')
-const quality=({low:'fast',medium:'auto',high:'ultra',fixed:'high'})[preset]
+const quality=({low:'fast',medium:'auto',high:'ultra',ultra:'max',fixed:'high'})[preset]
 const frames=Number(process.env.FRAMES??240)
 const rate=Number(process.env.RATE??1)
 const pan=Number(process.env.PAN??1.5)
@@ -107,7 +107,7 @@ const settle=Number(process.env.SETTLE_MS??0)
 const viewport={width:Number(process.env.WIDTH??(mobile?844:1512)),height:Number(process.env.HEIGHT??(mobile?390:982))}
 const deviceScaleFactor=Number(process.env.DPR??(mobile?3:2))
 const views=process.argv.length>2?process.argv.slice(2):dragHz?['destiny','kibo','unity']:['orbit','eva/truss','kibo','cupola','window/worf','destiny']
-assert.equal(typeof quality,'string','QUALITY must be low, medium, high, or fixed')
+assert.equal(typeof quality,'string','QUALITY must be low, medium, high, ultra, or fixed')
 assert.ok(Number.isInteger(frames)&&frames>=30,'Use at least 30 frames')
 assert.ok(Number.isFinite(rate)&&rate>=0&&rate<=600,'RATE must be between 0 and 600')
 assert.ok(Number.isFinite(pan)&&pan>=0,'PAN must be a nonnegative number')

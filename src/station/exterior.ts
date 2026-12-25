@@ -97,20 +97,21 @@ export class Exterior {
   readonly mobileMaps?:MobileMaps
   private limited:boolean
   exposure=1
-  constructor(renderer:WebGLRenderer,limited:boolean,earthshine:Earthshine){
+  constructor(private renderer:WebGLRenderer,limited:boolean,earthshine:Earthshine){
     this.limited=limited
     if(limited)this.mobileMaps=new MobileMaps(renderer)
     this.earthshine=earthshine.texture
-    this.nearby=new LocalShadow(renderer,this.scene,this.body,this.lamp,limited,earthshine.light)
+    // The disc measures blockers with this projection.
+    const shadow=this.sun.shadow
+    Object.assign(shadow.camera,{near:20,far:205,left:-68,right:68,bottom:-68,top:68})
+    shadow.camera.updateProjectionMatrix()
+    this.nearby=new LocalShadow(renderer,this.scene,this.body,this.lamp,limited,earthshine.light,this.sun)
     this.scene.add(this.body,this.sun,this.sun.target,this.fill,this.ambient,this.lamp,this.lamp.target)
     this.body.add(this.station)
     this.sun.castShadow=true
-    const shadow=this.sun.shadow
     shadow.camera.layers.enable(castSections)
     const size=Math.min(renderer.capabilities.maxTextureSize,limited?2048:4096)
     shadow.mapSize.set(size,size)
-    Object.assign(shadow.camera,{near:20,far:205,left:-68,right:68,bottom:-68,top:68})
-    shadow.camera.updateProjectionMatrix()
     // The filtered receiver computes bias in the actual triangle plane.
     shadow.normalBias=0
     shadow.autoUpdate=false
@@ -246,6 +247,7 @@ export class Exterior {
       }
       if(renderer.shadowMap.enabled&&!scene.overrideMaterial){
         this.portShadow.view(camera.position,performance.now())
+        if(this.sun.shadow.needsUpdate)this.nearby.disc.invalidate()
         this.nearby.track(camera,this.sun.shadow.needsUpdate)
       }
     }
@@ -276,6 +278,8 @@ export class Exterior {
     for(const piece of this.poisk)piece.visible=!insidePoisk
     if(this.cupola)this.cupola.visible=!insideCupola
     this.shutters.base.visible=!insideCupola
+    const {disc}=this.nearby
+    disc.update(this.renderer)
     const direction=frame.sun
     const light=stationSun(frame)
     const solar=1-light.night
@@ -291,7 +295,7 @@ export class Exterior {
     this.sun.position.copy(key).multiplyScalar(110)
     if(day){
       this.sun.color.set(0xfff7ec).multiply(light.color)
-      this.sun.intensity=4.35*this.exposure
+      this.sun.intensity=4.35*this.exposure*(disc.variant.on?1.4:1)
     }else{
       this.sun.color.set(0xc3d8ff)
       this.sun.intensity=1.58*moonLight*this.exposure
@@ -300,10 +304,13 @@ export class Exterior {
     // The filtered planet supplies the broad light from below. Keep a
     // weaker cool fill for unresolved station bounce and night adaptation.
     this.nearby.earthGain.value=(1.47+.42*(1-solar))*this.exposure
-    this.fill.intensity=(.323+.112*(1-solar))*this.exposure
+    // With the disc come traced reflections between nearby parts. They
+    // replace much of the constant light that stood in for them.
+    const traced=disc.variant.on
+    this.fill.intensity=(.323+.112*(1-solar))*this.exposure*(traced?.4:1)
     this.fill.color.set(0xadb7c9).multiplyScalar(.48)
     this.fill.groundColor.set(0x95b8e5)
-    this.ambient.intensity=(.166-.059*solar)*this.exposure
+    this.ambient.intensity=(.166-.059*solar)*this.exposure*(traced?.25:1)
     this.scene.environmentIntensity=(.21+.26*(1-solar))*this.exposure
     if(this.sun.intensity>0 && (this.lastSun.distanceToSquared(key)>.00065**2 ||
        this.arrays.shadowTravel>.00065||Math.abs(this.radiators.angles.P1-this.lastGamma.P1)>.0007||
