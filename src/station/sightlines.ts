@@ -55,7 +55,7 @@ export class Sightlines {
   private region=new Frustum()
   private partial=false
   private tick=0
-  private hatches=new Map<RoomId,{frame:number;volume:Frustum}>()
+  private hatches=new Map<RoomId,{frame:number;volume:Frustum;rect:Vector4;region:Frustum}>()
   // A section behind a hatch can only appear within the near rim of
   // the opening. Leave extra room for pressure seals and raised hardware.
   private restrict(id:RoomId,b:Bounds){
@@ -65,18 +65,28 @@ export class Sightlines {
     if(width>=2&&height>=2)return
     let entry=this.hatches.get(id)
     if(!entry){
-      entry={frame:0,volume:new Frustum()}
+      entry={frame:0,volume:new Frustum(),rect:new Vector4(),region:new Frustum()}
       this.hatches.set(id,entry)
     }
     entry.frame=this.tick
+    entry.rect.set(left,bottom,right,top)
     this.narrow(entry.volume,left,bottom,right,top)
   }
   // A small scissor limits the pixel work of a moving crew member.
   // Use the same region to skip rack vertices outside the repair area.
   scissor(rect:Vector4,w:number,h:number){
     this.partial=true
-    this.narrow(this.region,2*(rect.x-2)/w-1,2*(rect.y-2)/h-1,
-      2*(rect.x+rect.z+2)/w-1,2*(rect.y+rect.w+2)/h-1)
+    const x0=2*(rect.x-2)/w-1,y0=2*(rect.y-2)/h-1
+    const x1=2*(rect.x+rect.z+2)/w-1,y1=2*(rect.y+rect.w+2)/h-1
+    this.narrow(this.region,x0,y0,x1,y1)
+    // A partial update can cover an entire wall. Rooms beyond that wall
+    // still only contribute pixels inside the hatch.
+    for(const {frame,rect:b,region} of this.hatches.values()){
+      if(frame!==this.tick)continue
+      const l=Math.max(x0,b.x),r=Math.min(x1,b.z),bottom=Math.max(y0,b.y),top=Math.min(y1,b.w)
+      if(r>l&&top>bottom)this.narrow(region,l,bottom,r,top)
+      else region.planes[0].constant=-Infinity
+    }
   }
   private narrow(volume:Frustum,left:number,bottom:number,right:number,top:number){
     const width=right-left,height=top-bottom
@@ -88,7 +98,8 @@ export class Sightlines {
   // Only restrict the main view that produced the hatch rectangles.
   section(id:RoomId,view:Frustum){
     const entry=this.hatches.get(id)
-    const clip=this.partial?this.region:entry?.frame===this.tick?entry.volume:undefined
+    const clip=entry?.frame===this.tick?(this.partial?entry.region:entry.volume):
+      this.partial?this.region:undefined
     if(!clip)return view
     for(let i=0;i<6;i++)if(!this.lens.planes[i].equals(view.planes[i]))return view
     return clip

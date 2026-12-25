@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {CubeCamera,Frustum,Matrix4,PerspectiveCamera,Vector3,Vector4,WebGLCoordinateSystem,WebGLCubeRenderTarget,type Camera} from 'three'
+import {Box3,CubeCamera,Frustum,Matrix4,PerspectiveCamera,Vector3,Vector4,WebGLCoordinateSystem,WebGLCubeRenderTarget,type Camera} from 'three'
 import {cabins,deckWindows,labPitch,modules,poiskPorts} from '../src/station/layout'
 import {Sightlines} from '../src/station/sightlines'
 import {windowsOf} from '../src/station/window-layout'
@@ -36,6 +36,37 @@ test('cabin draws past two doors use the first opening and leave other cameras a
   const behind=volume(camera)
   sight.update(room,camera)
   assert.equal(sight.section('destiny',behind),behind)
+})
+
+test('a partial draw through a hatch keeps the restrictions of both views',()=>{
+  const sight=new Sightlines(),room=modules.unity
+  const door=room.openings.find(o=>o.destination===modules.destiny)!
+  const camera=new PerspectiveCamera(76,1.6,.021,200)
+  camera.position.copy(door.center).addScaledVector(door.normal,-1.2)
+  camera.up.copy(room.up)
+  camera.lookAt(door.center)
+  const main=volume(camera)
+  sight.update(room,camera)
+  const point=(x:number)=>new Vector3(x,0,.99).unproject(camera)
+  const open=sight.section('destiny',main)
+  assert.ok(open.containsPoint(point(-.1)))
+  assert.ok(!open.containsPoint(point(.8)))
+  sight.scissor(new Vector4(400,0,400,500),800,500)
+  const slice=sight.section('destiny',main)
+  assert.ok(slice.containsPoint(point(.1)))
+  assert.ok(!slice.containsPoint(point(-.1)))
+  assert.ok(!slice.containsPoint(point(.8)))
+  assert.ok(sight.section('unity',main).containsPoint(point(.8)))
+  sight.scissor(new Vector4(750,0,50,500),800,500)
+  const whole=new Box3(new Vector3(-60,-60,-60),new Vector3(60,60,60))
+  assert.ok(!sight.section('destiny',main).intersectsBox(whole))
+  assert.ok(!sight.section('harmony',main).intersectsBox(whole))
+  const other=volume(camera.clone().rotateY(.25))
+  assert.equal(sight.section('destiny',other),other)
+  sight.scissor(new Vector4(0,0,800,500),800,500)
+  assert.ok(sight.section('destiny',main).containsPoint(point(.1)))
+  sight.update(room,camera)
+  assert.deepEqual(sight.section('destiny',main),open)
 })
 
 test('a moving crew member clips the main draw to the scissor for one frame',()=>{
