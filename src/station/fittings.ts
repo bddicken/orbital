@@ -27,6 +27,35 @@ const sizes=(q:Quality,limited:boolean)=>{
   if(q==='fast')return 0
   return (q==='ultra'?mb*1.65:mb)*1024*1024
 }
+// How far from the eye a bay of fittings is drawn. The distance used to
+// shrink with the automatic resolution, and racks in plain view vanished
+// and came back as the size of the picture changed. Showing a whole lab
+// instead of the nearest 4.3 m costs a twentieth more triangles and no
+// measurable GPU time, so a desktop draws every bay of the room it is in.
+const reach=(q:Quality,limited:boolean)=>
+  q==='fast'?0:q==='ultra'?14:limited?(q==='high'?6.4:2.13):q==='high'?12:10
+// Rooms with a file of fittings. Their download starts beside the room's.
+export const fitted:ReadonlySet<RoomId>=new Set<RoomId>(['bishop','columbus','cupola','destiny','harmony','kibo',
+  'leonardo','logistics','nauka','poisk','quest','rassvet','tranquility','unity','zarya','zvezda'])
+const file=(id:RoomId)=>'./interior/detail/'+id+'.glb'
+// A room is requested before its fittings can be registered, on the first
+// visit before this class exists. Keep the early download here.
+const early=new Map<RoomId,{scene:Promise<Group|undefined>;at:number}>()
+/** Begin downloading a room's fittings at the same time as the room. */
+export function expectFittings(id:RoomId){
+  if(!fitted.has(id)||early.has(id))return
+  early.set(id,{scene:cabinModel(file(id)).catch(()=>undefined),at:performance.now()})
+}
+function discard(id:RoomId){
+  const pending=early.get(id)
+  early.delete(id)
+  void pending?.scene.then(scene=>{if(scene)releaseBuffers(geometryBuffers(scene))})
+}
+async function model(id:RoomId){
+  const pending=early.get(id)
+  early.delete(id)
+  return await pending?.scene??cabinModel(file(id))
+}
 
 // The low-detail physical silhouettes, collision and flight displays are
 // always in the module mesh. Small parts stream independently of movement,
@@ -47,6 +76,21 @@ export class CabinFittings {
   get bytes(){return this.memory}
   get loaded(){return [...this.rooms.values()].filter(r=>r.root).length}
   get active(){return this.requests}
+  /** True where a room's fittings are in memory or on their way. */
+  furnished(id:RoomId){
+    const entry=this.rooms.get(id)
+    return !!(entry?.root||entry?.requested)
+  }
+  /** A neighbouring room is being fetched. Fetch its fittings beside it. */
+  expect(id:RoomId){
+    if(this.memory<this.limit&&!this.limited&&!this.furnished(id))expectFittings(id)
+  }
+  /** True while fittings that will be drawn are still to come, where the
+   * first appearance of the room beyond a hatch can wait for them. */
+  awaited(id:RoomId){
+    const entry=this.rooms.get(id)
+    return !!entry&&!entry.root&&this.memory<this.limit&&!this.limited&&entry.retry<=this.now
+  }
   release(id:RoomId){
     const entry=this.rooms.get(id)
     if(!entry)return
@@ -63,10 +107,24 @@ export class CabinFittings {
     entry.root=undefined
     entry.bays=[]
   }
+  /** Resolve when the fittings of a room that is about to be shown are
+   * ready to draw, so that an arrival opens on the furnished room. */
+  async require(id:RoomId,quality:Quality,now:number){
+    const entry=this.rooms.get(id)
+    this.limit=sizes(quality,this.limited)
+    this.radius=reach(quality,this.limited)
+    if(!entry||!this.limit){
+      discard(id)
+      return
+    }
+    this.now=now
+    entry.last=now+1
+    if(!entry.root&&entry.retry<=now)await (entry.requested??=this.fetch(id,entry))
+  }
   private async fetch(id:RoomId,entry:Package){
     this.requests++
     try{
-      const scene=await cabinModel('./interior/detail/'+id+'.glb')
+      const scene=await model(id)
       await assembleCabin(lightSurfaces(scene,entry.covers))
       scene.traverse(o=>{
         if(!(o instanceof Mesh))return
@@ -89,7 +147,8 @@ export class CabinFittings {
       for(const node of scene.children){
         entry.bays.push({model:node,bounds:new Box3().setFromObject(node)})
       }
-      this.cull(entry)
+      // Before the first frame in a room there is no eye to measure from.
+      if(this.point)this.cull(entry)
       this.installed?.(id)
     }catch(error){
       if(entry.root)this.dispose(entry)
@@ -107,12 +166,15 @@ export class CabinFittings {
       model.visible=bounds.distanceToPoint(this.point!)<this.radius+(model.visible?.27:0)
     }
   }
-  update(id:RoomId,position:Vector3,now:number,quality:Quality,scale:number){
+  /** `calm` is false while the view moves. Preparing a room's fittings
+   * links programs and sends buffers, and each of those can hold a frame. */
+  update(id:RoomId,position:Vector3,now:number,quality:Quality,calm=true){
     this.point=position
     this.now=now
     this.limit=sizes(quality,this.limited)
-    this.radius=quality==='fast'?0:quality==='ultra'?14:quality==='high'?6.4:
-      scale<.76?1.35:this.limited?2.13:scale<.956?2.83:4.3
+    this.radius=reach(quality,this.limited)
+    // A download begun for a room that was never entered.
+    for(const [other,{at}] of early)if(other!==id&&now-at>30000)discard(other)
     let next:RoomId|undefined
     let priority=Infinity
     for(const [key,entry] of this.rooms){
@@ -124,18 +186,21 @@ export class CabinFittings {
       // GPU queue with close-up hardware.
       if(this.ready&&!this.ready(key))continue
       const hidden=!entry.parent.visible&&id!==key
-      // A turn toward a hatch should not start a burst of downloads. At
-      // full detail, use the same single request slot for nearby neighbours
-      // after visible equipment, within the existing memory budget.
-      if(hidden&&(quality!=='ultra'||this.limited||!entry.parent.parent||
-        !modules[id].openings.some(h=>h.destination.id===key&&h.center.distanceToSquared(position)<25)))continue
+      // A room on the other side of an open hatch is furnished before the
+      // eye turns to it or crosses, one request at a time and after
+      // anything in view, within the same memory budget. That work is for
+      // a view at rest: a flight through a node would otherwise prepare
+      // four rooms nobody is looking at, and drop frames for each. A
+      // phone keeps to what it can see.
+      const adjacent=entry.parent.parent&&modules[id].openings.some(h=>h.destination.id===key)
+      if(hidden&&(this.limited||!adjacent||!calm&&!entry.root))continue
       const distance=Math.max(0,modules[key].distance(position))
       const cost=key===id?-1:distance
       const rank=hidden?cost+this.radius+1:cost
       if(entry.root){
         if(!hidden)this.cull(entry)
-        if(cost<this.radius)entry.last=now+(key===id?1:0)
-      }else if(!this.requests&&entry.retry<=now&&cost<this.radius+.64&&rank<priority){
+        if(cost<this.radius||adjacent&&!this.limited)entry.last=now+(key===id?1:0)
+      }else if(!this.requests&&entry.retry<=now&&(cost<this.radius+.64||adjacent&&!this.limited)&&rank<priority){
         next=key
         priority=rank
       }

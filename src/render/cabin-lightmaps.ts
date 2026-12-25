@@ -72,8 +72,10 @@ export class SurfaceLight {
 export class CabinLightmaps {
   private maps=new Map<RoomId,SurfaceLight>()
   private resident=new Set<SurfaceLight>()
-  private pending=new Set<SurfaceLight>()
+  private pending=new Map<SurfaceLight,Promise<void>>()
   private current?:SurfaceLight
+  private arriving?:SurfaceLight
+  private arrivingAt=0
   private used=0
   private enabled=true
   constructor(private budget=28*1048576,private fetchTexture:(id:RoomId,compact:boolean)=>Promise<LightTexture>=request,
@@ -101,8 +103,34 @@ export class CabinLightmaps {
       if(slot.indicators?.value!==blank)slot.indicators?.value.dispose()
     }
   }
+  private start(slot:SurfaceLight){
+    let task=this.pending.get(slot)
+    if(!task){
+      task=this.load(slot)
+      this.pending.set(slot,task)
+    }
+    return task
+  }
+  /** Resolve once the map of a room that is about to be shown is resident.
+   * The room then opens fully lit, without the fine light arriving a
+   * second after the walls. */
+  require(id:RoomId,now:number,enabled=true){
+    const slot=this.maps.get(id)
+    if(!slot||!enabled||slot.bytes||now<=slot.retry)return
+    this.enabled=true
+    // One lab's map nearly fills the budget. Keep the map of the room
+    // still on screen as well until the visitor has left it.
+    this.arriving=slot
+    this.arrivingAt=now
+    return this.start(slot)
+  }
+  private trim(){
+    for(const other of this.resident){
+      if(this.used<=this.budget)break
+      if(other!==this.current&&other!==this.arriving)this.remove(other)
+    }
+  }
   private async load(slot:SurfaceLight){
-    this.pending.add(slot)
     const stamp=slot.generation
     try{
       // A missing instrument map must leave the main lighting usable.
@@ -145,13 +173,13 @@ export class CabinLightmaps {
       }
       slot.sampler.value=texture
       slot.size.value.set(width,height,0)
-      slot.started=performance.now()
+      // A map that was waited for is there when the room first appears.
+      // Any other fades in over the surfaces already on screen.
+      slot.started=slot===this.arriving?-Infinity:performance.now()
+      if(slot===this.arriving)slot.size.value.z=1
       this.used+=slot.bytes
       this.resident.add(slot)
-      for(const other of this.resident){
-        if(this.used<=this.budget)break
-        if(this.current!==other)this.remove(other)
-      }
+      this.trim()
     }catch{
       if(stamp===slot.generation)slot.retry=performance.now()+15000
     }finally{
@@ -161,7 +189,7 @@ export class CabinLightmaps {
   update(room:RoomId,now:number,enabled=true){
     if(!enabled){
       if(this.enabled){
-        for(const slot of this.pending)slot.clear()
+        for(const slot of this.pending.keys())slot.clear()
         for(const slot of this.resident)this.remove(slot)
         this.current=undefined
         this.enabled=false
@@ -171,11 +199,15 @@ export class CabinLightmaps {
     this.enabled=true
     this.current=this.maps.get(room)
     const slot=this.current
+    if(this.arriving&&(slot===this.arriving||now-this.arrivingAt>10000)){
+      this.arriving=undefined
+      this.trim()
+    }
     if(slot){
       if(slot.bytes){
         this.resident.delete(slot)
         this.resident.add(slot)
-      }else if(!this.pending.has(slot)&&now>slot.retry)void this.load(slot)
+      }else if(!this.pending.has(slot)&&now>slot.retry)void this.start(slot)
     }
     for(const item of this.resident){
       const t=Math.max(0,Math.min(1,(now-item.started)/272))

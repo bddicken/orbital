@@ -1,0 +1,166 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile,readdir} from 'node:fs/promises'
+import {Group,MeshBasicMaterial,PerspectiveCamera,Scene,Texture,Vector3} from 'three'
+import {CabinFittings,expectFittings,fitted} from '../src/station/fittings'
+import {modules,type RoomId} from '../src/station/layout'
+import {Interior} from '../src/station/interior'
+import {Hull} from '../src/flight/collision'
+import {cabinAssets} from './cabin-assets'
+
+const detail=new URL('../public/interior/detail/',import.meta.url)
+
+// Serve the packaged files to the loader and count the requests.
+function served(){
+  const previous=globalThis.fetch,requests:string[]=[]
+  globalThis.fetch=(async(input:string)=>{
+    const name=String(input).split('/').pop()!
+    requests.push(name)
+    const bytes=await readFile(new URL(name,detail))
+    return new Response(new Uint8Array(bytes))
+  }) as typeof fetch
+  return {requests,restore(){globalThis.fetch=previous}}
+}
+function station(limited=false){
+  const scene=new Scene(),material=new MeshBasicMaterial()
+  const fittings=new CabinFittings(()=>material,limited)
+  const rooms=new Map<RoomId,Group>()
+  const mount=(id:RoomId,visible=true)=>{
+    const group=new Group()
+    group.visible=visible
+    group.position.copy(modules[id].center)
+    group.quaternion.copy(modules[id].rotation)
+    scene.add(group)
+    group.updateWorldMatrix(true,true)
+    rooms.set(id,group)
+    fittings.register(id,group)
+    return group
+  }
+  return {fittings,mount,rooms}
+}
+const settle=async(fittings:CabinFittings)=>{
+  for(let i=0;i<400&&fittings.active;i++)await new Promise(resolve=>setTimeout(resolve,5))
+}
+const bays=(group:Group)=>group.children[0]?.children??[]
+
+test('every room listed as fitted has a file, and every file is listed',async()=>{
+  const files=(await readdir(detail)).filter(name=>name.endsWith('.glb')).map(name=>name.slice(0,-4)).sort()
+  assert.deepEqual([...fitted].sort(),files)
+})
+
+test('an arrival waits for the fittings, downloaded once beside the room',async()=>{
+  const files=served()
+  try{
+    // The room is asked for before it exists, on the way in.
+    expectFittings('unity')
+    const {fittings,mount}=station()
+    const unity=mount('unity')
+    assert.equal(fittings.furnished('unity'),false)
+    await fittings.require('unity','auto',1000)
+    assert.deepEqual(files.requests,['unity.glb'])
+    assert.equal(fittings.loaded,1)
+    assert.ok(fittings.furnished('unity'))
+    // Drawn whole on the first frame, wherever in the room the eye is.
+    assert.ok(bays(unity).length>3)
+    for(const at of [modules.unity.center,modules.unity.world(0,0,2.4),modules.unity.world(0,0,-2.4)]){
+      fittings.update('unity',at,1016,'auto')
+      assert.ok(unity.children[0].visible)
+      assert.ok(bays(unity).every(bay=>bay.visible))
+    }
+    // Asking again neither downloads nor waits.
+    await fittings.require('unity','auto',1100)
+    assert.deepEqual(files.requests,['unity.glb'])
+    // Low draws no fittings and waits for none.
+    const low=station()
+    low.mount('quest')
+    await low.fittings.require('quest','fast',1000)
+    assert.equal(low.fittings.loaded,0)
+    assert.deepEqual(files.requests,['unity.glb'])
+  }finally{files.restore()}
+})
+
+test('the room beyond an open hatch is furnished before it comes into view',async()=>{
+  const next=modules.unity.openings.map(h=>h.destination.id).find(id=>id==='quest')
+  assert.equal(next,'quest')
+  const far=[...fitted].find(id=>id!=='unity'&&!modules.unity.openings.some(h=>h.destination.id===id))!
+  const files=served()
+  try{
+    const {fittings,mount}=station()
+    mount('unity')
+    const quest=mount('quest',false)
+    mount(far,false)
+    const eye=new Vector3().copy(modules.unity.center)
+    // While the view moves, only what it shows is prepared.
+    for(let i=0;i<6;i++){
+      fittings.update('unity',eye,900+i*16,'auto',false)
+      await settle(fittings)
+    }
+    assert.deepEqual(files.requests,['unity.glb'])
+    assert.equal(quest.children.length,0)
+    for(let i=0;i<6;i++){
+      fittings.update('unity',eye,1000+i*16,'auto')
+      await settle(fittings)
+    }
+    // The room in view first, then its neighbour. Never one out of sight
+    // that no hatch of this room leads to.
+    assert.deepEqual(files.requests,['unity.glb','quest.glb'])
+    assert.equal(quest.children.length,1)
+    // A phone keeps to what it can see.
+    const phone=station(true)
+    phone.mount('unity')
+    phone.mount('quest',false)
+    for(let i=0;i<6;i++){
+      phone.fittings.update('unity',eye,1000+i*16,'auto')
+      await settle(phone.fittings)
+    }
+    assert.deepEqual(files.requests,['unity.glb','quest.glb','unity.glb'])
+  }finally{files.restore()}
+})
+
+test('the room beyond a hatch changes once, from its shell to the furnished cabin',async()=>{
+  const rooms=cabinAssets(new URL('../public/interior/',import.meta.url))
+  const files=served()
+  try{
+    const inside=new Interior(new Texture(),rooms.room)
+    inside.configure(new Texture())
+    inside.installDistant(await rooms.distant())
+    await inside.indexCabin('unity',new Hull())
+    await inside.indexCabin('quest',new Hull())
+    const fittings=inside.fittings!
+    const camera=new PerspectiveCamera()
+    camera.position.copy(modules.unity.center)
+    camera.updateMatrixWorld()
+    const both=new Set<RoomId>(['unity','quest'])
+    const shown=(id:RoomId)=>[inside.cabins.get(id)!.visible,inside.scene.getObjectByName(id+' distant')!.visible]
+    const frame=(now:number)=>{
+      inside.visibleFrom(modules.unity,camera)
+      inside.showCabins(both)
+      fittings.update('unity',camera.position,now,'auto')
+    }
+    // The room the visitor is in is never held back. Its neighbour keeps
+    // the distant shell while its racks are on their way.
+    frame(1000)
+    inside.showCabins(both)
+    assert.deepEqual(shown('unity'),[true,false])
+    assert.deepEqual(shown('quest'),[false,true])
+    for(let i=1;i<8;i++){
+      await settle(fittings)
+      frame(1000+16*i)
+    }
+    assert.deepEqual(files.requests,['unity.glb','quest.glb'])
+    assert.equal(fittings.loaded,2)
+    assert.deepEqual(shown('quest'),[true,false])
+    assert.ok(inside.cabins.get('quest')!.children.some(child=>child.children.some(bay=>/^Rack/.test(bay.name))))
+    // Low draws no fittings, and waits for none.
+    const low=new Interior(new Texture(),rooms.room)
+    low.configure(new Texture())
+    low.installDistant(await rooms.distant())
+    await low.indexCabin('unity',new Hull())
+    await low.indexCabin('quest',new Hull())
+    low.visibleFrom(modules.unity,camera)
+    low.fittings!.update('unity',camera.position,1000,'fast')
+    low.showCabins(both)
+    assert.ok(low.cabins.get('quest')!.visible)
+    assert.ok(!low.scene.getObjectByName('quest distant')!.visible)
+  }finally{files.restore()}
+})

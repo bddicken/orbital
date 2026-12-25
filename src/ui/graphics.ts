@@ -54,7 +54,7 @@ function label(key:Setting,value:number){
     case 'aa':return value===0?'Off':value===1?'FXAA':value+'× MSAA'
     case 'lighting':return ['Basic','Balanced','Full','Ultra'][value]
     case 'effects':return ['Off','Medium','Full'][value]
-    case 'detail':return ['Basic','Adaptive','Fine','Full'][value]
+    case 'detail':return ['Basic','Standard','Fine','Full'][value]
     case 'filtering':return value+'×'
   }
 }

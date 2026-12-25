@@ -32,7 +32,7 @@ import {mirrorRoom} from '../render/room-mirror'
 import type {FineLight} from '../render/fine-light'
 import {CabinPass} from '../render/cabin-pass'
 import {CabinDepth} from '../render/cabin-depth'
-import {TextureFiltering} from '../render/graphics'
+import {TextureFiltering,type Quality} from '../render/graphics'
 import {cabinSections} from '../render/cabin-sections'
 
 import {lightSurfaces} from './compartment-light'
@@ -422,6 +422,7 @@ export class Interior {
     if(this.solids.has(id))return
     const pending=this.requesting.get(id)
     if(pending)return pending
+    this.fittings?.expect(id)
     const task=Promise.all([this.loadRoom(id,this.resting.has(id)),this.assets]).then(async([geometry])=>{
       if(!geometry.children.some(o=>o.userData.id===id))throw Error('Expected module '+id)
       // Decode, attach hardware, and queue shaders in separate tasks.
@@ -443,6 +444,7 @@ export class Interior {
     }finally{
       entry.model?.removeFromParent()
       this.preparing.delete(id)
+      this.since.set(id,performance.now())
       this.changed(id)
     }
   }
@@ -459,6 +461,23 @@ export class Interior {
     return entry.hull
   }
   ready(id:RoomId){return this.cabins.has(id)&&!this.preparing.has(id)}
+  private home?:RoomId
+  private since=new Map<RoomId,number>()
+  // The room beyond a hatch changes once, from its distant shell to the
+  // furnished cabin. Shown as soon as its walls could draw, it changed
+  // twice: the racks followed a moment later. Wait for them a few seconds
+  // at most, and never in the room the visitor is in.
+  private presentable(id:RoomId){
+    if(!this.ready(id))return false
+    if(id===this.home||!this.fittings?.awaited(id))return true
+    return performance.now()-(this.since.get(id)??0)>4000
+  }
+  /** What a room shows at rest beyond its walls: the racks and loose
+   * equipment, and the fine light on its surfaces. Wait for these before
+   * an arrival is revealed, and nothing appears after the visitor has. */
+  furnish(id:RoomId,detail:Quality,lit:boolean,now:number){
+    return Promise.all([this.fittings?.require(id,detail,now),this.lightmaps.require(id,now,lit)])
+  }
   needsVisor(id:RoomId){return this.faceplates.has(id)&&!this.probes.has(id)}
   // Each pair of visors shares a reflection capture of its own airlock.
   // The textured cubemap is only allocated when entering that room.
@@ -491,14 +510,15 @@ export class Interior {
     for(const mat of this.faceplates.values())mat.envMap=null
   }
   visibleFrom(room:Room,camera:Camera){
+    this.home=room.id
     this.showCabins(this.sightlines.update(room,camera))
     return this.sightlines.window
   }
   showCabins(visible:ReadonlySet<RoomId>){
     // Keep the distant shell in the hatch until its replacement can draw.
-    for(const [id,model] of this.cabins)model.visible=visible.has(id)&&this.ready(id)
+    for(const [id,model] of this.cabins)model.visible=visible.has(id)&&this.presentable(id)
     for(const [id,entry] of this.preparing)if(entry.model)entry.model.visible=visible.has(id)
-    for(const [id,model] of this.distance)model.visible=visible.has(id)&&!this.ready(id)&&!this.preparing.get(id)?.model
+    for(const [id,model] of this.distance)model.visible=visible.has(id)&&!this.presentable(id)&&!this.preparing.get(id)?.model
   }
   update(position:Vector3,frame:OrbitFrame,now:number){
     this.airflow.value=now*.001

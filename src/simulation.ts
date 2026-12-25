@@ -17,6 +17,7 @@ import {CabinRegion} from './render/cabin-region'
 import {CabinPrograms} from './render/cabin-programs'
 import {CabinPipelines} from './render/cabin-pipelines'
 import {Graphics,cabinDetail,type Quality} from './render/graphics'
+import {expectFittings} from './station/fittings'
 import {Downlink} from './station/downlink'
 import {Exterior} from './station/exterior'
 import {Interior} from './station/interior'
@@ -542,8 +543,18 @@ export class Simulation {
     this.interior.workstations??=new Workstations(this.orbit,this.track,this.limited,this.optics.canvasSamples)
     const setup=this.setupCabin()
     this.discovery.keepsakes.prefetch(id,this.frame.when)
+    const detail=cabinDetail[this.graphics.values.detail]
+    if(detail!=='fast'&&!this.interior.fittings?.furnished(id))expectFittings(id)
     await Promise.all([setup,this.cabinStream.require(id),
       this.graphics.values.windows||windowView?this.setupWindows():undefined])
+    // Open on the furnished room. Its racks and loose equipment used to
+    // arrive a second or more after the walls, in full view, and the fine
+    // light on its surfaces a little later. The equipment was downloading
+    // beside the room, so this is short. On a slow connection it is not
+    // allowed to become long: the room is complete enough to fly through.
+    const furnished=this.interior.furnish(id,detail,this.graphics.values.lighting>0,performance.now())
+      .catch(error=>console.warn('Cabin detail deferred',error))
+    await Promise.race([furnished,new Promise(resolve=>setTimeout(resolve,3000))])
   }
   resize=()=>{
     this.keepPacing()
@@ -1299,7 +1310,8 @@ export class Simulation {
     // Include offscreen instrument cameras in the frame's GPU counters.
     renderer.info.reset()
     if(inside&&!region){
-      this.interior.fittings?.update(observer.id,camera.position,now,cabinDetail[detail],this.automaticScale)
+      this.interior.fittings?.update(observer.id,camera.position,now,cabinDetail[detail],
+        !pilot.traveling&&!controls.down.size&&!this.refresh.turning(now))
       this.interior.workstations?.update(renderer,exterior,this.space,camera,frame,now,
         observer,pilot.fixtures.get(observer.id),detail===0,this.refresh.turning(now))
     }

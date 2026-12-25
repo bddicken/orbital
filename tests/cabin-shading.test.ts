@@ -166,6 +166,39 @@ test('the cabin light atlas has a bounded LRU and releases texture memory on Fas
   assert.equal(kibo.bytes,32768)
 })
 
+test('the map of a room about to be shown is waited for, beside the one still on screen',async()=>{
+  // Room for one map, as with the large labs.
+  const maps=new CabinLightmaps(32768,async()=>map())
+  const destiny=maps.register('destiny'),harmony=maps.register('harmony')
+  const now=performance.now()
+  maps.update('destiny',now)
+  await next()
+  assert.equal(destiny.bytes,32768)
+  maps.update('destiny',now+600)
+  // The arrival is held for the next room's map. Both are resident
+  // until the visitor has left, and the new one does not fade in.
+  await maps.require('harmony',now+700)
+  assert.equal(harmony.bytes,32768)
+  assert.equal(destiny.bytes,32768)
+  assert.equal(harmony.size.value.z,1)
+  maps.update('destiny',now+720)
+  assert.equal(destiny.bytes,32768)
+  maps.update('harmony',now+740)
+  assert.equal(harmony.size.value.z,1)
+  assert.equal(destiny.bytes,0)
+  // Nothing to wait for where the map is resident, was never made, or
+  // the lighting that uses it is off.
+  assert.equal(maps.require('harmony',now+800),undefined)
+  assert.equal(maps.require('unity',now+800),undefined)
+  assert.equal(maps.require('destiny',now+800,false),undefined)
+  // A journey that was abandoned gives the second map back.
+  await maps.require('destiny',now+900)
+  assert.equal(destiny.bytes+harmony.bytes,2*32768)
+  maps.update('harmony',now+11000)
+  assert.equal(destiny.bytes,0)
+  assert.equal(harmony.bytes,32768)
+})
+
 test('a late transfer cannot restore a map after leaving the room or lowering quality',async()=>{
   let finish!:(texture:LightTexture)=>void
   for(const leave of [false,true]){
