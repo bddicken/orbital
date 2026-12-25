@@ -167,19 +167,6 @@ body:has(#focus-label:not([hidden])) #notice{top:calc(var(--top) + 109px)}
   #signal{margin-left:3px}
   body:not([data-mode=orbit]) #action-box{bottom:calc(var(--bottom) + 56px)}
 }
-@media(pointer:coarse){
-  #joystick{display:grid;position:fixed;z-index:6;pointer-events:none;place-content:center;transform:translate(-50%,-50%);width:100px;height:100px;border-radius:50%;background:#0b172357;border:1px solid #d3e3ff65;box-shadow:0 1px 12px #0002}
-  #joystick span{display:block;width:38px;height:38px;border-radius:50%;background:#e9f2fbaf;transform:translate(var(--dx),var(--dy))}
-  body:not([data-mode=orbit]) .touch-walk{display:flex;flex-direction:column;position:absolute;top:50%;right:max(var(--margin),env(safe-area-inset-right));transform:translateY(-50%);gap:3px;--surface:#08101bc9}
-  .touch-walk button{border-radius:50%;width:41px;height:42px;touch-action:none}
-  .touch-walk button:active{background:#3b4d64df}
-  /* On short phones the right thumb would otherwise cover the
-     upper-right handwheel as you come through the Cupola hatch. */
-  @media(orientation:portrait) and (max-width:460px){
-    body:not([data-mode=orbit]) .touch-walk{top:61%}
-  }
-  #context{padding-inline:15px}
-}
 @media(max-width:700px){
   :root{--margin:14px;--top:max(calc(env(safe-area-inset-top) + 5px),13px);--bottom:max(calc(env(safe-area-inset-bottom) + 7px),15px)}
   .location{position:fixed;left:max(env(safe-area-inset-left),var(--margin));bottom:calc(var(--bottom) + 54px);font-size:15px;max-width:56%;gap:8px}
@@ -259,8 +246,6 @@ body:has(#focus-label:not([hidden])) #notice{top:calc(var(--top) + 109px)}
   .ground{min-height:42px}
   .flight{gap:6px}
   #focus-label,#notice{top:calc(var(--top) + 51px);font-size:11px}
-  .touch-walk{padding:2px;gap:1px}
-  .touch-walk button{width:38px;height:38px}
 }
 @media(max-height:560px) and (max-width:700px) and (orientation:landscape){
   .location{max-width:41%}
@@ -269,6 +254,83 @@ body:has(#focus-label:not([hidden])) #notice{top:calc(var(--top) + 109px)}
   .modes button{padding-inline:10px}
   .location{bottom:calc(var(--bottom) + 53px)}
   body[data-mode=orbit] #action-box{bottom:calc(var(--bottom) + 93px)}
+}
+
+/* Touch. The stick rests under the left thumb and the vertical controls
+   under the right one, on the same baseline above the footer. */
+@media(pointer:coarse){
+  :root{--stick:118px;--thumbs:calc(var(--bottom) + 92px)}
+  body{-webkit-touch-callout:none}
+  .tool{width:44px;height:44px}
+  .tools,.flight-tools,.time-widget{padding:2px}
+  .modes button,.quality::before,.quality button{height:40px}
+  .quality::before,.quality button{width:40px}
+  .quality{padding:3px}
+  #clock{height:44px}
+  #context{padding-inline:15px}
+  body:not([data-mode=orbit]) .touch-walk{
+    display:flex;flex-direction:column;position:absolute;gap:2px;padding:3px;--surface:#08101bc9;
+    bottom:var(--thumbs);right:max(var(--margin),env(safe-area-inset-right))
+  }
+  .touch-walk button{border-radius:50%;width:48px;height:48px;touch-action:none}
+  .touch-walk button:active{background:#3b4d64df}
+  body.ready:not([data-mode=orbit],[data-panel],.crossing) #joystick{display:block}
+  #joystick{
+    position:fixed;z-index:4;pointer-events:none;width:var(--stick);height:var(--stick);border-radius:50%;
+    left:calc(max(env(safe-area-inset-left),var(--margin)) + var(--stick)/2);
+    top:calc(100% - var(--thumbs) - var(--stick)/2);transform:translate(-50%,-50%);
+    background:#0b172342;border:1.5px solid #d3e3ff52;box-shadow:0 1px 12px #0002;
+    transition:background-color .18s,border-color .18s,box-shadow .18s,opacity .25s
+  }
+  #joystick span{
+    position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#e9f2fb8c;
+    box-shadow:0 1px 6px #0004;transform:translate(var(--dx,0),var(--dy,0));transition:transform .16s,background-color .18s
+  }
+  #joystick svg{
+    position:absolute;left:50%;top:50%;width:12px;height:8px;margin:-4px -6px;fill:none;stroke:#e6f0fb;stroke-width:1.6;
+    stroke-linecap:round;stroke-linejoin:round;opacity:.62;transform:rotate(var(--turn)) translateY(calc(var(--stick)*-.5 + 11px))
+  }
+  #joystick.active{background:#0b17236b;border-color:#d3e3ff8c}
+  #joystick.active span{background:#eef5fcd9;transition:background-color .18s}
+  #joystick.boost{border-color:var(--accent);box-shadow:0 0 0 5px #9af0ea2e}
+  #joystick.boost span{background:var(--accent)}
+  .immersive #joystick:not(.active){opacity:0}
+
+  @media(max-width:860px){
+    /* Between the thumbs, where neither one covers it. */
+    body:not([data-mode=orbit]) #action-box{
+      bottom:var(--thumbs);
+      left:calc((max(env(safe-area-inset-left),var(--margin)) + var(--stick) + 100% - max(env(safe-area-inset-right),var(--margin)) - 56px)/2)
+    }
+  }
+  @media(max-width:700px){
+    :root{--stick:112px;--thumbs:calc(var(--bottom) + 108px)}
+    .time-widget,.flight-tools{height:48px}
+    .tool{width:42px}
+    .location{bottom:calc(var(--bottom) + 56px)}
+    .flight .readout{bottom:calc(var(--bottom) + 68px)}
+  }
+  @media(max-width:560px){
+    @media(min-height:670px),(max-width:460px) and (min-height:550px){
+      .quality::before,.quality button{width:42px;height:36px}
+    }
+  }
+  @media(max-width:388px){
+    :root{--stick:100px}
+    .flight-tools .tool,.time-widget .tool{width:39px}
+  }
+  @media(max-height:560px) and (orientation:landscape){
+    :root{--stick:112px;--thumbs:calc(var(--bottom) + 58px)}
+    .touch-walk button{height:44px}
+    #action-box,#step-inside,#context{height:44px}
+    body:not([data-mode=orbit]) #action-box{bottom:var(--bottom);left:50%}
+    /* The stick takes the space above the tools. */
+    .flight{flex-direction:row-reverse;align-items:center}
+  }
+  @media(max-height:560px) and (max-width:700px) and (orientation:landscape){
+    :root{--thumbs:calc(var(--bottom) + 100px)}
+    .flight-tools,.time-widget{height:46px}
+  }
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:0s!important;animation-duration:.001s!important}

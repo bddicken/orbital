@@ -360,7 +360,7 @@ export class Hud {
     const select=this.coarse?'Tap':'Click',zoom=this.coarse?'Pinch':'Scroll'
     const hints=sim.mode==='orbit'
       ?[['Drag','Orbit'],[zoom,'Zoom'],[select,'Inspect']]
-      :[[this.coarse?'Thumb':'W A S D','Move'],['Drag','Look']]
+      :this.coarse?[['Drag','Look'],['Twist','Roll']]:[['W A S D','Move'],['Drag','Look']]
     if(sim.mode==='inside')hints.push([select,'Hatches'])
     if(eva){
       if(this.coarse)hints.push([select,'Handrails'])
@@ -543,6 +543,11 @@ export class Hud {
       text('local-title',tracking?tracking.pass.target.name:sim.passage?'Quest':eva?hardwareName(sim.label):quarters?quarters+' quarters':hardwareName(p.room.name))
       el('tether-meter').hidden=!eva||!!sim.passage||!!p.ride
     }
+    // With assist on, letting go already stops you. Level is more useful
+    // there, and Brake takes its place when drifting freely.
+    const brake=document.querySelector<HTMLElement>('[data-hold=KeyX]')!
+    brake.hidden=p.assist
+    actionButton('level').hidden=!p.assist
     const d=p.distance
     const velocity=p.velocity.length().toFixed(1)+' m/s'
     const ride=p.ride

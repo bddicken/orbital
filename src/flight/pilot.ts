@@ -535,7 +535,7 @@ export class Pilot {
     this.rollSpeed=damp(this.rollSpeed,roll*1.22,8.7,dt)
     this.target.multiply(rot.setFromAxisAngle(yAxis,dx))
       .multiply(rot.setFromAxisAngle(xAxis,dy))
-      .multiply(rot.setFromAxisAngle(zAxis,this.rollSpeed*dt)).normalize()
+      .multiply(rot.setFromAxisAngle(zAxis,this.rollSpeed*dt+(c.twist||0))).normalize()
     if(this.grip&&!horizontal&&!vertical&&!axial)this.grip.limitLook(this.target,this.attitude)
     this.attitude.slerp(this.target,1-Math.exp(-23*dt))
     if(horizontal||vertical||axial){
@@ -548,7 +548,7 @@ export class Pilot {
     }
     if(brake||!this.assist)this.hatchGuide.reset()
     if(brake)this.coast=0
-    const fast=c.key('ShiftLeft','ShiftRight')
+    const fast=c.boost||c.key('ShiftLeft','ShiftRight')
     desired.set(horizontal,vertical,axial).clampLength(0,1).applyQuaternion(this.attitude)
     if(!this.inside){
       evaTravel(travel,this.velocity,desired,!!fast,this.assist,!!brake,dt,this.coast)

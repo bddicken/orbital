@@ -8,6 +8,8 @@ export class Preferences {
   constructor(sim:Simulation){
     this.sim=sim
     if(matchMedia('(prefers-reduced-motion: reduce)').matches)sim.overview.drift=false
+    // Phones and tablets start on Low. A saved choice below still wins.
+    if(matchMedia('(pointer:coarse)').matches)sim.quality='fast'
     this.defaults=this.get()
     try{
       const {graphics,...prefs}=JSON.parse(localStorage.getItem(key)??'{}')

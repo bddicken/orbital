@@ -47,9 +47,10 @@ export function layout(){
     <button id="focus-label" data-action="reset" title="Overview" hidden><span></span>${icon('X',15)}</button>
     <div id="hint"></div>
     <div class="touch-walk glass">
-      <button data-hold="Space" aria-label="Rise">${icon('ArrowUp',20)}</button>
-      <button data-hold="KeyX" aria-label="Brake">${icon('Hand',19)}</button>
-      <button data-hold="KeyC" aria-label="Descend">${icon('ArrowDown',20)}</button>
+      <button data-hold="Space" aria-label="Rise">${icon('ArrowUp',22)}</button>
+      <button data-action="level" aria-label="Level">${icon('Level',22)}</button>
+      <button data-hold="KeyX" aria-label="Brake" hidden>${icon('Hand',20)}</button>
+      <button data-hold="KeyC" aria-label="Descend">${icon('ArrowDown',22)}</button>
     </div>
     <div id="action-box">
       <button id="context" data-action="interact" hidden></button>
@@ -94,7 +95,9 @@ export function layout(){
       </div>
     </div>
   </div>
-  <div id="joystick" hidden><span></span></div>
+  <div id="joystick" aria-hidden="true">
+    ${[0,90,180,270].map(turn=>`<svg viewBox="0 0 12 8" style="--turn:${turn}deg"><path d="m2 6 4-4 4 4"/></svg>`).join('')}
+    <span></span></div>
   <button id="reveal" data-action="hide" aria-label="Show controls" title="Show (H)">${icon('Eye')}</button>
   <div id="veil"></div><div class="small-loading" role="status"><span></span>Loading view</div>
   <div id="notice" role="status"></div>

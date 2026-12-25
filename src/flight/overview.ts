@@ -155,7 +155,7 @@ export class Overview {
     const now=performance.now()
     const x=c.look.x*.0046*c.sensitivity+dt*1.08*(c.key('ArrowRight','KeyD')-c.key('ArrowLeft','KeyA'))
     const y=c.look.y*.0046*c.sensitivity+dt*.87*(c.key('ArrowUp','KeyW')-c.key('ArrowDown','KeyS'))
-    const roll=dt*(c.key('KeyQ')-c.key('KeyE'))
+    const roll=dt*(c.key('KeyQ')-c.key('KeyE'))+(c.twist||0)
     const zoom=c.zoom+dt*(c.key('Minus')-c.key('Equal'))
     const dragging=(x||y||zoom||roll||c.pan.lengthSq())
     this.site?.position(this.target)

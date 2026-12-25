@@ -104,6 +104,7 @@ for(const target of targets){
     assert.deepEqual(await presets.evaluateAll(buttons=>buttons.map(b=>[
       b.getAttribute('aria-label'),b.textContent.trim(),b.querySelectorAll('svg rect').length,
     ])),[['Low graphics','',4],['Medium graphics','',9],['High graphics','',16]])
+    assert.equal(await page.locator('[data-quality][aria-pressed=true]').getAttribute('data-quality'),touch?'fast':'auto')
     const graphics=async id=>{
       await click('#hud [data-quality="'+id+'"]')
       assert.deepEqual(await page.locator('[data-quality][aria-pressed=true]').evaluateAll(all=>all.map(b=>b.dataset.quality)),[id])

@@ -46,8 +46,8 @@ const binding=(name:string,button:string)=>`<div class="binding"><span>${name}</
 export function help(sim:Simulation){
   const touch=matchMedia('(pointer:coarse)').matches
   const point=touch?'Tap':'Click'
-  const orbit=`Drag to orbit and ${touch?'pinch':'scroll'} to zoom. ${point} any part of the station to look closer. From there you can start a spacewalk or go inside a module.`
-  const base=touch?'Slide a thumb in the lower left to float. Drag anywhere else to turn. Use the arrows to rise and descend.':'Float with W A S D. Drag to turn. Press Space to rise, C to descend and X to brake.'
+  const orbit=`Drag to orbit and ${touch?'pinch':'scroll'} to zoom.${touch?' Move two fingers to pan.':''} ${point} any part of the station to look closer. From there you can start a spacewalk or go inside a module.`
+  const base=touch?'Use the stick to float and push past its edge to go faster. Drag anywhere else to turn, and twist two fingers to roll. The arrows rise and descend, and the button between them levels you out.':'Float with W A S D. Drag to turn. Press Space to rise, C to descend and X to brake.'
   const camera=touch?'Use the camera button to switch to third person. Drag two fingers to look around your astronaut and pinch to zoom.':
     'Press 4 for third person. Right-drag or hold Alt and drag to look around your astronaut. Scroll to zoom.'
   const task=sim.mode==='inside'?point+' an open hatch to float through. You can also fly through under your own control.':point+' a nearby handrail to hold on, and again to push off.'
@@ -59,7 +59,7 @@ export function help(sim:Simulation){
     ${section('Movement','Move',`
       ${sim.mode==='orbit'?note('Movement',base):note('Orbit',orbit)}
       ${note('Camera',camera)}
-      ${note('Free drift','Turn off movement assist in the menu to keep floating when you let go.')}`,touch)}
+      ${note('Free drift','Turn off movement assist in the menu to keep floating when you let go.'+(touch?' A brake button replaces Level.':''))}`,touch)}
     ${section('Inside','Box',`
       ${note('Hatches',point+' an opening to glide through it. In the station map, select Glide to follow a route through several modules.')}
       ${note('Harmony',point+' a crew door to open it, the opening to float inside, or the frame to close it.')}
