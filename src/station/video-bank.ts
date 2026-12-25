@@ -186,6 +186,12 @@ const mount=(node:Mesh,at:XYZ,normal:XYZ,up:XYZ)=>{
   node.lookAt(localX.set(...normal).add(node.position))
 }
 
+// A brief glance can use a recent frame. Bound its age on both clocks
+// so repeated turns and large changes in orbital time still refresh it.
+export function recentVideo(now:number,refresh:number,when:number,recorded:number){
+  return now-refresh<10000&&Math.abs(when-recorded)<30000
+}
+
 export class VideoBank{
   private route=new VideoRouter()
   private indicators:{control:VideoControl,lens:Mesh}[]=[]
@@ -243,13 +249,14 @@ export class VideoBank{
   }
   // Each selected feed can update with the simulation paused. Stagger
   // the three draws, and drop work for off-camera and distant monitors.
-  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,frame:OrbitFrame,now:number,fast:boolean,oldest=Infinity){
+  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,frame:OrbitFrame,now:number,fast:boolean,oldest=Infinity,reuse=false){
     let next:typeof this.records[number]|undefined
     const delay=(this.limited||fast)?2060:668
     for(const m of this.records){
       if(!m?.visible)continue
       m.visible=false
       if(now-m.refresh<delay||Math.abs(m.when-frame.when)<280)continue
+      if(reuse&&recentVideo(now,m.refresh,frame.when,m.when))continue
       if(!next||next.refresh>m.refresh)next=m
     }
     if(!next||next.refresh>oldest)return false

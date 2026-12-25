@@ -17,7 +17,7 @@ import {PlantCamera} from './plant-camera'
 import {BenchCamera} from './bench-camera'
 import {Habitat} from './aquarium/habitat'
 import type {TankAnchor} from './aquarium/tank'
-import {VideoBank,type VideoControl} from './video-bank'
+import {recentVideo,VideoBank,type VideoControl} from './video-bank'
 import { FlightDisplays, displayNames } from './flight-displays'
 import type {Orbit,OrbitFrame} from '../orbit'
 import type {Track} from '../ui/track'
@@ -81,6 +81,7 @@ export class Workstations {
   animated=false
   videoVisible=false
   get visible(){return this.showing.size>0}
+  private sweep?:number
   private lastTime=-Infinity
   private lastRefresh=-Infinity
   constructor(orbit:Orbit,track:Track,private limited:boolean,private samples:number){
@@ -188,12 +189,13 @@ export class Workstations {
     if(experiment)return experiment.next()
     if(panel.userData.control||panel.userData.monitor!==undefined)return this.video.act(panel)
     const id=panel.userData.channel=(panel.userData.channel+1)%channels.length
+    if(id===2)this.lastRefresh=this.lastTime=-Infinity
     panel.geometry=channels[id]
     this.meter.changed(panel,id)
     return displayNames[id]
   }
   update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,camera:PerspectiveCamera,frame:OrbitFrame,now:number,fast=false,turning=false,hull?:Hull){
-    let active=false,live=false
+    let active=false,live=false,routed=false
     this.animated=this.videoVisible=false
     this.showing.clear()
     this.view.update(camera)
@@ -206,7 +208,7 @@ export class Workstations {
       if(!this.view.visible(panel,camera.position,hull,now))continue
       this.showing.add(panel)
       if(panel.userData.monitor!==undefined){
-        this.videoVisible=true
+        routed=this.videoVisible=true
         this.video.show(panel.userData.monitor)
         continue
       }
@@ -228,24 +230,32 @@ export class Workstations {
     // monitors could otherwise consume every slot and starve the viewfinder
     // or the laptop. A turn can reuse recent video until the view settles.
     const slow=fast||turning
-    const feed=live&&now-this.lastRefresh>=(this.limited||slow?2100:575)&&
+    // A small monitor can trigger a full station shadow pass. If a
+    // camera image is already available, keep it during a quick sweep.
+    // New feeds, a change of source or zoom and the viewfinder stay live.
+    if(turning&&(live||routed))this.sweep??=now
+    else this.sweep=undefined
+    const reuse=this.sweep!==undefined&&now-this.sweep<1300
+    const fresh=reuse&&recentVideo(now,this.lastRefresh,frame.when,this.lastTime)
+    const feed=live&&!fresh&&now-this.lastRefresh>=(this.limited||slow?2100:575)&&
       Math.abs(frame.when-this.lastTime)>=480?this.lastRefresh:Infinity
     const finder=this.viewfinder
     const cameraDue=finder&&this.showing.has(finder.screen)?finder.due(exterior,frame,now,slow):Infinity
-    const video=this.video.update(renderer,exterior,sky,frame,now,slow,Math.min(feed,cameraDue))
+    const video=this.video.update(renderer,exterior,sky,frame,now,slow,Math.min(feed,cameraDue),reuse)
     const capture=!video&&finder&&cameraDue<Infinity&&cameraDue<=feed
     if(capture)finder.update(renderer,exterior,sky,frame,now)
     if(active)this.panels.update(frame,now)
     if(!this.limited&&!fast)this.meter.update(renderer,camera.position,now,this.showing)
     if(video||capture||feed===Infinity)return
+    const old=renderer.getRenderTarget()
+    try{
+      renderer.setRenderTarget(this.feed)
+      renderer.clear()
+      exterior.light(frame,now)
+      sky.render(frame,this.camera,now,true)
+      renderer.render(exterior.scene,this.camera)
+    }finally{renderer.setRenderTarget(old)}
     this.lastRefresh=now;this.lastTime=frame.when
     recorded(this.material,frame)
-    const old=renderer.getRenderTarget()
-    renderer.setRenderTarget(this.feed)
-    renderer.clear()
-    exterior.light(frame,now)
-    sky.render(frame,this.camera,now,true)
-    renderer.render(exterior.scene,this.camera)
-    renderer.setRenderTarget(old)
   }
 }

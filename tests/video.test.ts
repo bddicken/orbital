@@ -77,3 +77,31 @@ test('slow cabin updates share the exterior camera with a visible viewfinder',()
   }
   assert.deepEqual(hits,[5,5,5,5])
 })
+
+test('quick turns reuse live video without hiding a new camera, a time jump or an old frame',()=>{
+  const bank=new VideoBank(true)
+  const screen={
+    visible:false,when:-Infinity,refresh:-Infinity,
+    timecode({when}:OrbitFrame){this.when=when},
+  }
+  Object.assign(bank,{records:[screen]})
+  const renderer={
+    getRenderTarget:()=>null,setRenderTarget:()=>{},clear:()=>{},render:()=>{},
+  } as unknown as WebGLRenderer
+  const exterior={light(){}} as unknown as Exterior,sky={render(){}} as unknown as Space
+  const draw=(now:number,when:number,reuse=true)=>{
+    bank.show(0)
+    const changed=bank.update(renderer,exterior,sky,{when} as OrbitFrame,now,true,Infinity,reuse)
+    assert.ok(!screen.visible)
+    return changed
+  }
+  assert.ok(draw(0,0))
+  assert.ok(!draw(3500,3500))
+  assert.ok(draw(3600,3600,false))
+  assert.ok(!draw(6850,6850))
+  assert.ok(draw(6900,70000))
+  assert.ok(draw(17500,80600))
+  assert.ok(!draw(30000,80600)) // time paused
+  screen.when=screen.refresh=-Infinity // new source or magnification
+  assert.ok(draw(30001,80600))
+})
