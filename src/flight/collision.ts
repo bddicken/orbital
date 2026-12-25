@@ -37,30 +37,43 @@ const ray=new Ray(),localRay=new Ray(),bounds=new Box3(),segment=new Line3(),int
 const toWorld=new Matrix3(),sweep=new Triangle()
 const hit={point:new Vector3(),distance:0,faceIndex:-1}
 
-// A single rack mesh can contain over 400,000 triangles. Yielding
-// between meshes still leaves the renderer stalled for the entire build
-// of that one tree. Share one worker across overlapping room requests.
+// A single rack can contain 400,000 triangles. Hundreds of smaller
+// drawers can cost as much again. Reuse the workers across overlapping
+// visits and leave the original buffers attached for the renderer.
 const treeOptions={indirect:true,targetLeafSize:14,verbose:false,setBoundingBox:false}
-let builder:GenerateMeshBVHWorker|undefined
-let queued=Promise.resolve()
+type Shape=Mesh['geometry']
+const elements=(g:Shape)=>g.index?.count??g.attributes.position.count
 let background=typeof Worker!=='undefined'
-function indexGeometry(geometry:Mesh['geometry']){
-  const size=geometry.index?.count??geometry.attributes.position.count
-  if(!background||size<16000)return new MeshBVH(geometry,treeOptions)
-  const task=queued.then(async()=>{
-    if(background)try{
-      builder??=new GenerateMeshBVHWorker()
-      // Keep the originals attached for concurrent GPU preparation.
-      return await builder.generate(geometry,treeOptions)
-    }catch{
-      builder?.dispose()
-      builder=undefined
-      background=false
-    }
-    return new MeshBVH(geometry,treeOptions)
-  })
-  queued=task.then(()=>{},()=>{})
-  return task
+
+class CollisionWorker {
+  private worker?:GenerateMeshBVHWorker
+  private queued=Promise.resolve()
+  build(shape:Shape,trees:Map<Shape,MeshBVH>){
+    this.queued=this.queued.then(async()=>{
+      if(!background)return
+      try{
+        this.worker??=new GenerateMeshBVHWorker()
+        trees.set(shape,await this.worker.generate(shape,treeOptions))
+      }catch{
+        this.worker?.dispose()
+        this.worker=undefined
+        background=false
+      }
+    })
+    return this.queued
+  }
+}
+const builders=[new CollisionWorker(),new CollisionWorker()]
+async function prepareTrees(meshes:Mesh[],trees:Map<Shape,MeshBVH>){
+  const jobs=[...new Set(meshes.map(m=>m.geometry))].filter(g=>elements(g)>=1600)
+  if(!jobs.length)return
+  // Give the largest racks a head start. A second worker is only
+  // useful for a large room on a device with spare cores.
+  jobs.sort((a,b)=>elements(a)-elements(b))
+  const count=navigator.hardwareConcurrency>=6&&elements(jobs[jobs.length-1])>=100000?2:1
+  await Promise.all(builders.slice(0,count).map(async builder=>{
+    while(jobs.length&&background)await builder.build(jobs.pop()!,trees)
+  }))
 }
 
 export class Hull {
@@ -82,22 +95,22 @@ export class Hull {
     return this.initialization
   }
   private async index(meshes:Mesh[]){
+    const trees=new Map<Shape,MeshBVH>()
+    if(background)await prepareTrees(meshes,trees)
     let start=performance.now()
-    const trees=new Map<Mesh['geometry'],MeshBVH>()
     for(const mesh of meshes){
-      let tree=trees.get(mesh.geometry)
+      const g=mesh.geometry
+      if(!g.boundingBox)g.computeBoundingBox()
+      let tree=trees.get(g)
+      // Small parts, or a browser that blocked a module worker.
       if(!tree){
-        // GLTFLoader has already read the POSITION extrema, including
-        // normalization. Many cabin surfaces have over 100k vertices.
-        if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox()
-        const result=indexGeometry(mesh.geometry)
-        tree=result instanceof MeshBVH?result:await result
-        trees.set(mesh.geometry,tree)
+        tree=new MeshBVH(g,treeOptions)
+        trees.set(g,tree)
       }
       const pose=mesh.matrixWorld.clone()
       const bounds=mesh.geometry.boundingBox!.clone().applyMatrix4(pose)
       this.surfaces.push({mesh,tree,pose,bounds,inverse:pose.clone().invert(),scale:pose.getMaxScaleOnAxis()})
-      if(performance.now()-start>13){
+      if(performance.now()-start>3.5){
         await new Promise(resolve=>setTimeout(resolve,1))
         start=performance.now()
       }
