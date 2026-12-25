@@ -412,10 +412,12 @@ export class Simulation {
     // of programs before we can submit their buffers.
     const warm=cabin&&!this.waiting&&!reflected?
       (batch:Object3D)=>this.pipelines.prepare(batch,scene,output,false,yieldToTurn):undefined
-    const program=(offscreen:boolean,upload?:typeof warm)=>source&&!this.waiting?
-      this.programs.stream(root,scene,offscreen,upload):
+    const views=this.interior.workstations?.views(root)??[]
+    const displays=cabin&&!this.waiting?views:undefined
+    const program=(offscreen:boolean,upload?:typeof warm,screens?:typeof views)=>source&&!this.waiting?
+      this.programs.stream(root,scene,offscreen,upload,undefined,screens):
       this.programs.prepare(root,scene,offscreen)
-    const tasks=[program(this.optics.active,warm)]
+    const tasks=[program(this.optics.active,warm,displays)]
     // The dome glass and airlock visors render linear cubemap faces even
     // on Low, where the main view goes straight to the canvas.
     if(!this.optics.active&&(!source||reflected))tasks.push(program(true))
@@ -436,8 +438,7 @@ export class Simulation {
       this.panes??=new Panes(this.renderer,this.interior,this.limited)
       tasks.push(this.programs.prepare(this.panes.optics,this.interior.scene,this.optics.active))
     }
-    const views=this.interior.workstations?.views(root)??[]
-    for(const view of views)tasks.push(this.programs.prepare(view.scene,undefined,true))
+    if(!displays)for(const view of views)tasks.push(this.programs.prepare(view.scene,undefined,true))
     await Promise.all(tasks)
     if(source){
       if(!warm)await this.pipelines.prepare(root,this.interior.scene,output,reflected,yieldToTurn)
