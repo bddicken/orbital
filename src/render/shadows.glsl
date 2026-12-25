@@ -1,9 +1,9 @@
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
 uniform sampler2DShadow uLocalDepth,uWalkerDepth,uLampDepth;
-uniform mat4 uLocalFromEye,uWalkerFromEye,uLampFromEye;
+uniform mat4 uLocalFromEye[LOCAL_TILES],uWalkerFromEye,uLampFromEye;
 uniform float uLocalAmount,uWalkerAmount;
 uniform bool uLampShadow;
-uniform vec3 uSuitSlope,uLocalCenter;
+uniform vec3 uSuitSlope,uLocalCenter[LOCAL_TILES];
 
 // A sample beside the receiver has a different depth even on a perfectly
 // flat shield. Fit the plane before branching or applying any normal map.
@@ -22,6 +22,16 @@ vec2 stationSlope(vec3 q,vec2 pitch){
     return receiverSlope(q,pitch);
   #endif
 }
+// The close maps are all orthographic. Turn the same two edges of the
+// receiving triangle into each one, outside any derivative instruction.
+vec2 localSlope(mat3 turn,vec3 dx,vec3 dy,vec2 pitch){
+  #ifdef EVA_RECEIVER
+    return vec2(0.);
+  #else
+    vec3 plane=cross(turn*dx,turn*dy);
+    return -plane.xy*sign(plane.z)*pitch/max(abs(plane.z),1.e-22);
+  #endif
+}
 vec2 boundedSlope(vec2 slope,float limit){
   return slope*min(1.,limit/max(1.e-12,abs(slope.x)+abs(slope.y)));
 }
@@ -33,6 +43,29 @@ float filterDepth(sampler2DShadow depth,vec3 q,vec2 pitch,vec2 slope,float bias,
   vec3 v=vec3(0.,pitch.y,slope.y)*radius;
   return .25*(texture(depth,q+u+v)+texture(depth,q-u+v)
              +texture(depth,q+u-v)+texture(depth,q-u-v));
+}
+// Castaño's tent filters place each hardware comparison according to its
+// phase within a texel. The steps of a shallow diagonal edge disappear,
+// where taps at fixed offsets leave a row of teeth stretched along a
+// surface that the Sun only grazes. The slope is per texel, as above.
+float tentDepth(sampler2DShadow depth,vec3 q,vec2 pitch,vec2 slope,float bias,bool wide){
+  q.z-=bias+.94*(abs(slope.x)+abs(slope.y));
+  vec2 at=q.xy/pitch,base=floor(at+.5),s=at+.5-base;
+  base-=.5;
+  // Corner of the tap grid, and the receiver's depth there.
+  vec3 origin=vec3(base*pitch,q.z+dot(slope,base-at));
+  #define SHADOW_TAP(x,y) texture(depth,origin+vec3(vec2(x,y)*pitch,dot(slope,vec2(x,y))))
+  if(!wide){
+    vec2 w0=3.-2.*s,w1=1.+2.*s;
+    vec2 a=(2.-s)/w0-1.,b=s/w1+1.;
+    return (w0.x*w0.y*SHADOW_TAP(a.x,a.y)+w1.x*w0.y*SHADOW_TAP(b.x,a.y)
+      +w0.x*w1.y*SHADOW_TAP(a.x,b.y)+w1.x*w1.y*SHADOW_TAP(b.x,b.y))/16.;
+  }
+  vec2 w0=4.-3.*s,w2=1.+3.*s;
+  vec2 a=(3.-2.*s)/w0-2.,b=(3.+s)/7.,c=s/w2+2.;
+  return (w0.y*(w0.x*SHADOW_TAP(a.x,a.y)+7.*SHADOW_TAP(b.x,a.y)+w2.x*SHADOW_TAP(c.x,a.y))
+    +7.*(w0.x*SHADOW_TAP(a.x,b.y)+7.*SHADOW_TAP(b.x,b.y)+w2.x*SHADOW_TAP(c.x,b.y))
+    +w2.y*(w0.x*SHADOW_TAP(a.x,c.y)+7.*SHADOW_TAP(b.x,c.y)+w2.x*SHADOW_TAP(c.x,c.y)))/144.;
 }
 float coverage(vec3 q){
   vec2 d=abs(q.xy-.5);
@@ -65,14 +98,16 @@ float blockerGap(vec3 q,vec2 slope,vec2 pitch,float turn){
   }
   return total/max(1.,weight);
 }
-// Average the comparison over the part of the disc seen from here.
-float filterDisc(sampler2DShadow depth,vec3 q,vec2 pitch,vec2 slope,float bias,float radius,float gap,float turn){
-  if(radius<.9*pitch.x)return filterDepth(depth,q,pitch,slope,bias,.52);
+// Average the comparison over the part of the disc seen from here. A
+// close map fills a column of its texture. Keep each tap inside it.
+float filterDisc(sampler2DShadow depth,vec3 q,vec2 pitch,vec2 slope,float bias,float radius,float gap,float turn,vec2 column){
+  if(radius<1.3*pitch.y)return tentDepth(depth,q,pitch,slope,bias,true);
   q.z-=bias+.94*(abs(slope.x)+abs(slope.y))+.004*gap;
   vec2 grade=slope/pitch;
   float sum=0.;
   for(int i=0;i<18;i++){
-    vec2 o=discPoint(float(i),18.,turn)*radius;
+    vec2 o=discPoint(float(i),18.,turn)*radius*vec2(column.y-column.x,1.);
+    o.x=clamp(q.x+o.x,column.x+pitch.x,column.y-pitch.x)-q.x;
     sum+=texture(depth,q+vec3(o,dot(o,grade)));
   }
   return sum/18.;
@@ -84,34 +119,48 @@ float solarVisibility=1.;
 float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
   vec2 pitch=1./size;
   vec2 slope=stationSlope(q,pitch);
-  float nearWeight=0.;
-  float shadow=1.;
+  vec3 eye=-vViewPosition,dx=dFdx(eye),dy=dFdy(eye);
+  // Fill in from the finest map outwards. The part of the pixel that is
+  // still open after the last one falls to the map of the whole station.
+  float shadow=0.,open=1.;
   #ifdef SOLAR_DISC
     float turn=discTurn();
     float gap=blockerGap(q,slope,pitch,turn);
   #endif
   if(uLocalAmount>0.){
-    vec3 nearCoord=(uLocalFromEye*vec4(-vViewPosition,1.)).xyz;
     vec2 stepUV=1./vec2(textureSize(uLocalDepth,0));
-    vec2 gradient=stationSlope(nearCoord,stepUV);
-    // The cached 6.56 m map may lag the eye by .38 m. Keep its
-    // transition inside the valid texels even just before a refresh.
-    vec2 offset=abs(nearCoord.xy-uLocalCenter.xy);
-    float edge=max(offset.x,offset.y);
-    nearWeight=(1.-smoothstep(.312,.433,edge))*uLocalAmount*step(0.,nearCoord.z)*step(nearCoord.z,1.);
-    #ifdef SOLAR_DISC
-      if(nearWeight>0.)shadow=filterDisc(uLocalDepth,nearCoord,stepUV,gradient,.0000024,uDiscSpread.y*gap,gap,turn);
-    #else
-    if(nearWeight>0.)shadow=filterDepth(uLocalDepth,nearCoord,stepUV,gradient,.0000024,.53);
-    #endif
+    vec2 tile=vec2(stepUV.x*float(LOCAL_TILES),stepUV.y);
+    float scale=1.;
+    for(int i=0;i<LOCAL_TILES;i++){
+      vec3 near=(uLocalFromEye[i]*vec4(eye,1.)).xyz;
+      // A cached map may lag the eye by a few percent of its width. Keep
+      // its transition inside the valid texels even before a refresh.
+      vec2 offset=abs(near.xy-uLocalCenter[i].xy);
+      float weight=(1.-smoothstep(.312,.4,max(offset.x,offset.y)))*uLocalAmount*step(0.,near.z)*step(near.z,1.);
+      if(weight>0.){
+        vec2 gradient=localSlope(mat3(uLocalFromEye[i]),dx,dy,tile);
+        near.x=(near.x+float(i))/float(LOCAL_TILES);
+        float bias=.0000014+.000001/scale;
+        #ifdef SOLAR_DISC
+          vec2 column=vec2(i,i+1)/float(LOCAL_TILES);
+          float value=filterDisc(uLocalDepth,near,stepUV,gradient,bias,uDiscSpread.y*scale*gap,gap,turn,column);
+        #else
+          float value=tentDepth(uLocalDepth,near,stepUV,gradient,bias,FINE_SHADOWS&&i<2);
+        #endif
+        shadow+=open*weight*value;
+        open*=1.-weight;
+        if(open<=0.)break;
+      }
+      scale/=LOCAL_STEP;
+    }
   }
-  if(nearWeight<1.){
+  if(open>0.){
     #ifdef SOLAR_DISC
-      float farValue=filterDisc(distant,q,pitch,slope,.000011,uDiscSpread.x*gap,gap,turn);
+      float farValue=filterDisc(distant,q,pitch,slope,.000011,uDiscSpread.x*gap,gap,turn,vec2(0.,1.));
     #else
-    float farValue=filterDepth(distant,q,pitch,slope,.000011,.52);
+      float farValue=tentDepth(distant,q,pitch,slope,.000011,false);
     #endif
-    shadow=mix(farValue,shadow,nearWeight);
+    shadow+=open*farValue;
   }
   // A moving astronaut can cast onto the hull many metres away, outside
   // the close-up map. Widen the filter as the shadow leaves the boots.

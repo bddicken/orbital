@@ -26,24 +26,38 @@ export function comparisonTarget(){
   return new WebGLRenderTarget(2,2,{format:RedFormat,depthTexture:depth})
 }
 
+// Each step outward covers 2.6 times the width of the one inside it. A
+// texel then stays near one CSS pixel from the first metre to about 20 m,
+// where the map of the whole station takes over.
+export const tiles=3
+export const tileStep=2.6
+export const tileScale=Array.from({length:tiles},(_,i)=>tileStep**-i)
+
 export class ShadowView {
-  readonly target=comparisonTarget()
   readonly fromEye={value:new Matrix4()}
   readonly fromWorld=new Matrix4()
   readonly blendCenter={value:new Vector3()}
   private center=new Vector3(Infinity,0,0)
   private direction=new Vector3()
   readonly lens:OrthographicCamera
-  constructor(halfWidth:number,private size:number){
+  // The materials have no texture unit to spare for another map. Views
+  // that share a target sit side by side in one depth texture.
+  constructor(halfWidth:number,private size:number,readonly target=comparisonTarget(),private slot=0,private slots=1){
     this.lens=new OrthographicCamera(-halfWidth,halfWidth,halfWidth,-halfWidth,.05,204)
   }
   reset(){this.center.x=Infinity}
+  // How far the map lags its best position, where 1 is time to redraw.
+  // Wider maps have coarser texels and tolerate more in proportion.
+  lag(center:Vector3,light:Vector3){
+    const scale=this.lens.right/3.28
+    return Math.max(this.center.distanceTo(center)/(.38*scale),this.direction.distanceTo(light)/(.00034*scale))
+  }
   moved(center:Vector3,light:Vector3){
-    return this.center.distanceToSquared(center)>.38**2||this.direction.distanceToSquared(light)>.00034**2
+    return this.lag(center,light)>1
   }
   project(center:Vector3,light:Vector3){
     const {lens,target,size}=this
-    if(target.width!==size)target.setSize(size,size)
+    if(target.height!==size)target.setSize(size*this.slots,size)
     this.center.copy(center)
     this.direction.copy(light)
     lens.position.copy(center).addScaledVector(light,102)
@@ -57,6 +71,14 @@ export class ShadowView {
     lens.position.add(error.applyQuaternion(lens.quaternion))
     lens.updateMatrixWorld()
     toShadow(lens,this.fromWorld)
+  }
+  // Limit the next draw to this view's part of a shared target.
+  bind(){
+    const {target,size}=this
+    target.viewport.set(size*this.slot,0,size,size)
+    target.scissor.copy(target.viewport)
+    target.scissorTest=this.slots>1
+    return target
   }
   // The sampling projection stays on the cached texels. The blend
   // between resolutions follows the observer even on reused frames.
@@ -74,14 +96,14 @@ export class ShadowView {
 // Keep both casts, since the global and close maps refresh independently.
 export class ShadowPose {
   readonly toCast={value:new Matrix4()}
-  readonly localFromEye={value:new Matrix4()}
+  readonly localFromEye={value:Array.from({length:tiles},()=>new Matrix4())}
   private far=new Matrix4()
-  private close=new Matrix4()
+  private close=Array.from({length:tiles},()=>new Matrix4())
   private inverse=new Matrix4()
   constructor(readonly joint:Object3D){}
 
-  captureLocal(map:ShadowView){
-    this.close.multiplyMatrices(map.fromWorld,this.joint.matrixWorld)
+  captureLocal(map:ShadowView,tile=0){
+    this.close[tile].multiplyMatrices(map.fromWorld,this.joint.matrixWorld)
   }
 
   view(camera:Camera,casting:boolean,local:boolean){
@@ -89,6 +111,7 @@ export class ShadowPose {
     if(casting)this.far.copy(pose)
     this.inverse.copy(pose).invert()
     this.toCast.value.multiplyMatrices(this.far,this.inverse)
-    if(local)this.localFromEye.value.multiplyMatrices(this.close,this.inverse).multiply(camera.matrixWorld)
+    if(local)for(const [i,eye] of this.localFromEye.value.entries())
+      eye.multiplyMatrices(this.close[i],this.inverse).multiply(camera.matrixWorld)
   }
 }

@@ -5,7 +5,7 @@ import {Hull} from '../src/flight/collision'
 import {orbitNear} from '../src/render/orbit-depth'
 import {Profile} from '../src/flight/profile'
 import {visibleDisc} from '../src/render/sun-glare'
-import {ShadowPose,ShadowView} from '../src/render/shadow-view'
+import {comparisonTarget,ShadowPose,ShadowView,tiles,tileScale} from '../src/render/shadow-view'
 import {SkyView} from '../src/render/sky-view'
 import {Orbit} from '../src/orbit'
 
@@ -69,7 +69,7 @@ test('a wing rotating through cached depth cannot pass behind its own shadow on 
     maxShift=Math.max(maxShift,farPoint.distanceTo(current))
     assert.ok(current.clone().applyMatrix4(pose.toCast.value).distanceTo(farPoint)<1e-9)
     const eye=current.applyMatrix4(camera.matrixWorldInverse)
-    assert.ok(eye.applyMatrix4(pose.localFromEye.value).distanceTo(closePoint)<1e-9)
+    assert.ok(eye.applyMatrix4(pose.localFromEye.value[0]).distanceTo(closePoint)<1e-9)
   }
   assert.ok(maxShift>.018)
 })
@@ -224,4 +224,34 @@ test('the close-shadow blend stays on the same surfaces across cache refreshes',
   assert.ok(Math.max(Math.abs(x-.5),Math.abs(y-.5))+.433<.496)
   shadow.project(focus,light)
   assert.ok(sample().distanceTo(cached)<1e-10)
+})
+
+test('three nested close maps share one texture and cover the hull out to twenty metres',()=>{
+  const shared=comparisonTarget(),size=2048
+  const views=tileScale.map((scale,i)=>new ShadowView(3.28/scale,size,shared,i,tiles))
+  const center=new Vector3(4,-3,-9),light=new Vector3(.3,.9,-.2).normalize()
+  for(const [i,view] of views.entries()){
+    assert.equal(view.lag(center,light),Infinity)
+    view.project(center,light)
+    assert.equal(view.lag(center,light),0)
+    const target=view.bind()
+    assert.equal(target,shared)
+    assert.deepEqual([target.width,target.height],[size*tiles,size])
+    assert.deepEqual(target.viewport.toArray(),[i*size,0,size,size])
+    assert.deepEqual(target.scissor.toArray(),target.viewport.toArray())
+    assert.ok(target.scissorTest)
+  }
+  // The transition ends at .4 of the width. The map may trail the eye by
+  // 1.6 refresh steps before it must be drawn again.
+  for(const [i,{lens}] of views.entries()){
+    const width=2*lens.right,lead=1.6*.38*lens.right/3.28
+    assert.ok(.4+lead/width<.495)
+    const next=views[i+1]
+    if(next)assert.ok(.4*width<.312*2*next.lens.right)
+  }
+  const outer=views[tiles-1].lens
+  assert.ok(.312*2*outer.right>13&&2*outer.right/size<136/4096)
+  // Wider maps wait longer for the same movement.
+  const moved=center.clone().add(new Vector3(.5,0,0))
+  assert.deepEqual(views.map(view=>view.moved(moved,light)),[true,false,false])
 })

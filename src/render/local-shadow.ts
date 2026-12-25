@@ -3,7 +3,7 @@ import {
   MeshStandardMaterial, PerspectiveCamera, Quaternion, ShaderChunk, SkinnedMesh, SphereGeometry, Vector3, type Camera,
   type DirectionalLight, type Material, type Object3D, type Scene, type SpotLight, type Texture, type WebGLRenderer,
 } from 'three'
-import {comparisonTarget,ShadowPose,ShadowView,toShadow} from './shadow-view'
+import {comparisonTarget,ShadowPose,ShadowView,tiles,tileScale,tileStep,toShadow} from './shadow-view'
 import {StationLight,gridOrigin,gridScale} from './station-light'
 import {WorkLights,workSamples} from './work-lights'
 import {discPhysical,SolarDisc} from './solar-disc'
@@ -66,7 +66,10 @@ export class LocalShadow {
   readonly disc:SolarDisc
   private depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
   private body=silhouette(this.depth)
-  private station:ShadowView
+  // Nested maps of the fixed station around the observer, finest first.
+  private station:ShadowView[]
+  private stale:boolean[]=Array(tiles).fill(true)
+  private near={fromEye:{value:Array.from({length:tiles},()=>new Matrix4())},center:{value:Array.from({length:tiles},()=>new Vector3())}}
   private walker:ShadowView
   private beam=comparisonTarget()
   private lampLens:PerspectiveCamera
@@ -82,16 +85,18 @@ export class LocalShadow {
 
   constructor(private renderer:WebGLRenderer,private scene:Scene,private assembly:Group,
     private lamp:SpotLight,private limited:boolean,private lighting:Texture,sun:DirectionalLight) {
-    this.station=new ShadowView(3.28,limited?1024:2048)
+    const size=Math.min(limited?1536:2048,Math.floor((renderer.capabilities?.maxTextureSize??16384)/tiles))
+    const shared=comparisonTarget()
+    this.station=tileScale.map((scale,i)=>new ShadowView(3.28/scale,size,shared,i,tiles))
     this.walker=new ShadowView(1.66,limited?768:1536)
     this.walker.lens.layers.enable(1)
     this.lampLens=new PerspectiveCamera(MathUtils.radToDeg(lamp.angle)*2,1,.067,26)
-    this.disc=new SolarDisc(sun,2*this.station.lens.right)
+    this.disc=new SolarDisc(sun,2*this.station[0].lens.right)
     // Convert a shadow texel into normalized depth for each projection.
     const sunLens=this.walker.lens,{near,far}=this.lampLens
     this.slope.value.set((sunLens.right-sunLens.left)/(sunLens.far-sunLens.near),
       2*Math.tan(lamp.angle),far/(far-near))
-    const targets=[this.station.target,this.walker.target,this.beam]
+    const targets=[shared,this.walker.target,this.beam]
     const initialize=()=>{for(const target of targets)renderer.initRenderTarget(target)}
     initialize()
     // These depth textures are bound even before their first shadow pass.
@@ -99,6 +104,7 @@ export class LocalShadow {
     // the placeholder at its real size before any shader can sample it.
     renderer.domElement.addEventListener('webglcontextlost',()=>{
       for(const target of targets)target.dispose()
+      for(const view of this.station)view.reset()
       this.disc.reset()
     })
     renderer.domElement.addEventListener('webglcontextrestored',initialize)
@@ -200,14 +206,17 @@ export class LocalShadow {
       shader.defines={...shader.defines}
       prepare.call(m,shader,renderer)
       if(layer==='suit')shader.defines!.EVA_RECEIVER=1
+      shader.defines!.LOCAL_TILES=tiles
+      shader.defines!.FINE_SHADOWS=this.limited?'false':'true'
+      shader.defines!.LOCAL_STEP=tileStep.toFixed(2)
       shader.defines!.WORK_SAMPLES=workSamples
       Object.assign(shader.uniforms,{
         uEarthGain:this.earthGain,uEarthLight:{value:this.lighting},
         uStationLight:this.bounced.map,uProbeOrigin:{value:gridOrigin},uProbeScale:{value:gridScale},
         uWorkPower:this.work.power,uWorkDepth:this.work.depth,uWorkOrigin:this.work.origins,uWorkBasis:this.work.bases,
         uWorkDiscs:this.work.discs,uWorkCenter:this.work.center,uWorkParts:this.work.parts,uWorkCount:this.work.count,
-        uLocalAmount:this.amount,uLocalFromEye:this.station.fromEye,uLocalCenter:this.station.blendCenter,
-        uLocalDepth:{value:this.station.target.depthTexture},
+        uLocalAmount:this.amount,uLocalFromEye:this.near.fromEye,uLocalCenter:this.near.center,
+        uLocalDepth:{value:this.station[0].target.depthTexture},
         uWalkerAmount:this.walkerAmount,uWalkerFromEye:this.walker.fromEye,
         uSuitSlope:this.slope,
         uWalkerDepth:{value:this.walker.target.depthTexture},
@@ -251,22 +260,38 @@ export class LocalShadow {
   reset(){
     this.amount.value=this.walkerAmount.value=0
     this.lampShadow.value=false
-    this.station.reset()
+    for(const view of this.station)view.reset()
+  }
+  // A shutter or an array can move on every frame. Spread the three maps
+  // over as many frames, unless one is missing or lags behind its blend.
+  private due(center:Vector3,light:Vector3,changed:boolean){
+    const {stale,station}=this
+    if(changed)stale.fill(true)
+    const lag=station.map(view=>view.lag(center,light))
+    const due=lag.map(value=>value>1.6)
+    if(!due.includes(true)){
+      const next=lag.findIndex((value,i)=>value>1||stale[i])
+      if(next>=0)due[next]=true
+    }
+    return due
   }
   private draw(lens:Camera,target:ShadowView['target']){
     this.renderer.setRenderTarget(target)
     this.renderer.clear(false,true,false)
     this.renderer.render(this.scene,lens)
   }
-  update(camera:Camera,sun:DirectionalLight,active:boolean,avatar:boolean,riding=false,focus?:Vector3){
+  update(camera:Camera,sun:DirectionalLight,active:boolean,avatar:boolean,riding=false,focus?:Vector3,detailed=true){
     if(!active){this.reset();return}
     const {renderer,scene,station,walker,assembly,crew,lamp}=this
     const center=focus??camera.position
     forward.copy(sun.position).normalize()
     this.amount.value=MathUtils.smoothstep(sun.intensity,.018,.107)
-    this.walkerAmount.value=avatar||focus?this.amount.value:0
-    this.lampShadow.value=lamp.intensity>0
-    const refresh=this.amount.value>0&&(sun.shadow.needsUpdate||station.moved(center,forward))
+    this.walkerAmount.value=detailed&&(avatar||focus)?this.amount.value:0
+    this.lampShadow.value=detailed&&lamp.intensity>0
+    // Without sunlight the maps may be out of date by the next sunrise.
+    if(!this.amount.value)this.stale.fill(true)
+    const due=this.amount.value?this.due(center,forward,sun.shadow.needsUpdate):[]
+    const refresh=due.includes(true)
     if(refresh||this.walkerAmount.value||this.lampShadow.value){
       const oldTarget=renderer.getRenderTarget(),oldOverride=scene.overrideMaterial
       const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel()
@@ -277,9 +302,12 @@ export class LocalShadow {
         for(const {mesh} of this.custom)mesh.material=mesh.customDepthMaterial!
         if(refresh){
           crew.visible=false
-          station.project(center,forward)
-          for(const pose of this.moving)pose.captureLocal(station)
-          this.draw(station.lens,station.target)
+          for(const [i,view] of station.entries())if(due[i]){
+            view.project(center,forward)
+            for(const pose of this.moving)pose.captureLocal(view,i)
+            this.draw(view.lens,view.bind())
+            this.stale[i]=false
+          }
           crew.visible=true
         }
         if(this.walkerAmount.value){
@@ -317,11 +345,15 @@ export class LocalShadow {
         scene.overrideMaterial=oldOverride
       }
     }
-    if(this.amount.value)station.follow(center)
+    if(this.amount.value)for(const view of station)view.follow(center)
     this.view(camera)
   }
   view(camera:Camera){
-    this.station.view(camera)
+    for(const [i,view] of this.station.entries()){
+      view.view(camera)
+      this.near.fromEye.value[i].copy(view.fromEye.value)
+      this.near.center.value[i].copy(view.blendCenter.value)
+    }
     this.walker.view(camera)
     this.lampEye.value.multiplyMatrices(this.lampWorld,camera.matrixWorld)
   }
