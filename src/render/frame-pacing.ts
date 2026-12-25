@@ -226,7 +226,9 @@ export class FramePacing {
       this.hold=known?.hold??9
       this.strikes=known?.strikes??0
       this.peak=0
-      if(this.cadence>1)this.retry=Math.min(300,12*2**this.strikes)
+      // A place that has never had to give up the faster rate is another
+      // view altogether. Try it there after a few seconds, not a dozen.
+      if(this.cadence>1)this.retry=this.strikes?Math.min(300,12*2**this.strikes):3
       this.heldUntil=known?this.clock+Math.max(30,this.hold):-Infinity
       this.clear()
       this.steady=this.marginal=this.eased=0
@@ -235,10 +237,12 @@ export class FramePacing {
     }
     // A single arrival can install several meshes and compile their
     // programs on successive frames. Start a fresh sample at each
-    // installation, without suspending adaptation during downloads.
+    // installation, without suspending adaptation during downloads. What
+    // earlier samples showed still stands: a room that streams a fitting
+    // every second would otherwise never count two good ones in a row.
     if(sceneBytes!==this.sceneBytes){
       this.sceneBytes=sceneBytes
-      this.reset()
+      this.clear()
       return
     }
     if(!(dt>0&&dt<.5)){this.reset();return}
@@ -316,7 +320,13 @@ export class FramePacing {
       // A small reading proves the frame fits the shorter interval. A
       // larger one proves nothing, so try the faster rate now and then.
       const proven=timed&&load<.42*faster
-      const room=late<.02&&work<.5*faster&&(proven||this.sinceSlower>this.retry&&(!timed||this.peak<.75*faster))
+      // Drawing half as often, a GPU slows its clock and the same view
+      // reads twice as long: 7 ms at sixty frames a second became 17 ms
+      // at thirty. Only a reading beyond that rules the faster rate out.
+      // With the resolution left to this class the limit stays low: the
+      // size has grown to fill the slower interval, and would not fit.
+      const heavy=(this.adaptive?.75:1.5)*faster
+      const room=late<.02&&work<.5*faster&&(proven||this.sinceSlower>this.retry&&(!timed||this.peak<heavy))
       if(room){
         if(++this.relaxed>=2&&this.sinceSlower>Math.min(this.retry,3)){
           this.relaxed=this.strained=0
