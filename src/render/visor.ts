@@ -1,6 +1,6 @@
 import {
-  Color,CubeCamera,HalfFloatType,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,PerspectiveCamera,
-  UnsignedByteType,Vector3,WebGLCoordinateSystem,WebGLCubeRenderTarget,
+  Color,CubeCamera,DepthTexture,HalfFloatType,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,PerspectiveCamera,
+  UnsignedByteType,UnsignedIntType,Vector3,WebGLCoordinateSystem,WebGLCubeRenderTarget,WebGLRenderTarget,
   type Camera,type WebGLRenderer,
 } from 'three'
 import type {Spacewalker} from '../crew/emu'
@@ -28,11 +28,24 @@ export class Visor {
   private filling=0
   private shown=1
 
-  constructor(private body:Spacewalker,private exterior:Exterior,renderer:WebGLRenderer,limited:boolean){
-    this.target=new WebGLCubeRenderTarget(limited?144:256,{
+  // The GPU builds a pipeline for every program the first time it draws
+  // into a target of a new format, and a face of a plain cube is one: the
+  // whole station's worth at once, over a second with the figure already
+  // on screen. Draw each face into a small target of exactly the main
+  // view's format and sample count instead, where those pipelines already
+  // exist, and copy the result across.
+  private stage?:WebGLRenderTarget
+  constructor(private body:Spacewalker,private exterior:Exterior,renderer:WebGLRenderer,limited:boolean,samples?:number){
+    const size=limited?144:256
+    this.target=new WebGLCubeRenderTarget(size,{
       type:renderer.extensions.has('EXT_color_buffer_float')?HalfFloatType:UnsignedByteType,
       minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter,generateMipmaps:true,
     })
+    if(samples!==undefined&&renderer.extensions.has('EXT_color_buffer_float')){
+      this.stage=new WebGLRenderTarget(size,size,{type:HalfFloatType,depthTexture:new DepthTexture(size,size,UnsignedIntType),samples})
+      // Nothing is drawn into the cube itself any more. Create it now.
+      renderer.initRenderTarget(this.target)
+    }
     this.target.texture.name='EVVA surroundings'
     // Project from inside the clear bubble, beyond its own rim but close
     // enough to see the hands and chest unit in the lower half.
@@ -57,6 +70,23 @@ export class Visor {
   }
 
   reset(){this.last=-Infinity;this.age=0;this.filling=0}
+  private handle(renderer:WebGLRenderer){
+    return (renderer.properties.get(this.target.texture) as {__webglTexture?:WebGLTexture}).__webglTexture
+  }
+  private transfer(renderer:WebGLRenderer,face:number,filter:boolean){
+    const gl=renderer.getContext() as WebGL2RenderingContext,stage=this.stage!
+    const from=(renderer.properties.get(stage) as {__webglFramebuffer?:WebGLFramebuffer}).__webglFramebuffer
+    // A restored context has forgotten the cube.
+    if(!this.handle(renderer))renderer.initRenderTarget(this.target)
+    const cube=this.handle(renderer)
+    if(!from||!cube)return
+    // The stage was resolved when its draw ended.
+    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER,from)
+    renderer.state.bindTexture(gl.TEXTURE_CUBE_MAP,cube)
+    gl.copyTexSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+face,0,0,0,0,0,stage.width,stage.height)
+    if(filter)gl.generateMipmap(gl.TEXTURE_CUBE_MAP)
+    renderer.state.unbindTexture()
+  }
 
   update(renderer:WebGLRenderer,camera:Camera,now:number,fast:boolean,force=false){
     const {body,cube,exterior,target}=this
@@ -123,9 +153,16 @@ export class Visor {
         const lens=cube.children[index] as PerspectiveCamera
         this.stamps[index].copy(at)
         exterior.nearby.view(lens)
-        renderer.setRenderTarget(target,index)
-        renderer.clear()
-        renderer.render(exterior.scene,lens)
+        if(this.stage){
+          renderer.setRenderTarget(this.stage)
+          renderer.clear()
+          renderer.render(exterior.scene,lens)
+          this.transfer(renderer,index,i===count-1)
+        }else{
+          renderer.setRenderTarget(target,index)
+          renderer.clear()
+          renderer.render(exterior.scene,lens)
+        }
         this.age++
       }
     }finally{

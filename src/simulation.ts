@@ -7,6 +7,7 @@ import {orbitNear} from './render/orbit-depth'
 import {SunGlare} from './render/sun-glare'
 import {Optics} from './render/optics'
 import {FramePacing} from './render/frame-pacing'
+import {recallPlaces,storePlaces,type Places} from './render/pacing-memory'
 import {GpuClock} from './render/gpu-clock'
 import {cacheUniformArrays} from './render/uniform-cache'
 import {hurryUploads,installUploads,pendingMaps,stageTexture} from './render/staged-upload'
@@ -116,7 +117,10 @@ export class Simulation {
     this.exterior.filtering.apply(filtering,this.renderer)
     this.exterior.mobileMaps?.select(this.graphics.values.detail===0)
     if(resize)this.resize()
-    else this.pacing.restart()
+    else{
+      this.keepPacing()
+      this.pacing.restart()
+    }
     if(this.interior.fittings&&(enhanced!==this.optics.active||this.interior.lighting.panels.active!==(lighting===2)))
       void this.prepareCabin()
   }
@@ -207,10 +211,16 @@ export class Simulation {
     // Starting at the top made the first seconds of every visit drop
     // frames until the resolution had come down.
     this.automaticScale=this.limited?.94:1.2
+    this.pacing.adaptive=!this.graphics.values.resolution
     this.resize()
     window.addEventListener('resize',this.resize)
-    window.addEventListener('pagehide',()=>this.downlink.disconnect())
+    window.addEventListener('pagehide',()=>{
+      this.downlink.disconnect()
+      this.keepPacing()
+    })
     document.addEventListener('visibilitychange',()=>{
+      // A phone rarely reports that a page is going away. This it does.
+      if(document.hidden)this.keepPacing()
       this.last=0
       this.audio.mix()
     })
@@ -350,7 +360,7 @@ export class Simulation {
   private async prepareSuit(){
     const {scene,nearby}=this.exterior
     const walker=await this.suit.pressure().catch(()=>undefined)
-    if(walker?.visor)this.reflection??=new Visor(walker,this.exterior,this.renderer,this.limited)
+    if(walker?.visor)this.reflection??=new Visor(walker,this.exterior,this.renderer,this.limited,this.optics.active?this.optics.sampleCount:undefined)
     await this.warmExterior(nearby.crew)
     await this.pipelines.prepare(nearby.crew,scene,this.optics.active?this.optics.sampleCount:'canvas',false)
   }
@@ -496,8 +506,30 @@ export class Simulation {
       this.graphics.values.windows||windowView?this.setupWindows():undefined])
   }
   resize=()=>{
+    this.keepPacing()
     this.pacing.restart()
     this.applySize()
+  }
+  // What each place could hold is kept between visits as a number of
+  // pixels, under the settings it was learned with. A returning visitor
+  // then enters a heavy room at the size it held, before any late frame.
+  private pacingKey=''
+  private viewArea=1
+  private keepPacing(){
+    if(!this.pacingKey)return
+    const places:Places={}
+    for(const [place,scale] of Object.entries(this.pacing.remembered()))places[place]=Math.round(scale*scale*this.viewArea)
+    storePlaces(this.pacingKey,places)
+    this.pacingKey=''
+  }
+  private recallPacing(){
+    this.pacingKey=this.quality+' '+JSON.stringify(this.graphics.values)
+    const places:Places={}
+    for(const [place,pixels] of Object.entries(recallPlaces(this.pacingKey))){
+      const scale=Math.round(Math.sqrt(pixels/this.viewArea)*100)/100
+      if(scale<this.automaticLimit-.015)places[place]=scale
+    }
+    this.pacing.recall(places)
   }
   private applySize(){
     // Automatic resolution changes also invalidate the cached cabin.
@@ -505,6 +537,7 @@ export class Simulation {
     const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
     const {scale,automaticLimit}=this.graphics.size(w,h,devicePixelRatio,this.automaticScale)
     this.automaticLimit=automaticLimit
+    this.viewArea=w*h
     this.renderScale=scale
     this.display.resize(this.renderer,w,h,scale,this.graphics.values.resolution?scale:automaticLimit)
     this.camera.aspect=w/h
@@ -519,6 +552,7 @@ export class Simulation {
     // A quiet cabin draws only now and then. Keep what the last movement
     // showed: short bursts of motion would otherwise never fill a sample.
     if(this.resting)return
+    if(!this.pacingKey)this.recallPacing()
     const resident=this.mode==='inside'?this.cabinStream.bytes+(this.interior.fittings?.bytes??0):0
     // The cost of a frame belongs to the place it shows.
     const place=this.mode==='inside'?this.pilot.room.id:this.mode
@@ -1231,7 +1265,7 @@ export class Simulation {
     if(!inside){
       this.space.render(frame,camera,now,false,this.capture?'photo':'live')
       if(walker?.visor){
-        this.reflection??=new Visor(walker,exterior,renderer,this.limited)
+        this.reflection??=new Visor(walker,exterior,renderer,this.limited,this.optics.active?this.optics.sampleCount:undefined)
         this.reflection.update(renderer,camera,now,lighting===0,this.capture)
       }
       if(enhanced)this.optics.begin(camera,false)

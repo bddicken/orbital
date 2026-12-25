@@ -327,3 +327,54 @@ test('starting to move on a fast display falls to the even half rate within half
   view.run(20)
   assert.equal(view.pacing.cadence,2)
 })
+
+test('a fast display begins at the even half rate and earns the full rate',()=>{
+  // Eleven milliseconds a frame never fits 120 Hz. Beginning at half rate,
+  // no frame of the first seconds is uneven.
+  const heavy=session({hz:120,gpu:pixels(10)})
+  const first=heavy.run(3)
+  assert.equal(heavy.pacing.cadence,2)
+  assert.equal(first.steps,2)
+  assert.ok(first.even>.98,String(first.even))
+  // A view with room is at every refresh within four seconds.
+  const light=session({hz:120,gpu:pixels(2.4)})
+  light.run(4)
+  assert.equal(light.pacing.cadence,1)
+  // A resolution the viewer fixed keeps the full rate from the start.
+  const fixed=session({hz:120,gpu:()=>3,adaptive:false,scale:.81})
+  fixed.run(1)
+  assert.equal(fixed.pacing.cadence,1)
+})
+
+test('what an earlier visit learned about a place is used on arrival and can be outgrown',()=>{
+  const first=new FramePacing()
+  let scale=1.2
+  const play=(pacing:FramePacing,frames:number,interval:(i:number)=>number,place:string)=>{
+    const changes:number[]=[]
+    for(let i=0;i<frames;i++){
+      const next=pacing.sample(interval(i),scale,1.56,0,undefined,undefined,place)
+      if(next!==undefined)changes.push(scale=next)
+    }
+    return changes
+  }
+  play(first,600,()=>1/60,'zarya')
+  play(first,240,i=>i%2?1/30:1/60,'harmony')
+  const held=scale
+  const learned=first.remembered()
+  assert.deepEqual(learned,{harmony:held})
+  // The next visit begins in the light room, then enters the heavy one.
+  const second=new FramePacing()
+  second.recall(learned)
+  scale=1.2
+  play(second,600,()=>1/60,'zarya')
+  assert.ok(scale>held)
+  assert.deepEqual(play(second,1,()=>1/60,'harmony'),[held])
+  assert.deepEqual(second.remembered(),{harmony:held})
+  // With room to spare this time, it climbs and the old limit is dropped.
+  play(second,6000,()=>1/60,'harmony')
+  assert.ok(scale>held)
+  assert.deepEqual(second.remembered(),{})
+  // Recalling again never replaces what this visit has shown.
+  second.recall({harmony:.7,zarya:.7})
+  assert.deepEqual(second.remembered(),{})
+})
