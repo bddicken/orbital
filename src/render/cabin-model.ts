@@ -64,7 +64,28 @@ const decoder={
     })
   },
 }
-const full=new GLTFLoader().setMeshoptDecoder(decoder)
+const full=new GLTFLoader().setMeshoptDecoder(decoder).register(parser=>({
+  name:'CabinParts',
+  async beforeRoot(){
+    const {json}=parser,nodes:number[]=json.scenes[json.scene??0].nodes??[]
+    if(nodes.length<20||!nodes.some(i=>json.nodes[i].extras?.id))return
+    // Request all compressed views together to send only one copy of
+    // the packed GLB. Assemble the cached parts over short tasks instead
+    // of resolving thousands of mesh dependencies in a single turn.
+    const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
+    await pause()
+    await parser.getDependencies('bufferView')
+    await pause()
+    let start=performance.now()
+    for(const index of nodes){
+      await parser.getDependency('node',index)
+      if(performance.now()-start>2.5){
+        await pause()
+        start=performance.now()
+      }
+    }
+  },
+}))
 // The first visit mounts the moving parts independently of the static
 // cabin. On return only the root with the room ID needs its meshes.
 // Filter before loading dependencies so the decoder skips the rest.
