@@ -8,9 +8,10 @@ const full:Bounds={left:-1.02,right:1.02,bottom:-1.02,top:1.02}
 // The two bores in Kibo's outboard bulkhead, in the plane of the end wall.
 const {kibo}=modules
 const ports=[-1,1].map(s=>kibo.world(s*kibo.radius/2,.756,kibo.length/2))
+const padding=.045,deckOpening=.44
 const decks=(['destiny','zvezda','nauka'] as const).map(id=>{
   const room=modules[id],deck=deckWindows[id]!,height=deck.height??room.radius
-  return {id,normal:room.up,radius:deck.radius,mouth:room.world(0,-height,deck.offset),
+  return {id,normal:room.up,radius:deck.radius,depth:deck.depth,mouth:room.world(0,-height,deck.offset),
     glass:room.world(0,-height-deck.depth,deck.offset)}
 })
 // Bound the actual inner glass, including the reflective area inside
@@ -21,7 +22,7 @@ const dome=windowsOf('cupola').map(p=>({
   normal:p.outward.applyQuaternion(modules.cupola.rotation),
   halfWidth:Math.max(p.top,p.bottom)*.5,halfHeight:p.height*.5,
 }))
-const side=new Vector3(),up=new Vector3()
+const side=new Vector3(),up=new Vector3(),toEye=new Vector3()
 // A plane clips a convex polygon into at most one extra vertex.
 // Two buffers allow every hatch to reuse the same scratch space.
 const polygon=()=>Array.from({length:10},()=>new Vector4())
@@ -92,7 +93,7 @@ export class Sightlines {
     else up.set(0,0,1)
     side.crossVectors(up,normal).normalize()
     up.crossVectors(normal,side)
-    const r=halfWidth+.045,h=halfHeight+.045
+    const r=halfWidth+padding,h=halfHeight+padding
     for(let i=0;i<4;i++){
       const s=i===1||i===2?r:-r,t=i<2?-h:h
       one[i].set(center.x+side.x*s+up.x*t,center.y+side.y*s+up.y*t,center.z+side.z*s+up.z*t,1)
@@ -159,10 +160,19 @@ export class Sightlines {
     if(airlock)for(const p of poiskPorts)this.include('poisk',this.through(airlock,p.center,p.normal,.212))
     const lab=this.areas.get('kibo')
     if(lab)for(const p of ports)this.include('kibo',this.through(lab,p,kibo.axis,.25))
-    for(const {id,normal,mouth,glass,radius} of decks){
+    for(const {id,normal,mouth,glass,radius,depth} of decks){
       const area=this.areas.get(id)
       if(!area)continue
-      const near=this.through(area,mouth,normal,.44)
+      // At an oblique angle the screen rectangles can overlap even
+      // when the well hides the pane. Project the glass onto the mouth
+      // from the eye, keeping the same clearance as through() on both.
+      const eye=toEye.subVectors(camera.position,mouth),height=eye.dot(normal)
+      if(height>padding){
+        const {across,axis}=modules[id]
+        const lateral=Math.max(Math.abs(eye.dot(across)),Math.abs(eye.dot(axis)))
+        if(lateral*depth>(deckOpening+padding)*(height+depth)+(radius+padding)*height)continue
+      }
+      const near=this.through(area,mouth,normal,deckOpening)
       if(near)this.include(id,this.through(near,glass,normal,radius))
     }
     return this.visible
