@@ -903,8 +903,8 @@ export class Simulation {
     controls.afterFrame()
     this.suit.update(pose.outside&&pose.hands>0,camera,pilot,now,dt,pose.hands)
     exterior.details(camera.position)
-    exterior.nearby.update(camera,exterior.sun,this.shown.lighting>0,
-      pose.hands>.5&&this.suit.showHands&&!this.suit.focus,false,this.suit.focus)
+    exterior.nearby.update(camera,exterior.sun,true,
+      pose.hands>.5&&this.suit.showHands&&!this.suit.focus,false,this.suit.focus,this.shown.lighting>0)
     // In the opening both worlds share the same depth buffer. The near
     // lip, the far lip, and the flaps occlude one another from either side.
     const enhanced=this.optics.active
@@ -1287,9 +1287,9 @@ export class Simulation {
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
     if(!inside)exterior.details(camera.position)
     const {lighting,detail}=this.shown
-    exterior.nearby.update(camera,exterior.sun,lighting>0&&(eva||
-      mode==='orbit'&&!this.overview.following&&camera.position.length()<70),
-      eva&&!walker&&this.suit.showHands&&!this.suit.focus,eva&&!!pilot.ride,this.suit.focus)
+    exterior.nearby.update(camera,exterior.sun,eva||
+      mode==='orbit'&&!this.overview.following&&camera.position.length()<70,
+      eva&&!walker&&this.suit.showHands&&!this.suit.focus,eva&&!!pilot.ride,this.suit.focus,lighting>0)
     this.space.clear=!!pilot.tracking?.pass.clear
     const room=inside?pilot.room:modules.unity
     if(inside&&!this.waiting){
