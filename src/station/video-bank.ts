@@ -148,7 +148,8 @@ function createMonitor(index:number,limited:boolean,samples:number){
   plane.userData.monitor=index
   plane.name='Robotics monitor '+(index+1)
   let prior=-1,mag=-1,selected=false
-  const record={plane,camera,target,refresh:-Infinity,when:-Infinity,visible:false,index,select,timecode}
+  const record={plane,camera,target,refresh:-Infinity,when:-Infinity,visible:false,
+    sweep:undefined as number|undefined,index,select,timecode}
   function timecode(frame:OrbitFrame){
     const {when}=frame
     recorded(mat,frame)
@@ -188,8 +189,8 @@ const mount=(node:Mesh,at:XYZ,normal:XYZ,up:XYZ)=>{
 
 // A brief glance can use a recent frame. Bound its age on both clocks
 // so repeated turns and large changes in orbital time still refresh it.
-export function recentVideo(now:number,refresh:number,when:number,recorded:number){
-  return now-refresh<10000&&Math.abs(when-recorded)<30000
+export function recentVideo(now:number,refresh:number,when:number,recorded:number,sweep?:number){
+  return sweep!==undefined&&now-sweep<1300&&now-refresh<10000&&Math.abs(when-recorded)<30000
 }
 
 export class VideoBank{
@@ -249,14 +250,19 @@ export class VideoBank{
   }
   // Each selected feed can update with the simulation paused. Stagger
   // the three draws, and drop work for off-camera and distant monitors.
-  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,frame:OrbitFrame,now:number,fast:boolean,oldest=Infinity,reuse=false){
+  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,frame:OrbitFrame,now:number,fast:boolean,oldest=Infinity,turning=false){
     let next:typeof this.records[number]|undefined
     const delay=(this.limited||fast)?2060:668
     for(const m of this.records){
-      if(!m?.visible)continue
+      if(!m)continue
+      // Seeing another instrument as we turn does not mean that the
+      // operator has been watching this particular feed.
+      if(m.visible&&turning)m.sweep??=now
+      else m.sweep=undefined
+      if(!m.visible)continue
       m.visible=false
       if(now-m.refresh<delay||Math.abs(m.when-frame.when)<280)continue
-      if(reuse&&recentVideo(now,m.refresh,frame.when,m.when))continue
+      if(recentVideo(now,m.refresh,frame.when,m.when,m.sweep))continue
       if(!next||next.refresh>m.refresh)next=m
     }
     if(!next||next.refresh>oldest)return false

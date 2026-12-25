@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Mesh,MeshBasicMaterial,PerspectiveCamera,PlaneGeometry} from 'three'
+import {Mesh,MeshBasicMaterial,PerspectiveCamera,PlaneGeometry,Vector3} from 'three'
 import {Hull} from '../src/flight/collision'
+import {modules} from '../src/station/layout'
 import {ScreenView} from '../src/station/screen-view'
 
 function setup(){
@@ -60,4 +61,27 @@ test('a solid rack can stop a distant camera feed while a visible corner or glas
   rack.material.transparent=false
   camera.position.z=-.6
   assert.ok(showing(1700))
+})
+
+test('a screen must clear both rims of an open hatch, including a tilted corner',()=>{
+  const {camera,panel,view}=setup()
+  const hatch={...modules.unity.openings[0].connection,
+    a:new Vector3(0,0,-.8),b:new Vector3(0,0,-1.6),direction:new Vector3(0,0,-1),radius:.45}
+  const showing=(x:number)=>{
+    panel.position.x=x
+    panel.updateMatrixWorld()
+    return view.visible(panel,camera.position,undefined,0,hatch)
+  }
+  assert.ok(showing(.79)) // the centre misses but a corner is visible
+  assert.ok(!showing(1)) // behind the far rim
+  hatch.a.x=-.8
+  assert.ok(!showing(0)) // behind the near rim
+  hatch.a.x=0
+  panel.rotation.z=Math.PI/2
+  assert.ok(!showing(.79))
+  assert.ok(showing(.72))
+  camera.position.z=-1.1
+  camera.updateMatrixWorld()
+  view.update(camera)
+  assert.ok(showing(.88)) // already past the first rim
 })

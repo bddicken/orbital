@@ -24,7 +24,7 @@ import type {Track} from '../ui/track'
 import type {Space} from '../render/space'
 import type {Exterior} from './exterior'
 import type {Hull} from '../flight/collision'
-import type {RoomId,XYZ} from './layout'
+import type {Room,RoomId,XYZ} from './layout'
 
 export interface ConsoleLocation {
   at:XYZ
@@ -194,8 +194,9 @@ export class Workstations {
     this.meter.changed(panel,id)
     return displayNames[id]
   }
-  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,camera:PerspectiveCamera,frame:OrbitFrame,now:number,fast=false,turning=false,hull?:Hull){
-    let active=false,live=false,routed=false
+  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,camera:PerspectiveCamera,frame:OrbitFrame,now:number,
+    observer:Room,hull:Hull|undefined,fast=false,turning=false){
+    let active=false,live=false
     this.animated=this.videoVisible=false
     this.showing.clear()
     this.view.update(camera)
@@ -205,10 +206,12 @@ export class Workstations {
       coord.setFromMatrixPosition(panel.matrixWorld)
       eye.subVectors(camera.position,coord)
       if(eye.lengthSq()>44||eye.dot(coord.set(0,0,1).transformDirection(panel.matrixWorld))<0)continue
-      if(!this.view.visible(panel,camera.position,hull,now))continue
+      const room=panel.userData.room
+      const hatch=room===observer.id?undefined:observer.openings.find(o=>o.destination.id===room)?.connection
+      if(!this.view.visible(panel,camera.position,hull,now,hatch))continue
       this.showing.add(panel)
       if(panel.userData.monitor!==undefined){
-        routed=this.videoVisible=true
+        this.videoVisible=true
         this.video.show(panel.userData.monitor)
         continue
       }
@@ -233,15 +236,14 @@ export class Workstations {
     // A small monitor can trigger a full station shadow pass. If a
     // camera image is already available, keep it during a quick sweep.
     // New feeds, a change of source or zoom and the viewfinder stay live.
-    if(turning&&(live||routed))this.sweep??=now
+    if(turning&&live)this.sweep??=now
     else this.sweep=undefined
-    const reuse=this.sweep!==undefined&&now-this.sweep<1300
-    const fresh=reuse&&recentVideo(now,this.lastRefresh,frame.when,this.lastTime)
+    const fresh=recentVideo(now,this.lastRefresh,frame.when,this.lastTime,this.sweep)
     const feed=live&&!fresh&&now-this.lastRefresh>=(this.limited||slow?2100:575)&&
       Math.abs(frame.when-this.lastTime)>=480?this.lastRefresh:Infinity
     const finder=this.viewfinder
     const cameraDue=finder&&this.showing.has(finder.screen)?finder.due(exterior,frame,now,slow):Infinity
-    const video=this.video.update(renderer,exterior,sky,frame,now,slow,Math.min(feed,cameraDue),reuse)
+    const video=this.video.update(renderer,exterior,sky,frame,now,slow,Math.min(feed,cameraDue),turning)
     const capture=!video&&finder&&cameraDue<Infinity&&cameraDue<=feed
     if(capture)finder.update(renderer,exterior,sky,frame,now)
     if(active)this.panels.update(frame,now)

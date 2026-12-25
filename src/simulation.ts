@@ -1068,7 +1068,7 @@ export class Simulation {
     if(inside&&!region){
       this.interior.fittings?.update(observer.id,camera.position,now,cabinDetail[detail],this.automaticScale)
       this.interior.workstations?.update(renderer,exterior,this.space,camera,frame,now,
-        detail===0,this.refresh.turning(now),pilot.fixtures.get(observer.id))
+        observer,pilot.fixtures.get(observer.id),detail===0,this.refresh.turning(now))
     }
     // Keep all canvas draws together. The HDR cabin and its filters use
     // offscreen targets and can finish before drawing the view outside.
