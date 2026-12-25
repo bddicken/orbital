@@ -6,7 +6,7 @@ import {
   ChevronRight,Wind,Gauge,Joystick,Ellipsis,CircleQuestionMark,Crosshair,MapPinned,
   Satellite,Route,RefreshCw,MousePointer2,Radio,Plus,Minus,SquareDashedMousePointer,
   MoveHorizontal,RotateCw,Timer,Check,Expand,Move,Mouse,MousePointerClick,Search,ChevronLeft,PersonStanding,CloudOff,List,Waypoints,PanelsTopLeft,Headphones,SwitchCamera,ArrowLeft,ArrowRight,Footprints,PanelTop,
-  Aperture,type IconNode,
+  Aperture,Sparkles,BookOpen,CircleCheck,type IconNode,
 } from 'lucide'
 
 const Helmet:IconNode=[
@@ -19,7 +19,7 @@ const Level:IconNode=[
   ['circle',{cx:12,cy:12,r:9.4}],['circle',{cx:12,cy:12,r:1.7}],
   ['path',{d:'M5.6 12h3.6m5.6 0h3.6M12 5.6v1.6'}],
 ]
-const symbols={Aperture,Level,Orbit,Menu,VolumeX,Volume2,Maximize,Minimize,Compass,SlidersHorizontal,Box,Helmet,
+const symbols={Sparkles,BookOpen,CircleCheck,Aperture,Level,Orbit,Menu,VolumeX,Volume2,Maximize,Minimize,Compass,SlidersHorizontal,Box,Helmet,
   Clock3,RotateCcw,MapPin,DoorOpen,Map,Keyboard,Info,Moon,Globe2,Pause,Play,Scan,Camera,Eye,
   EyeOff,X,Sunset,Sunrise,Sun,Cloud,ArrowUp,ArrowDown,ChevronDown,ChevronUp,Focus,
   Navigation,Cable,Move3D,CircleDot,Hand,Flashlight,Lightbulb,ArrowUpRight,ArrowDownRight,

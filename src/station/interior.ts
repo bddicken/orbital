@@ -114,6 +114,7 @@ export class Interior {
   private resting=new Map<RoomId,{group:Group;solids:Mesh[]}>()
   private storage=new Map<RoomId,number>()
   cost(id:RoomId){return this.storage.get(id)??0}
+  get lightVolumes(){return this.volumes}
   // Keep open doors, workstations, lamp registrations and their state.
   // The static surfaces, close-up equipment and collision index are
   // the large resources that can be released between visits.

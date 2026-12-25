@@ -1,0 +1,113 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {existsSync} from 'node:fs'
+import {Mesh,Vector3} from 'three'
+import {cabinAssets} from './cabin-assets'
+import {Hull} from '../src/flight/collision'
+import {cabins,modules,type RoomId} from '../src/station/layout'
+import {exhibits,moduleText} from '../src/discovery/catalog'
+import {eggs,festive} from '../src/discovery/eggs'
+import {contains,exhibitAt,outline,vantage} from '../src/discovery/finder'
+import {DiscoveryLog,eggTotal} from '../src/discovery/log'
+import {opening,place,ranks} from '../src/discovery/chess'
+
+const assets=cabinAssets(new URL('../public/interior/',import.meta.url))
+const hulls=new Map<RoomId,Hull>()
+async function hullOf(id:RoomId){
+  const known=hulls.get(id)
+  if(known)return known
+  const model=await assets.room(id),room=modules[id],solids:Mesh[]=[]
+  model.position.copy(room.center)
+  model.quaternion.copy(room.rotation)
+  model.updateMatrixWorld(true)
+  model.traverse(o=>{
+    if(o instanceof Mesh&&!['lamp','growLight','screen','print'].includes(o.material.name))solids.push(o)
+  })
+  const hull=new Hull()
+  await hull.prepare(solids)
+  hulls.set(id,hull)
+  return hull
+}
+
+test('every entry has a unique id, a readable length and a source',()=>{
+  const all=[...exhibits,...eggs]
+  assert.ok(exhibits.length>=50)
+  assert.equal(new Set(all.map(e=>e.id)).size,all.length)
+  for(const {id,name,text,source} of all){
+    const words=text.split(/\s+/).length
+    assert.ok(words>=28&&words<=70,id+' has '+words+' words')
+    assert.ok(name.split(' ').length<=2,name)
+    assert.match(source[1],/^https?:\/\//,id)
+    assert.match(text,/[.”]$/,id)
+  }
+  for(const {id} of cabins)assert.ok(moduleText[id].text.length>60,id)
+})
+
+test('each indoor exhibit can be seen from a clear place in its module',async()=>{
+  const missing:string[]=[]
+  for(const exhibit of exhibits)for(const zone of exhibit.zones??[]){
+    assert.ok(zone.min.every((v,i)=>v<zone.max[i]),exhibit.id)
+    const hull=await hullOf(zone.room)
+    const view=vantage(exhibit,hull,zone)
+    if(!view){missing.push(exhibit.id+' in '+zone.room);continue}
+    const contact=hull.contact(view.eye,new Vector3(0,0,-1).applyQuaternion(view.attitude),5)!
+    assert.equal(exhibitAt(modules[zone.room],contact.point)?.exhibit.id,exhibit.id)
+    assert.ok(!hull.near(view.eye,.22),exhibit.id+' puts the visitor in a wall')
+  }
+  assert.deepEqual(missing,[])
+})
+
+test('the smallest matching box wins and the outline sits on the rack',async()=>{
+  const room=modules.destiny
+  const atom=room.world(1.1,-.3,1.6),express=room.world(1.1,.6,1.6)
+  assert.equal(exhibitAt(room,atom)?.exhibit.id,'cold-atom')
+  assert.equal(exhibitAt(room,express)?.exhibit.id,'express')
+  assert.equal(exhibitAt(room,room.world(0,0,0)),undefined)
+  const zone=exhibits.find(e=>e.id==='glovebox')!.zones![0]
+  const hull=await hullOf('destiny')
+  const corners=outline(room,zone,[],hull).map(c=>room.local(c))
+  for(const c of corners){
+    // On the face of the rack, not at the edge of the reach of its gloves.
+    assert.ok(c.x<-.75&&c.x>-1.35,String(c.x))
+    assert.ok(contains(zone,c))
+  }
+})
+
+test('the log survives a reload and ignores ids it does not know',()=>{
+  const data=new Map<string,string>()
+  const storage={getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>void data.set(k,v)}
+  const log=new DiscoveryLog(storage)
+  assert.ok(log.add('gorilla'))
+  assert.ok(!log.add('gorilla'))
+  assert.ok(!log.add('module/kibo'))
+  assert.ok(log.add('stockings'))
+  assert.ok(log.add('glovebox'))
+  const again=new DiscoveryLog(storage)
+  assert.equal(again.read,1)
+  // The seasonal extra does not count toward the set.
+  assert.equal(again.found,1)
+  assert.equal(eggTotal,eggs.length-1)
+  data.set('orbital.discoveries.1','{broken')
+  assert.equal(new DiscoveryLog(storage).read,0)
+})
+
+test('the stockings hang only around the turn of the year',()=>{
+  for(const [day,on] of [['2026-12-14',false],['2026-12-15',true],['2026-12-25',true],['2027-01-06',true],['2027-01-07',false],['2026-07-04',false]] as const)
+    assert.equal(festive(Date.parse(day+'T12:00:00Z')),on,day)
+})
+
+test('all props are bundled and the replayed chess moves are legal squares',()=>{
+  for(const egg of eggs)if(egg.model!=='water')
+    assert.ok(existsSync(new URL('../public/interior/keepsakes/'+egg.model+'.glb',import.meta.url)),egg.model)
+  const board=new Map(ranks.map(man=>[man.square,man.kind]))
+  assert.equal(board.size,32)
+  opening.forEach(([san,from,to],i)=>{
+    const piece=board.get(from)
+    assert.ok(piece,san)
+    assert.equal(piece![0],i%2?'b':'w',san)
+    assert.ok(!board.has(to),san)
+    board.delete(from)
+    board.set(to,piece!)
+  })
+  assert.deepEqual(place('a1').map(v=>Math.sign(v)),[-1,1])
+})

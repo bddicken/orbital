@@ -4,9 +4,10 @@ import {icon} from './icons'
 import {station,type Explorer} from './destinations'
 import {head,help,menu} from './panels'
 import {graphicsPanel} from './graphics'
+import {guide} from './guide'
 import type {Simulation} from '../simulation'
 
-export type Panel='help'|'about'|'station'|'time'|'track'|'power'|'menu'|'shutters'|'graphics'
+export type Panel='help'|'about'|'station'|'time'|'track'|'power'|'menu'|'shutters'|'graphics'|'guide'
 
 function about(sim:Simulation){
   const source=(text:string,url:string)=>`<a href="${url}" target="_blank" rel="noreferrer">${text} ${icon('ArrowUpRight',13)}</a>`
@@ -63,6 +64,7 @@ export function content(panel:Panel,sim:Simulation,explorer:Explorer){
     case 'shutters':return shutterPanel()
     case 'time':return time()
     case 'track':return track()
+    case 'guide':return guide(sim)
     case 'power':return head('Systems')+power()
     case 'help':return help(sim)
     case 'about':return about(sim)

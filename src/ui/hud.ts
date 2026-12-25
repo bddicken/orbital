@@ -16,11 +16,12 @@ import {GraphicsPanel} from './graphics'
 import {ObservationPanel,mapPoint} from './observation-panel'
 import {clock,coords,label,speed,Track} from './track'
 import {el,icon,keys,type Glyph} from './icons'
+import {FactSheet} from './fact-sheet'
 
 const shortcut:Record<string,string>={
   Digit1:'mode-orbit',Digit2:'mode-inside',Digit3:'mode-eva',Digit4:'perspective',KeyM:'station',KeyG:'track',KeyJ:'observe',KeyU:'power',KeyN:'clouds',
   Comma:'menu',KeyH:'hide',KeyK:'pause',KeyR:'reset',KeyP:'picture',KeyV:'audio',KeyL:'lamp',KeyZ:'level',
-  KeyY:'shutters',KeyF:'interact',KeyT:'clip',KeyB:'lock',KeyI:'about',KeyO:'time',Slash:'help',F1:'help',
+  KeyY:'shutters',KeyF:'interact',KeyT:'clip',KeyB:'lock',KeyI:'inspect',KeyO:'time',Slash:'help',F1:'help',
 }
 const text=(id:string,value:string)=>{
   const node=el(id)
@@ -42,6 +43,7 @@ export class Hud {
   private prefs:Preferences
   private tuning?:GraphicsPanel
   private observer:ObservationPanel
+  private facts:FactSheet
   private active?:Panel
   private explorer:Explorer={tab:'rooms',glide:false}
   private fromMenu?:string
@@ -77,6 +79,7 @@ export class Hud {
     this.graphics()
     this.track=sim.track
     this.observer=new ObservationPanel(sim,()=>this.close(),()=>this.open('track'))
+    this.facts=new FactSheet(sim,message=>this.notify(message,4200))
     sim.announcements=(s)=>this.notify(s)
     sim.updated=t=>{
       this.tuning?.frame(t)
@@ -140,6 +143,7 @@ export class Hud {
     if(!document.body.classList.contains('ready'))return
     if(code==='Escape'){
       if(this.active)this.close()
+      else if(this.facts.close()){/* One thing at a time. */}
       else if(this.sim.passage)this.sim.skipPassage()
       else if(this.dismissed)this.dismiss()
       else if(this.sim.mode==='orbit'&&(this.sim.overview.site||this.sim.inspected))this.sim.reset()
@@ -152,7 +156,7 @@ export class Hud {
       const earth=this.active==='station'&&this.explorer.tab==='earth'
       if(action===this.active||action==='observe'&&earth)this.close()
       else if(action==='observe')this.run(action)
-      else if(['station','track','about','help','time','power','menu'].includes(action))this.open(action as Panel)
+      else if(['station','track','help','time','power','menu'].includes(action))this.open(action as Panel)
       else if(action.startsWith('mode-')||action==='perspective'){this.close();this.run(action)}
       return
     }
@@ -182,6 +186,10 @@ export class Hud {
       if(toggle)return
     }
     if(d.action)this.run(d.action)
+    else if(d.visit){
+      this.close()
+      void sim.discovery.visit(d.visit).then(()=>this.facts.show(d.visit!))
+    }
     else if(d.systems){
       powerDiagram(sim,d.systems==='modules')
       if(event.detail===0)el('module-toggle').focus()
@@ -238,7 +246,7 @@ export class Hud {
         break
       case 'close':this.close();break
       case 'back':this.open('menu');break
-      case 'graphics':case 'menu':case 'station':case 'help':case 'track':case 'time':case 'about':case 'power':this.open(action);break
+      case 'graphics':case 'menu':case 'station':case 'help':case 'track':case 'time':case 'about':case 'power':case 'guide':this.open(action);break
       case 'observe':this.open('station','earth');break
       case 'park':case 'track-sun':
         sim.exterior.radiators.auto=action==='track-sun'
@@ -266,6 +274,8 @@ export class Hud {
         actionButton('direct').setAttribute('aria-pressed',String(!this.explorer.glide))
         break
       case 'interact':sim.interact();break
+      case 'inspect':this.facts.toggle();break
+      case 'close-fact':this.facts.close();break
       case 'enter-focus':{
         const room=sim.overview.site?.component.room
         if(room&&sim.mode==='orbit')void sim.go(room)
@@ -337,6 +347,7 @@ export class Hud {
 
   private enter(){
     const sim=this.sim
+    this.facts.close()
     for(const button of document.querySelectorAll<HTMLButtonElement>('.modes button'))
       button.setAttribute('aria-pressed',String(keyName(button.dataset.action!)===sim.mode))
     const eva=sim.mode==='eva'
@@ -361,7 +372,8 @@ export class Hud {
     const hints=sim.mode==='orbit'
       ?[['Drag','Orbit'],[zoom,'Zoom'],[select,'Inspect']]
       :this.coarse?[['Drag','Look'],['Twist','Roll']]:[['W A S D','Move'],['Drag','Look']]
-    if(sim.mode==='inside')hints.push([select,'Hatches'])
+    if(sim.mode==='inside')hints.push([select,this.coarse?'Explore':'Hatches'])
+    if(!this.coarse&&sim.mode!=='orbit')hints.push(['I','Info'])
     if(eva){
       if(this.coarse)hints.push([select,'Handrails'])
       else hints.push(['Q E','Roll'],['T','Tether'])
@@ -391,6 +403,7 @@ export class Hud {
     else if(prior==='menu')this.fromMenu=panel
     this.active=panel
     this.explorer.tab=tab
+    this.facts.close()
     const box=el('panel')
     el('shade').hidden=box.hidden=false
     const floating=panel==='menu'||panel==='time'||panel==='shutters'||panel==='graphics'
@@ -639,6 +652,7 @@ export class Hud {
   }
   private update(now:number){
     this.pointMarker(now)
+    this.facts.update(now,this.dismissed||!!this.active)
     if(this.revealAt!==undefined){
       // A cold shader compile can consume the whole transition. Only
       // fade for the time left once the first new frame is on screen.

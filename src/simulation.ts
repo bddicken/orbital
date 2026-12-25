@@ -31,11 +31,12 @@ import {offsetForShip,type Ship} from './station/visitors'
 import {Geography} from './ui/geography'
 import {Track} from './ui/track'
 import {Workstations} from './station/workstations'
+import {Discovery,type Sight} from './discovery/discovery'
 
 export type Destination='orbit'|'aurora'|RoomId|'eva'|`eva/${Sortie|'arm'}`|`window/${WindowId}`
 export type {Quality} from './render/graphics'
 type Stop={pilot:ReturnType<Pilot['park']>,camera?:ReturnType<Avatar['camera']['framing']>}
-const direction=new Vector3()
+const direction=new Vector3(),point=new Vector3()
 const cutKibo=[new Plane(new Vector3(0,0,-1),-13.48)]
 const cutNauka=[new Plane(new Vector3(-1,0,0),-25.389)]
 const cutDeck=[new Plane(new Vector3(0,-1,0),-7.28)]
@@ -61,6 +62,7 @@ export class Simulation {
   private windowRect=new Vector4()
   private priorScissor=new Vector4()
   readonly suit:Suit
+  readonly discovery:Discovery
   private reflection?:Visor
   private sunGlare=new SunGlare()
   readonly armRide:ArmRide
@@ -96,6 +98,7 @@ export class Simulation {
   announcements:(message:string)=>void=()=>{}
   updated:(now:number)=>void=()=>{}
   onEnter:()=>void=()=>{}
+  onInspect:(sight:Sight)=>void=()=>{}
   onResize:()=>void=()=>{}
   private snap=true
   private last=0
@@ -149,6 +152,7 @@ export class Simulation {
       (this.limited?43:105)*1048576)
     this.pilot.waitForCabin=id=>this.cabinStream.waiting(id)
     this.suit=new Suit(this.exterior)
+    this.discovery=new Discovery(this)
     this.automaticScale=this.limited?.94:1.48
     this.resize()
     window.addEventListener('resize',this.resize)
@@ -517,6 +521,11 @@ export class Simulation {
     this.overview.inspect(at,new Vector3(...offsetForShip(ship,this.frame.sun.x)))
     this.snap=true
   }
+  /** Bring something small that floats near the station into view. */
+  approach(at:Vector3,range:number){
+    this.inspected=undefined
+    this.overview.inspect(at,point.subVectors(this.camera.position,at).setLength(range))
+  }
   private visitShip(ship:Ship){
     const axis=new Vector3(...ship.axis)
     const eye=this.camera.position
@@ -596,6 +605,8 @@ export class Simulation {
   private target(ray:Vector3,onScreen:boolean){
     const {pilot:p,camera}=this
     const aim=onScreen?this.avatar.sight(camera.position,ray,p):ray
+    const prop=p.ride?undefined:this.discovery.within(p.position,aim)
+    if(prop)return prop
     if(this.mode==='inside'){
       const id=p.room.id,hull=p.fixtures.get(id)
       const displays=this.interior.workstations
@@ -646,22 +657,25 @@ export class Simulation {
         return {label:'Enter Poisk',perform:()=>this.go('poisk')}
     }
   }
-  private point(x:number,y:number){
+  sightline(x:number,y:number){
     return direction.set(2*x/innerWidth-1,1-2*y/innerHeight,.5).unproject(this.camera).sub(this.camera.position).normalize()
   }
   private hover(){
     const {pilot,controls}=this
     let interactive=false
     if(controls.hovering&&controls.enabled&&!pilot.tracking&&!pilot.traveling&&!this.waiting&&!this.passage){
-      const look=this.point(controls.cursor.x,controls.cursor.y)
+      const look=this.sightline(controls.cursor.x,controls.cursor.y)
       interactive=this.mode==='orbit'?!!pilot.hull.contact(this.camera.position,look):!!this.target(look,true)
+      interactive||=!!this.discovery.sight
     }
     this.canvas.classList.toggle('interactive',interactive)
   }
   private tap(x:number,y:number){
     if(this.waiting||this.passage)return
     const {camera,pilot}=this
-    const look=this.point(x,y)
+    const look=this.sightline(x,y)
+    const sight=this.discovery.resolve(look)
+    if(sight?.keepsake&&this.mode!=='inside'){this.discovery.touch(sight.keepsake);return}
     if(this.mode==='orbit'){
       this.inspected=undefined
       const hit=pilot.hull.contact(camera.position,look)
@@ -670,7 +684,11 @@ export class Simulation {
         this.overview.focus(site,camera)
       }
       else if(!this.overview.following)this.overview.home(this.frame)
-    }else if(!pilot.tracking&&!pilot.traveling)void this.target(look,true)?.perform()
+    }else if(!pilot.tracking&&!pilot.traveling){
+      const target=this.target(look,true)
+      if(target)void target.perform()
+      else if(sight)this.onInspect(sight)
+    }
   }
   attach(){
     if(this.mode!=='eva'||this.passage)return
@@ -782,6 +800,7 @@ export class Simulation {
     controls.afterFrame()
     camera.updateMatrixWorld()
     this.hover()
+    this.discovery.update(now)
     const walker=eva&&this.avatar.active?this.avatar.outside:undefined
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
     if(!inside)exterior.details(camera.position)

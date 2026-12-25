@@ -44,6 +44,8 @@ export function layout(){
     </header>
     <div id="reticle"></div>
     <div id="focus-mark" hidden></div>
+    <svg id="sight-frame" aria-hidden="true"><path/></svg>
+    <div id="sight" hidden><i></i><span></span><kbd>I</kbd></div>
     <button id="focus-label" data-action="reset" title="Overview" hidden><span></span>${icon('X',15)}</button>
     <div id="hint"></div>
     <div class="touch-walk glass">
@@ -54,6 +56,7 @@ export function layout(){
     </div>
     <div id="action-box">
       <button id="context" data-action="interact" hidden></button>
+      <button id="read-more" data-action="inspect" hidden>${icon('Info',17)}<span></span></button>
       <button id="step-inside" data-action="enter-focus" hidden>${icon('DoorOpen',17)} Inside</button>
     </div>
     <div class="footer">
@@ -101,6 +104,7 @@ export function layout(){
   <button id="reveal" data-action="hide" aria-label="Show controls" title="Show (H)">${icon('Eye')}</button>
   <div id="veil"></div><div class="small-loading" role="status"><span></span>Loading view</div>
   <div id="notice" role="status"></div>
+  <aside id="fact" aria-labelledby="fact-title" hidden></aside>
   <div id="shade" hidden></div>
   <div id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden></div>`
 }

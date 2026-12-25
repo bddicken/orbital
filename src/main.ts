@@ -6,6 +6,7 @@ import './ui/panels.css'
 import './ui/destinations.css'
 import './ui/observation.css'
 import './ui/power.css'
+import './ui/discovery.css'
 
 async function start(){
   const sim=new Simulation(el('flight'))

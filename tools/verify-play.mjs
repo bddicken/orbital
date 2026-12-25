@@ -259,6 +259,33 @@ for(const target of targets){
       await check(name==='observe'?'station':name)
       await panel('close')
     }
+    phase='discoveries'
+    await command('menu')
+    await panel('guide')
+    await check('guide')
+    assert.ok(await page.locator('.entries [data-visit]').count()>=50)
+    assert.equal(await page.locator('.hunt [data-visit]').count(),0)
+    await click('[data-visit="glovebox"]')
+    await wait(()=>document.getElementById('fact-title')?.textContent==='Science glovebox')
+    assert.equal(await page.locator('body').getAttribute('data-mode'),'inside')
+    await click('#fact [data-action="close-fact"]')
+    await wait(()=>document.getElementById('fact').hidden)
+    const center=[viewport.width/2,viewport.height/2]
+    if(touch){
+      await wait(()=>!document.getElementById('read-more').hidden)
+      await body('inside')
+      await command('inspect')
+    }else{
+      // The label follows the pointer, and I opens and closes the card.
+      await page.mouse.move(...center)
+      await wait(()=>!document.getElementById('sight').hidden)
+      await page.keyboard.press('KeyI')
+    }
+    await wait(()=>document.getElementById('fact-title')?.textContent==='Science glovebox'&&!document.getElementById('fact').hidden)
+    if(touch)await click('#fact [data-action="close-fact"]')
+    else await page.keyboard.press('KeyI')
+    await wait(()=>document.getElementById('fact').hidden)
+    assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('orbital.discoveries.1')).includes('glovebox')))
     phase='clean view'
     await command('menu')
     await panel('hide')

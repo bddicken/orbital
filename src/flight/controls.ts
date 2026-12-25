@@ -125,6 +125,11 @@ export class Controls {
       this.points.delete(e.pointerId)
       if(touch.role==='stick')this.release()
       if(this.points.size===0)canvas.classList.remove('dragging')
+      if(e.type==='pointerup'&&e.pointerType==='mouse'){
+        // The pointer is still there after a click or a drag.
+        this.hovering=true
+        this.cursor.set(e.clientX,e.clientY)
+      }
       if(touch.role!=='stick')this.pair()
       if(!touch.moved&&e.type==='pointerup'&&e.button===0&&this.enabled)this.onTap(e.clientX,e.clientY)
     }

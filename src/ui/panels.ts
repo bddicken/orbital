@@ -35,9 +35,10 @@ export function menu(sim:Simulation){
       ${toggle('assist','Movement assist',sim.pilot.assist)}
     </div>
     <div class="quick links">
+      ${button('guide','BookOpen','Guide','Guide',dialog)}
       ${button('power','Satellite','Systems','Systems (U)',dialog)}
       ${button('help','CircleQuestionMark','Controls','Controls (?)',dialog)}
-      ${button('about','Info','About','About (I)',dialog)}
+      ${button('about','Info','About','About',dialog)}
     </div>
     <button class="sr" data-action="close">Close menu</button>`
 }
@@ -60,6 +61,11 @@ export function help(sim:Simulation){
       ${sim.mode==='orbit'?note('Movement',base):note('Orbit',orbit)}
       ${note('Camera',camera)}
       ${note('Free drift','Turn off movement assist in the menu to keep floating when you let go.'+(touch?' A brake button replaces Level.':''))}`,touch)}
+    ${section('Discoveries','BookOpen',`
+      ${note('Info',touch?'Tap an object to read about it. The info button names whatever is in the middle of the view.':
+        'Point at an object. If a label appears, press I or click to read about it. Press I in an empty spot to read about the module.')}
+      ${note('Guide','Open it from the menu to see what you have found and jump to anything on the list.')}
+      ${note('Easter eggs','A few odd things are hidden on board and outside. Every one has a true story behind it.')}`)}
     ${section('Inside','Box',`
       ${note('Hatches',point+' an opening to glide through it. In the station map, select Glide to follow a route through several modules.')}
       ${note('Harmony',point+' a crew door to open it, the opening to float inside, or the frame to close it.')}
@@ -102,7 +108,7 @@ export function help(sim:Simulation){
         ${binding('Tether','T')}
         ${binding('Lights','L')}
         ${binding('Clouds','N')}
-        ${binding('About','I')}
+        ${binding('Info','I')}
         ${binding('Controls','?')}
         ${binding('Cancel','Esc')}
       </div></div>`,!touch)}

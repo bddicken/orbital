@@ -68,7 +68,7 @@ vec4 roomIrradiance(vec3 p,vec3 n,vec4 transmission,vec4 block){
 
 // Keep punctual and rectangular highlights. The moving solar beam already
 // has its own geometric shadow pass, so preserve its diffuse component too.
-const lights=ShaderChunk.lights_fragment_begin
+export const fieldLights=ShaderChunk.lights_fragment_begin
   .replace('#if ( NUM_SPOT_LIGHTS > 0 )',`
     vec3 beforeSun=reflectedLight.directDiffuse;
     #if ( NUM_SPOT_LIGHTS > 0 )`)
@@ -113,7 +113,7 @@ export class OccupantLight {
           vProbePoint=(modelMatrix*vec4(transformed,1.)).xyz;
         `)
       shader.fragmentShader=(skin?'#define CREW_SKIN\n':'')+uniforms+shader.fragmentShader
-        .replace('#include <lights_fragment_begin>',lights)
+        .replace('#include <lights_fragment_begin>',fieldLights)
         .replace('#include <lights_fragment_end>',`
           #include <lights_fragment_end>
           vec3 roomNormal=${optic?'ocularNormal':'normal'}*mat3(viewMatrix);
