@@ -73,6 +73,33 @@ test('integer mouse coordinates and uneven event delivery still give a steady tu
   assert.ok(Math.sqrt(error/samples)<.03)
 })
 
+test('fine mouse movements stay smooth on a 120 Hz display and reverse promptly',()=>{
+  const motion=new LookMotion(),view=new Quaternion(),origin=view.clone()
+  // One second at 220 whole pixels per second, then reverse direction.
+  // The 125 Hz mouse has a slightly different clock from the display.
+  const step=1000/120,rate=.22*.0031
+  let next=1002,prior=0,pixels=0,variance=0,count=0,reversed=Infinity
+  for(let i=1;i<=180;i++){
+    const now=1000+i*step,cutoff=now-[2,3,4,3,2,1][i%6]
+    let at=0
+    while(next<=cutoff){
+      pixels=Math.round(.22*(1000-Math.abs(2000-next)))
+      at=next
+      next+=1000/125
+    }
+    const before=view.clone()
+    motion.follow(view,aim(pixels*.0031),step*.001,now,{lookTime:at,priorLookTime:prior})
+    if(at)prior=at
+    if(i>30&&i<120){
+      variance+=(before.angleTo(view)/(rate*step)-1)**2
+      count++
+    }
+    if(i>120&&view.angleTo(origin)<before.angleTo(origin))reversed=Math.min(reversed,now-2000)
+  }
+  assert.ok(Math.sqrt(variance/count)<.025)
+  assert.ok(reversed<=50)
+})
+
 test('new drags, keyboard motion and long input gaps take effect immediately',()=>{
   const motion=new LookMotion(),view=new Quaternion()
   const first=(at:number,prior:number)=>{
