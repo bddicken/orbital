@@ -331,6 +331,50 @@ const scripts={
     ['glide to harmony',async()=>{await __p.cross('harmony')}],
     ['look in harmony',async()=>{await __p.fly(4000,__p.turn(1.9))}],
   ],
+  // Things a first visit rarely reaches: night, the aurora, a visiting
+  // ship, the arm, the airlock, a tracked pass and a change of preset.
+  extras:[
+    ['night side',async()=>{
+      // Half an orbit on from the default start puts the station in eclipse.
+      const now=sim.time.read()
+      const dusk=sim.orbit.crossing(now,false)??now+46*60000
+      sim.time.seek(dusk+8*60000,1)
+      await sim.go('orbit')
+      await __p.fly(5000,__p.turn(.7))
+    }],
+    ['aurora',async()=>{await sim.go('aurora');await __p.fly(6000,__p.turn(.5))}],
+    ['inspect a ship',async()=>{
+      await sim.inspect({id:'dragon',name:'Crew-13 Dragon',port:'Harmony zenith',origin:[11.669,.174,0],axis:[0,1,0],vertical:[1,0,0],tilt:0})
+      await __p.fly(4000,__p.turn(.8))
+    }],
+    ['arm ride',async()=>{await sim.go('eva/arm');await __p.fly(6000,__p.turn(.7))}],
+    ['daylight again',async()=>{
+      const now=sim.time.read()
+      sim.time.seek((sim.orbit.crossing(now,true)??now+46*60000)+6*60000,1)
+      await sim.go('crewlock')
+      await __p.fly(3000,__p.turn(1.2))
+    }],
+    ['airlock passage out',async()=>{
+      await sim.go('eva/quest',1,true)
+      await __p.until(()=>!sim.passage,90000)
+      await __p.fly(2000,__p.turn(.8))
+    }],
+    ['airlock passage in',async()=>{
+      await sim.go('crewlock',1,true)
+      await __p.until(()=>!sim.passage,90000)
+      await __p.fly(2000,__p.turn(.8))
+    }],
+    ['window nadir',async()=>{await sim.go('window/nadir');await __p.fly(5000,__p.turn(.25))}],
+    ['fast clock inside',async()=>{await sim.go('cupola');sim.time.setRate(60);await __p.fly(5000,__p.turn(.6));sim.time.setRate(1)}],
+    ['switch to low',async()=>{sim.quality='fast';await __p.fly(5000,__p.turn(1.2))}],
+    ['switch to high',async()=>{sim.quality='high';await __p.fly(5000,__p.turn(1.2))}],
+    ['switch to medium',async()=>{sim.quality='auto';await __p.fly(5000,__p.turn(1.2))}],
+    ['poisk exit',async()=>{await sim.go('poisk');await __p.fly(2500,__p.turn(1.2));await sim.go('eva/poisk');await __p.fly(4000,__p.turn(.8))}],
+    ['zoom inside',async()=>{
+      await sim.go('destiny')
+      await __p.fly(4000,(now,dt,k)=>{sim.controls.zoom+=(k<.5?-1:1)*dt*.004;sim.controls.look.x+=2;sim.controls.onActivity()})
+    }],
+  ],
   person:[
     ['enter destiny',async()=>{await sim.go('destiny');await __p.fly(2500,__p.turn(1))}],
     ['first person',async()=>{await __p.fly(4000,__p.turn(1.2))}],
