@@ -11,7 +11,7 @@ type Setting=keyof typeof names
 const descriptions:Record<Setting,string>={
   resolution:'Render scale relative to the window. Auto adapts to the frame rate.',
   aa:'Smooths stair-stepped edges. FXAA filters the image. MSAA samples geometry edges.',
-  lighting:'Controls window lighting, lamp reflections and nearby exterior lighting.',
+  lighting:'Controls window lighting, lamp reflections and nearby exterior lighting. Ultra adds soft sun shadows, mirrored surroundings and light bounced between surfaces.',
   effects:'Controls the resolution of contact shadows and the glow around bright surfaces.',
   detail:'Adjusts the distance at which cabin fittings appear. Basic also uses smaller exterior textures on phones and tablets.',
   filtering:'Sharpens station textures viewed at an angle. Auto uses each texture’s original setting.',
@@ -52,7 +52,7 @@ function label(key:Setting,value:number){
   switch(key){
     case 'resolution':return value+'%'
     case 'aa':return value===0?'Off':value===1?'FXAA':value+'× MSAA'
-    case 'lighting':return ['Basic','Balanced','Full'][value]
+    case 'lighting':return ['Basic','Balanced','Full','Ultra'][value]
     case 'effects':return ['Off','Medium','Full'][value]
     case 'detail':return ['Basic','Adaptive','Fine','Full'][value]
     case 'filtering':return value+'×'

@@ -21,6 +21,31 @@ test('graphics presets keep their original pixel budgets and lighting',()=>{
   assert.equal(g.size(2560,1440,2,1).scale,Math.sqrt(1_400_000/(2560*1440)))
 })
 
+test('Ultra spends the pixels beyond native resolution on light and never reaches a device without it',()=>{
+  const g=new Graphics(desktop)
+  g.select('ultra')
+  const high={...g.values}
+  g.select('max')
+  assert.ok(g.finest)
+  assert.deepEqual(g.values,{...high,resolution:200,lighting:3})
+  // Native on a laptop, and within the same pixel budget on a large screen.
+  assert.equal(g.size(1512,982,2,1).scale,2)
+  assert.equal(g.size(3840,2160,2,1).scale,Math.sqrt(10_000_000/(3840*2160)))
+  assert.deepEqual(g.overrides,{})
+  // The slider can add the lighting to another preset, and it is saved.
+  g.select('auto')
+  g.tune({lighting:3})
+  assert.deepEqual(g.overrides,{lighting:3})
+  for(const device of [{...desktop,limited:true},{...desktop,available:false,samples:[]}]){
+    const other=new Graphics(device)
+    other.tune({lighting:3})
+    assert.equal(other.finest,false)
+    assert.deepEqual(other.overrides,{})
+    other.select('max')
+    assert.ok(other.values.lighting<3)
+  }
+})
+
 test('tuning one option keeps the others and a preset clears every override',()=>{
   const g=new Graphics(desktop)
   g.select('ultra')

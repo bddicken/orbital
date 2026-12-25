@@ -6,9 +6,9 @@ const mode=(id:string,name:string,glyph:Glyph,num:number)=>
    title="${name} (${num})">${icon(glyph,17)}<span>${name}</span></button>`
 // Automatic resolution is the middle step. It already reaches the old fixed
 // High scale on a fast device, and backs off on a slow one.
-function graphics(id:Quality,name:string,columns:2|3|4){
+function graphics(id:Quality,name:string,columns:2|3|4|5){
   // Two pixels of space between cells keep the finer grids legible at 1×.
-  const cell=columns===2?7:columns===3?4:3
+  const cell=columns===2?7:columns===3?4:columns===4?3:2
   const step=cell+2,size=columns*step-2
   const pixels=Array.from({length:columns*columns},(_,i)=>
     `<rect x="${i%columns*step}" y="${Math.floor(i/columns)*step}" width="${cell}" height="${cell}" rx="${cell*.18}"/>`).join('')
@@ -17,7 +17,8 @@ function graphics(id:Quality,name:string,columns:2|3|4){
   </button>`
 }
 
-export function layout(){
+/** `finest` adds Ultra, for devices that can draw it. */
+export function layout(finest=false){
   return `<div id="hud">
     <div class="rim"></div>
     <header>
@@ -36,6 +37,7 @@ export function layout(){
           ${graphics('fast','Low',2)}
           ${graphics('auto','Medium',3)}
           ${graphics('ultra','High',4)}
+          ${finest?graphics('max','Ultra',5):''}
           <button type="button" data-action="graphics" title="Graphics settings" aria-label="Graphics settings"
             aria-haspopup="dialog" aria-expanded="false" aria-controls="panel">${icon('SlidersHorizontal',18)}</button>
         </div>

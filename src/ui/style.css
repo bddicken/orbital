@@ -63,7 +63,8 @@ header{top:var(--top);height:47px;align-items:center}
 .quality{display:flex;position:relative;--offset:0%}
 .quality:has([data-quality=auto][aria-pressed=true]){--offset:100%}
 .quality:has([data-quality=ultra][aria-pressed=true]){--offset:200%}
-.quality:has([data-action=graphics][aria-pressed=true]){--offset:300%}
+.quality:has([data-quality=max][aria-pressed=true]),.quality:has([data-action=graphics][aria-pressed=true]){--offset:300%}
+.quality:has([data-quality=max]):has([data-action=graphics][aria-pressed=true]){--offset:400%}
 .quality::before,.quality button{width:36px;height:36px;border-radius:22px}
 .quality::before{
   content:"";position:absolute;pointer-events:none;

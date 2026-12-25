@@ -122,6 +122,10 @@ void main(){
   vec3 dx=tangent(at,vec2(uPixel.x,0.));
   vec3 dy=tangent(at,vec2(0.,uPixel.y));
   vec3 N=normalize(cross(dx,dy));
+  #ifdef FINE_LIGHT
+    gl_FragColor=vec4(crew(at,N),z,0.,1.);
+    return;
+  #endif
   float span=clamp(.32*z,.113,.32+.023*z);
   float pixels=min(110.,span/(2.*z*uFov.y*uPixel.y));
   float bias=max(.0013,z*.00095);

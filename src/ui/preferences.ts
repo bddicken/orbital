@@ -36,7 +36,9 @@ export class Preferences {
       case 'quality':
         // The old fixed High setting falls between Medium and High.
         if(value==='high')value='auto'
-        if(!['fast','auto','ultra'].includes(String(value)))break
+        // A choice made on a desktop can reach a device without Ultra.
+        if(value==='max'&&!s.graphics.finest)value='ultra'
+        if(!['fast','auto','ultra','max'].includes(String(value)))break
         s.quality=value as Quality
         break
       case 'exposure':

@@ -28,6 +28,8 @@ import {plantMaterial} from '../render/plants'
 import {machined} from '../render/machined'
 import {coatedOptics} from '../render/coated-optics'
 import {windowsOf} from './window-layout'
+import {mirrorRoom} from '../render/room-mirror'
+import type {FineLight} from '../render/fine-light'
 import {CabinPass} from '../render/cabin-pass'
 import {CabinDepth} from '../render/cabin-depth'
 import {TextureFiltering} from '../render/graphics'
@@ -99,6 +101,8 @@ export class Interior {
   readonly inboard=new Group()
   private solids=new Map<RoomId,Mesh[]>()
   cabins=new Map<RoomId,Group>()
+  /** Set before the first cabin loads, where the device can use it. */
+  fine?:FineLight
   private lightmaps=new CabinLightmaps()
   private airflow={value:0}
   readonly depth=new CabinDepth()
@@ -279,6 +283,7 @@ export class Interior {
         }
         if(day?.glints&&material instanceof MeshStandardMaterial&&
           ['metal','anodized','machined','polymer','grip','braid','tracer'].includes(key))day.glints.apply(material)
+        if(this.fine&&!limited&&material instanceof MeshStandardMaterial&&key!=='visor'&&key!=='oil')mirrorRoom(material,this.fine)
         materials.set(variant,material)
       }
       return materials.get(variant)!

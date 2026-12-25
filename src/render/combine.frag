@@ -24,6 +24,27 @@ float cavity(){
   }
   return sum/max(.00001,weight);
 }
+#ifdef FINE_LIGHT
+uniform sampler2D uSurface,uBounce,uVeil;
+uniform vec2 uBounceSize;
+uniform int uCrewSize;
+// Join the four nearest results that lie on this surface.
+vec4 bounceAt(float z){
+  vec2 p=vUV*uBounceSize-.5,base=floor(p),f=p-base;
+  vec4 sum=vec4(0.);
+  float total=0.;
+  for(int i=0;i<4;i++){
+    vec2 corner=vec2(float(i&1),float(i>>1));
+    vec2 uv=(base+corner+.5)/uBounceSize;
+    vec2 side=mix(1.-f,f,corner);
+    float away=abs(textureLod(uSurface,uv,0.).a-z)/z;
+    float w=(side.x*side.y+.002)/(.0004+away*away);
+    sum+=w*texture2D(uBounce,uv);
+    total+=w;
+  }
+  return sum/total;
+}
+#endif
 vec3 glowAt(vec2 uv){
   vec2 d=vec2(0.,1.)/uGlowSize;
   vec3 color=.2161*texture2D(uGlow,uv).rgb;
@@ -38,9 +59,37 @@ void main(){
   #else
   vec4 scene=texture2D(uScene,vUV);
   #endif
+  #ifdef FINE_LIGHT
+  vec3 veil=texture2D(uVeil,vUV).rgb;
+  float veiling=uCabin?.085:.075;
+  if(scene.a<.001&&max(veil.r,max(veil.g,veil.b))<.002)discard;
+  #else
   if(scene.a<.001)discard;
+  #endif
   vec3 c=scene.rgb/max(.001,scene.a);
-  #ifndef NO_EFFECTS
+  #ifdef FINE_LIGHT
+  if(scene.a>=.001){
+    vec4 bounce=bounceAt(readDepth(vUV));
+    float luma=dot(c,vec3(.21,.72,.07));
+    // Radiance a white surface in open shade returns here. Dividing by it
+    // estimates the reflectance of this one.
+    float open=uCabin?.62:.27;
+    float direct=uCabin?.35*luma:.8*luma;
+    vec3 reflectance=min(c/(open+direct),vec3(.92));
+    // Direct sunlight and bright lamps are not dimmed by a nearby wall.
+    float shade=bounce.a*(uCabin?.86:.92)*(1.-smoothstep(uCabin?1.05:.42,uCabin?2.1:1.2,luma));
+    c*=1.-min(.8,shade);
+    c+=reflectance*bounce.rgb*(uCabin?.98:1.25);
+    if(uCrewSize>0)c*=1.-min(.72,cavity()*uOcclusion);
+  }
+  vec2 q=(vUV-.5)*2.;
+  c*=1.-.038*dot(q,q);
+  c=mix(c,veil,veiling);
+  if(uCabin) {
+    c=mix(vec3(dot(c,vec3(.235,.65,.115))),c,1.08);
+    c*=vec3(1.,.996,.986);
+  }
+  #elif !defined(NO_EFFECTS)
   float occlusion=cavity()*uOcclusion;
   float luma=dot(c,vec3(.21,.72,.07));
   c*=1.-min(.72,occlusion)*(1.-smoothstep(.93,1.85,luma));
@@ -57,5 +106,16 @@ void main(){
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  #ifdef FINE_LIGHT
+  // Blend premultiplied. Beyond the outline only the scattered light is
+  // left, laid over Earth and the sky like a second exposure.
+  vec3 halo=veil*veiling;
+  #ifdef TONE_MAPPING
+  halo=toneMapping(halo);
+  #endif
+  halo=linearToOutputTexel(vec4(halo,1.)).rgb*(1.-scene.a);
+  gl_FragColor.rgb=gl_FragColor.rgb*scene.a+halo;
+  gl_FragColor.a=min(1.,scene.a+dot(halo,vec3(.21,.72,.07)));
+  #endif
   gl_FragColor.rgb+=(noise-.5)/255.;
 }
