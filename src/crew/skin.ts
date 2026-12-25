@@ -1,5 +1,6 @@
+import {cabinTexture} from '../render/cabin-texture'
 import {
-  DataTexture,RepeatWrapping,TextureLoader,type MeshStandardMaterial,type Texture,
+  DataTexture,RepeatWrapping,type MeshStandardMaterial,type Texture,
 } from 'three'
 import {catchlightCount,emitterUniforms,type EyeLights} from '../render/eye-lights'
 
@@ -13,12 +14,12 @@ let requested=false
 function load(){
   if(requested||typeof document==='undefined')return
   requested=true
-  new TextureLoader().load('./models/crew/skin.webp',texture=>{
+  void cabinTexture('./models/crew/skin.webp',true).then(texture=>{
     texture.wrapS=texture.wrapT=RepeatWrapping
     texture.anisotropy=4
     texture.needsUpdate=true
     detail.value=texture
-  },undefined,()=>{requested=false})
+  },()=>{requested=false})
 }
 
 const common=`

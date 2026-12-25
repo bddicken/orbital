@@ -1,6 +1,5 @@
 import {Vector3, type PerspectiveCamera,type Scene} from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {cabinModel} from '../render/cabin-model'
 import {CrewRig} from '../crew/rig'
 import {FloatBody} from '../crew/float'
 import type {Spacewalker} from '../crew/emu'
@@ -26,8 +25,8 @@ export class Avatar {
   active=false
 
   prepare(interior:Scene){
-    return this.loading??=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('./models/crew/flight.glb').then(({scene})=>{
+    return this.loading??=cabinModel('./models/crew/flight.glb')
+      .then(scene=>{
         this.cabin=new FloatBody(new CrewRig(scene))
         scene.visible=false
         interior.add(scene)

@@ -159,6 +159,7 @@ const process=`
 `
 
 export class Furnace implements LabFeed{
+  get views(){return [{scene:this.scene,target:this.target}]}
   private scene=new Scene()
   private chamber=electrodes()
   private bead=new Mesh(new SphereGeometry(1,66,42),new MeshBasicMaterial())

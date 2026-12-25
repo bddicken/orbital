@@ -1,4 +1,4 @@
-import {Frustum,Matrix4,Box3,BufferAttribute,BufferGeometry,Mesh,SkinnedMesh,Sphere,WebGLCubeRenderTarget,Vector2,Vector3,type Camera,type Object3D,type WebGLRenderer} from 'three'
+import {Frustum,Matrix4,Box3,BufferAttribute,BufferGeometry,Mesh,SkinnedMesh,Sphere,WebGLCubeRenderTarget,Vector2,Vector3,Vector4,type Camera,type Object3D,type WebGLRenderer} from 'three'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {Repeated,reduction,type Reduction} from './repeated'
 import {inflatedResponse} from '../raster'
@@ -32,6 +32,23 @@ interface Batch {mesh:Mesh;items:Detail[];error:number;combined:boolean;matrix:M
 
 const point=new Vector3(),size=new Vector2(),bounds=new Box3()
 const frustum=new Frustum(),clip=new Matrix4()
+const crop=new Matrix4(),rect=new Vector4(),viewport=new Vector4()
+
+// The scissor rejects pixels behind cabin walls. Cull station sections and
+// instances there too, without changing the actual lens, detail or shadows.
+export function stationProjection(renderer:WebGLRenderer,camera:Camera){
+  const projection=camera.projectionMatrix
+  if(renderer.getRenderTarget()||!renderer.getScissorTest())return projection
+  const {x,y,z:w,w:h}=renderer.getScissor(rect).multiplyScalar(renderer.getPixelRatio()).round()
+  const {x:left,y:bottom,z:width,w:height}=renderer.getCurrentViewport(viewport)
+  // Match WebGL's physical pixel rectangle, with a one-pixel guard.
+  return crop.set(
+    width/(w+2),0,0,(width-2*(x-left)-w)/(w+2),
+    0,height/(h+2),0,(height-2*(y-bottom)-h)/(h+2),
+    0,0,1,0,
+    0,0,0,1,
+  ).multiply(projection)
+}
 
 // The error in the manifest is in metres. A smaller target or a wider
 // field of view can tolerate a larger deviation for the same half pixel.
@@ -211,14 +228,14 @@ export class ExteriorLevels {
     mesh.onAfterRender=()=>{g.index=full}
     this.batches.push({mesh,items,error,combined:false,matrix:new Matrix4().makeScale(0,0,0)})
   }
-  view(renderer:WebGLRenderer,camera:Camera,depth:boolean){
+  view(renderer:WebGLRenderer,camera:Camera,depth:boolean,projection=camera.projectionMatrix){
     if(!this.batches.length&&!this.singles.length&&!this.repeated.length)return
     point.setFromMatrixPosition(camera.matrixWorld)
     const fixed=camera.projectionMatrix.elements[15]===1
     const main=!depth&&!fixed&&!(renderer.getRenderTarget() instanceof WebGLCubeRenderTarget)
     const wide=main&&point.lengthSq()>70**2
     const step=pixel(renderer,camera)
-    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(projection,camera.matrixWorldInverse),
       camera.coordinateSystem,camera.reversedDepth)
     const budget=depth?(fixed?.25:.55):.5
     for(const family of this.repeated)family.view(frustum,point,step,fixed,main,budget)

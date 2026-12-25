@@ -1,12 +1,48 @@
-import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,TextureLoader,Vector3,type Texture} from 'three'
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,Vector3,type Texture} from 'three'
+import {cabinTexture} from './cabin-texture'
 import type {RoomId} from '../station/layout'
 
 const blank=new DataTexture(new Uint8Array([0]),1,1,RedFormat)
 blank.needsUpdate=true
 export type LightTexture=Texture<{width:number;height:number}>
-const loading=new TextureLoader()
-const request=(id:RoomId,compact:boolean)=>loading.loadAsync('./interior/light/'+id+(compact?'-compact.webp':'-surfaces.webp'))
-const signals=(id:RoomId,compact:boolean)=>loading.loadAsync('./interior/light/'+id+(compact?'.signals-small.webp':'.signals.webp'))
+
+interface Field {width:number;height:number;pixels:Uint8Array}
+
+async function request(id:RoomId,compact:boolean):Promise<LightTexture>{
+  const path='./interior/light/'+id+(compact?'-compact.webp':'-surfaces.webp')
+  if(compact||typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')
+    return cabinTexture(path)
+  const response=await fetch(path)
+  if(!response.ok)throw Error('Missing cabin lightmap')
+  const blob=await response.blob()
+  try{
+    const worker=new Worker(new URL('./cabin-map-worker.ts',import.meta.url),{type:'module'})
+    try{
+      const field=await new Promise<Field|null>(resolve=>{
+        worker.onerror=e=>{e.preventDefault();resolve(null)}
+        worker.onmessageerror=()=>resolve(null)
+        worker.onmessage=({data})=>resolve(data)
+        worker.postMessage(blob)
+      })
+      if(field){
+        const map=new DataTexture(field.pixels,field.width,field.height,RedFormat)
+        map.generateMipmaps=true
+        return map
+      }
+    }finally{worker.terminate()}
+  }catch{/* Some browsers restrict module workers or canvas readback. */}
+  return cabinTexture(path)
+}
+
+const signals=(id:RoomId,compact:boolean)=>cabinTexture('./interior/light/'+id+(compact?'.signals-small.webp':'.signals.webp'))
+
+// A context reset only releases the GPU handle. Eviction can release
+// the decoded image too, including late replies for an abandoned room.
+function discard(texture:Texture){
+  texture.dispose()
+  if(typeof ImageBitmap!=='undefined'&&texture.image instanceof ImageBitmap)texture.image.close()
+}
+
 export class SurfaceLight {
   indicators?:{value:Texture}
   readonly sampler:{value:Texture}={value:blank}
@@ -19,9 +55,9 @@ export class SurfaceLight {
   clear(){
     this.generation++
     this.retry=0
-    if(this.bytes)this.sampler.value.dispose()
+    if(this.bytes)discard(this.sampler.value)
     if(this.indicators&&this.indicators.value!==blank){
-      this.indicators.value.dispose()
+      discard(this.indicators.value)
       this.indicators.value=blank
     }
     this.bytes=0
@@ -57,6 +93,13 @@ export class CabinLightmaps {
     const slot=this.maps.get(id)
     if(slot)this.remove(slot)
   }
+  resetTextures(){
+    // Keep the decoded maps for re-upload when their room reappears.
+    for(const slot of this.resident){
+      slot.sampler.value.dispose()
+      if(slot.indicators?.value!==blank)slot.indicators?.value.dispose()
+    }
+  }
   private async load(slot:SurfaceLight){
     this.pending.add(slot)
     const stamp=slot.generation
@@ -67,8 +110,8 @@ export class CabinLightmaps {
         slot.indicators?this.fetchIndicators(slot.id,slot.compact).catch(()=>undefined):undefined,
       ])
       if(stamp!==slot.generation||!texture){
-        texture?.dispose()
-        local?.dispose()
+        if(texture)discard(texture)
+        if(local)discard(local)
         if(stamp===slot.generation)slot.retry=performance.now()+15000
         return
       }

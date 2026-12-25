@@ -78,8 +78,8 @@ export class Hud {
     this.track=sim.track
     this.observer=new ObservationPanel(sim,()=>this.close(),()=>this.open('track'))
     sim.announcements=(s)=>this.notify(s)
-    sim.updated=t=>{
-      this.tuning?.frame(t)
+    sim.updated=(t,drawn)=>{
+      if(drawn)this.tuning?.frame(t)
       this.update(t)
     }
     sim.onEnter=()=>this.enter()

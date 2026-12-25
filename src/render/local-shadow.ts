@@ -52,6 +52,7 @@ function silhouette(mat:Material){
 }
 
 export class LocalShadow {
+  readonly monitor={value:false}
   readonly crew=new Group()
   readonly posture=new Quaternion()
   readonly earthGain={value:1}
@@ -150,6 +151,10 @@ export class LocalShadow {
     const key=m.customProgramCacheKey()
     m.customProgramCacheKey=()=>key+' exterior shadow '+layer
     m.onBeforeCompile=(shader,renderer)=>{
+      // Three passes material.defines by reference after computing the
+      // program key. Keep receiver and hardware defines local to this
+      // shader so the next window or camera pass can reuse the same key.
+      shader.defines={...shader.defines}
       prepare.call(m,shader,renderer)
       if(layer==='suit')shader.defines!.EVA_RECEIVER=1
       shader.defines!.WORK_SAMPLES=workSamples
@@ -165,6 +170,11 @@ export class LocalShadow {
         uWalkerDepth:{value:this.walker.target.depthTexture},
         uLampFromEye:this.lampEye,uLampShadow:this.lampShadow,uLampDepth:{value:this.beam.depthTexture},
       })
+      if(layer==='station'){
+        shader.uniforms.uLinearFeed=this.monitor
+        shader.fragmentShader='uniform bool uLinearFeed;\n'+shader.fragmentShader
+          .replace('#include <tonemapping_fragment>', 'if(uLinearFeed)return;\n#include <tonemapping_fragment>')
+      }
       // Windows and array glass already resolve the full-resolution disc.
       const mirror=shader.uniforms.uEarthshine||shader.uniforms.uOrbitalDisc
       shader.fragmentShader=shader.fragmentShader

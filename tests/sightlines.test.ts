@@ -1,9 +1,76 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {PerspectiveCamera,Vector3,Vector4} from 'three'
+import {CubeCamera,Frustum,Matrix4,PerspectiveCamera,Vector3,Vector4,WebGLCoordinateSystem,WebGLCubeRenderTarget,type Camera} from 'three'
 import {cabins,deckWindows,labPitch,modules,poiskPorts} from '../src/station/layout'
 import {Sightlines} from '../src/station/sightlines'
+import {windowsOf} from '../src/station/window-layout'
 import {windows,type Viewpoint} from '../src/station/viewpoints'
+
+function volume(camera:PerspectiveCamera){
+  camera.updateMatrixWorld()
+  return new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+}
+
+test('cabin draws past two doors use the first opening and leave other cameras alone',()=>{
+  const sight=new Sightlines(),room=modules.unity
+  const door=room.openings.find(o=>o.destination===modules.destiny)!
+  const camera=new PerspectiveCamera(76,1.6,.021,200)
+  camera.position.copy(door.center).addScaledVector(door.normal,-1.2)
+  camera.up.copy(room.up)
+  camera.lookAt(door.center)
+  const main=volume(camera)
+  assert.ok(sight.update(room,camera).has('harmony'))
+  const opening=sight.section('destiny',main)
+  assert.equal(sight.section('unity',main),main)
+  assert.notEqual(opening,main)
+  assert.deepEqual(sight.section('harmony',main),opening)
+  const rim=door.connection.b.clone().addScaledVector(room.up,door.connection.radius)
+  assert.ok(opening.containsPoint(rim))
+  const side=new Vector3(.8,0,.99).unproject(camera)
+  assert.ok(main.containsPoint(side)&&!opening.containsPoint(side))
+  const shadow=camera.clone()
+  shadow.position.y+=.25
+  const other=volume(shadow)
+  assert.equal(sight.section('destiny',other),other)
+  camera.rotateY(Math.PI)
+  const behind=volume(camera)
+  sight.update(room,camera)
+  assert.equal(sight.section('destiny',behind),behind)
+})
+
+test('a moving crew member clips the main draw to the scissor for one frame',()=>{
+  const sight=new Sightlines(),room=modules.unity
+  const camera=new PerspectiveCamera(76,800/480,.021,200)
+  camera.position.copy(room.center)
+  camera.lookAt(modules.destiny.center)
+  const main=volume(camera),rect=new Vector4(200,120,200,100)
+  sight.update(room,camera)
+  sight.scissor(rect,800,480)
+  const draw=sight.section('unity',main)
+  const point=(x:number,y:number)=>new Vector3(x/400-1,y/240-1,.9).unproject(camera)
+  for(const x of [200,400])for(const y of [120,220])assert.ok(draw.containsPoint(point(x,y)))
+  assert.ok(!draw.containsPoint(point(380,231)))
+  assert.ok(!draw.containsPoint(point(186,137)))
+  const mirror=camera.clone()
+  mirror.rotateY(.001)
+  const reflected=volume(mirror)
+  assert.equal(sight.section('unity',reflected),reflected)
+  sight.update(room,camera)
+  assert.equal(sight.section('unity',main),main)
+})
+
+test('only the upward face of the Cupola reflection can see through the hatch',()=>{
+  const cube=new CubeCamera(.035,6,new WebGLCubeRenderTarget(4))
+  cube.coordinateSystem=WebGLCoordinateSystem
+  cube.updateCoordinateSystem()
+  cube.position.copy(modules.cupola.world(0,0,-.112))
+  cube.updateMatrixWorld(true)
+  const view=new Sightlines()
+  const faces=cube.children.map(eye=>[...view.update(modules.cupola,eye as Camera)])
+  assert.equal(faces.length,6)
+  assert.deepEqual(faces.filter(ids=>ids.length>1),[['cupola','tranquility']])
+  assert.equal(faces.flat().includes('leonardo'),false)
+})
 
 test('a sideways look at Saibo clips the hatches at both ends of Kibo',()=>{
   const room=modules.kibo,view=new Sightlines()
@@ -133,7 +200,43 @@ test('window presets keep their exterior view with a bounded scissor in portrait
       const area=sight.windowRect(w,h,rect)
       assert.ok(area>0&&area<=1,preset.name)
       assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.z<=w&&rect.y+rect.w<=h)
-      if(room.id==='cupola')assert.equal(area,1)
+    }
+  }
+})
+
+test('the Cupola skips Earth facing the hatch but includes all seven window rims under roll',()=>{
+  const room=modules.cupola,sight=new Sightlines(),rect=new Vector4()
+  const camera=new PerspectiveCamera(76,1,.021,800)
+  camera.position.copy(room.world(.04,.03,-.21))
+  camera.up.copy(room.up)
+  const panes=windowsOf(room.id)
+  assert.equal(panes.length,7)
+  for(const [w,h] of [[390,844],[1536,720]]){
+    camera.aspect=w/h
+    camera.updateProjectionMatrix()
+    camera.lookAt(room.start)
+    camera.updateMatrixWorld()
+    sight.update(room,camera)
+    assert.equal(sight.window,undefined)
+    for(const p of panes){
+      const side=new Vector3().crossVectors(p.outward,p.up)
+      for(let k=0;k<8;k++){
+        const a=k*Math.PI/4
+        const v=p.round?Math.sin(a):k%2?1:-1
+        const u=p.round?Math.cos(a):k%4<2?1:-1
+        const rim=p.center.clone().addScaledVector(p.up,v*p.height/2)
+          .addScaledVector(side,u*(v>0?p.top:p.bottom)/2).applyMatrix4(room.transform)
+        camera.lookAt(rim)
+        camera.rotateZ(.83*k)
+        camera.rotateY(.21)
+        camera.updateMatrixWorld()
+        sight.update(room,camera)
+        assert.equal(sight.window,'cupola')
+        assert.ok(sight.windowRect(w,h,rect)>0)
+        rim.project(camera)
+        const x=w*(1+rim.x)/2,y=h*(1+rim.y)/2
+        assert.ok(x>=rect.x&&x<=rect.x+rect.z&&y>=rect.y&&y<=rect.y+rect.w)
+      }
     }
   }
 })

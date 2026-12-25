@@ -1,4 +1,5 @@
-import {Matrix4,Vector3,Vector4,type Camera} from 'three'
+import {Frustum,Matrix4,Vector3,Vector4,type Camera} from 'three'
+import {windowsOf} from './window-layout'
 import {deckWindows,modules,poiskPorts,transitAt,tunnelOwner,type Room, type RoomId} from './layout'
 
 interface Bounds {left:number;right:number;bottom:number;top:number}
@@ -12,6 +13,14 @@ const decks=(['destiny','zvezda','nauka'] as const).map(id=>{
   return {id,normal:room.up,radius:deck.radius,mouth:room.world(0,-height,deck.offset),
     glass:room.world(0,-height-deck.depth,deck.offset)}
 })
+// Bound the actual inner glass, including the reflective area inside
+// each deep bore. The dome axis is vertical, so the projected world-up
+// in through() is parallel to each side window's height.
+const dome=windowsOf('cupola').map(p=>({
+  center:p.center.addScaledVector(p.outward,-p.depth).applyMatrix4(modules.cupola.transform),
+  normal:p.outward.applyQuaternion(modules.cupola.rotation),
+  halfWidth:Math.max(p.top,p.bottom)*.5,halfHeight:p.height*.5,
+}))
 const side=new Vector3(),up=new Vector3()
 // A plane clips a convex polygon into at most one extra vertex.
 // Two buffers allow every hatch to reuse the same scratch space.
@@ -35,14 +44,57 @@ function clip(src:Vector4[],dst:Vector4[],count:number,ax:number,ay:number,aw:nu
 // admit the entire corridor when looking sideways at a rack.
 export class Sightlines {
   private projection=new Matrix4()
-  private through(bounds:Bounds,center:Vector3,normal:Vector3,radius:number){
+  private lens=new Frustum()
+  private crop=new Matrix4()
+  private region=new Frustum()
+  private partial=false
+  private tick=0
+  private hatches=new Map<RoomId,{frame:number;volume:Frustum}>()
+  // A section behind a hatch can only appear within the near rim of
+  // the opening. Leave extra room for pressure seals and raised hardware.
+  private restrict(id:RoomId,b:Bounds){
+    const left=Math.max(-1,b.left-.09),right=Math.min(1,b.right+.09)
+    const top=Math.min(1,b.top+.09),bottom=Math.max(-1,b.bottom-.09)
+    const width=right-left,height=top-bottom
+    if(width>=2&&height>=2)return
+    let entry=this.hatches.get(id)
+    if(!entry){
+      entry={frame:0,volume:new Frustum()}
+      this.hatches.set(id,entry)
+    }
+    entry.frame=this.tick
+    this.narrow(entry.volume,left,bottom,right,top)
+  }
+  // A small scissor limits the pixel work of a moving crew member.
+  // Use the same region to skip rack vertices outside the repair area.
+  scissor(rect:Vector4,w:number,h:number){
+    this.partial=true
+    this.narrow(this.region,2*(rect.x-2)/w-1,2*(rect.y-2)/h-1,
+      2*(rect.x+rect.z+2)/w-1,2*(rect.y+rect.w+2)/h-1)
+  }
+  private narrow(volume:Frustum,left:number,bottom:number,right:number,top:number){
+    const width=right-left,height=top-bottom
+    this.crop.set(2/width,0,0,-(left+right)/width,
+      0,2/height,0,-(top+bottom)/height,0,0,1,0,0,0,0,1)
+    volume.setFromProjectionMatrix(this.crop.multiply(this.projection))
+  }
+  // Three also culls sections from the Sun, visor and window cameras.
+  // Only restrict the main view that produced the hatch rectangles.
+  section(id:RoomId,view:Frustum){
+    const entry=this.hatches.get(id)
+    const clip=this.partial?this.region:entry?.frame===this.tick?entry.volume:undefined
+    if(!clip)return view
+    for(let i=0;i<6;i++)if(!this.lens.planes[i].equals(view.planes[i]))return view
+    return clip
+  }
+  private through(bounds:Bounds,center:Vector3,normal:Vector3,halfWidth:number,halfHeight=halfWidth){
     if(Math.abs(normal.y)<.95)up.set(0,1,0)
     else up.set(0,0,1)
     side.crossVectors(up,normal).normalize()
     up.crossVectors(normal,side)
-    const r=radius+.045
+    const r=halfWidth+.045,h=halfHeight+.045
     for(let i=0;i<4;i++){
-      const s=i===1||i===2?r:-r,t=i<2?-r:r
+      const s=i===1||i===2?r:-r,t=i<2?-h:h
       one[i].set(center.x+side.x*s+up.x*t,center.y+side.y*s+up.y*t,center.z+side.z*s+up.z*t,1)
         .applyMatrix4(this.projection)
     }
@@ -67,7 +119,7 @@ export class Sightlines {
   readonly visible=new Set<RoomId>()
   private areas=new Map<RoomId,Bounds>()
   private aperture?:Bounds & {id:WindowRoom}
-  private walk(room:Room,previous:Room|undefined,area:Bounds){
+  private walk(room:Room,previous:Room|undefined,area:Bounds,entrance?:Bounds){
     this.visible.add(room.id)
     this.areas.set(room.id,area)
     for(const opening of room.openings){
@@ -76,14 +128,23 @@ export class Sightlines {
       const a=this.through(area,center,normal,connection.radius)
       if(!a)continue
       // Show the near cuff even if the far bulkhead is out of frame.
-      this.visible.add(tunnelOwner(connection).id)
+      const owner=tunnelOwner(connection)
+      this.visible.add(owner.id)
       const far=connection.from===room?connection.b:connection.a
       const b=this.through(a,far,normal,connection.radius)
-      if(b)this.walk(destination,room,b)
+      // Hardware on a second hatch may protrude ahead of the plane
+      // used for visibility. Restrict all following rooms to the first
+      // opening, including the near sleeve of its owner.
+      const aperture=entrance??(owner===destination?a:b)
+      if(aperture&&(b||owner===destination))this.restrict(destination.id,aperture)
+      if(b)this.walk(destination,room,b,aperture??undefined)
     }
   }
   update(room:Room,camera:Camera){
     this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    this.tick++
+    this.partial=false
+    this.lens.setFromProjectionMatrix(this.projection)
     this.visible.clear()
     this.areas.clear()
     const tube=transitAt(camera.position)
@@ -92,7 +153,8 @@ export class Sightlines {
       this.walk(tube.to,tube.from,full)
     }else this.walk(room,undefined,full)
     this.aperture=undefined
-    this.include('cupola',this.areas.get('cupola'))
+    const cap=this.areas.get('cupola')
+    if(cap)for(const port of dome)this.include('cupola',this.through(cap,port.center,port.normal,port.halfWidth,port.halfHeight))
     const airlock=this.areas.get('poisk')
     if(airlock)for(const p of poiskPorts)this.include('poisk',this.through(airlock,p.center,p.normal,.212))
     const lab=this.areas.get('kibo')
@@ -117,6 +179,10 @@ export class Sightlines {
     a.top=Math.max(a.top,b.top)
   }
   get window(){return this.aperture?.id}
+  get windowFraction(){
+    const a=this.aperture
+    return a?Math.min(1,(a.right-a.left)*(a.top-a.bottom)*.25):0
+  }
   // WebGLRenderer scales logical pixels by the current (fractional) DPR.
   // Round outwards and leave a margin for antialiased edges and derivatives.
   windowRect(width:number,height:number,rect:Vector4){

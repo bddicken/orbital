@@ -233,12 +233,14 @@ export class Orbit {
 export class FlightTime {
   private base=0
   private at=0
+  revision=0
   live=true
   rate=1
   read(now=Date.now()) {
     return this.live ? now : this.base+(now-this.at)*this.rate
   }
   seek(ms:number,rate=this.rate,now=Date.now()) {
+    this.revision++
     this.live=false
     this.base=ms
     this.at=now
@@ -247,5 +249,5 @@ export class FlightTime {
   setRate(speed:number,now=Date.now()) {
     this.seek(this.read(now),speed,now)
   }
-  reset() {this.live=true; this.rate=1}
+  reset() {this.revision++;this.live=true; this.rate=1}
 }

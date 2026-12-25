@@ -35,6 +35,7 @@ function stamp(){
 }
 
 export class Habitat implements LabFeed{
+  get views(){return this.tanks.map(tank=>({scene:tank.root,target:this.target}))}
   readonly label='Switch tank'
   readonly tanks:Tank[]
   private osd=stamp()

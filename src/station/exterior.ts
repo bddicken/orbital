@@ -1,18 +1,20 @@
+import {FeedTarget} from '../render/feed-target'
 import {
   DataTexture, MeshDepthMaterial, FrontSide, DirectionalLight, EquirectangularReflectionMapping, FloatType, Group,
   HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, Object3D, PMREMGenerator, RGBAFormat,
-  Scene, Vector3, WebGLRenderer, InstancedMesh, DoubleSide, AmbientLight, SpotLight, Sphere, TextureLoader, SRGBColorSpace,type Texture,
+  Scene, Vector3, WebGLRenderer, InstancedMesh, DoubleSide, AmbientLight, SpotLight, Sphere, TextureLoader, SRGBColorSpace,type Texture,type Camera,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { OrbitFrame } from '../orbit'
 import {stationSun} from '../render/solar'
 import {Hardware} from '../render/hardware'
+import {MobileMaps} from '../render/mobile-maps'
 import {TextureFiltering} from '../render/graphics'
 import {LocalShadow} from '../render/local-shadow'
 import type {Earthshine} from '../render/earthshine'
 import {lightUp} from '../render/shadow-view'
-import {castSections,ExteriorLevels} from '../render/levels'
+import {castSections,ExteriorLevels,stationProjection} from '../render/levels'
 import {PayloadDetail} from '../render/payload-detail'
 import {InstanceView} from '../render/instances'
 import {mastView} from '../render/mast'
@@ -90,10 +92,12 @@ export class Exterior {
   private hidePoisk=false
   private cupola?:Object3D
   private hideCupola=false
+  readonly mobileMaps?:MobileMaps
   private limited:boolean
   exposure=1
   constructor(renderer:WebGLRenderer,limited:boolean,earthshine:Earthshine){
     this.limited=limited
+    if(limited)this.mobileMaps=new MobileMaps(renderer)
     this.earthshine=earthshine.texture
     this.nearby=new LocalShadow(renderer,this.scene,this.body,this.lamp,limited,earthshine.light)
     this.scene.add(this.body,this.sun,this.sun.target,this.fill,this.ambient,this.lamp,this.lamp.target)
@@ -125,6 +129,7 @@ export class Exterior {
     this.markings=markings
     markings.flipY=false
     markings.colorSpace=SRGBColorSpace
+    await this.mobileMaps?.prepare([gltf,worksites],[hardware,markings])
     const anisotropy=this.limited?2:8
     const transparent=new MeshDepthMaterial({depthWrite:false,colorWrite:false})
     const prepare=(o:Object3D,solid=true)=>{
@@ -229,13 +234,24 @@ export class Exterior {
     // World matrices are current here, including the robot arm. The first
     // render can be a visor face, a depth pass or a camera on the station.
     this.scene.onBeforeRender=(renderer,scene,camera)=>{
+      this.nearby.monitor.value=renderer.getRenderTarget() instanceof FeedTarget
       if(this.station.visible){
-        if(!scene.overrideMaterial)payloads.view(renderer,camera)
-        this.levels.view(renderer,camera,!!scene.overrideMaterial)
-        instances.view(camera,!!scene.overrideMaterial)
+        const projection=stationProjection(renderer,camera)
+        if(this.closeups&&!this.nearby.monitor.value&&!scene.overrideMaterial)
+          payloads.view(renderer,camera,performance.now(),projection)
+        this.levels.view(renderer,camera,!!scene.overrideMaterial,projection)
+        instances.view(camera,!!scene.overrideMaterial,projection)
       }
       if(renderer.shadowMap.enabled&&!scene.overrideMaterial)this.nearby.track(camera,this.sun.shadow.needsUpdate)
     }
+  }
+  private closeups=true
+  // Keep resident textures while a hatch sweeps past. Let the actual
+  // window bounds select close-up imagery when the view settles.
+  window(renderer:WebGLRenderer,camera:Camera,stream:boolean){
+    this.closeups=stream
+    try{renderer.render(this.scene,camera)}
+    finally{this.closeups=true}
   }
   details(eye:Vector3){
     for(const {part,area} of this.fine)part.visible=area.distanceToPoint(eye)<(part.visible?13:11)

@@ -1,9 +1,10 @@
 import {Box3,Mesh,type BufferGeometry,type Group,type Material,type Object3D,type Vector3} from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {cabinModel} from '../render/cabin-model'
+import {geometryBuffers,releaseBuffers,retireGeometry} from '../render/cabin-buffers'
 import {modules,type RoomId} from './layout'
-import {lightCompartment} from './compartment-light'
-import {cabinSections} from '../render/cabin-sections'
+import {lightSurfaces} from './compartment-light'
+import {assembleCabin} from './cabin-stream'
+import {cabinSections,type SectionView} from '../render/cabin-sections'
 import type {Mechanism} from './mechanisms'
 import type {Quality} from '../simulation'
 
@@ -13,6 +14,7 @@ interface Bay {model:Object3D; bounds:Box3}
 interface Package {
   parent:Group
   covers:Mechanism[]
+  view?:SectionView
   root?:Group
   bays:Bay[]
   last:number
@@ -20,7 +22,6 @@ interface Package {
   requested?:Promise<void>
   used:number
 }
-const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const sizes=(q:Quality,limited:boolean)=>{
   const mb=limited?46:136
   if(q==='fast')return 0
@@ -38,9 +39,10 @@ export class CabinFittings {
   private radius=0
   private now=0
   private point?:Vector3
-  constructor(private material:Finish,private limited:boolean){}
-  register(id:RoomId,parent:Group,covers:Mechanism[]=[]){
-    this.rooms.set(id,{parent,covers,bays:[],last:0,retry:0,used:0})
+  constructor(private material:Finish,private limited:boolean,private prepare?:(group:Group,id:RoomId)=>Promise<void>,
+    private installed?:(id:RoomId)=>void,private ready?:(id:RoomId)=>boolean){}
+  register(id:RoomId,parent:Group,covers:Mechanism[]=[],view?:SectionView){
+    this.rooms.set(id,{parent,covers,view,bays:[],last:0,retry:0,used:0})
   }
   get bytes(){return this.memory}
   get loaded(){return [...this.rooms.values()].filter(r=>r.root).length}
@@ -54,7 +56,8 @@ export class CabinFittings {
   private dispose(entry:Package){
     if(!entry.root)return
     entry.root.removeFromParent()
-    entry.root.traverse(o=>{if(o instanceof Mesh&&!Array.isArray(o.material))o.geometry.dispose()})
+    entry.root.traverse(o=>{if(o instanceof Mesh&&!Array.isArray(o.material))retireGeometry(o.geometry)})
+    releaseBuffers(geometryBuffers(entry.root))
     this.memory-=entry.used
     entry.used=0
     entry.root=undefined
@@ -63,22 +66,19 @@ export class CabinFittings {
   private async fetch(id:RoomId,entry:Package){
     this.requests++
     try{
-      const {scene}=await loader.loadAsync('./interior/detail/'+id+'.glb')
-      lightCompartment(scene,entry.covers)
-      const arrays=new Set<ArrayBufferLike>()
+      const scene=await cabinModel('./interior/detail/'+id+'.glb')
+      await assembleCabin(lightSurfaces(scene,entry.covers))
       scene.traverse(o=>{
         if(!(o instanceof Mesh))return
         const key=o.material.name
         o.material=this.material(key,id,o.geometry)
         o.castShadow=!this.limited&&key!=='print'&&key!=='lamp'
         o.receiveShadow=!this.limited
-        const g=o.geometry
-        if(g.index)arrays.add(g.index.array.buffer)
-        for(const key in g.attributes)arrays.add(g.attributes[key].array.buffer)
       })
-      cabinSections(scene)
+      cabinSections(scene,entry.view)
+      await this.prepare?.(scene,id)
       entry.root=scene
-      for(const buffer of arrays)entry.used+=buffer.byteLength
+      for(const buffer of geometryBuffers(scene))entry.used+=buffer.byteLength
       this.memory+=entry.used
       if(!this.limit||this.now-entry.last>11000){
         this.dispose(entry)
@@ -90,6 +90,7 @@ export class CabinFittings {
         entry.bays.push({model:node,bounds:new Box3().setFromObject(node)})
       }
       this.cull(entry)
+      this.installed?.(id)
     }catch(error){
       if(entry.root)this.dispose(entry)
       entry.retry=performance.now()+30000
@@ -119,15 +120,24 @@ export class CabinFittings {
         this.dispose(entry)
         continue
       }
-      if(!entry.parent.visible&&id!==key)continue
+      // Give the full room its first draw before competing for the same
+      // GPU queue with close-up hardware.
+      if(this.ready&&!this.ready(key))continue
+      const hidden=!entry.parent.visible&&id!==key
+      // A turn toward a hatch should not start a burst of downloads. At
+      // full detail, use the same single request slot for nearby neighbours
+      // after visible equipment, within the existing memory budget.
+      if(hidden&&(quality!=='ultra'||this.limited||!entry.parent.parent||
+        !modules[id].openings.some(h=>h.destination.id===key&&h.center.distanceToSquared(position)<25)))continue
       const distance=Math.max(0,modules[key].distance(position))
       const cost=key===id?-1:distance
+      const rank=hidden?cost+this.radius+1:cost
       if(entry.root){
-        this.cull(entry)
+        if(!hidden)this.cull(entry)
         if(cost<this.radius)entry.last=now+(key===id?1:0)
-      }else if(!this.requests&&entry.retry<=now&&cost<this.radius+.64&&cost<priority){
+      }else if(!this.requests&&entry.retry<=now&&cost<this.radius+.64&&rank<priority){
         next=key
-        priority=cost
+        priority=rank
       }
     }
     if(this.memory>this.limit){

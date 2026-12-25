@@ -1,10 +1,10 @@
 import {
-  CubeCamera, DoubleSide, Group, Material,
+  DoubleSide, Group, Material,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Scene,
-  SRGBColorSpace, Texture, TextureLoader, Vector3, WebGLCubeRenderTarget, type Camera, type WebGLRenderer,
+  SRGBColorSpace, Texture, Vector3, type Camera, type WebGLCubeRenderTarget, type WebGLRenderer,
 } from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {cabinModel} from '../render/cabin-model'
+import {geometryBuffers,releaseBuffers,retireGeometry} from '../render/cabin-buffers'
 import {modules, type Room, type RoomId, type XYZ} from './layout'
 import type {OrbitFrame} from '../orbit'
 import {ShutterControls} from './shutter-controls'
@@ -13,6 +13,7 @@ import {pressurePivot,dogPivot} from './quest'
 import {Sightlines} from './sightlines'
 import type {Hull} from '../flight/collision'
 import type {ConsoleLocation,Workstations} from './workstations'
+import {cabinTexture} from '../render/cabin-texture'
 import {cabinMaterial,cabinMaterials,type CabinMaterials} from '../render/cabin-material'
 import {CabinReflections,instrumentGlass,siliconeOil} from '../render/cabin-reflections'
 import {DisplayGlass} from '../render/display-glass'
@@ -27,11 +28,13 @@ import {plantMaterial} from '../render/plants'
 import {machined} from '../render/machined'
 import {coatedOptics} from '../render/coated-optics'
 import {windowsOf} from './window-layout'
+import {CabinPass} from '../render/cabin-pass'
 import {CabinDepth} from '../render/cabin-depth'
 import {TextureFiltering} from '../render/graphics'
 import {cabinSections} from '../render/cabin-sections'
 
-import {lightCompartment} from './compartment-light'
+import {lightSurfaces} from './compartment-light'
+import {assembleCabin,yieldToView} from './cabin-stream'
 import {cableCarrier} from './cable-carrier'
 import {CabinMechanisms} from './mechanisms'
 import {CabinFittings,type Finish} from './fittings'
@@ -68,14 +71,25 @@ function equipment(key:string,atlas:Texture) : Material {
   material.name=key
   return material
 }
-const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-async function roomFile(id:RoomId){
-  return (await loader.loadAsync('./interior/rooms/'+id+'.glb')).scene
+// The carriage survives an unload. Its listener must retain only the
+// lighting vectors, without a reference to the room assembly context.
+function slidingLamp(position:Vector3,shift:Vector3){
+  const base=position.clone()
+  return (fraction:number)=>position.copy(base).addScaledVector(shift,fraction)
 }
+const roomFile=(id:RoomId,returning:boolean)=>cabinModel('./interior/rooms/'+id+'.glb',returning)
+interface PreparingCabin {hull?:Hull;model?:Group}
 export class Interior {
   scene=new Scene()
   workstations?:Workstations
   fittings?:CabinFittings
+  prepare?: (group:Group,source:RoomId|CrewRig)=>Promise<void>
+  invalidate?:()=>void
+  private changed=(id:RoomId)=>{
+    if(this.sightlines.visible.has(id))this.invalidate?.()
+  }
+  private preparing=new Map<RoomId,PreparingCabin>()
+  private pass!:CabinPass
   readonly mechanisms=new CabinMechanisms()
   readonly sightlines=new Sightlines()
   readonly quarters=new Quarters()
@@ -90,14 +104,25 @@ export class Interior {
   readonly depth=new CabinDepth()
   readonly filtering=new TextureFiltering()
   readonly lighting=new CabinLighting(this.scene)
-  private occupants=new WeakMap<CrewRig,OccupantLight>()
+  private occupants=new Map<CrewRig,OccupantLight>()
   private volumes=new OccupiedRooms()
-  lightPerson(rig:CrewRig,profile:Profile,room:RoomId,now:number){
+  private field(rig:CrewRig){
     let field=this.occupants.get(rig)
     if(!field){
       field=new OccupantLight(rig,this.volumes,this.lighting)
       this.occupants.set(rig,field)
     }
+    return field
+  }
+  preparePerson(rig:CrewRig){
+    // OccupantLight installs the final skin, eye and fabric shaders.
+    // Compile those versions before we expose the rig through a hatch.
+    if(this.occupants.has(rig))return
+    this.field(rig)
+    return this.prepare?.(rig.model,rig)
+  }
+  lightPerson(rig:CrewRig,profile:Profile,room:RoomId,now:number){
+    const field=this.field(rig)
     field.update(profile,room,now)
     this.lighting.occupant(profile)
     return field
@@ -123,7 +148,12 @@ export class Interior {
   // the large resources that can be released between visits.
   release(id:RoomId){
     const group=this.cabins.get(id)
-    if(!group||id==='cupola')return false
+    if(!group||id==='cupola'||this.preparing.has(id))return false
+    // A visor prewarms the other side of each open hatch. The upload
+    // queue can still be reading those vertices after the pilot has left.
+    for(const room of this.preparing.keys()){
+      if(this.needsVisor(room)&&modules[room].openings.some(h=>h.destination.id===id))return false
+    }
     this.fittings?.release(id)
     this.lightmaps.release(id)
     const model=group.children[0]
@@ -131,16 +161,18 @@ export class Interior {
     model.traverse(o=>{
       if(!(o instanceof Mesh)||Array.isArray(o.material))return
       fixed.add(o)
-      o.geometry.dispose()
+      retireGeometry(o.geometry)
     })
     const solids=this.solids.get(id)!.filter(o=>!fixed.has(o))
     model.removeFromParent()
+    releaseBuffers(geometryBuffers(model),group)
     group.visible=false
     group.removeFromParent()
     this.resting.set(id,{group,solids})
     this.solids.delete(id)
     this.cabins.delete(id)
     this.storage.delete(id)
+    this.changed(id)
     return true
   }
   constructor(environment:Texture,private loadRoom=roomFile){
@@ -155,9 +187,9 @@ export class Interior {
   }
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
-    const [gltf,atlas,surfaces]=await Promise.all([
-      loader.loadAsync('./interior/cabins.glb'),
-      new TextureLoader().loadAsync('./interior/equipment'+suffix),
+    const [shells,atlas,surfaces]=await Promise.all([
+      cabinModel('./interior/cabins.glb'),
+      cabinTexture('./interior/equipment'+suffix),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
     ])
@@ -165,7 +197,7 @@ export class Interior {
     atlas.flipY=false
     atlas.anisotropy=limited?4:8
     this.configure(atlas,surfaces,limited)
-    this.installDistant(gltf.scene)
+    this.installDistant(shells)
   }
   installDistant(geometry:Group){
     for(const node of [...geometry.children]){
@@ -188,7 +220,8 @@ export class Interior {
   }
   install(geometry:Group,atlas:Texture,surfaces?:CabinMaterials,limited=false){
     this.configure(atlas,surfaces,limited)
-    this.mount(geometry)
+    // Already resident geometry can be installed synchronously.
+    for(const _ of this.assemble(geometry)){}
   }
   configure(atlas:Texture,surfaces?:CabinMaterials,limited=false){
     this.filtering.add(atlas)
@@ -239,10 +272,12 @@ export class Interior {
       }
       return materials.get(variant)!
     }
+    this.pass=new CabinPass(atlas,this.lighting)
+    this.scene.add(this.pass.sample())
     this.finish=finish
-    this.fittings=new CabinFittings(finish,limited)
+    this.fittings=new CabinFittings(finish,limited,this.prepare,this.changed,id=>this.ready(id))
   }
-  private mount(geometry:Group){
+  private *assemble(geometry:Group){
     const {limited,finish}=this
     const moving=geometry.children.filter(o=>o.userData.motion)
     const doors=geometry.children.filter(o=>o.userData.leaf!==undefined)
@@ -255,6 +290,8 @@ export class Interior {
       const room=modules[model.userData.id as RoomId]
       const previous=this.resting.get(room.id)
       const group=previous?.group??new Group()
+      const visible=group.visible
+      group.visible=false
       group.name=room.id
       group.userData.desk=model.userData.desk
       group.position.copy(room.center)
@@ -264,8 +301,10 @@ export class Interior {
         group.children.unshift(group.children.pop()!)
         this.resting.delete(room.id)
       }
-      if(!previous)for(const part of moving)if(part.userData.owner===room.id)
+      if(!previous)for(const part of moving)if(part.userData.owner===room.id){
         this.mechanisms.mount(room.id,group,part,part.userData.motion)
+        yield
+      }
       if(room.id==='cupola'&&knob)this.shutterControls.mount(group,knob)
       if(!previous&&room.id==='harmony')this.quarters.mount(group,doors)
       if(!previous&&room.id==='crewlock'&&pressure){
@@ -285,25 +324,20 @@ export class Interior {
         }
         group.add(this.pressureDoor)
       }
-      this.cabins.set(room.id,group)
       if(model.userData.probe)this.reflections!.register(room.id)
       if(model.userData.signals)this.lightmaps.register(room.id,true)
       const names:string[]=model.userData.shutters??[]
       const parts=this.mechanisms.rooms.get(room.id)??[]
       const covers=names.map(name=>parts.find(part=>part.motion.name===name)!)
-      lightCompartment(model,covers)
-      if(!previous&&model.userData.hasDetail)this.fittings!.register(room.id,group,covers)
+      yield* lightSurfaces(model,covers,group)
       const solids:Mesh[]=previous?.solids??[]
-      this.solids.set(room.id,solids)
-      this.scene.add(group)
       if(!previous)for(const lamp of model.userData.lamps as (Parameters<CabinLighting['fixture']>[1]&{slide?:{name:string;shift:XYZ}})[]){
         const at=this.lighting.fixture(room,lamp)
         if(lamp.slide){
           const {name,shift}=lamp.slide
           const carriage=parts.find(part=>part.motion.name===name)
           if(!carriage)throw Error('Missing moving light carrier '+name)
-          const base=at.clone(),delta=new Vector3(...shift).applyQuaternion(room.rotation)
-          carriage.onLight(t=>at.copy(base).addScaledVector(delta,t))
+          carriage.onLight(slidingLamp(at,new Vector3(...shift).applyQuaternion(room.rotation)))
         }
       }
       const consoles:ConsoleLocation[]=[...model.userData.displays??[],...model.userData.work??[]]
@@ -323,30 +357,37 @@ export class Interior {
           o.material=this.faceplates.get(room.id)!
         }else o.material=material
       })
-      const buffers=new Set<ArrayBufferLike>()
       let bytes=0
       model.traverse(o=>{
         if(!(o instanceof Mesh))return
         const g=o.geometry
-        for(const key in g.attributes)buffers.add(g.attributes[key].array.buffer)
         if(g.index){
-          buffers.add(g.index.array.buffer)
           // Indirect triangle order plus a share of each BVH leaf and branch.
           bytes+=g.index.count/3*9
         }
       })
-      for(const buffer of buffers)bytes+=buffer.byteLength
-      this.storage.set(room.id,bytes)
-      cabinSections(model)
+      for(const buffer of geometryBuffers(model))bytes+=buffer.byteLength
+      // Fittings retain this callback between visits. Keep the room buffers out of its scope.
+      const throughHatch=this.sightlines.section.bind(this.sightlines,room.id)
+      cabinSections(fresh,throughHatch)
       group.updateWorldMatrix(true,true)
-      if(previous)continue
-      for(const part of parts){
-        const {carrier,behind}=part.motion
-        if(carrier)cableCarrier(group,part,carrier,parts.find(p=>p.motion.name===behind))
+      if(!previous){
+        yield
+        for(const part of parts){
+          const {carrier,behind}=part.motion
+          if(carrier)cableCarrier(group,part,carrier,parts.find(p=>p.motion.name===behind))
+        }
+        if(this.workstations)yield* this.workstations.assemble(group,consoles,model.userData.buttons,
+          model.userData.tanks,field,this.glass,this.lighting.daylight.reflections(room.id))
+        group.updateWorldMatrix(true,true)
+        if(model.userData.hasDetail)this.fittings!.register(room.id,group,covers,throughHatch)
       }
-      this.workstations?.mount(group,consoles,model.userData.buttons,model.userData.tanks,field,this.glass,
-        this.lighting.daylight.reflections(room.id))
-      group.updateWorldMatrix(true,true)
+      // Publish together. No camera or crossing can see a half-built room.
+      group.visible=visible
+      this.storage.set(room.id,bytes)
+      this.cabins.set(room.id,group)
+      this.solids.set(room.id,solids)
+      this.scene.add(group)
     }
     this.lighting.changed()
   }
@@ -356,6 +397,7 @@ export class Interior {
     this.lever.rotation.y=1.619*lever
     this.lighting.aperture=pressure*cover
     if(active){
+      for(const {model} of this.preparing.values())if(model)model.visible=false
       for(const cabin of this.distance.values())cabin.visible=false
       for(const [id,cabin] of this.cabins)cabin.visible=id==='crewlock'
     }
@@ -364,9 +406,11 @@ export class Interior {
     if(this.solids.has(id))return
     const pending=this.requesting.get(id)
     if(pending)return pending
-    const task=Promise.all([this.loadRoom(id),this.assets]).then(([geometry])=>{
+    const task=Promise.all([this.loadRoom(id,this.resting.has(id)),this.assets]).then(async([geometry])=>{
       if(!geometry.children.some(o=>o.userData.id===id))throw Error('Expected module '+id)
-      this.mount(geometry)
+      // Decode, attach hardware, and queue shaders in separate tasks.
+      if(this.prepare)await yieldToView()
+      await assembleCabin(this.assemble(geometry))
     })
     this.requesting.set(id,task)
     try{await task}
@@ -374,8 +418,32 @@ export class Interior {
   }
   async indexCabin(id:RoomId,collider:Hull){
     await this.ensure(id)
-    await collider.prepare(this.solids.get(id)!)
+    const entry:PreparingCabin={}
+    this.preparing.set(id,entry)
+    try{
+      if(this.prepare)await yieldToView()
+      await Promise.all([this.prepare?.(this.cabins.get(id)!,id),
+        collider.prepare(this.solids.get(id)!).then(()=>{entry.hull=collider})])
+    }finally{
+      entry.model?.removeFromParent()
+      this.preparing.delete(id)
+      this.changed(id)
+    }
   }
+  // A distant silhouette is too coarse inside the hatch. Only make
+  // a temporary view for a real crossing, after all surfaces are solid.
+  crossing(id:RoomId){
+    const entry=this.preparing.get(id)
+    if(!entry?.hull)return
+    if(!entry.model){
+      entry.model=this.pass.build(this.cabins.get(id)!,id)
+      this.scene.add(entry.model)
+      this.changed(id)
+    }
+    return entry.hull
+  }
+  ready(id:RoomId){return this.cabins.has(id)&&!this.preparing.has(id)}
+  needsVisor(id:RoomId){return this.faceplates.has(id)&&!this.probes.has(id)}
   // Each pair of visors shares a reflection capture of its own airlock.
   // The textured cubemap is only allocated when entering that room.
   reflect(renderer:WebGLRenderer,frame:OrbitFrame,room:Room,detailed=true,panels=detailed){
@@ -384,23 +452,22 @@ export class Interior {
     this.reflections?.select(renderer,room,performance.now())
     this.lightmaps.update(room.id,performance.now(),detailed)
     const material=this.faceplates.get(room.id)
-    if(!material||this.probes.has(room.id))return
-    const target=new WebGLCubeRenderTarget(256)
+    // A crossing can start before the final surfaces are linked. Never
+    // bake the temporary transit view into the visor's permanent reflection.
+    if(!material||!this.reflections||this.probes.has(room.id)||!this.ready(room.id))return
+    const eye=room.id==='quest'?room.world(0,.286,-.62):room.world(0,.25,.486)
+    this.update(eye,frame,performance.now())
+    const target=this.reflections.airlock(renderer,eye)
     this.probes.set(room.id,target)
-    const eye=new CubeCamera(.025,18,target)
-    eye.position.copy(room.id==='quest'?room.world(0,.286,-.62):room.world(0,.25,.486))
-    this.update(eye.position,frame,performance.now())
-    const clear=renderer.autoClear
-    renderer.autoClear=true
-    try{ eye.update(renderer,this.scene) }
-    finally{ renderer.autoClear=clear }
     material.envMap=target.texture
     material.envMapIntensity=room.id==='poisk'?.72:.89
     material.roughness=.08
     material.metalness=.98
     material.needsUpdate=true
   }
-  resetReflections(){
+  resetGraphics(){
+    this.lightmaps.resetTextures()
+    for(const field of this.occupants.values())field.dispose()
     this.lighting.invalidate()
     this.reflections?.reset()
     for(const probe of this.probes.values())probe.dispose()
@@ -408,10 +475,14 @@ export class Interior {
     for(const mat of this.faceplates.values())mat.envMap=null
   }
   visibleFrom(room:Room,camera:Camera){
-    const visible=this.sightlines.update(room,camera)
-    for(const [id,model] of this.cabins)model.visible=visible.has(id)
-    for(const [id,model] of this.distance)model.visible=visible.has(id)&&!this.cabins.has(id)
+    this.showCabins(this.sightlines.update(room,camera))
     return this.sightlines.window
+  }
+  showCabins(visible:ReadonlySet<RoomId>){
+    // Keep the distant shell in the hatch until its replacement can draw.
+    for(const [id,model] of this.cabins)model.visible=visible.has(id)&&this.ready(id)
+    for(const [id,entry] of this.preparing)if(entry.model)entry.model.visible=visible.has(id)
+    for(const [id,model] of this.distance)model.visible=visible.has(id)&&!this.ready(id)&&!this.preparing.get(id)?.model
   }
   update(position:Vector3,frame:OrbitFrame,now:number){
     this.airflow.value=now*.001

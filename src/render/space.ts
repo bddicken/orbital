@@ -131,11 +131,11 @@ export class Space {
     uniforms.uPages.value=this.terrain.table
     uniforms.uAtlas.value=this.terrain.atlas
   }
-  render(frame:OrbitFrame,camera:PerspectiveCamera,now:number,monitor=false,view?:'live'|'photo'|'window'){
+  render(frame:OrbitFrame,camera:PerspectiveCamera,now:number,monitor=false,view?:'live'|'photo'|'window',stream=true){
     this.clouds.refresh()
     const a=Math.tan(camera.fov*Math.PI/360)/camera.zoom
     const u=this.material.uniforms
-    if(this.detail&&!monitor){
+    if(this.detail&&!monitor&&stream){
       const focus=sightPoint(frame,camera.getWorldDirection(this.look))
       this.terrain.update(focus??frame,now,frame.sun.y<.27)
       this.regional.update(focus,now,a)

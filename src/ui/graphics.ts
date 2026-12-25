@@ -4,15 +4,15 @@ import {el,icon,tool} from './icons'
 
 const names={
   resolution:'Resolution',aa:'Anti-aliasing',lighting:'Lighting',effects:'Shadows & glow',
-  detail:'Cabin detail',filtering:'Texture filtering',
+  detail:'Model detail',filtering:'Texture filtering',
 }
-type Setting=keyof GraphicsSettings
+type Setting=keyof typeof names
 const descriptions:Record<Setting,string>={
   resolution:'Render scale relative to the window. Auto adapts to the frame rate.',
   aa:'Smooths stair-stepped edges. FXAA filters the image. MSAA samples geometry edges.',
   lighting:'Controls window lighting, lamp reflections and nearby exterior lighting.',
   effects:'Controls the resolution of contact shadows and the glow around bright surfaces.',
-  detail:'Adjusts how far away the small fittings inside each module are visible.',
+  detail:'Adjusts the distance at which cabin fittings appear. Basic also uses smaller exterior textures on phones and tablets.',
   filtering:'Sharpens station textures viewed at an angle. Auto uses each texture’s original setting.',
 }
 const settings=Object.keys(names) as Setting[]
@@ -32,9 +32,17 @@ export function graphicsPanel(){
       aria-description="Restore the last graphics preset you selected.">${icon('RotateCcw',14)} Reset</button>
     ${tool('close','X','Close (Esc)')}
   </div>
-  <div class="graphics-meter">
-    <span>${icon('Scan',15)}<span id="graphics-pixels"></span></span>
-    <span>${icon('Gauge',15)}<span id="graphics-fps">— fps</span></span>
+  <div class="graphics-overview">
+    <div class="graphics-meter">
+      <span>${icon('Scan',15)}<span id="graphics-pixels"></span></span>
+      <span>${icon('Gauge',15)}<span id="graphics-fps">— fps</span></span>
+    </div>
+    <label class="setting switch">
+      <span>Live windows</span>
+      <input id="graphics-windows" type="checkbox" role="switch"
+        aria-description="Turn off to reduce GPU use inside the station. Window destinations still show the view.">
+      <i aria-hidden="true"></i>
+    </label>
   </div>
   <div class="graphics-list">${rows}</div>`
 }
@@ -53,10 +61,13 @@ function label(key:Setting,value:number){
 export class GraphicsPanel {
   private start=0
   private frames=0
+  private idle=false
   private pixels=''
   private pending?:number
   constructor(private sim:Simulation,private changed:()=>void){
     const {choices}=sim.graphics
+    const windows=el<HTMLInputElement>('graphics-windows')
+    windows.onchange=()=>this.apply('windows',Number(windows.checked))
     for(const key of settings){
       const range=el<HTMLInputElement>('graphics-'+key)
       range.min=key==='resolution'?'64':'0'
@@ -94,7 +105,7 @@ export class GraphicsPanel {
     if(key==='resolution')return Math.round(this.sim.renderer.getPixelRatio()*100)
     return Math.min(this.sim.limited?4:8,this.sim.graphics.choices.filtering.at(-1)!)
   }
-  private apply(key:Setting,value:number){
+  private apply(key:keyof GraphicsSettings,value:number){
     window.clearTimeout(this.pending)
     if(key==='resolution'&&value)value=Math.max(64,value)
     this.sim.tuneGraphics({[key]:value})
@@ -125,6 +136,7 @@ export class GraphicsPanel {
   sync(){
     window.clearTimeout(this.pending)
     this.pending=undefined
+    el<HTMLInputElement>('graphics-windows').checked=!!this.sim.graphics.values.windows
     for(const key of settings)this.show(key)
     el<HTMLButtonElement>('graphics-reset').disabled=!Object.keys(this.sim.graphics.overrides).length
     this.meter()
@@ -139,13 +151,19 @@ export class GraphicsPanel {
   // Only collect presentation intervals while the settings are visible.
   frame(now:number){
     this.meter()
+    if(this.idle!==this.sim.resting){
+      this.idle=this.sim.resting
+      this.start=0
+      el('graphics-fps').textContent=this.idle?'Idle':'— fps'
+    }
     if(!this.start||now-this.start>2000){
       this.start=now
       this.frames=0
     }else{
       this.frames++
       if(now-this.start>=750){
-        el('graphics-fps').textContent=Math.round(1000*this.frames/(now-this.start))+' fps'
+        const fps=Math.round(1000*this.frames/(now-this.start))
+        el('graphics-fps').textContent=(this.idle?'Idle · ':'')+fps+' fps'
         this.start=now
         this.frames=0
       }

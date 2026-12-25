@@ -28,6 +28,14 @@ test('a chamber lens sees the physical rails, omits distant geometry and release
   assert.equal(visible.geometry.attributes,panel.geometry.attributes)
   assert.equal(visible.geometry.index!.count,panel.geometry.index!.count)
   assert.notEqual(visible.geometry.index,panel.geometry.index)
+  assert.ok(visible.geometry.boundingSphere)
+  assert.ok(visible.geometry.boundingSphere.containsPoint(panel.geometry.boundingBox!.min))
+  const reset={type:'dispose' as const,contextLost:true}
+  panel.geometry.dispatchEvent(reset)
+  assert.equal(view.parent,scene)
+  assert.equal(view.children[0],visible)
+  assert.equal(visible.geometry.attributes,panel.geometry.attributes)
+  assert.ok(visible.geometry.index)
   assert.ok(new Matrix4().copy(visible.matrix).equals(panel.matrixWorld))
   let releases=0
   visible.geometry.addEventListener('dispose',()=>releases++)
@@ -35,6 +43,10 @@ test('a chamber lens sees the physical rails, omits distant geometry and release
   assert.equal(view.parent,scene)
   panel.geometry.dispose()
   assert.equal(releases,1)
+  // An old instrument render list may still point to this mesh.
+  assert.deepEqual(visible.geometry.attributes,{})
+  assert.equal(visible.geometry.index,null)
+  assert.ok(panel.geometry.attributes.position)
   assert.equal(view.parent,null)
   assert.equal(view.children.length,0)
 })

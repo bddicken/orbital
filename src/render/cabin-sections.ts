@@ -1,10 +1,11 @@
-import {Box3,BufferGeometry,Matrix4,Mesh,type GeometryGroup,type Object3D} from 'three'
+import {Box3,BufferGeometry,Matrix4,Mesh,type Frustum,type GeometryGroup,type Object3D} from 'three'
 
 // The collision tree and interactive rays always see the whole original
 // mesh. A draw-only child shares its buffers and picks contiguous runs
 // of the index array for each view, including lights and mirror captures.
 // No buffer is rebuilt or uploaded during a turn of the camera.
-function sectionDraw(source:Mesh,sections:number[]){
+export type SectionView=(frustum:Frustum)=>Frustum
+function sectionDraw(source:Mesh,sections:number[],view?:SectionView){
   if(Array.isArray(source.material))return
   const full=source.geometry
   const g=new BufferGeometry()
@@ -37,6 +38,7 @@ function sectionDraw(source:Mesh,sections:number[]){
   // camera. References retained by the first pass must remain immutable.
   const runs=new Map<number,GeometryGroup>()
   image.intersectsFrustum=frustum=>{
+    if(view&&'planes' in frustum)frustum=view(frustum)
     if(dirty||!model.equals(image.matrixWorld)){
       model.copy(image.matrixWorld)
       for(const {world,local} of ranges)world.copy(local).applyMatrix4(model)
@@ -73,10 +75,19 @@ function sectionDraw(source:Mesh,sections:number[]){
   full.addEventListener('dispose',()=>g.dispose())
 }
 
-export function cabinSections(root:Object3D){
+// Bind only the test and its mesh. Moving parts must not carry the
+// traversal's list of fixed racks across a room eviction.
+function clipped(this:Mesh,view:SectionView,f:Frustum){
+  return ('planes' in f?view(f):f).intersectsObject(this)
+}
+
+export function cabinSections(root:Object3D,view?:SectionView){
   const sources:Mesh[]=[]
   root.traverse(o=>{
-    if(o instanceof Mesh&&o.geometry.userData.sections)sources.push(o)
+    if(!(o instanceof Mesh))return
+    if(o.geometry.userData.sections)sources.push(o)
+    else if(view&&o.intersectsFrustum===Mesh.prototype.intersectsFrustum)
+      o.intersectsFrustum=clipped.bind(o,view)
   })
-  for(const mesh of sources)sectionDraw(mesh,mesh.geometry.userData.sections)
+  for(const mesh of sources)sectionDraw(mesh,mesh.geometry.userData.sections,view)
 }

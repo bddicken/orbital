@@ -1,5 +1,7 @@
 import {Box3,DoubleSide,Line3,Matrix3,Matrix4,Mesh,Ray,Triangle,Vector3} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
+import {GenerateMeshBVHWorker} from 'three-mesh-bvh/worker'
+import {releaseBuffer} from '../render/cabin-buffers'
 
 export const evaClearance=.345
 
@@ -34,9 +36,47 @@ const testBox=new Box3()
 const ray=new Ray(),localRay=new Ray(),bounds=new Box3(),segment=new Line3(),intercept=new Vector3()
 const toWorld=new Matrix3(),sweep=new Triangle()
 const hit={point:new Vector3(),distance:0,faceIndex:-1}
+
+// A single rack mesh can contain over 400,000 triangles. Yielding
+// between meshes still leaves the renderer stalled for the entire build
+// of that one tree. Share one worker across overlapping room requests.
+const treeOptions={indirect:true,targetLeafSize:14,verbose:false,setBoundingBox:false}
+let builder:GenerateMeshBVHWorker|undefined
+let queued=Promise.resolve()
+let background=typeof Worker!=='undefined'
+function indexGeometry(geometry:Mesh['geometry']){
+  const size=geometry.index?.count??geometry.attributes.position.count
+  if(!background||size<16000)return new MeshBVH(geometry,treeOptions)
+  const task=queued.then(async()=>{
+    if(background)try{
+      builder??=new GenerateMeshBVHWorker()
+      // Keep the originals attached for concurrent GPU preparation.
+      return await builder.generate(geometry,treeOptions)
+    }catch{
+      builder?.dispose()
+      builder=undefined
+      background=false
+    }
+    return new MeshBVH(geometry,treeOptions)
+  })
+  queued=task.then(()=>{},()=>{})
+  return task
+}
+
 export class Hull {
   surfaces:Surface[]=[]
   private initialization?:Promise<void>
+  release(){
+    // Only the tree and its indirect ordering belong to this hull.
+    // The triangle index may be shared with a retained moving part.
+    for(const tree of new Set(this.surfaces.map(surface=>surface.tree))){
+      const {roots,indirectBuffer}=MeshBVH.serialize(tree,{cloneBuffers:false})
+      for(const root of roots)releaseBuffer(root)
+      if(indirectBuffer)releaseBuffer(indirectBuffer.buffer)
+    }
+    this.surfaces.length=0
+    this.initialization=undefined
+  }
   prepare(meshes:Mesh[]){
     this.initialization??=this.index(meshes)
     return this.initialization
@@ -47,8 +87,11 @@ export class Hull {
     for(const mesh of meshes){
       let tree=trees.get(mesh.geometry)
       if(!tree){
-        mesh.geometry.computeBoundingBox()
-        tree=new MeshBVH(mesh.geometry,{indirect:true,targetLeafSize:14,verbose:false})
+        // GLTFLoader has already read the POSITION extrema, including
+        // normalization. Many cabin surfaces have over 100k vertices.
+        if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox()
+        const result=indexGeometry(mesh.geometry)
+        tree=result instanceof MeshBVH?result:await result
         trees.set(mesh.geometry,tree)
       }
       const pose=mesh.matrixWorld.clone()

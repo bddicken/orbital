@@ -4,15 +4,16 @@ import {Group,Matrix4,Vector3} from 'three'
 import {Shoal} from '../src/station/aquarium/shoal'
 import {Tank} from '../src/station/aquarium/tank'
 
-test('the two medaka schools move at the same speed at 20, 60 and 144 Hz',()=>{
+test('the two medaka schools keep pace at instrument cadence and at 20, 60 and 144 Hz',()=>{
   for(const seed of [29843,32098]){
-    const runs=[20,60,144].map(rate=>{
+    const runs=[20,60,144,1/.6].map(rate=>{
       const s=new Shoal(seed)
-      for(let j=0;j<rate*14;j++)s.tick(1/rate)
+      for(let j=0;j<rate*15;j++)s.tick(1/rate)
       return s.fish.map(f=>[...f.position.toArray(),...f.forward.toArray(),f.phase])
     })
     assert.deepEqual(runs[0],runs[1])
     assert.deepEqual(runs[0],runs[2])
+    assert.deepEqual(runs[0],runs[3])
   }
 })
 

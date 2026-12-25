@@ -1,7 +1,10 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Mesh,PerspectiveCamera,Texture,Vector2,Vector3} from 'three'
+import {Mesh,PerspectiveCamera,Texture,Vector2,Vector3,WebGLCubeRenderTarget,type WebGLRenderer} from 'three'
 import {Hull} from '../src/flight/collision'
+import {Orbit} from '../src/orbit'
+import {geometryBuffers} from '../src/render/cabin-buffers'
+import {CabinReflections} from '../src/render/cabin-reflections'
 import {CabinStream} from '../src/station/cabin-stream'
 import {Pilot} from '../src/flight/pilot'
 import type {Controls} from '../src/flight/controls'
@@ -59,6 +62,46 @@ test('background and explicit entry coalesce and never publish a partial collisi
   assert.equal(stream.active,0)
 })
 
+test('compact streaming follows motion and a requested hatch without loading both ends of a long lab',async()=>{
+  const room=modules.destiny
+  const eye=room.world(0,0,-2.71)
+  const far=room.openings.find(door=>door.destination.id==='harmony')!
+  const calls:RoomId[]=[]
+  const fixtures=new Map<RoomId,Hull>([[room.id,new Hull()]])
+  const source={indexCabin:async(id:RoomId)=>{calls.push(id)}}
+  const stream=new CabinStream(source,fixtures)
+  stream.update(room,eye,undefined,0,eye)
+  // The automatic queue releases its slot in a completion callback.
+  await new Promise<void>(resolve=>setImmediate(resolve))
+  assert.ok(fixtures.has('unity'))
+  stream.update(room,eye,undefined,250,eye)
+  assert.deepEqual(calls,['unity'])
+  stream.update(room,eye,undefined,500,far.center)
+  assert.deepEqual(calls,['unity','harmony'])
+  await stream.require('harmony')
+  fixtures.delete('harmony')
+  stream.update(room,eye,'harmony',750,eye)
+  assert.deepEqual(calls,['unity','harmony','harmony'])
+  await stream.require('harmony')
+})
+
+test('a compact cache can evict a distant neighbour but keeps both sides of every transfer tunnel',async()=>{
+  for(const room of cabins)for(const {destination,center,connection} of room.openings){
+    const fixtures=new Map<RoomId,Hull>()
+    const stream=new CabinStream({indexCabin:async()=>{},release:()=>true,cost:()=>1},fixtures,()=>{},1)
+    await stream.require(room.id)
+    await stream.require(destination.id)
+    const crossing=connection.a.clone().lerp(connection.b,.5)
+    const now=performance.now()+5000
+    stream.update(room,crossing,undefined,now,crossing)
+    assert.ok(fixtures.has(room.id)&&fixtures.has(destination.id),room.id+' to '+destination.id)
+    if(center.distanceTo(room.center)>2.5){
+      stream.update(room,room.center,undefined,now+3000,room.center)
+      assert.ok(!fixtures.has(destination.id))
+    }
+  }
+})
+
 test('a failed room fetch can be retried without rebuilding the textures or destinations',async()=>{
   let count=0
   const inside=new Interior(new Texture(),async id=>{
@@ -93,8 +136,30 @@ test('the simplified room fills a distant hatch until the real mesh is in the sc
   const shell=inside.scene.getObjectByName('crewlock distant')!
   assert.ok(shell.visible)
   assert.ok(!inside.cabins.has('crewlock'))
-  await inside.ensure('crewlock')
+  let finish!:()=>void,started!:()=>void
+  const linked=new Promise<void>(resolve=>{finish=resolve})
+  const preparing=new Promise<void>(resolve=>{started=resolve})
+  inside.prepare=async group=>{
+    assert.equal(group.name,'crewlock')
+    started()
+    await linked
+  }
+  const fixtures=new Map<RoomId,Hull>()
+  const stream=new CabinStream(inside,fixtures)
+  let redraws=0
+  inside.invalidate=()=>redraws++
+  const loading=stream.require('crewlock')
+  await preparing
   inside.visibleFrom(room,camera)
+  assert.ok(shell.visible)
+  assert.ok(!inside.cabins.get('crewlock')!.visible)
+  assert.ok(!fixtures.has('crewlock'))
+  assert.equal(redraws,0)
+  finish()
+  await loading
+  assert.equal(redraws,1)
+  inside.visibleFrom(room,camera)
+  assert.ok(fixtures.has('crewlock'))
   assert.ok(!shell.visible)
   assert.ok(inside.cabins.get('crewlock')!.visible)
 })
@@ -119,6 +184,7 @@ test('a cold lab releases its static rack buffers and retains open lids, trays a
     assert.equal(part.fraction,1)
   }
   const old=inside.cabins.get('kibo')!
+  const fixed=geometryBuffers(old.children[0])
   let freed=0
   old.children[0].traverse(o=>{
     if(o instanceof Mesh)o.geometry.addEventListener('dispose',()=>freed++)
@@ -129,6 +195,10 @@ test('a cold lab releases its static rack buffers and retains open lids, trays a
   const before=stream.bytes
   stream.update(lock,lock.center,undefined,performance.now()+1e4)
   assert.ok(freed>1)
+  const live=geometryBuffers(old)
+  assert.ok([...live].every(b=>b.byteLength>0))
+  if('transfer' in ArrayBuffer.prototype)assert.ok([...fixed].some(b=>!b.byteLength))
+  assert.equal(hull.surfaces.length,0)
   assert.ok(!inside.cabins.has('kibo')&&!fixtures.has('kibo'))
   assert.equal(stream.bytes,before-size)
   assert.equal(inside.cabins.has('quest'),true)
@@ -145,4 +215,122 @@ test('a cold lab releases its static rack buffers and retains open lids, trays a
   const at=tray.bounds.getCenter(new Vector3()).applyMatrix4(tray.mount.matrixWorld)
   assert.equal(inside.mechanisms.resolve('kibo',eye,at.sub(eye).normalize(),reloaded)?.motion.name,tray.motion.name)
   assert.equal(tray.toggle(eye),true)
+})
+
+test('a visor upload keeps the neighbouring racks attached until its last batch returns',async()=>{
+  const inside=new Interior(new Texture(),files.room)
+  inside.configure(new Texture())
+  const fixtures=new Map<RoomId,Hull>()
+  const stream=new CabinStream(inside,fixtures,()=>{},1)
+  await stream.require('unity')
+  const neighbor=inside.cabins.get('unity')!
+  const before=geometryBuffers(neighbor)
+  let visited=false
+  inside.prepare=async(_,id)=>{
+    if(id!=='quest')return
+    visited=true
+    assert.ok(inside.needsVisor(id))
+    stream.update(modules.nauka,modules.nauka.center,undefined,performance.now()+10000,modules.nauka.center)
+    assert.ok(inside.cabins.get('unity')===neighbor)
+    assert.ok([...before].every(b=>b.byteLength))
+  }
+  await stream.require('quest')
+  assert.ok(visited)
+  stream.update(modules.nauka,modules.nauka.center,undefined,performance.now()+20000,modules.nauka.center)
+  assert.ok(!inside.cabins.has('unity')&&!fixtures.has('unity'))
+})
+
+test('airlocks capture the finished cabin once per visor pair and graphics context',async t=>{
+  const inside=new Interior(new Texture(),files.room)
+  inside.configure(new Texture())
+  const frame=new Orbit().frame(Date.UTC(2026,8,22,13))
+  const renderer={} as WebGLRenderer
+  let captures=0,disposed=0
+  t.mock.method(CabinReflections.prototype,'select',()=>{})
+  t.mock.method(CabinReflections.prototype,'airlock',()=>{
+    captures++
+    const target=new WebGLCubeRenderTarget(256)
+    target.addEventListener('dispose',()=>disposed++)
+    return target
+  })
+  for(const id of ['quest','poisk'] as const){
+    const before=captures
+    const draw=()=>inside.reflect(renderer,frame,modules[id],false)
+    assert.ok(!inside.needsVisor(id))
+    inside.prepare=async()=>{
+      assert.ok(!inside.ready(id)&&inside.needsVisor(id))
+      draw()
+      assert.equal(captures,before)
+    }
+    await inside.indexCabin(id,new Hull())
+    draw()
+    draw()
+    assert.ok(!inside.needsVisor(id))
+    assert.equal(captures,before+1)
+  }
+  inside.resetGraphics()
+  assert.equal(disposed,2)
+  assert.ok(inside.needsVisor('quest')&&inside.needsVisor('poisk'))
+  inside.reflect(renderer,frame,modules.quest,false)
+  assert.equal(captures,3)
+})
+
+test('a transfer uses the complete collision tree while instrument and lighting programs are still linking',async()=>{
+  const room=modules.quest,id='crewlock'
+  const door=room.openings.find(o=>o.destination===modules[id])!
+  const inside=new Interior(new Texture(),files.room)
+  inside.configure(new Texture())
+  inside.installDistant(await files.distant())
+  let finish!:()=>void,begin!:()=>void
+  const effects=new Promise<void>(resolve=>{finish=resolve})
+  const building=new Promise<void>(resolve=>{begin=resolve})
+  inside.prepare=async()=>{begin();await effects}
+  const pilot=new Pilot()
+  pilot.enter(room.id)
+  pilot.position.copy(door.center).addScaledVector(door.normal,-.71)
+  pilot.fixtures.set(room.id,new Hull())
+  const stream=new CabinStream(inside,pilot.fixtures,()=>{},1)
+  pilot.waitForCabin=name=>stream.waiting(name)
+  pilot.glide(id)
+  const now=performance.now()
+  stream.update(room,pilot.position,id,now)
+  await building
+  // A direct selection still has to wait for the final view. Give the
+  // collision builder time to complete, without resolving that view.
+  let complete=false
+  const selected=stream.require(id).then(()=>{complete=true})
+  for(let i=0;i<200&&!pilot.fixtures.has(id);i++){
+    await new Promise(resolve=>setTimeout(resolve,1))
+    stream.update(room,pilot.position,id,now+i+1)
+  }
+  assert.ok(!complete)
+  const hull=pilot.fixtures.get(id)!
+  assert.ok(hull.surfaces.length>2)
+  const bytes=inside.cost(id)
+  assert.ok(bytes>0)
+  assert.equal(stream.bytes,bytes)
+  inside.showCabins(new Set([id]))
+  const cabin=inside.cabins.get(id)!
+  const shell=inside.scene.getObjectByName(id+' distant')!
+  const passage=inside.scene.getObjectByName(id+' transit')!
+  assert.ok(!shell.visible&&!cabin.visible&&passage.visible)
+  const meshes=new Set<Mesh['geometry']>()
+  cabin.traverse(o=>{if(o instanceof Mesh)meshes.add(o.geometry)})
+  assert.ok(passage.children.length>2)
+  for(const child of passage.children)assert.ok(child instanceof Mesh&&meshes.has(child.geometry))
+  for(let i=0;i<300&&pilot.traveling;i++)pilot.tick(controls(),1/30)
+  assert.equal(pilot.room.id,id)
+  assert.equal(pilot.traveling,undefined)
+  assert.equal(stream.active,1)
+  stream.update(modules.kibo,modules.kibo.center,undefined,now+10000)
+  assert.equal(pilot.fixtures.get(id),hull)
+  assert.ok(!complete)
+  finish()
+  await selected
+  inside.showCabins(new Set([id]))
+  assert.ok(!shell.visible&&cabin.visible)
+  assert.equal(passage.parent,null)
+  assert.equal(stream.active,0)
+  assert.equal(stream.bytes,bytes)
+  assert.equal(pilot.fixtures.get(id),hull)
 })

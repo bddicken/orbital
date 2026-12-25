@@ -1,9 +1,11 @@
+import {cabinTexture} from './cabin-texture'
 import {
-  Color,CubeCamera,DoubleSide,HalfFloatType,LinearMipmapLinearFilter,Mesh,ShaderMaterial,TextureLoader,
+  Color,CubeCamera,DoubleSide,HalfFloatType,LinearMipmapLinearFilter,Mesh,ShaderMaterial,type Texture,
   UnsignedByteType,WebGLCoordinateSystem,WebGLCubeRenderTarget,
-  type Camera,type Group,type WebGLRenderer,
+  type Camera,type WebGLRenderer,
 } from 'three'
-import {modules} from '../station/layout'
+import {modules,type RoomId} from '../station/layout'
+import {Sightlines} from '../station/sightlines'
 import {openingArc,shutterIndices,type Shutters} from '../station/cupola'
 import type {Interior} from '../station/interior'
 import type {OrbitFrame} from '../orbit'
@@ -27,7 +29,9 @@ const clear=new Color()
 export class Panes {
   private probe:WebGLCubeRenderTarget
   private cube:CubeCamera
+  private faces:ReadonlySet<RoomId>[]
   private surface:Mesh
+  private plain:Mesh['material']
   private gain={value:1}
   private light={value:new Color()}
   private solar={value:new Color()}
@@ -38,12 +42,12 @@ export class Panes {
   private priorLamp=-10
   private priorSun=-10
   private priorAngle=-10
-  private node:Group
+  readonly optics:Mesh
   constructor(renderer:WebGLRenderer,private interior:Interior,private limited:boolean){
     const dome=interior.cabins.get('cupola')!
-    this.node=interior.cabins.get('tranquility')!
     const skin=dome.children[0].children.find(child=>child instanceof Mesh&&child.material.transparent) as Mesh
     this.surface=skin
+    this.plain=skin.material
     this.probe=new WebGLCubeRenderTarget(limited?176:336,{
       type:renderer.extensions.has('EXT_color_buffer_float')?HalfFloatType:UnsignedByteType,
       generateMipmaps:true,minFilter:LinearMipmapLinearFilter,
@@ -54,20 +58,33 @@ export class Panes {
     this.cube.updateCoordinateSystem()
     this.cube.position.copy(modules.cupola.world(0,0,-.112))
     this.cube.updateMatrixWorld(true)
-    const film=new TextureLoader().load('./interior/pane.webp')
-    film.anisotropy=limited?2:6
+    // The probe is fixed to the dome. Calculate which hatches each face
+    // can see once, independently of where the player is looking.
+    const sight=new Sightlines()
+    this.faces=this.cube.children.map(eye=>new Set(sight.update(modules.cupola,eye as Camera)))
+    const film={value:null as Texture|null}
+    void cabinTexture('./interior/pane.webp',true).then(texture=>{
+      texture.anisotropy=limited?2:6
+      film.value=texture
+    }).catch(()=>{})
     const material=new ShaderMaterial({
       name:'Cupola optics',vertexShader,fragmentShader,
       uniforms:{
         uOrigin:{value:modules.cupola.center},
         uSun:this.solar,uLight:this.light,uCabinLux:this.gain,
-        uInside:{value:this.probe.texture},uTransmission:{value:this.gaps},uFilm:{value:film},
+        uInside:{value:this.probe.texture},uTransmission:{value:this.gaps},uFilm:film,
       },
       transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,
     })
-    skin.material=material
+    // The glass may arrive before the cabin behind it. Compile it with
+    // the Cupola and keep the clear surface until the first probe is ready.
+    this.optics=new Mesh(skin.geometry,material)
   }
   reset(){this.last=-Infinity}
+  cover(){
+    this.surface.material=this.plain
+    this.reset()
+  }
   update(renderer:WebGLRenderer,frame:OrbitFrame,shutters:Shutters,now:number,moving:boolean,force:boolean){
     const sun=stationSun(frame)
     this.solar.value.setRGB(sun.direction.x,sun.direction.y,sun.direction.z)
@@ -93,24 +110,24 @@ export class Panes {
     const level=renderer.getActiveMipmapLevel()
     const alpha=renderer.getClearAlpha()
     renderer.getClearColor(clear)
-    const node=this.node.visible
     const count=this.last===-Infinity||force||elapsed>5900?6:1
     this.last=now
     this.burst=Math.max(0,this.burst-count)
     try{
       this.surface.visible=false
-      this.node.visible=true
       renderer.setClearColor(0,0)
       for(let i=0;i<count;i++){
         this.probe.texture.generateMipmaps=i===count-1
         renderer.setRenderTarget(this.probe,this.face)
         renderer.clear()
+        this.interior.showCabins(this.faces[this.face])
         renderer.render(this.interior.scene,this.cube.children[this.face] as Camera)
         this.face=(this.face+1)%6
       }
+      this.surface.material=this.optics.material
     }finally{
       this.surface.visible=true
-      this.node.visible=node
+      this.interior.showCabins(this.interior.sightlines.visible)
       this.probe.texture.generateMipmaps=true
       renderer.setRenderTarget(old,face,level)
       renderer.setClearColor(clear,alpha)

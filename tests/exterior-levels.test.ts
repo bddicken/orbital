@@ -2,13 +2,39 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
-import {Box3,BoxGeometry,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Scene,Vector2,Vector3,type WebGLRenderer} from 'three'
+import {Box3,BoxGeometry,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Scene,Vector2,Vector3,Vector4,type WebGLRenderer} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {castSections,ExteriorLevels,meshKey,type Manifest} from '../src/render/levels'
+import {castSections,ExteriorLevels,meshKey,stationProjection,type Manifest} from '../src/render/levels'
 import {Radiators} from '../src/station/thermal'
 import {InstanceView} from '../src/render/instances'
 import {mastView} from '../src/render/mast'
+
+test('window culling keeps every edge of the port without moving the lens or cropping a monitor',()=>{
+  const camera=new PerspectiveCamera(76,1.641,.021,220)
+  const lens=camera.projectionMatrix.clone()
+  const rect=new Vector4(179,63,43,91)
+  let clipped=true,offscreen=false,ratio=1
+  const viewport=new Vector4()
+  const renderer={
+    getRenderTarget:()=>offscreen?{}:null,getScissorTest:()=>clipped,getPixelRatio:()=>ratio,
+    getScissor:(v:Vector4)=>v.copy(rect),getCurrentViewport:(v:Vector4)=>v.copy(viewport),
+  } as unknown as WebGLRenderer
+  for(ratio of [.64,1,1.375,2.4]){
+    viewport.set(0,0,813,495).multiplyScalar(ratio).round()
+    const {x,y,z:w,w:h}=rect.clone().multiplyScalar(ratio).round()
+    const frustum=new Frustum().setFromProjectionMatrix(stationProjection(renderer,camera))
+    const point=(u:number,v:number)=>new Vector3(2*u/viewport.z-1,2*v/viewport.w-1,.75).unproject(camera)
+    for(const u of [x,x+w])for(const v of [y,y+h])assert.ok(frustum.containsPoint(point(u,v)))
+    assert.ok(!frustum.containsPoint(point(x-3,y)))
+    assert.ok(!frustum.containsPoint(point(x,y+h+3)))
+    assert.ok(camera.projectionMatrix.equals(lens))
+  }
+  offscreen=true
+  assert.equal(stationProjection(renderer,camera),camera.projectionMatrix)
+  offscreen=clipped=false
+  assert.equal(stationProjection(renderer,camera),camera.projectionMatrix)
+})
 
 test('the mast transition follows pixel size and always casts the physical lattice',async()=>{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)

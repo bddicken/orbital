@@ -132,7 +132,9 @@ export class Shoal{
     this.fish=Array.from({length:5},(_,i)=>new Fish(random,i))
   }
   tick(seconds:number){
-    this.carry+=clamp(seconds,0,.16)
+    // Distant instruments can refresh only every 600 ms. Preserve the
+    // fixed simulation step at that cadence, but bound work after a pause.
+    this.carry+=clamp(seconds,0,.66)
     while(this.carry>=dt-1e-12){
       this.carry-=dt
       for(const f of this.fish)f.sense(this.fish)
