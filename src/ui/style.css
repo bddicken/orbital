@@ -115,19 +115,11 @@ body:not([data-mode=orbit]) .ground,[data-mode=orbit] .flight{display:none}
 #step-inside{padding-inline:15px}
 kbd{font:400 11px/1 var(--mono);border-radius:5px;min-width:21px;height:21px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;border:1px solid #e8f1ff38;color:#fafbff;background:#d1deeb0c}
 #context kbd{border-radius:50%;background:#ecf2f7;color:#0e151c;font-weight:bold;height:27px;min-width:27px;font-size:13px}
-#focus-label,#hint,#notice{position:fixed;top:calc(var(--top) + 61px);left:50%;transform:translateX(-50%);border-radius:25px}
+#focus-label,#notice{position:fixed;top:calc(var(--top) + 61px);left:50%;transform:translateX(-50%);border-radius:25px}
 #focus-label{gap:12px;padding:8px 13px 8px 16px;font-size:13px;height:auto;max-width:94vw}
 #focus-label svg{opacity:.8}
 #focus-label span{overflow:hidden;text-overflow:ellipsis}
-#hint{display:flex;align-items:center;justify-content:center;padding:9px 15px;gap:13px;font-size:12px;white-space:nowrap;color:#eef1f7;transition:opacity .85s;background:#090f19cc}
-#hint.dim{opacity:0}
-body[data-panel] #hint{opacity:0;transition:none}
-body:has(#notice.visible) #hint{opacity:0;transition:none}
 body:has(#notice.visible) .small-loading{visibility:hidden}
-#hint i{width:3px;height:3px;background:#d3dce2a8;border-radius:50%}
-#hint span{display:inline-flex;align-items:center;gap:3px}
-#hint kbd{border-color:#dbe6fa3d;background:#eaf2ff0d;font-size:11px}
-#hint kbd:last-of-type{margin-right:5px}
 .touch-walk,#joystick{display:none}
 .crossing .touch-walk,.crossing #joystick,.crossing .flight{visibility:hidden}
 #veil{position:fixed;inset:0;background:#01050b;pointer-events:none;opacity:0;z-index:2}
@@ -194,10 +186,6 @@ body:has(#focus-label:not([hidden])) #notice{top:calc(var(--top) + 109px)}
   .rim{background:linear-gradient(180deg,#01050c68,transparent 17%,transparent 66%,#02050dce)}
   #focus-label,#notice{font-size:12px}
   #step-inside,#context{font-size:12px;gap:7px}
-  #hint{font-size:11px;gap:8px;max-width:97vw;white-space:normal}
-  #hint span{white-space:nowrap}
-  #hint kbd{font-size:10px;min-width:17px;height:19px;padding:0 3px}
-  #hint span:nth-child(n+6),#hint i:nth-child(n+6){display:none}
 }
 @media(min-width:701px) and (max-width:760px){
   .quality::before,.quality button{width:31px;height:34px}
@@ -225,7 +213,6 @@ body:has(#focus-label:not([hidden])) #notice{top:calc(var(--top) + 109px)}
   :root{--margin:10px}
   .modes button{gap:6px;padding:0 clamp(9px,3.15vw,12px)}
   .modes button svg{display:none}
-  #hint span:last-child:not(:nth-child(3)),#hint i:nth-last-child(2):not(:nth-child(2)){display:none}
   #signal span{display:none}
   #clock{gap:5px}
   #signal{margin:0}
@@ -235,7 +222,6 @@ body:has(#focus-label:not([hidden])) #notice{top:calc(var(--top) + 109px)}
 }
 @media(max-height:560px) and (orientation:landscape){
   :root{--margin:14px;--top:max(8px,env(safe-area-inset-top));--bottom:max(10px,env(safe-area-inset-bottom))}
-  #hint{display:none}
   #minimap,#phase,#clock>.glyph,.unit{display:none}
   #perspective{padding:0;width:38px}
   #perspective span{display:none}

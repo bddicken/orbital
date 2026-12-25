@@ -47,7 +47,6 @@ export function layout(){
     <svg id="sight-frame" aria-hidden="true"><path/></svg>
     <div id="sight" hidden><i></i><span></span><kbd>I</kbd></div>
     <button id="focus-label" data-action="reset" title="Overview" hidden><span></span>${icon('X',15)}</button>
-    <div id="hint"></div>
     <div class="touch-walk glass">
       <button data-hold="Space" aria-label="Rise">${icon('ArrowUp',22)}</button>
       <button data-action="level" aria-label="Level">${icon('Level',22)}</button>
