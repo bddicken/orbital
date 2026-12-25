@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, CapsuleGeometry, DoubleSide, Group, MathUtils, Matrix4, Mesh, MeshDepthMaterial,
-  MeshStandardMaterial, PerspectiveCamera, Quaternion, ShaderChunk, SphereGeometry, Vector3, type Camera,
+  BackSide, BoxGeometry, CapsuleGeometry, DoubleSide, FrontSide, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshDepthMaterial,
+  MeshStandardMaterial, PerspectiveCamera, Quaternion, ShaderChunk, SkinnedMesh, SphereGeometry, Vector3, type Camera,
   type DirectionalLight, type Material, type Object3D, type Scene, type SpotLight, type Texture, type WebGLRenderer,
 } from 'three'
 import {comparisonTarget,ShadowPose,ShadowView,toShadow} from './shadow-view'
@@ -96,6 +96,39 @@ export class LocalShadow {
     renderer.domElement.addEventListener('webglcontextrestored',initialize)
     this.crew.add(this.body)
     scene.add(this.crew)
+  }
+  private sunDepth=new Map<number,MeshDepthMaterial>()
+  /** Stand-ins for the parts under `root`, wearing the material of a depth
+   * pass: this class's own, or with `sun` the renderer's shadow map. Those
+   * passes never draw a part's own material, so linking the visible
+   * programs leaves theirs to the first frame near the station or the
+   * first step outside, where each one stops the picture. One stand-in is
+   * enough for each combination of skinning, instancing and morph targets. */
+  proxies(root:Object3D,sun=false){
+    const group=new Group(),seen=new Set<string>()
+    root.traverse(o=>{
+      if(!(o instanceof Mesh)||Array.isArray(o.material)||!o.geometry.attributes.position||sun&&!o.castShadow)return
+      const source=o.material as Material
+      let depth:Material|undefined=o.customDepthMaterial
+      if(!depth&&sun){
+        const side=source.shadowSide??(source.side===DoubleSide?DoubleSide:source.side===BackSide?FrontSide:BackSide)
+        depth=this.sunDepth.get(side)
+        if(!depth)this.sunDepth.set(side,depth=new MeshDepthMaterial({side}))
+      }
+      depth??=this.depth
+      const morph=o.geometry.morphAttributes
+      const kind=o instanceof SkinnedMesh?'skinned':o instanceof InstancedMesh?'instanced'+(o.instanceColor?' colour':''):'mesh'
+      const key=kind+'/'+Object.keys(morph).map(name=>name+morph[name].length).join()+'/'+depth.uuid
+      if(seen.has(key))return
+      seen.add(key)
+      try{
+        const proxy=o.clone(false) as Mesh
+        proxy.material=depth
+        proxy.customDepthMaterial=undefined
+        group.add(proxy)
+      }catch{/* A part that cannot be copied keeps its first-use link. */}
+    })
+    return group
   }
   cast(mesh:Mesh,depth:MeshDepthMaterial){
     depth.allowOverride=false

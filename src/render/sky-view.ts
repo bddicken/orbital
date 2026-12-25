@@ -37,7 +37,8 @@ export class SkyView {
     this.align(frame)
   }
 
-  private align(frame:OrbitFrame){
+  /** Update the mapping from the present instant to the saved image. */
+  align(frame:OrbitFrame){
     this.stars.multiplyMatrices(this.fromStars,frame.worldToStars)
     this.ground.multiplyMatrices(this.fromEarth,frame.worldToEarth)
     this.offset.subVectors(frame.position,this.frame!.position).applyMatrix3(this.fromEarth)
@@ -49,11 +50,13 @@ export class SkyView {
     this.eye.applyMatrix3(rotation)
   }
 
-  reuse(frame:OrbitFrame,camera:Matrix3,angle:Vector2,center?:Vector2){
+  /** Whether the saved image still contains this view. `lead` asks the
+   * same question for a moment that many milliseconds further on. */
+  covers(frame:OrbitFrame,camera:Matrix3,angle:Vector2,center?:Vector2,lead=0){
     const previous=this.frame
     if(!previous||previous.epoch!==frame.epoch||previous.source!==frame.source)return false
-    if(Math.abs(frame.when-previous.when)>180)return false
-    const distance=delta.subVectors(frame.position,previous.position).length()
+    if(Math.abs(frame.when-previous.when)+lead>180)return false
+    const distance=delta.subVectors(frame.position,previous.position).length()+frame.speed*lead*.001
     if(distance>1.5)return false
     // A conservative angular margin covers orbital translation, the
     // moving sky and the reconstruction filter, even in a long lens.
@@ -65,6 +68,11 @@ export class SkyView {
       if(Math.abs(ray.x+ray.z*this.shift.x)+slack>(-ray.z-slack)*this.angle.x||
          Math.abs(ray.y+ray.z*this.shift.y)+slack>(-ray.z-slack)*this.angle.y)return false
     }
+    return true
+  }
+
+  reuse(frame:OrbitFrame,camera:Matrix3,angle:Vector2,center?:Vector2){
+    if(!this.covers(frame,camera,angle,center))return false
     this.align(frame)
     return true
   }

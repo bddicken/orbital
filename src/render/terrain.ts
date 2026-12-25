@@ -1,5 +1,5 @@
 import {
-  DataTexture, FramebufferTexture, LinearFilter, MathUtils, NearestFilter,
+  Box2, DataTexture, FramebufferTexture, LinearFilter, MathUtils, NearestFilter,
   RedFormat, Texture, Vector2, WebGLRenderer,
 } from 'three'
 import type {Location} from '../earth'
@@ -8,9 +8,14 @@ import {elevationField,reliefPage as E} from './relief'
 
 const NX=64, NY=32
 const W=2025, H=1350
+// Rows of a page sent to the atlas per frame, a little over 2 MB. A whole
+// page in one call holds that frame, and often the next, for 15 ms.
+const strip=270
 const id=(x:number,y:number)=>((x+NX)%NX)+y*NX
 const name=(i:number)=>(i%NX)+'-'+Math.floor(i/NX)
 interface Page {id:number; age:number; uploaded:number; lights?:number}
+interface Arrival {id:number; image:ImageBitmap; heights?:Uint8Array}
+interface Transfer extends Arrival {source:Texture; slot:Page; x:number; y:number; row:number}
 
 // The right-hand column of a daytime page already includes a 675²
 // greyscale night image. Replace only that quadrant with 2x2 blocks of
@@ -38,8 +43,9 @@ class NightTiles {
   }
 }
 
-// Map-table texels point into fixed slots in the texture atlas. Upload at
-// most one per frame. Long distance views fall back to global 8k imagery.
+// Map-table texels point into fixed slots in the texture atlas. Send one
+// page at a time, a few rows per frame, and publish it in the table once
+// complete. Long distance views fall back to global 8k imagery.
 export class Terrain {
   readonly atlas:FramebufferTexture
   readonly heights:FramebufferTexture
@@ -50,7 +56,10 @@ export class Terrain {
   private readonly available=new Set<number>()
   private readonly requests=new Set<number>()
   private night=new NightTiles()
-  private pending:{id:number; image:ImageBitmap; heights?:Uint8Array}[]=[]
+  private pending:Arrival[]=[]
+  private transfer?:Transfer
+  private rows=new Box2()
+  private place=new Vector2()
   private candidates:number[]=[]
   private previous=0
   private lastId=-1
@@ -80,7 +89,13 @@ export class Terrain {
       this.table.needsUpdate=true
       this.slots.forEach(slot=>{slot.id=-1;slot.age=-1})
       this.lastId=-1
+      this.abandon()
     })
+  }
+  private abandon(){
+    this.transfer?.source.dispose()
+    this.transfer?.image.close()
+    this.transfer=undefined
   }
   private async request(i:number){
     this.requests.add(i)
@@ -114,33 +129,50 @@ export class Terrain {
   update(frame:Location,now:number,dark=false) {
     this.prioritize(frame,now)
     let dirty=false
-    const item=this.pending.shift()
-    if(item){
-      if(this.candidates.includes(item.id)){
+    if(!this.transfer){
+      const item=this.pending.shift()
+      if(item&&this.candidates.includes(item.id)){
         const slot=this.slots.reduce((l,r)=>l.age<=r.age?l:r)
         const index=this.slots.indexOf(slot)
-        const x=index%this.size,y=Math.floor(index/this.size)
-        const texture=new Texture(item.image)
-        texture.flipY=false
-        texture.generateMipmaps=false
-        this.renderer.copyTextureToTexture(texture,this.atlas,null,new Vector2(x*W,y*H))
-        texture.dispose()
-        if(slot.id!==-1)this.texels.fill(0,slot.id*4,slot.id*4+4)
-        if(item.heights){
-          const width=Math.sqrt(item.heights.length)
-          const relief=new DataTexture(item.heights,width,width,RedFormat)
-          this.renderer.copyTextureToTexture(relief,this.heights,null,new Vector2(x*E,y*E))
+        // Its rows are about to be replaced. Stop sampling the old page.
+        if(slot.id!==-1){
+          this.texels.fill(0,slot.id*4,slot.id*4+4)
+          dirty=true
+        }
+        slot.id=-1
+        slot.lights=undefined
+        slot.age=now
+        const source=new Texture(item.image)
+        source.flipY=false
+        source.generateMipmaps=false
+        this.transfer={...item,source,slot,x:index%this.size,y:Math.floor(index/this.size),row:0}
+      }else item?.image.close()
+    }
+    const job=this.transfer
+    if(job){
+      const {width,height}=job.image
+      job.slot.age=now
+      if(job.row<height){
+        const count=Math.min(strip,height-job.row)
+        this.rows.min.set(0,job.row)
+        this.rows.max.set(width,job.row+count)
+        this.renderer.copyTextureToTexture(job.source,this.atlas,this.rows,this.place.set(job.x*W,job.y*H+job.row))
+        job.row+=count
+      }else{
+        if(job.heights){
+          const side=Math.sqrt(job.heights.length)
+          const relief=new DataTexture(job.heights,side,side,RedFormat)
+          this.renderer.copyTextureToTexture(relief,this.heights,null,this.place.set(job.x*E,job.y*E))
           relief.dispose()
         }
         // Alpha selects an empty cell, color only, 30" posts, or 15" posts.
-        const kind=!item.heights?128:item.heights.length===E*E?255:192
-        this.texels.set([x,y,0,kind],item.id*4)
-        slot.id=item.id
-        slot.lights=undefined
-        slot.uploaded=slot.age=now
+        const kind=!job.heights?128:job.heights.length===E*E?255:192
+        this.texels.set([job.x,job.y,0,kind],job.id*4)
+        job.slot.id=job.id
+        job.slot.uploaded=job.slot.age=now
         dirty=true
+        this.abandon()
       }
-      item.image.close()
     }
     const night=this.night
     for(const i of night.ready.keys())if(!this.candidates.includes(i))night.ready.delete(i)
@@ -181,9 +213,10 @@ export class Terrain {
       dirty=true
     }
     if(dirty)this.table.needsUpdate=true
+    const busy=this.transfer?1:0
     for(const i of this.candidates) {
-      if(this.requests.size+this.pending.length>=3)break
-      if(!this.texels[i*4+3]&&!this.requests.has(i)&&!this.pending.some(entry=>entry.id===i)&&this.available.has(i))
+      if(this.requests.size+this.pending.length+busy>=3)break
+      if(!this.texels[i*4+3]&&!this.requests.has(i)&&this.transfer?.id!==i&&!this.pending.some(entry=>entry.id===i)&&this.available.has(i))
         void this.request(i)
     }
   }

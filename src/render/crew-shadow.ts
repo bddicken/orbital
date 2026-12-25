@@ -53,7 +53,6 @@ export class CrewShadow {
   private depth=new ShaderMaterial({vertexShader,fragmentShader,side:DoubleSide,uniforms:{uMiddle:this.mid}})
   private proxy=new WeakMap<CrewRig,{scene:Scene;update:()=>void}>()
   private old=new Color()
-  private x=new Vector3()
   private y=new Vector3()
   private z=new Vector3()
   private offset=new Vector3()
@@ -83,8 +82,19 @@ export class CrewShadow {
     return model
   }
 
-  private align(i:number,view:PerspectiveCamera){
-    const {eye,emitters,x,y,z,offset,uniforms:u}=this
+  // Each atlas cell keeps the lens it was last drawn through. The body
+  // moves slowly next to its own lamps, so a cell that is a few frames
+  // old still casts a believable shadow once it is projected through
+  // that lens rather than today's.
+  private cells=Array.from({length:projectors},()=>({
+    source:undefined as CrewEmitters['sources'][number]|undefined,
+    lens:new Matrix4(),x:new Vector3(),y:new Vector3(),z:new Vector3(),middle:new Vector3(),distance:0,half:0,
+  }))
+  private turn=0
+  private subject?:CrewRig
+
+  private aim(i:number){
+    const {eye,emitters,y,z}=this,cell=this.cells[i]
     const source=emitters.sources[i]
     const at=source.at
     const distance=at.distanceTo(emitters.center)
@@ -99,15 +109,25 @@ export class CrewShadow {
     eye.fov=MathUtils.radToDeg(2*Math.atan(tangent))
     eye.updateProjectionMatrix()
     this.mid.value=distance
-    u.uProject.value[i].multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse).multiply(view.matrixWorld)
-    x.setFromMatrixColumn(eye.matrixWorld,0)
-    y.setFromMatrixColumn(eye.matrixWorld,1)
-    const half=.5/tangent
+    cell.source=source
+    cell.lens.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse)
+    cell.x.setFromMatrixColumn(eye.matrixWorld,0)
+    cell.y.setFromMatrixColumn(eye.matrixWorld,1)
+    cell.z.copy(z)
+    cell.middle.copy(emitters.center)
+    cell.distance=distance
+    cell.half=.5/tangent
+  }
+  // Express a cell for the receiver shader, in today's view space.
+  private place(i:number,view:PerspectiveCamera){
+    const {offset,uniforms:u}=this,{source,lens,x,y,z,distance,half}=this.cells[i]
+    if(!source)return
+    u.uProject.value[i].multiplyMatrices(lens,view.matrixWorld)
     if(source.u.lengthSq()>0){
       u.uEmitter.value[i].set(half*x.dot(source.u),half*y.dot(source.u),
         half*x.dot(source.v),half*y.dot(source.v))
     }else u.uEmitter.value[i].set(half*source.halfX,0,0,half*source.halfY)
-    offset.copy(at).applyMatrix4(view.matrixWorldInverse)
+    offset.copy(source.at).applyMatrix4(view.matrixWorldInverse)
     u.uPlace.value[i].set(offset.x,offset.y,offset.z,distance)
     // L in the receiver shader points from the surface to the lamp.
     offset.copy(source.normal).negate().transformDirection(view.matrixWorldInverse)
@@ -115,32 +135,54 @@ export class CrewShadow {
     u.uPower.value[i].set(source.power,source.strength,.5*(i%2),.5*(i>>1))
   }
   capture(renderer:WebGLRenderer,view:PerspectiveCamera,rig:CrewRig,profile:Profile,light:OccupantLight){
-    const {target,uniforms:u}=this
-    const count=this.emitters.update(light.active,profile,rig)
+    const {target,uniforms:u,emitters,cells}=this
+    const count=emitters.update(light.active,profile,rig)
     u.uSources.value=count
-    u.uFill.value=this.emitters.fill
+    u.uFill.value=emitters.fill
     if(!count)return
     const {scene,update}=this.model(rig)
     update()
+    // Drawing the whole figure once for every lamp cost four times its
+    // triangles on every frame. Redraw a cell when its lamp was replaced
+    // or the figure has drifted from where the cell saw it, and otherwise
+    // one cell a frame in turn, two while the figure is travelling.
+    const due:number[]=[]
+    const fresh=this.subject!==rig
+    this.subject=rig
+    let drift=0
+    for(let i=0;i<count;i++){
+      const cell=cells[i]
+      const moved=cell.middle.distanceToSquared(emitters.center)
+      drift=Math.max(drift,moved)
+      if(fresh||cell.source!==emitters.sources[i]||moved>.12**2)due.push(i)
+    }
+    for(let n=drift>.012**2?2:1;n>0&&due.length<count;n--){
+      for(let tries=0;tries<count;tries++){
+        const i=this.turn++%count
+        if(!due.includes(i)){due.push(i);break}
+      }
+    }
     const previous=renderer.getRenderTarget()
     renderer.getClearColor(this.old)
     const alpha=renderer.getClearAlpha()
     renderer.setClearColor(0,0)
     try{
-      target.viewport.set(0,0,target.width,target.height)
-      renderer.setRenderTarget(target)
-      renderer.clear()
       const edge=target.width/2
-      for(let i=0;i<count;i++){
-        this.align(i,view)
+      target.scissorTest=true
+      due.forEach((i,n)=>{
+        this.aim(i)
         target.viewport.set(i%2*edge,(i>>1)*edge,edge,edge)
-        target.texture.mipmapsAutoUpdate=i===count-1
+        target.scissor.copy(target.viewport)
+        target.texture.mipmapsAutoUpdate=n===due.length-1
         renderer.setRenderTarget(target)
+        renderer.clear()
         renderer.render(scene,this.eye)
-      }
+      })
     }finally{
+      target.texture.mipmapsAutoUpdate=true
       renderer.setClearColor(this.old,alpha)
       renderer.setRenderTarget(previous)
     }
+    for(let i=0;i<count;i++)this.place(i,view)
   }
 }

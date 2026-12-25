@@ -1,3 +1,4 @@
+import {screenSize} from './display-size'
 import {
   Color,DepthTexture,HalfFloatType,MathUtils,Mesh,NearestFilter,OrthographicCamera,
   PerspectiveCamera,PlaneGeometry,RGFormat,Scene,ShaderMaterial,UnsignedIntType,Vector2,Vector3,
@@ -131,7 +132,7 @@ export class Optics {
   begin(camera:PerspectiveCamera,cabin:boolean,shadows=0,region?:Vector4,caster?:Caster){
     const renderer=this.renderer
     this.saved=false
-    const {x:w,y:h}=renderer.getDrawingBufferSize(this.size)
+    const {x:w,y:h}=screenSize(renderer,this.size)
     if(this.foreground&&(!cabin||this.foreground.width!==w||this.foreground.height!==h))this.releaseForeground()
     const small=Math.max(1,Math.sqrt(w*h/3_000_000))
     const res=Math.min(.59,.53/small)*(this.effects===1?.66:1)

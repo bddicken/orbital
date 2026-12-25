@@ -61,12 +61,12 @@ test('successive cabin uploads do not soften a steady view or mask sustained slo
   assert.ok(next!==undefined&&next<1)
 })
 
-test('a fixed refresh cap gets its original resolution back after one trial',()=>{
+test('a display with a slower fixed refresh never gives up resolution for it',()=>{
   for(const rate of [30,40,50]){
     const {play,resizes}=display()
-    assert.equal(play(rate*20,i=>1/rate+(i%2?.0001:-.0001)),1.48)
-    assert.equal(resizes.length,2)
-    assert.ok(play(45,i=>i%2?1/30:1/60)<1.48)
+    assert.equal(play(rate*20,i=>1/rate+(i%2?.0001:-.0001)),1.56)
+    assert.ok(resizes.every((scale,i)=>scale>(resizes[i-1]??1.48)))
+    assert.ok(play(rate,i=>i%2?2/rate:1/rate)<1.56)
   }
 })
 
@@ -77,4 +77,253 @@ test('Auto respects both the device pixel ceiling and the minimum scale',()=>{
     assert.equal(play(300,i=>i%2?.11:.051),Math.min(limit,.64))
     assert.equal(play(4200,()=>1/90),limit)
   }
+})
+
+// A display that presents at fixed refreshes, and a view whose GPU time
+// grows with the number of pixels. A frame that overruns waits for the
+// next refresh, exactly as a compositor would hold it.
+function session(options:{hz:number;gpu:(scale:number)=>number;cpu?:number;timed?:boolean;scale?:number;limit?:number;adaptive?:boolean;
+    reading?:(ms:number)=>number;wobble?:number}){
+  const {hz,timed=true,limit=1.56}=options
+  const pacing=new FramePacing()
+  pacing.adaptive=options.adaptive??true
+  const refresh=1000/hz
+  let scale=options.scale??1.48,gpu=options.gpu,cpu=options.cpu??2
+  let now=0,last=0,measured:number|undefined
+  const resizes:number[]=[]
+  function run(seconds:number){
+    const intervals:number[]=[]
+    for(const end=now+seconds*1000;now<end;){
+      if(!pacing.gate(now)){now+=refresh;continue}
+      if(last){
+        const dt=now-last
+        intervals.push(dt)
+        const next=pacing.sample(dt*.001,scale,pacing.adaptive?limit:scale,0,timed?measured:undefined,cpu)
+        if(next!==undefined){
+          assert.ok(pacing.adaptive&&next<=limit&&next>=.64&&next!==scale)
+          resizes.push(scale=next)
+        }
+      }
+      last=now
+      const work=gpu(scale)
+      measured=options.reading?.(work)??work
+      // Small deterministic variation, as a turning camera would produce.
+      const cost=Math.max(cpu,work*(1+(options.wobble??.06)*Math.sin(now*.013)))
+      now=Math.max(now+refresh,Math.ceil((now+cost)/refresh-1e-6)*refresh)
+    }
+    const counts=new Map<number,number>()
+    for(const dt of intervals){
+      const steps=Math.round(dt/refresh)
+      counts.set(steps,(counts.get(steps)??0)+1)
+    }
+    const [steps,count]=[...counts].sort((a,b)=>b[1]-a[1])[0]
+    return {scale,steps,even:count/intervals.length,fps:1000*intervals.length/intervals.reduce((a,b)=>a+b,0)}
+  }
+  return {run,pacing,resizes,set(next:{gpu?:(scale:number)=>number;cpu?:number}){gpu=next.gpu??gpu;cpu=next.cpu??cpu}}
+}
+const pixels=(ms:number,fixed=1)=>(scale:number)=>fixed+ms*scale*scale/(1.48*1.48)
+
+test('GPU time settles the resolution inside the frame, with room for an ordinary variation',()=>{
+  // 21 ms at the initial scale cannot hold 60 Hz.
+  const view=session({hz:60,gpu:pixels(20)})
+  view.run(8)
+  const settled=view.run(6)
+  assert.ok(settled.scale<1.3&&settled.scale>.9,String(settled.scale))
+  assert.equal(settled.steps,1)
+  assert.ok(settled.even>.995,String(settled.even))
+  const changes=view.resizes.length
+  view.run(20)
+  assert.equal(view.resizes.length,changes,'a settled view must not hunt')
+})
+
+test('GPU time restores resolution within seconds once a lighter view leaves room',()=>{
+  const view=session({hz:60,gpu:pixels(20)})
+  const heavy=view.run(10).scale
+  view.set({gpu:pixels(6)})
+  const light=view.run(8)
+  assert.ok(heavy<1.3)
+  assert.equal(light.scale,1.56)
+  assert.ok(light.even>.99)
+})
+
+test('late frames from this thread do not cost resolution when the GPU is idle',()=>{
+  const view=session({hz:60,gpu:pixels(5),cpu:19})
+  assert.equal(view.run(12).scale,1.56)
+})
+
+test('a fast display falls to an even half rate before it gives up resolution',()=>{
+  // Eleven milliseconds misses every other 120 Hz refresh.
+  const view=session({hz:120,gpu:pixels(10)})
+  view.run(5)
+  const paced=view.run(10)
+  assert.equal(view.pacing.cadence,2)
+  assert.equal(paced.steps,2)
+  assert.ok(paced.even>.995,String(paced.even))
+  assert.ok(paced.scale>=1.48)
+  assert.ok(Math.abs(paced.fps-60)<.5)
+})
+
+test('a fast display returns to every refresh when the view fits, and stays there',()=>{
+  const view=session({hz:120,gpu:pixels(10)})
+  view.run(6)
+  assert.equal(view.pacing.cadence,2)
+  view.set({gpu:pixels(1.8)})
+  view.run(5)
+  const light=view.run(8)
+  assert.equal(view.pacing.cadence,1)
+  assert.ok(light.even>.995&&Math.abs(light.fps-120)<1)
+  assert.equal(light.scale,1.56)
+})
+
+test('a heavy view on a fast display lowers resolution only after reaching half rate',()=>{
+  const view=session({hz:120,gpu:pixels(24)})
+  view.run(12)
+  const paced=view.run(8)
+  assert.equal(view.pacing.cadence,2)
+  assert.ok(paced.scale<1.4&&paced.scale>.9,String(paced.scale))
+  assert.ok(paced.even>.99,String(paced.even))
+})
+
+test('a fixed resolution still chooses an even cadence',()=>{
+  const low=session({hz:120,gpu:()=>9.5,adaptive:false,scale:.81})
+  low.run(5)
+  const paced=low.run(8)
+  assert.equal(low.pacing.cadence,2)
+  assert.ok(paced.even>.995)
+  assert.deepEqual(low.resizes,[])
+  // Ultra on a modest GPU: thirty even frames instead of 60 and 30 mixed.
+  const ultra=session({hz:60,gpu:()=>24,adaptive:false,scale:2.4})
+  ultra.run(5)
+  assert.equal(ultra.pacing.cadence,2)
+  assert.ok(ultra.run(8).even>.995)
+  // An occasional miss is not worth halving the rate of a 60 Hz display.
+  const near=session({hz:60,gpu:()=>15.9,adaptive:false,scale:1.5})
+  near.run(14)
+  assert.equal(near.pacing.cadence,1)
+})
+
+test('without GPU timing a fast display probes for the full rate and backs off',()=>{
+  const view=session({hz:120,gpu:pixels(10),timed:false})
+  view.run(6)
+  assert.equal(view.pacing.cadence,2)
+  let probes=0,prior=2,uneven=0
+  for(let i=0;i<2400;i++){
+    view.run(.1)
+    const cadence:number=view.pacing.cadence
+    if(cadence<prior)probes++
+    if(cadence===1)uneven+=.1
+    prior=cadence
+  }
+  // Each failed attempt doubles the wait: 24 s, 48 s, 96 s.
+  assert.ok(probes>=1&&probes<=3,'probes '+probes)
+  assert.ok(uneven<2.5,'seconds at an uneven rate '+uneven)
+  view.set({gpu:pixels(2.4)})
+  view.run(320)
+  assert.equal(view.pacing.cadence,1)
+})
+
+test('one burst of uploads changes neither the cadence nor the resolution',()=>{
+  const view=session({hz:120,gpu:pixels(2.4)})
+  view.run(4)
+  view.set({gpu:()=>70})
+  view.run(.6)
+  view.set({gpu:pixels(2.4)})
+  view.run(4)
+  assert.equal(view.pacing.cadence,1)
+  assert.deepEqual(view.resizes.filter(scale=>scale<1.48),[])
+})
+
+// An integrated GPU lowers its clock when the work is light, so the
+// measured time stops falling well before the frame is at risk.
+const throttled=(ms:number)=>Math.max(ms,9.5)
+
+test('a GPU that slows down for a light load is not mistaken for a busy one',()=>{
+  // 11 ms at the limit: it fits, although every reading is 9.5 ms or more.
+  const view=session({hz:60,gpu:pixels(9),reading:throttled,scale:1.1})
+  const settled=view.run(60)
+  assert.equal(settled.scale,1.56)
+  assert.ok(view.resizes.every((scale,i)=>scale>(view.resizes[i-1]??1.1)),'never stepped down')
+  assert.ok(settled.even>.99)
+})
+
+test('a step up that cannot be held is remembered instead of repeated',()=>{
+  // The view fits up to about 1.38. Every probe above that drops frames.
+  const view=session({hz:60,gpu:pixels(18),reading:throttled,scale:1,wobble:.02})
+  view.run(30)
+  const before=view.resizes.length
+  const settled=view.run(120)
+  const failed=view.resizes.slice(before).filter((scale,i,all)=>scale<(all[i-1]??view.resizes[before-1])).length
+  assert.ok(settled.scale>1.15&&settled.scale<1.4,String(settled.scale))
+  assert.ok(failed<=3,'failed probes in two minutes: '+failed)
+  assert.ok(settled.even>.97,String(settled.even))
+})
+
+test('a few late frames a second with a busy GPU ease the resolution, but only twice',()=>{
+  // One frame in sixteen overruns whatever the resolution.
+  let frame=0
+  const view=session({hz:60,gpu:()=>frame++%16?11.2:18,scale:1.4,wobble:0})
+  const settled=view.run(40)
+  assert.deepEqual(view.resizes,[1.32,1.24])
+  assert.equal(settled.scale,1.24)
+})
+
+test('the same lateness with an idle GPU leaves the resolution alone',()=>{
+  let frame=0
+  const view=session({hz:60,gpu:()=>4,cpu:2,scale:1.56})
+  view.set({cpu:2})
+  const late=session({hz:60,gpu:()=>frame++%16?4:18,scale:1.56,wobble:0})
+  assert.equal(late.run(40).scale,1.56)
+  assert.deepEqual(late.resizes,[])
+  assert.equal(view.run(5).scale,1.56)
+})
+
+test('a place that could not hold a size is entered at the size it did hold',()=>{
+  const pacing=new FramePacing()
+  let scale=1.2
+  const play=(frames:number,interval:(i:number)=>number,place:string)=>{
+    const changes:number[]=[]
+    for(let i=0;i<frames;i++){
+      const next=pacing.sample(interval(i),scale,1.56,0,undefined,undefined,place)
+      if(next!==undefined)changes.push(scale=next)
+    }
+    return changes
+  }
+  // A light room lets the resolution climb.
+  play(1200,()=>1/60,'zarya')
+  const light=scale
+  assert.ok(light>1.4)
+  // A heavy one drops frames until it has come down.
+  const learned=play(240,i=>i%2?1/30:1/60,'harmony')
+  assert.ok(learned.length>0&&scale<light)
+  const held=scale
+  play(120,()=>1/60,'harmony')
+  // Back in the light room it may climb again.
+  play(1200,()=>1/60,'zarya')
+  assert.ok(scale>held)
+  // The second visit starts at the size that held, before any late frame.
+  assert.deepEqual(play(1,()=>1/60,'harmony'),[held])
+  assert.deepEqual(play(240,()=>1/60,'harmony'),[])
+})
+
+test('starting to move on a fast display falls to the even half rate within half a second',()=>{
+  // Still, the view holds 120 Hz. Dragged, it needs 11 ms a frame.
+  const view=session({hz:120,gpu:pixels(4)})
+  view.run(5)
+  assert.equal(view.pacing.cadence,1)
+  view.set({gpu:pixels(10)})
+  view.run(.5)
+  assert.equal(view.pacing.cadence,2)
+  // Missing two refreshes in five is as uneven, if less obvious.
+  const partial=session({hz:120,gpu:pixels(4)})
+  partial.run(5)
+  let frame=0
+  partial.set({gpu:()=>frame++%5<2?10:5})
+  partial.run(.7)
+  assert.equal(partial.pacing.cadence,2)
+  assert.ok(view.run(5).even>.995)
+  // Resting again does not bring the full rate straight back, to drop
+  // frames once more at the next movement.
+  view.set({gpu:pixels(4)})
+  view.run(20)
+  assert.equal(view.pacing.cadence,2)
 })

@@ -1,4 +1,11 @@
-import {TextureLoader,Vector3,type Texture} from 'three'
+import {Vector3,type Texture} from 'three'
+import {cabinTexture} from './cabin-texture'
+import {stageTexture} from './staged-upload'
+
+function discard(texture:Texture){
+  texture.dispose()
+  if(typeof ImageBitmap!=='undefined'&&texture.image instanceof ImageBitmap)texture.image.close()
+}
 import type {Location} from '../earth'
 import landmarks from '../flight/landmarks.json'
 
@@ -9,7 +16,6 @@ type Area=typeof areas[number]
 export class Regional {
   readonly placement=new Vector3()
   texture?:Texture
-  private loader=new TextureLoader()
   private active?:Area
   private next?:Area
   private pending?:Area
@@ -46,10 +52,13 @@ export class Regional {
   }
   private async load(region:Area) {
     try{
-      const image=await this.loader.loadAsync('./earth/scenes/'+region.id+'.webp')
-      if(this.next!==region){image.dispose();return}
-      image.flipY=false
-      this.texture?.dispose()
+      // Decode off this thread and send the rows over several frames.
+      // The scene fades in, so nothing waits on it.
+      const image=await cabinTexture('./earth/scenes/'+region.id+'.webp')
+      if(this.next!==region){discard(image);return}
+      await stageTexture(image)
+      if(this.next!==region){discard(image);return}
+      if(this.texture)discard(this.texture)
       this.texture=image
       this.active=region
       this.placement.set(.5+region.lon/360,.5-region.lat/180,0)

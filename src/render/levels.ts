@@ -1,3 +1,4 @@
+import {screenSize} from './display-size'
 import {Frustum,Matrix4,Box3,BufferAttribute,BufferGeometry,Mesh,SkinnedMesh,Sphere,WebGLCubeRenderTarget,Vector2,Vector3,Vector4,type Camera,type Object3D,type WebGLRenderer} from 'three'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {Repeated,reduction,type Reduction} from './repeated'
@@ -53,7 +54,7 @@ export function stationProjection(renderer:WebGLRenderer,camera:Camera){
 // The error in the manifest is in metres. A smaller target or a wider
 // field of view can tolerate a larger deviation for the same half pixel.
 function pixel(renderer:WebGLRenderer,camera:Camera){
-  const height=renderer.getRenderTarget()?.height??renderer.getDrawingBufferSize(size).y
+  const height=renderer.getRenderTarget()?.height??screenSize(renderer,size).y
   return 2/(height*camera.projectionMatrix.elements[5])
 }
 

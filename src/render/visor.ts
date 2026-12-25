@@ -23,6 +23,10 @@ export class Visor {
   private lamp=false
   private sunlight=new Vector3()
   private beam=0
+  // Faces still to draw of a first capture, and how far the finished
+  // reflection has faded in.
+  private filling=0
+  private shown=1
 
   constructor(private body:Spacewalker,private exterior:Exterior,renderer:WebGLRenderer,limited:boolean){
     this.target=new WebGLCubeRenderTarget(limited?144:256,{
@@ -52,7 +56,7 @@ export class Visor {
     }
   }
 
-  reset(){this.last=-Infinity;this.age=0}
+  reset(){this.last=-Infinity;this.age=0;this.filling=0}
 
   update(renderer:WebGLRenderer,camera:Camera,now:number,fast:boolean,force=false){
     const {body,cube,exterior,target}=this
@@ -60,9 +64,17 @@ export class Visor {
     if(!body.model.visible)return
     const distance=sight.subVectors(camera.position,at).length()
     const facing=sight.dot(body.forward)/Math.max(.001,distance)
-    this.gain.value=exterior.exposure
+    // Six views of the station in the frame that first shows the suit
+    // stop it for several frames. Draw them two at a time and bring the
+    // reflection up once the last is in place.
+    if(this.last===-Infinity&&!force&&!this.filling){
+      this.filling=6
+      this.shown=0
+    }
+    if(!this.filling&&this.shown<1)this.shown=Math.min(1,this.shown+(now-this.last)/140)
+    this.gain.value=exterior.exposure*this.shown
     // In the usual view from behind the pack the shield is fully hidden.
-    if(facing<-.384&&!force)return
+    if(facing<-.384&&!force&&!this.filling)return
     const elapsed=now-this.last
     const interval=fast?96:distance>3.4?64:25
     // A switch or a time jump must not leave half the reflected station
@@ -70,12 +82,22 @@ export class Visor {
     const lamp=exterior.lamp.intensity>0
     const changed=this.lamp!==lamp||Math.abs(this.beam-exterior.sun.intensity)>.67||
       this.sunlight.distanceToSquared(exterior.sun.position)>.0144*exterior.sun.position.lengthSq()
-    if(elapsed<interval&&!force&&!changed)return
-    let count=1
     const position=this.stamps[this.current]
     const movement=position.distanceToSquared(at)
-    if(force||changed||this.last===-Infinity||movement>1.43**2)count=6
-    else if(!fast&&(movement>.16**2||elapsed>310))count=2
+    // While the wearer moves, one face on every frame keeps up as well as
+    // two on every other frame, and no frame is longer than the next.
+    const brisk=!fast&&movement>.16**2
+    if(elapsed<(brisk?12:interval)&&!force&&!changed&&!this.filling)return
+    let count=1
+    if(force||changed&&!this.filling){
+      count=6
+      this.filling=0
+      this.shown=1
+    }else if(this.filling){
+      count=Math.min(2,this.filling)
+      this.filling-=count
+    }else if(movement>1.43**2)count=6
+    else if(!fast&&elapsed>310)count=2
     else if(movement<.002**2&&elapsed<(fast?173:57)&&this.age>7)return
     this.last=now
     this.lamp=lamp

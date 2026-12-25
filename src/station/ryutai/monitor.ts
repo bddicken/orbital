@@ -1,3 +1,4 @@
+import {screenHeight} from '../../render/display-size'
 import {
   AdditiveBlending,BufferGeometry,CanvasTexture,DataTexture,DynamicDrawUsage,Float32BufferAttribute,
   LinearFilter,Mesh,MeshBasicMaterial,OrthographicCamera,PlaneGeometry,Points,RedFormat,Scene,
@@ -194,7 +195,7 @@ export class Ryutai implements LabFeed{
     if(now>=this.retry)void this.load(now)
     const animated=this.mode.value!==2&&!!this.paths
     suspension.visible=physical&&!!this.paths
-    if(physical)suspension.material.uniforms.height.value=renderer.domElement.height
+    if(physical)suspension.material.uniforms.height.value=screenHeight(renderer)
     if(this.refresh!==-Infinity&&!(animated||suspension.visible))return
     if(now-this.refresh<(this.limited||fast?96:35))return
     this.tracers.points.visible=animated

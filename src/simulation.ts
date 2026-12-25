@@ -1,4 +1,5 @@
-import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector2,Vector3,Vector4,WebGLRenderer,type Object3D} from 'three'
+import {DisplaySize} from './render/display-size'
+import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector3,Vector4,WebGLRenderer,type Material,type Mesh,type Object3D} from 'three'
 import {Orbit,FlightTime,type OrbitFrame} from './orbit'
 import {startUpdates} from './data'
 import {Space} from './render/space'
@@ -6,6 +7,9 @@ import {orbitNear} from './render/orbit-depth'
 import {SunGlare} from './render/sun-glare'
 import {Optics} from './render/optics'
 import {FramePacing} from './render/frame-pacing'
+import {GpuClock} from './render/gpu-clock'
+import {cacheUniformArrays} from './render/uniform-cache'
+import {hurryUploads,installUploads,pendingMaps,stageTexture} from './render/staged-upload'
 import {WindowClip} from './render/window-clip'
 import {CabinRefresh} from './render/cabin-refresh'
 import {CrewRegion} from './render/crew-region'
@@ -72,7 +76,8 @@ export class Simulation {
   private windowsReady=false
   private shade=new Color()
   private priorClear=new Color()
-  private windowSize=new Vector2()
+  private windowSize=new Vector4()
+  private display=new DisplaySize()
   private windowRect=new Vector4()
   private priorScissor=new Vector4()
   readonly suit:Suit
@@ -111,7 +116,7 @@ export class Simulation {
     this.exterior.filtering.apply(filtering,this.renderer)
     this.exterior.mobileMaps?.select(this.graphics.values.detail===0)
     if(resize)this.resize()
-    else this.pacing.reset()
+    else this.pacing.restart()
     if(this.interior.fittings&&(enhanced!==this.optics.active||this.interior.lighting.panels.active!==(lighting===2)))
       void this.prepareCabin()
   }
@@ -132,12 +137,16 @@ export class Simulation {
   private programs:CabinPrograms
   private pipelines:CabinPipelines
   private cabinSetup?:Promise<void>
+  private awaited?:RoomId
+  private awaitedAt=0
   private pending=0
   passage?:Passage
   private renderScale=1
   private automaticScale=1
   private automaticLimit=1
   private pacing=new FramePacing()
+  private gpuClock:GpuClock
+  private loopCost=0
   private refresh=new CabinRefresh()
   private crewRegion=new CrewRegion()
   get resting(){return this.mode==='inside'&&!this.passage&&this.refresh.resting}
@@ -169,6 +178,9 @@ export class Simulation {
     this.controls=new Controls(canvas)
     this.controls.enabled=false
     this.controls.onTap=(x,y)=>this.tap(x,y)
+    cacheUniformArrays(renderer.getContext() as WebGL2RenderingContext)
+    this.gpuClock=new GpuClock(renderer.getContext() as WebGL2RenderingContext)
+    installUploads(renderer)
     this.space=new Space(renderer,this.limited)
     this.optics=new Optics(renderer,this.limited)
     this.graphics=new Graphics({limited:this.limited,available:this.optics.available,
@@ -184,10 +196,17 @@ export class Simulation {
     this.pilot.quarters=this.interior.quarters
     this.cabinStream=new CabinStream(this.interior,this.pilot.fixtures,text=>this.announcements(text),
       (this.limited?43:105)*1048576)
-    this.pilot.waitForCabin=id=>this.cabinStream.waiting(id)
+    this.pilot.waitForCabin=id=>{
+      this.awaited=id
+      this.awaitedAt=performance.now()
+      this.cabinStream.waiting(id)
+    }
     this.suit=new Suit(this.exterior)
     this.discovery=new Discovery(this)
-    this.automaticScale=this.limited?.94:1.48
+    // Begin where most hardware holds every frame and climb from there.
+    // Starting at the top made the first seconds of every visit drop
+    // frames until the resolution had come down.
+    this.automaticScale=this.limited?.94:1.2
     this.resize()
     window.addEventListener('resize',this.resize)
     window.addEventListener('pagehide',()=>this.downlink.disconnect())
@@ -199,6 +218,7 @@ export class Simulation {
       e.preventDefault()
       this.graphicsLost=true
       this.programs.reset()
+      this.visorWarm=undefined
       this.pipelines.reset(this.interior.scene)
       this.cabinSetup=undefined
       this.windowSetup=undefined
@@ -246,15 +266,103 @@ export class Simulation {
     this.exterior.light(this.frame,performance.now())
     this.exterior.station.updateMatrixWorld(true)
     signal('Adjusting the light',9)
-    this.loop(performance.now())
+    // Link the opening view in the driver's own threads, so the progress
+    // bar keeps moving, then draw it twice behind the loading screen and
+    // let the GPU finish each time. The first frame creates the buffers
+    // and pipelines. Revealing the view before the second would show
+    // the station frozen for a second or two.
+    const {scene}=this.exterior
+    await Promise.all([
+      this.programs.prepare(scene,undefined,this.optics.active),
+      ...[...this.space.parts,this.sunGlare.mesh].map(part=>this.programs.prepare(part,undefined,false)),
+      this.warmShadows(scene),
+    ])
+    for(let i=0;i<2;i++){
+      this.step(performance.now())
+      // Never let a driver that fails to report completion hold the door.
+      await Promise.race([this.pipelines.idle(),new Promise(resolve=>setTimeout(resolve,5000))])
+    }
+    this.last=0
+    this.snap=true
     this.controls.enabled=true
     this.renderer.setAnimationLoop(this.loop)
     this.pilot.hull.prepare(this.exterior.meshes).catch(()=>{})
+    void this.warmExterior()
+  }
+  // Handrail fittings, close-up hardware, the gloves and the suit are only
+  // drawn near the station, so the opening view never links their programs
+  // or sends their maps. Do both in the background, a little at a time,
+  // before a zoom or the first step outside would stop to do it.
+  private async warmExterior(root?:Object3D){
+    const {scene}=this.exterior
+    // The speculative pass over the whole station yields to a view that is
+    // loading: a program the visitor is waiting for links first. A pass
+    // for the suit is that view, and never waits behind the other.
+    const idle=root?undefined:async()=>{
+      while(this.waiting||this.mode==='inside'&&this.cabinStream.active)
+        await new Promise(resolve=>setTimeout(resolve,150))
+    }
+    root??=scene
+    try{
+      await this.programs.stream(root,scene,this.optics.active,undefined,idle)
+      await this.warmShadows(root)
+      const seen=new Set<unknown>()
+      const materials:Material[]=[]
+      root.traverse(o=>{
+        const material=(o as Mesh).material
+        for(const m of Array.isArray(material)?material:material?[material]:[])
+          if(!seen.has(m)){seen.add(m);materials.push(m)}
+      })
+      for(const material of materials){
+        for(const map of pendingMaps(material,this.renderer)){
+          if(this.graphicsLost)return
+          await idle?.()
+          await stageTexture(map,this.renderer)
+        }
+      }
+    }catch(error){
+      console.warn('Exterior preparation deferred',error)
+    }
+  }
+  // The two shadow passes draw the same parts with depth-only programs,
+  // one set with the sun's shadow map in use and one without.
+  private warmShadows(root:Object3D){
+    const {scene,nearby}=this.exterior,{shadowMap}=this.renderer
+    const enabled=shadowMap.enabled
+    let local:Promise<void>
+    try{
+      shadowMap.enabled=false
+      // The programs are chosen before this call returns.
+      local=this.programs.prepare(nearby.proxies(root),scene,true)
+    }finally{shadowMap.enabled=enabled}
+    return Promise.all([local,this.programs.prepare(nearby.proxies(root,true),scene,true)])
   }
   private prepareEva(){
     return this.evaReady??=Promise.all([
       this.pilot.hull.prepare(this.exterior.meshes),this.suit.init(),
-    ]).then(()=>{})
+    ]).then(()=>this.prepareSuit()).then(()=>{void this.warmVisor()})
+  }
+  // The gloves share a model with the whole suit, so the third-person
+  // figure is already here. Give it its mirror now, link its programs and
+  // send each of its materials once through a target like the main view.
+  // Linking alone leaves the GPU's own pipelines to the first frame that
+  // shows the figure, which then held the picture for over a second.
+  private async prepareSuit(){
+    const {scene,nearby}=this.exterior
+    const walker=await this.suit.pressure().catch(()=>undefined)
+    if(walker?.visor)this.reflection??=new Visor(walker,this.exterior,this.renderer,this.limited)
+    await this.warmExterior(nearby.crew)
+    await this.pipelines.prepare(nearby.crew,scene,this.optics.active?this.optics.sampleCount:'canvas',false)
+  }
+  // The gold visor mirrors the station from an HDR cube. With effects off
+  // the main view draws straight to the canvas and has linked none of the
+  // programs that cube needs: its first face stopped the walk for most of
+  // a second. Link them in the background once the visitor is outside.
+  private visorWarm?:Promise<void>
+  private warmVisor(){
+    if(this.optics.active)return
+    const {scene}=this.exterior
+    return this.visorWarm??=this.programs.stream(scene,scene,true).catch(()=>{})
   }
   private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig){
     // A large buffer or character texture can flush the GPU queue even
@@ -264,15 +372,32 @@ export class Simulation {
     // Cached draws can often finish before the pilot reaches the hatch.
     // Hold off longer if recent uploads have blocked multiple frames.
     let held=0
+    // A room the pilot is not about to enter can wait a few seconds
+    // longer. Its first submissions create GPU pipelines, and each one
+    // stops the picture for a moment that only shows while the view moves.
+    // Most looks around a new room end before that, and the work then
+    // runs unseen.
+    const wanted=()=>{
+      if(typeof source!=='string')return true
+      const {pilot}=this
+      if(pilot.traveling===source||pilot.room.id===source)return true
+      if(this.awaited===source&&performance.now()-this.awaitedAt<1500)return true
+      return pilot.room.openings.some(door=>door.destination.id===source&&door.center.distanceToSquared(pilot.position)<2.6**2)
+    }
     const yieldToTurn=async()=>{
       let start=performance.now()
       const delay=cabin&&!this.pipelines.busy?860:7600
-      while(held<delay&&this.mode==='inside'&&!this.waiting&&(this.pilot.traveling||this.refresh.turning(this.last))){
+      while(held<(wanted()?delay:Math.max(delay,5200))&&this.mode==='inside'&&!this.waiting&&(this.pilot.traveling||this.refresh.turning(this.last))){
         await new Promise(resolve=>setTimeout(resolve,32))
         const now=performance.now()
         held+=now-start
         start=now
       }
+      // Submissions that follow one another keep the GPU busy with a room
+      // nobody is heading for. While the view still moves, leave the frames
+      // on screen twice as long as the last submission took.
+      if(!wanted()&&this.mode==='inside'&&!this.waiting&&(this.pilot.traveling||this.refresh.turning(this.last)||this.controls.down.size))
+        await new Promise(resolve=>setTimeout(resolve,Math.min(160,2*this.pipelines.last)))
     }
     if(source&&!cabin)await yieldToTurn()
     this.interior.lighting.panels.enable(this.graphics.values.lighting===2)
@@ -366,7 +491,7 @@ export class Simulation {
       this.graphics.values.windows||windowView?this.setupWindows():undefined])
   }
   resize=()=>{
-    this.pacing.reset()
+    this.pacing.restart()
     this.applySize()
   }
   private applySize(){
@@ -376,16 +501,24 @@ export class Simulation {
     const {scale,automaticLimit}=this.graphics.size(w,h,devicePixelRatio,this.automaticScale)
     this.automaticLimit=automaticLimit
     this.renderScale=scale
-    this.renderer.setDrawingBufferSize(w,h,this.renderScale)
+    this.display.resize(this.renderer,w,h,scale,this.graphics.values.resolution?scale:automaticLimit)
     this.camera.aspect=w/h
     this.camera.updateProjectionMatrix()
     this.onResize()
   }
   private adapt(dt:number){
-    if(this.graphics.values.resolution)return
-    if(this.snap||!this.last||this.waiting||this.passage||this.capture||this.resting){this.pacing.reset();return}
+    const gpu=this.gpuClock.read()
+    const pacing=this.pacing
+    pacing.adaptive=!this.graphics.values.resolution
+    if(this.snap||!this.last||this.waiting||this.passage||this.capture){pacing.reset();return}
+    // A quiet cabin draws only now and then. Keep what the last movement
+    // showed: short bursts of motion would otherwise never fill a sample.
+    if(this.resting)return
     const resident=this.mode==='inside'?this.cabinStream.bytes+(this.interior.fittings?.bytes??0):0
-    const scale=this.pacing.sample(dt,this.renderScale,this.automaticLimit,resident)
+    // The cost of a frame belongs to the place it shows.
+    const place=this.mode==='inside'?this.pilot.room.id:this.mode
+    const scale=pacing.sample(dt,this.renderScale,pacing.adaptive?this.automaticLimit:this.renderScale,resident,gpu,
+      this.loopCost,this.avatar.active?place+' with crew':place)
     if(scale===undefined)return
     this.automaticScale=scale
     this.applySize()
@@ -553,7 +686,11 @@ export class Simulation {
     }
   }
   private async prepareBody(mode:Mode){
-    if(mode==='eva')return this.avatar.prepareSuit(this.suit)
+    if(mode==='eva'){
+      await this.avatar.prepareSuit(this.suit)
+      await this.prepareSuit()
+      return this.warmVisor()
+    }
     await this.avatar.prepare(this.interior.scene)
     await this.interior.preparePerson(this.avatar.cabin!.rig)
   }
@@ -907,7 +1044,7 @@ export class Simulation {
   private windowClip=new WindowClip()
   private throughWindow(view:RoomId,frame:OrbitFrame,now:number){
     const {renderer,camera,exterior,interior}=this
-    const {x:w,y:h}=renderer.getSize(this.windowSize)
+    const {z:w,w:h}=renderer.getViewport(this.windowSize)
     const area=interior.sightlines.windowRect(w,h,this.windowRect)
     if(!area)return
     const clipped=area<1,priorTest=renderer.getScissorTest()
@@ -937,8 +1074,21 @@ export class Simulation {
       }
     }
   }
+  // Time each drawn frame on both processors. An animation tick that the
+  // chosen cadence leaves out does no work at all.
   private loop=(now:number)=>{
     if(document.hidden||this.graphicsLost)return
+    if(!this.pacing.gate(now)&&!this.snap&&this.last&&!this.capture)return
+    hurryUploads(this.waiting)
+    const start=performance.now()
+    this.gpuClock.begin()
+    try{this.step(now)}
+    finally{
+      this.gpuClock.end()
+      this.loopCost=performance.now()-start
+    }
+  }
+  private step(now:number){
     if(this.snap||!this.last)this.refresh.wake()
     const elapsed=this.last?(now-this.last)*.001:1/60
     this.adapt(elapsed)
@@ -1038,7 +1188,7 @@ export class Simulation {
       let draw=this.refresh.draw(now,camera,this.time.revision,this.interior.lighting.cd,moving,activity,renderer.toneMappingExposure)
       if(!actor||!this.resting)this.crewRegion.reset()
       else if(draw!=='skip'){
-        const area=this.crewRegion.update(actor,camera,now,this.canvas.width,this.canvas.height,draw==='crew')
+        const area=this.crewRegion.update(actor,camera,now,this.display.size.x,this.display.size.y,draw==='crew')
         if(area==='unchanged')draw=outside?'window':'skip'
         else if(enhanced)region=area
       }
@@ -1099,7 +1249,7 @@ export class Simulation {
           worker?.person&&worker.field?{profile:worker.person.profile,rig:worker.person.rig,light:worker.field}:undefined
         this.optics.begin(camera,true,this.interior.lighting.response.shadows.value,region,caster)
       }else renderer.clearDepth()
-      if(region)this.interior.sightlines.scissor(region,this.canvas.width,this.canvas.height)
+      if(region)this.interior.sightlines.scissor(region,this.display.size.x,this.display.size.y)
       // On a phone at Basic detail, FXAA and Off can use a separate
       // render target. Neither needs a second pass over all the racks.
       const prepass=lighting===2||enhanced&&(!this.limited||detail>0)
@@ -1112,11 +1262,13 @@ export class Simulation {
     if(this.capture)this.savePhoto()
     this.updated(now,true)
   }
-  get resolution(){return this.renderer.getDrawingBufferSize(new Vector2())}
+  get resolution(){return this.display.size.clone()}
   private savePhoto(){
     this.capture=false
     const name='Orbital-'+this.label.replaceAll(' ','-')+'-'+new Date(this.frame.when).toISOString().replaceAll(':','-').slice(0,19)+'Z.png'
-    this.canvas.toBlob(blob=>{
+    const photo=this.display.photo(this.canvas)
+    if(!photo){this.announcements('Unable to capture frame');return}
+    photo.toBlob(blob=>{
       if(!blob){this.announcements('Unable to capture frame');return}
       const link=document.createElement('a')
       link.href=URL.createObjectURL(blob)

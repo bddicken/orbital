@@ -1,3 +1,4 @@
+import {screenSize} from './display-size'
 import {
   BufferAttribute,BufferGeometry,Color,MathUtils,Matrix4,Mesh,MeshDepthMaterial,
   MeshStandardMaterial,Vector2,Vector3,type Group,type Object3D,
@@ -111,7 +112,7 @@ export function mastView(source:Group,sun:Vector3,shadows:Pick<LocalShadow,'rece
           if(far)g.drawRange.count=0
           return
         }
-        const height=renderer.getRenderTarget()?.height??renderer.getDrawingBufferSize(size).y
+        const height=renderer.getRenderTarget()?.height??screenSize(renderer,size).y
         scale.value=2/(height*camera.projectionMatrix.elements[5])
         eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse.copy(base.matrixWorld).invert())
         eye.x-=MathUtils.clamp(eye.x,0,bays*bay)

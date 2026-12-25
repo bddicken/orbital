@@ -1,4 +1,5 @@
 import {LinearMipmapLinearFilter,NearestFilter,NearestMipmapLinearFilter,type Texture,type WebGLRenderer} from 'three'
+import {stageTexture} from './staged-upload'
 
 export type Quality='auto'|'fast'|'high'|'ultra'
 export const cabinDetail:readonly Quality[]=['fast','auto','high','ultra']
@@ -108,11 +109,11 @@ export class TextureFiltering {
   }
   // Upload the shared cabin atlas and finishes during entry. Otherwise the
   // first turn towards a new material can pay for decoding and mipmaps.
+  // A large atlas goes over in rows across several frames.
   async upload(renderer:WebGLRenderer){
     for(const map of this.maps.keys()){
       if(renderer.getContext().isContextLost())return
-      renderer.initTexture(map)
-      await new Promise(resolve=>setTimeout(resolve,0))
+      await stageTexture(map,renderer)
     }
   }
   apply(level:number,renderer?:WebGLRenderer){

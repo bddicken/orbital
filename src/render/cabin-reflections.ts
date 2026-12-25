@@ -4,17 +4,11 @@ import {
   type WebGLRenderer, type WebGLCubeRenderTarget,
 } from 'three'
 import type {Room,RoomId} from '../station/layout'
+import {readPixels} from './pixels'
 
 const decode=Uint16Array.from({length:256},(_,i)=>DataUtils.toHalfFloat(2**(i/51)-1))
-async function loadLight(id:RoomId){
-  const image=new Image()
-  image.src='./interior/light/'+id+'.webp'
-  await image.decode()
-  const canvas=document.createElement('canvas')
-  const w=canvas.width=image.naturalWidth,h=canvas.height=image.naturalHeight
-  const ctx=canvas.getContext('2d')!
-  ctx.drawImage(image,0,0)
-  const pixels=ctx.getImageData(0,0,w,h).data
+export async function loadLight(id:RoomId){
+  const {width:w,height:h,pixels}=await readPixels('./interior/light/'+id+'.webp')
   const data=new Uint16Array(pixels.length)
   for(let i=0;i<data.length;i+=4){
     data[i]=decode[pixels[i]]
