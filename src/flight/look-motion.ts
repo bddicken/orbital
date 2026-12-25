@@ -6,6 +6,7 @@ import type {Controls} from './controls'
 export class LookMotion {
   private path=Array.from({length:5},()=>({at:0,aim:new Quaternion()}))
   private sample=new Quaternion()
+  private latency=0
 
   reset(){
     if(this.path[0].at)for(const point of this.path)point.at=0
@@ -23,16 +24,27 @@ export class LookMotion {
       point.aim.copy(target)
       path.unshift(point)
     }
+    const ms=dt*1000
+    const interval=path[2].at?(path[0].at-path[2].at)/2:path[0].at-path[1].at
+    if(at){
+      // A browser can hold touch events for one or two refreshes. Keep
+      // the same time offset across a drag while the last sample still
+      // covers the next display tick. A faster packet can reduce it.
+      const age=now-at,wait=Math.max(0,interval-ms)
+      const offset=path[1].at?Math.max(age+wait-35,Math.min(this.latency,age)):age-16
+      this.latency=Math.max(0,Math.min(50,offset))
+    }
     // Initial motion, keyboard input and the end of a turn retain the
-    // usual response. No prediction past the last received position.
-    if(!path[1].at||Math.abs(now-path[0].at)>40){
+    // usual response. Never predict past the last received position.
+    now-=this.latency
+    const age=now-path[0].at
+    if(!path[1].at||Math.abs(age)>40){
       view.slerp(target,1-Math.exp(-23*dt))
       return
     }
-    // Interpolate about one packet behind the latest aim. Allow 2 ms
-    // for timestamp rounding and schedule jitter on 30–60 Hz devices.
-    const interval=path[2].at?(path[0].at-path[2].at)/2:path[0].at-path[1].at
-    const delay=Math.min(35,Math.max(18,interval+2))
+    // Interpolate about one packet behind the latest aim. For a later
+    // packet, include its actual age in the remaining easing time.
+    const delay=Math.min(35,Math.max(18,interval+2,age))
     const time=now-delay
     let goal=target
     for(let i=0;i<path.length-1;i++){
@@ -47,7 +59,6 @@ export class LookMotion {
     // Include the sampling delay in the existing ~40 ms of easing.
     // For a constant-speed drag the angle to the sample represents
     // dt + (40 ms - delay), so this advances exactly one display step.
-    const ms=dt*1000
     view.slerp(goal,ms/(ms+40-delay))
   }
 }

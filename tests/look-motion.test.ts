@@ -9,7 +9,12 @@ const up=new Vector3(0,1,0)
 const aim=(radians:number)=>new Quaternion().setFromAxisAngle(up,radians)
 
 test('a steady drag stays steady when input and display rates differ',()=>{
-  for(const [refresh,mouse] of [[60,125],[60,90],[60,30],[120,60],[144,125],[120,500],[30,60]]){
+  for(const [refresh,mouse,delivery=0] of [
+    [60,125],[60,90],[60,30],[120,60],[144,125],[120,500],[30,60],
+    // Chromium can deliver a whole batch of touch events one or two
+    // frames behind the clock even while rendering at a steady 60 Hz.
+    [60,90,17],[60,90,34],[120,90,18],[120,30,33],
+  ]){
     const motion=new LookMotion(),view=new Quaternion(),target=new Quaternion()
     const origin=1000,period=1000/mouse
     let next=origin+2.7,last=0,now=origin
@@ -18,7 +23,7 @@ test('a steady drag stays steady when input and display rates differ',()=>{
       const ms=1000/refresh
       now+=ms
       let at=0
-      while(next<=now){
+      while(next<=now-delivery){
         at=next
         next+=period
       }
@@ -26,12 +31,16 @@ test('a steady drag stays steady when input and display rates differ',()=>{
       if(at)target.copy(aim((at-origin)*.0015))
       motion.follow(view,target,ms/1000,now,{lookTime:at,priorLookTime:last})
       if(at)last=at
-      assert.ok(target.angleTo(aim((last-origin)*.0015))<1e-6)
+      assert.ok(target.angleTo(aim(last?(last-origin)*.0015:0))<1e-6)
       assert.ok(view.angleTo(new Quaternion())<=target.angleTo(new Quaternion())+1e-6)
-      if(i>refresh*.4)steps.push(view.angleTo(before)/(.0015*ms))
+      if(i>refresh*.4){
+        steps.push(view.angleTo(before)/(.0015*ms))
+        const lag=(now-origin)-view.angleTo(new Quaternion())/.0015
+        assert.ok(lag<delivery+52,'camera drifted behind the input')
+      }
     }
     const worst=Math.max(...steps.map(speed=>Math.abs(1-speed)))
-    assert.ok(worst<.02,refresh+' Hz display and '+mouse+' Hz input deviated by '+worst)
+    assert.ok(worst<.02,refresh+' Hz display and '+mouse+' Hz input with '+delivery+' ms delivery deviated by '+worst)
     // The final move, even when it landed exactly on a display boundary,
     // must reach its full angle once the mouse stops.
     for(let i=0;i<90;i++)motion.follow(view,target,1/60,now+=1000/60,{lookTime:0,priorLookTime:last})
