@@ -168,10 +168,16 @@ export class FramePacing {
   // Hunting for the largest size that holds costs a burst of late frames
   // at every failed attempt. Treat the size just given up as the ceiling
   // for a while, and for twice as long each time it fails again soon.
-  private lower(scale:number,next:number){
+  private lower(scale:number,next:number,timed:boolean){
     if(next>=scale-.015)return
+    // With GPU readings, a view that turns out to have room is raised at
+    // once, so the ordinary wait can be long. A room costs very different
+    // amounts in different directions, and climbing back every few seconds
+    // only to fail on the next look down its length is worse than staying
+    // a little lower. Without readings, waiting is the only way back up.
+    const base=timed?30:9
     // Several steps down in a row are one descent, not repeated failures.
-    this.hold=this.clock-this.raised<8?Math.min(160,this.hold*2):this.clock-this.raised<90?this.hold:9
+    this.hold=this.clock-this.raised<8?Math.min(160,Math.max(base,this.hold*2)):this.clock-this.raised<90?Math.max(base,this.hold):base
     this.ceiling=next
     this.heldUntil=this.clock+this.hold
     this.recoverAfter=9
@@ -224,9 +230,9 @@ export class FramePacing {
     this.history=this.history<<1|(tardy&&dt<3.5*this.refresh?1:0)
     // At every refresh of a fast display, a view that starts to move can
     // begin missing many of them at once. Waiting two samples to be sure
-    // would show two seconds of uneven motion. A third of the last 32
+    // would show two seconds of uneven motion. A quarter of the last 32
     // frames is certain enough, and takes a third of a second.
-    if(this.cadence===1&&this.refresh&&this.refresh<.012&&this.count>=32&&bits(this.history)>=10){
+    if(this.cadence===1&&this.refresh&&this.refresh<.012&&this.count>=32&&bits(this.history)>=8){
       this.slower()
       this.clear()
       return
@@ -276,7 +282,8 @@ export class FramePacing {
     const strained=late>(next*refresh>.026?.45:bonus?.05:.15)
     if(strained&&this.cadence<this.slowestCadence&&(!adaptive||bonus||scale<=least+.015||timed&&load<settle*target)){
       // Two windows in a row: one burst of uploads is not a slow scene.
-      if(++this.strained>=2)this.slower()
+      // Thirty frames a second is a last resort, so that takes four.
+      if(++this.strained>=(next*refresh>.026?4:2))this.slower()
       return
     }
     this.strained=0
@@ -309,7 +316,7 @@ export class FramePacing {
       // Pixel cost is quadratic in scale. Bound the change so a slow turn
       // doesn't immediately take the view all the way to the floor.
       const factor=Math.max(.82,Math.min(.94,Math.sqrt(target/mean)))
-      return this.lower(scale,Math.max(least,Math.round(scale*factor*100)/100))
+      return this.lower(scale,Math.max(least,Math.round(scale*factor*100)/100),timed)
     }
     if(late>.04){
       // A few late frames every second are still visible. A GPU that is
@@ -323,7 +330,7 @@ export class FramePacing {
         this.eased++
       }
       this.marginal=0
-      return this.lower(scale,Math.max(least,Math.round(scale*.94*100)/100))
+      return this.lower(scale,Math.max(least,Math.round(scale*.94*100)/100),timed)
     }
     this.marginal=0
     if(mean>1.038*target){this.steady=0;return}
