@@ -29,6 +29,7 @@ import {Canadarm} from './canadarm'
 import {RailProfiles} from './rail-profile'
 import {ShieldHardware,shields} from './shield-hardware'
 import {reflectors} from './reflectors'
+import {PortShadow} from './port-shadow'
 import {cabinSurface} from '../render/surfaces'
 
 export function model(path:string,revision?:number) {
@@ -75,6 +76,7 @@ export class Exterior {
   private shutterState=-1
   markings!:Texture
   readonly sun=new DirectionalLight(0xfff6ea,3.15)
+  private portShadow=new PortShadow(this.sun)
   readonly fill=new HemisphereLight(0xbdceef,0xbbdcff,1)
   readonly ambient=new AmbientLight(0xd5dffc,.05)
   readonly lamp=new SpotLight(0xfff6ed,0,38,Math.PI*.305,.84,2)
@@ -242,16 +244,23 @@ export class Exterior {
         this.levels.view(renderer,camera,!!scene.overrideMaterial,projection)
         instances.view(camera,!!scene.overrideMaterial,projection)
       }
-      if(renderer.shadowMap.enabled&&!scene.overrideMaterial)this.nearby.track(camera,this.sun.shadow.needsUpdate)
+      if(renderer.shadowMap.enabled&&!scene.overrideMaterial){
+        this.portShadow.view(camera.position,performance.now())
+        this.nearby.track(camera,this.sun.shadow.needsUpdate)
+      }
     }
   }
   private closeups=true
   // Keep resident textures while a hatch sweeps past. Let the actual
   // window bounds select close-up imagery when the view settles.
-  window(renderer:WebGLRenderer,camera:Camera,stream:boolean){
+  window(renderer:WebGLRenderer,camera:Camera,stream:boolean,port?:Sphere){
+    this.portShadow.port=port
     this.closeups=stream
     try{renderer.render(this.scene,camera)}
-    finally{this.closeups=true}
+    finally{
+      this.portShadow.port=undefined
+      this.closeups=true
+    }
   }
   details(eye:Vector3){
     for(const {part,area} of this.fine)part.visible=area.distanceToPoint(eye)<(part.visible?13:11)

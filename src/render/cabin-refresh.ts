@@ -1,6 +1,6 @@
 import {Quaternion,Vector3,type PerspectiveCamera} from 'three'
 
-type Activity='quiet'|'telemetry'|'instruments'|'animated'|'window'|'crew'
+type Activity='quiet'|'telemetry'|'instruments'|'animated'|'window'|'crew'|'drift'
 
 // Only pace the expensive draws. The flight clock, controls and collision
 // still advance on every animation tick, including the first tick of a turn.
@@ -71,7 +71,7 @@ export class CabinRefresh {
       !slow||now<this.activeUntil+3400?600:activity==='telemetry'?1000:1800
     this.next=now+(slow||activity==='instruments'?interval:1000/12)
     // Reuse static surfaces between full updates to the room.
-    if(this.resting&&(activity==='window'||activity==='crew')&&this.activity===activity&&now+.5<this.cabinDue)
+    if(this.resting&&(activity==='window'||activity==='crew'||activity==='drift')&&this.activity===activity&&now+.5<this.cabinDue)
       return activity
     this.activity=activity
     this.cabinDue=now+interval

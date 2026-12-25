@@ -10,6 +10,7 @@ import {cabins,modules,type RoomId} from '../src/station/layout'
 import {exhibits,moduleText} from '../src/discovery/catalog'
 import {eggs,festive} from '../src/discovery/eggs'
 import {contains,exhibitAt,outline,vantage} from '../src/discovery/finder'
+import {Sightlines} from '../src/station/sightlines'
 import {Keepsakes} from '../src/discovery/keepsakes'
 import {DiscoveryLog,eggTotal} from '../src/discovery/log'
 import {opening,place,ranks} from '../src/discovery/chess'
@@ -150,11 +151,40 @@ test('Unity prepares the water once and keeps it off screen until its shader is 
   k.water.dispose(k.root)
 })
 
+test('floating objects behind the wall beside an open hatch do not animate the current room',()=>{
+  const room=modules.kibo,next=modules.logistics,cabin=new Group()
+  cabin.position.copy(next.center)
+  cabin.quaternion.copy(next.rotation)
+  const sightlines=new Sightlines()
+  const props=new Keepsakes({sightlines,cabins:new Map([[next.id,cabin]])} as unknown as Interior,{} as never)
+  const model=props.find('brick-station')!
+  model.ready=true
+  model.bounds.min.setScalar(-.08)
+  model.bounds.max.setScalar(.08)
+  cabin.add(model.root)
+  cabin.updateMatrixWorld(true)
+  const camera=new PerspectiveCamera(76,1.6,.021,400)
+  const door=room.openings.find(o=>o.destination===next)!
+  camera.position.copy(room.center)
+  camera.up.copy(room.up)
+  camera.lookAt(door.center)
+  camera.updateMatrixWorld()
+  const now=performance.now()
+  assert.equal(props.motion(camera,now),'drifting')
+  sightlines.update(room,camera)
+  assert.equal(props.motion(camera,now),undefined)
+  camera.position.copy(next.center)
+  camera.lookAt(model.world())
+  camera.updateMatrixWorld()
+  sightlines.update(next,camera)
+  assert.equal(props.motion(camera,now),'drifting')
+})
+
 test('only props in view keep the cabin redrawing',()=>{
   const room=modules.unity,cabin=new Group()
   cabin.position.copy(room.center)
   cabin.quaternion.copy(room.rotation)
-  const props=new Keepsakes({cabins:new Map([['unity',cabin]])} as unknown as Interior,{} as never)
+  const props=new Keepsakes({sightlines:new Sightlines(),cabins:new Map([['unity',cabin]])} as unknown as Interior,{} as never)
   const show=(id:string)=>{
     const k=props.find(id)!
     k.ready=true

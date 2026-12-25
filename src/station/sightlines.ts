@@ -1,4 +1,4 @@
-import {Frustum,Matrix4,Vector3,Vector4,type Camera} from 'three'
+import {Frustum,Matrix4,Sphere,Vector3,Vector4,type Camera} from 'three'
 import {windowsOf} from './window-layout'
 import {deckWindows,modules,poiskPorts,transitAt,tunnelOwner,type Room, type RoomId} from './layout'
 
@@ -14,6 +14,11 @@ const decks=(['destiny','zvezda','nauka'] as const).map(id=>{
   return {id,normal:room.up,radius:deck.radius,depth:deck.depth,mouth:room.world(0,-height,deck.offset),
     glass:room.world(0,-height-deck.depth,deck.offset)}
 })
+// A sphere spanning both Kibo bores, or the mouth of a deck window.
+const portsByRoom:Partial<Record<WindowRoom,Sphere>>={
+  kibo:new Sphere(ports[0].clone().lerp(ports[1],.5),kibo.radius*.5+.31)
+}
+for(const {id,mouth} of decks)portsByRoom[id]=new Sphere(mouth,deckOpening+.05)
 // Bound the actual inner glass, including the reflective area inside
 // each deep bore. The dome axis is vertical, so the projected world-up
 // in through() is parallel to each side window's height.
@@ -50,7 +55,7 @@ export class Sightlines {
   private region=new Frustum()
   private partial=false
   private tick=0
-  private hatches=new Map<RoomId,{frame:number;volume:Frustum}>()
+  private hatches=new Map<RoomId,{frame:number;volume:Frustum;rect:Vector4;region:Frustum}>()
   // A section behind a hatch can only appear within the near rim of
   // the opening. Leave extra room for pressure seals and raised hardware.
   private restrict(id:RoomId,b:Bounds){
@@ -60,18 +65,28 @@ export class Sightlines {
     if(width>=2&&height>=2)return
     let entry=this.hatches.get(id)
     if(!entry){
-      entry={frame:0,volume:new Frustum()}
+      entry={frame:0,volume:new Frustum(),rect:new Vector4(),region:new Frustum()}
       this.hatches.set(id,entry)
     }
     entry.frame=this.tick
+    entry.rect.set(left,bottom,right,top)
     this.narrow(entry.volume,left,bottom,right,top)
   }
   // A small scissor limits the pixel work of a moving crew member.
   // Use the same region to skip rack vertices outside the repair area.
   scissor(rect:Vector4,w:number,h:number){
     this.partial=true
-    this.narrow(this.region,2*(rect.x-2)/w-1,2*(rect.y-2)/h-1,
-      2*(rect.x+rect.z+2)/w-1,2*(rect.y+rect.w+2)/h-1)
+    const x0=2*(rect.x-2)/w-1,y0=2*(rect.y-2)/h-1
+    const x1=2*(rect.x+rect.z+2)/w-1,y1=2*(rect.y+rect.w+2)/h-1
+    this.narrow(this.region,x0,y0,x1,y1)
+    // A partial update can cover an entire wall. Rooms beyond that wall
+    // still only contribute pixels inside the hatch.
+    for(const {frame,rect:b,region} of this.hatches.values()){
+      if(frame!==this.tick)continue
+      const l=Math.max(x0,b.x),r=Math.min(x1,b.z),bottom=Math.max(y0,b.y),top=Math.min(y1,b.w)
+      if(r>l&&top>bottom)this.narrow(region,l,bottom,r,top)
+      else region.planes[0].constant=-Infinity
+    }
   }
   private narrow(volume:Frustum,left:number,bottom:number,right:number,top:number){
     const width=right-left,height=top-bottom
@@ -83,7 +98,8 @@ export class Sightlines {
   // Only restrict the main view that produced the hatch rectangles.
   section(id:RoomId,view:Frustum){
     const entry=this.hatches.get(id)
-    const clip=this.partial?this.region:entry?.frame===this.tick?entry.volume:undefined
+    const clip=entry?.frame===this.tick?(this.partial?entry.region:entry.volume):
+      this.partial?this.region:undefined
     if(!clip)return view
     for(let i=0;i<6;i++)if(!this.lens.planes[i].equals(view.planes[i]))return view
     return clip
@@ -119,7 +135,7 @@ export class Sightlines {
   }
   readonly visible=new Set<RoomId>()
   private areas=new Map<RoomId,Bounds>()
-  private aperture?:Bounds & {id:WindowRoom}
+  private aperture?:Bounds & {id:WindowRoom;mixed?:boolean}
   private walk(room:Room,previous:Room|undefined,area:Bounds,entrance?:Bounds){
     this.visible.add(room.id)
     this.areas.set(room.id,area)
@@ -183,12 +199,17 @@ export class Sightlines {
     if(!b)return
     const a=this.aperture
     if(!a){this.aperture={id,...b};return}
+    if(a.id!==id)a.mixed=true
     a.left=Math.min(a.left,b.left)
     a.right=Math.max(a.right,b.right)
     a.bottom=Math.min(a.bottom,b.bottom)
     a.top=Math.max(a.top,b.top)
   }
   get window(){return this.aperture?.id}
+  get singlePort(){
+    const a=this.aperture
+    return a&&!a.mixed?portsByRoom[a.id]:undefined
+  }
   get windowFraction(){
     const a=this.aperture
     return a?Math.min(1,(a.right-a.left)*(a.top-a.bottom)*.25):0

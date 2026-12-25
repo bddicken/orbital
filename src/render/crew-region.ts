@@ -13,14 +13,14 @@ export class CrewRegion {
 
   reset(){this.actor=undefined}
 
-  update(actor:Profile,camera:PerspectiveCamera,now:number,w:number,h:number,partial:boolean){
+  update(actor:Profile,camera:PerspectiveCamera,now:number,w:number,h:number,partial:boolean,force=false){
     const pose=this.pose,old=this.shown,p=camera.projectionMatrix.elements
     const count=actor.pack(camera.matrixWorldInverse,pose)
     const reuse=partial&&actor===this.actor
     let l=1,r=-1,b=1,t=-1
     // Periodic updates cover blinking and other small movements that
     // are not part of the collision shape.
-    let changed=!reuse||now-this.last>=240
+    let changed=force||!reuse||now-this.last>=240
     for(let n=0;n<count;n++){
       const i=n*8
       // Include hair, garments and fingers beyond the collision surface.

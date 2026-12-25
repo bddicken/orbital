@@ -2,6 +2,7 @@ import {
   BackSide,DoubleSide,FrontSide,Group,MeshDepthMaterial,SkinnedMesh,WebGLRenderTarget,
   type Camera,type MeshStandardMaterial,type Object3D,type Plane,type Scene,type WebGLRenderer,
 } from 'three'
+import type {InstrumentView} from '../station/lab-feed'
 
 // Match the lighting and colour space without allocating another
 // full-size HDR buffer. A program can be shared by several camera passes.
@@ -38,7 +39,7 @@ export class CabinPrograms {
   // and submits every shader on the calling thread. Limit both submissions
   // and traversal per task while another cabin is on screen.
   async stream(root:Object3D,scene:Scene,offscreen:boolean,warm?:(batch:Group,added:boolean)=>Promise<void>,
-      pause?:()=>Promise<void>){
+      pause?:()=>Promise<void>,views?:readonly InstrumentView[]){
     const {generation}=this
     const grouped=new Map<unknown,Object3D[]>()
     root.traverse(o=>{
@@ -80,6 +81,15 @@ export class CabinPrograms {
       }
       if(i<queue.length)await new Promise(resolve=>setTimeout(resolve,0))
     }
+    // A lab can have several independent display scenes. Starting them
+    // all with the first rack saturates the graphics queue. Link them
+    // one at a time while the room's buffers finish uploading.
+    if(views?.length)pending.push(Promise.all(pending).then(async()=>{
+      for(const {scene} of views){
+        if(generation!==this.generation)return
+        await this.prepare(scene,undefined,true)
+      }
+    }))
     await Promise.all([...pending,uploads])
   }
 

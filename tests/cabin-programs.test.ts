@@ -163,3 +163,52 @@ test('streaming submits a bounded set of new programs and starts drawing ready m
   await ready
   assert.deepEqual(uploaded,meshes.map(o=>o.id))
 })
+
+function ready(){
+  let done!:()=>void
+  const pending=new Promise<void>(resolve=>{done=resolve})
+  return {pending,done}
+}
+
+test('instrument programs wait for rack links, share upload time and run one scene at a time',async()=>{
+  const {preparation}=renderer()
+  const scene=new Scene(),root=new Group().add(new Mesh())
+  const views=[0,1,2].map(()=>({scene:new Scene(),target:new WebGLRenderTarget()}))
+  const room=ready(),upload=ready(),first=ready(),started=ready(),seen:number[]=[]
+  preparation.prepare=async(part,target,linear)=>{
+    if(target===scene)return room.pending
+    assert.equal(target,undefined)
+    assert.ok(linear)
+    seen.push(part.id)
+    if(seen.length===1){started.done();await first.pending}
+  }
+  let complete=false
+  const job=preparation.stream(root,scene,false,()=>upload.pending,undefined,views)
+    .then(()=>{complete=true})
+  assert.deepEqual(seen,[])
+  room.done()
+  await started.pending
+  assert.deepEqual(seen,[views[0].scene.id])
+  first.done()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(seen,views.map(view=>view.scene.id))
+  assert.ok(!complete)
+  upload.done()
+  await job
+  assert.ok(complete)
+})
+
+test('a context reset during room or display linking cancels the remaining displays',async()=>{
+  for(const interrupt of [0,1]){
+    const {preparation}=renderer()
+    const scene=new Scene(),root=new Group().add(new Mesh())
+    const views=[0,1].map(()=>({scene:new Scene(),target:new WebGLRenderTarget()}))
+    let count=0
+    preparation.prepare=async(_part,target)=>{
+      if(!target)count++
+      if(count===interrupt)preparation.reset()
+    }
+    await preparation.stream(root,scene,false,undefined,undefined,views)
+    assert.equal(count,interrupt)
+  }
+})

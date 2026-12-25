@@ -14,6 +14,8 @@
 // MOUSE_HZ drives a steady Chromium mouse drag at the requested input
 // rate for FRAMES/60 seconds. speedVariationPct is the standard deviation
 // of angular speed as a percentage of its mean during the steady portion.
+// Measure speed between drawn frames, including the full elapsed interval
+// when the renderer chooses a lower cadence than the display.
 // BENCH_BUILD=1 QUALITY=low MOUSE_HZ=90 SETTLE_MS=3500 FRAMES=129 npm run bench:render -- destiny destiny kibo
 // TOUCH_HZ measures the same steady move with a single timed swipe
 // across up to 80% of the phone viewport, using real pointer handlers.
@@ -286,7 +288,7 @@ try{
       // rAF timestamps can snap to refresh boundaries even when callbacks
       // arrive between them. Record both clocks without waiting on the GPU.
       const intervals=[],arrivals=[],draws=[]
-      let lastDraw=wall
+      let lastDraw=wall,lastPose=last
       // Count actual links, including background submissions between ticks.
       const link=gl.linkProgram
       let drawn=0,links=0,syncLinks=0,calls=0,triangles=0
@@ -316,27 +318,39 @@ try{
           .catch(error=>{failure=error}).finally(()=>{swiping=false})
       }
       gl.linkProgram=function(program){links++;return link.call(gl,program)}
+      // Frame pacing can skip an animation tick before the simulator
+      // resets Three's counters. Never count the previous draw twice.
+      const advance=now=>{
+        r.info.reset()
+        s.loop(now)
+        return r.info.render.calls>0
+      }
+      // Let the next paced frame consume the last scripted input.
+      const scripted=!drag&&view!=='orbit'&&(hatch||turn||pan)
       let follow=0
-      for(let i=0;drag?swiping||follow++<2:i<frames;i++){
+      for(let i=0;drag?swiping||follow<2:i<frames||scripted&&s.controls.look.x!==0;i++){
         if(failure)throw failure
         if(drag&&elapsed>60000)throw Error('Timed out swiping in '+view)
+        if(!drag&&i>frames+120)throw Error('Timed out waiting for a drawn frame in '+view)
         const now=await tick(),start=performance.now(),dt=now-last
         arrivals.push(start-wall)
         wall=start
         elapsed+=dt
-        if(!drag&&view!=='orbit'){
-          if(hatch||turn)s.controls.look.x=(hatch?1:2)*Math.PI*s.pilot.zoom/(.0031*s.controls.sensitivity*frames)
-          else if(pan)s.controls.look.x=pan*Math.cos(elapsed*.0038)*Math.min(3,dt*.06)
+        if(scripted&&i<frames){
+          if(hatch||turn)s.controls.look.x+=(hatch?1:2)*Math.PI*s.pilot.zoom/(.0031*s.controls.sensitivity*frames)
+          else if(pan)s.controls.look.x+=pan*Math.cos(elapsed*.0038)*Math.min(3,dt*.06)
         }
         const before=links
-        s.loop(now)
+        const rendered=advance(now)
         syncLinks+=links-before
-        if(dragHz){
-          const t=now-started
-          if(started&&dt>0&&t>300&&t<frames*1000/60-90)speeds.push(previous.angleTo(s.camera.quaternion)/dt)
-          previous.copy(s.camera.quaternion)
-        }
-        if(r.info.render.calls){
+        if(rendered){
+          if(drag&&!swiping)follow++
+          if(dragHz){
+            const t=now-started,span=now-lastPose
+            if(started&&span>0&&t>300&&t<frames*1000/60-90)speeds.push(previous.angleTo(s.camera.quaternion)/span)
+            previous.copy(s.camera.quaternion)
+            lastPose=now
+          }
           draws.push(start-lastDraw)
           lastDraw=start
           if(lastMove){lag=Math.max(lag,performance.now()-lastMove);lastMove=0}
@@ -385,8 +399,7 @@ try{
             if(gap>100)over100++
             paused=false
             previous=at
-            s.loop(now)
-            if(r.info.render.calls){
+            if(advance(now)){
               drawMax=Math.max(drawMax,at-painted)
               if(at-painted>100)drawOver100++
               painted=at

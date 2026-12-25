@@ -13,7 +13,7 @@ import {cacheUniformArrays} from './render/uniform-cache'
 import {hurryUploads,installUploads,pendingMaps,stageTexture} from './render/staged-upload'
 import {WindowClip} from './render/window-clip'
 import {CabinRefresh} from './render/cabin-refresh'
-import {CrewRegion} from './render/crew-region'
+import {CabinRegion} from './render/cabin-region'
 import {CabinPrograms} from './render/cabin-programs'
 import {CabinPipelines} from './render/cabin-pipelines'
 import {Graphics,cabinDetail,type Quality} from './render/graphics'
@@ -152,7 +152,7 @@ export class Simulation {
   private gpuClock:GpuClock
   private loopCost=0
   private refresh=new CabinRefresh()
-  private crewRegion=new CrewRegion()
+  private cabinRegion=new CabinRegion()
   get resting(){return this.mode==='inside'&&!this.passage&&this.refresh.resting}
   private canvas:HTMLCanvasElement
   private oldClockRate=1
@@ -419,10 +419,12 @@ export class Simulation {
     // of programs before we can submit their buffers.
     const warm=cabin&&!this.waiting&&!reflected?
       (batch:Object3D)=>this.pipelines.prepare(batch,scene,output,false,yieldToTurn):undefined
-    const program=(offscreen:boolean,upload?:typeof warm)=>source&&!this.waiting?
-      this.programs.stream(root,scene,offscreen,upload):
+    const views=this.interior.workstations?.views(root)??[]
+    const displays=cabin&&!this.waiting?views:undefined
+    const program=(offscreen:boolean,upload?:typeof warm,screens?:typeof views)=>source&&!this.waiting?
+      this.programs.stream(root,scene,offscreen,upload,undefined,screens):
       this.programs.prepare(root,scene,offscreen)
-    const tasks=[program(this.optics.active,warm)]
+    const tasks=[program(this.optics.active,warm,displays)]
     // The dome glass and airlock visors render linear cubemap faces even
     // on Low, where the main view goes straight to the canvas.
     if(!this.optics.active&&(!source||reflected))tasks.push(program(true))
@@ -443,8 +445,7 @@ export class Simulation {
       this.panes??=new Panes(this.renderer,this.interior,this.limited)
       tasks.push(this.programs.prepare(this.panes.optics,this.interior.scene,this.optics.active))
     }
-    const views=this.interior.workstations?.views(root)??[]
-    for(const view of views)tasks.push(this.programs.prepare(view.scene,undefined,true))
+    if(!displays)for(const view of views)tasks.push(this.programs.prepare(view.scene,undefined,true))
     await Promise.all(tasks)
     if(source){
       if(!warm)await this.pipelines.prepare(root,this.interior.scene,output,reflected,yieldToTurn)
@@ -1104,7 +1105,8 @@ export class Simulation {
       const cuts=view==='cupola'||view==='poisk'?clear:view==='kibo'?cutKibo:view==='nauka'?cutNauka:cutDeck
       oblique=!!cuts.length&&this.windowClip.clip(camera,cuts[0])
       renderer.clippingPlanes=oblique?clear:cuts
-      exterior.window(renderer,camera,stream&&!this.pilot.traveling&&interior.ready(view))
+      const port=!this.capture&&!this.pilot.tracking&&area<.08?interior.sightlines.singlePort:undefined
+      exterior.window(renderer,camera,stream&&!this.pilot.traveling&&interior.ready(view),port)
     }finally{
       if(oblique)this.windowClip.restore(camera)
       renderer.clippingPlanes=planes
@@ -1121,7 +1123,9 @@ export class Simulation {
     if(!this.pacing.gate(now)&&!this.snap&&this.last&&!this.capture)return
     hurryUploads(this.waiting)
     const start=performance.now()
-    this.gpuClock.begin()
+    // adapt() discards idle samples. Avoid sending empty timer queries
+    // to the GPU on every tick while the room is resting.
+    if(!this.resting)this.gpuClock.begin()
     try{this.step(now)}
     finally{
       this.gpuClock.end()
@@ -1217,18 +1221,20 @@ export class Simulation {
       const outside=view&&this.time.rate>0&&this.interior.sightlines.windowFraction>.01
       const working=this.crew.frame(this.interior,pilot,camera)
       const screens=this.interior.workstations
-      const live=this.avatar.active||screens?.animated||!!props
+      const settled=!this.avatar.active&&!screens?.animated&&(enhanced||!outside)
       // A phone drawing directly to the canvas can skip identical poses.
       // It still needs a full draw whenever the person or the view moves.
-      const actor=!live&&(enhanced||!outside)?this.crew.singleProfile:undefined
+      const actor=settled?this.crew.singleProfile:undefined
+      const drift=settled&&!working&&props==='drifting'
       const feeds=view||screens?.videoVisible||frame.illumination>0&&frame.illumination<1
       const clock=screens?.visible||this.interior.sightlines.visible.has('zvezda')
-      const activity=actor?'crew':live||working?'animated':outside?enhanced?'window':'animated':
+      const activity=drift?'drift':actor?'crew':this.avatar.active||screens?.animated||working||props?'animated':outside?enhanced?'window':'animated':
         feeds?'instruments':clock?'telemetry':'quiet'
       let draw=this.refresh.draw(now,camera,this.time.revision,this.interior.lighting.cd,moving,activity,renderer.toneMappingExposure)
-      if(!actor||!this.resting)this.crewRegion.reset()
+      if(!this.resting||!actor&&!drift)this.cabinRegion.reset()
       else if(draw!=='skip'){
-        const area=this.crewRegion.update(actor,camera,now,this.display.size.x,this.display.size.y,draw==='crew')
+        const {x:w,y:h}=this.display.size
+        const area=this.cabinRegion.update(actor,this.discovery.keepsakes.drifting,camera,now,w,h,draw!=='full')
         if(area==='unchanged')draw=outside?'window':'skip'
         else if(enhanced)region=area
       }
