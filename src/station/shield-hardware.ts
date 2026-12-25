@@ -2,6 +2,7 @@ import {
   Box3,BufferAttribute,BufferGeometry,Color,DynamicDrawUsage,InstancedMesh,Matrix4,
   Mesh,MeshStandardMaterial,Quaternion,Vector2,Vector3,Vector4,type Object3D,
 } from 'three'
+import {pressureFittings} from './pressure-plates'
 import {nodeFittings,type NodeSeat} from './node-fittings'
 import {retainer} from './retainer'
 import {updateInstances} from '../render/instances'
@@ -164,18 +165,25 @@ export class ShieldHardware {
     const cells=new Map<string,Area>()
     const counts=new Map<Seat['kind'],{all:number;far:number}>()
     root.traverse(node=>{
-      if(!(node instanceof Mesh))return
-      const map=shields.get(node.material.name)
       const fittings:number[][]|undefined=node.userData.fittings
       if(fittings&&node.userData.joint&&node.parent&&node.parent!==root){
         if(!this.moving.has(node.parent))this.moving.set(node.parent,new ShieldHardware(this.material))
         return
       }
-      const unity=node.material.name==='Node 1'
-      const port=node.material.name==='Node 2_3'&&retainers
-      if(!map&&!fittings&&!unity&&!port)return
-      const seats=map?positions(node,map.section,map.tile):fittings?fittings.map(socket):
-        nodeFittings(node,unity,patterns[0],node.material.map?.repeat.x)
+      // A part with several finishes (Quest) carries one shared array
+      // of sockets on the glTF group above the individual meshes.
+      let seats:Seat[]
+      if(fittings)seats=fittings.map(socket)
+      else{
+        if(!(node instanceof Mesh))return
+        const map=shields.get(node.material.name)
+        const unity=node.material.name==='Node 1'
+        const port=node.material.name==='Node 2_3'&&retainers
+        const plate=node.material.name==='PMM'||node.material.name==='JEM_PS'
+        if(!map&&!unity&&!port&&!plate)return
+        seats=plate?pressureFittings(node):map?positions(node,map.section,map.tile):
+          nodeFittings(node,unity,patterns[0],node.material.map?.repeat.x)
+      }
       for(const seat of seats){
         const key=seat.center.toArray().map(p=>Math.floor(p/2.5)).join('/')
         let cell=cells.get(key)

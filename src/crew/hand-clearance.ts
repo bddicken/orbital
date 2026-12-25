@@ -6,16 +6,26 @@ const {clamp,smoothstep}=MathUtils
 const local=new Quaternion(),probe=new Vector3(),tip=new Vector3()
 const shaft={point:new Vector3(),axis:new Vector3()}
 const nearest=new Vector3(),span=new Vector3(),previous=new Vector3(),move=new Vector3()
+const shell=new Vector3(),surface=new Vector3(),back=new Vector3(),correction=new Vector3()
+// Overlapping spheres from the wrist ring to the fingertips.
+const shape=[
+  [0,0,-.019,.098],
+  [0,0,-.116,.102],
+  [-.017,-.023,-.195,.102],
+  [0,-.026,-.263,.088],
+]
 const seated=.835
 
 // Offsets are in the suit frame, in metres. A bar is an axis in that
 // frame even when the underlying truss turns during a reach.
 export class HandClearance {
   private shift=new Vector3()
+  private free=1
+  private guard=new Vector3()
   private center=new Vector3()
   private axis=new Vector3()
   constructor(private side:number){}
-  reset(){this.shift.setScalar(0)}
+  reset(){this.free=1;this.shift.setScalar(0);this.guard.setScalar(0)}
 
   private locate(model:Group,pilot:Pilot,grip:RailGrip|undefined,palm:Vector3,wrist:Vector3,hand:Quaternion){
     local.copy(model.quaternion).invert()
@@ -35,10 +45,47 @@ export class HandClearance {
   avoid(model:Group,pilot:Pilot,grip:RailGrip|undefined,palm:Vector3,wrist:Vector3,hand:Quaternion,k:number,dt:number){
     const step=dt*1.77
     const held=k>.046?grip:undefined
-    if(k<seated&&this.locate(model,pilot,held,palm,wrist,hand))this.slide(wrist,hand,k,step,dt)
+    const byRail=k<seated&&this.locate(model,pilot,held,palm,wrist,hand)
+    const guard=this.clearHull(model,pilot,wrist,hand,!!grip||byRail,dt)
+    if(byRail||guard&&k<seated&&this.locate(model,pilot,held,palm,wrist,hand))this.slide(wrist,hand,k,step,dt)
     else this.shift.setLength(Math.max(0,this.shift.length()-step))
     wrist.add(this.shift)
-    return this.shift.lengthSq()>1e-10
+    return guard||this.shift.lengthSq()>1e-10
+  }
+
+  // Give the shaft solver priority during a catch and release. Fade the
+  // free hand back into contact with the hull over the next eighth second.
+  private clearHull(model:Group,pilot:Pilot,wrist:Vector3,hand:Quaternion,reaching:boolean,dt:number){
+    const {guard}=this
+    if(reaching){
+      this.free=0
+      guard.setLength(Math.max(0,guard.length()-dt*1.32))
+      wrist.add(guard)
+      return guard.lengthSq()>1e-10
+    }
+    this.free=Math.min(1,this.free+dt*8)
+    const strength=smoothstep(this.free,0,1)
+    local.copy(model.quaternion).invert()
+    back.copy(guard)
+    guard.setLength(Math.max(0,guard.length()-.61*dt))
+    for(let iter=0;iter<2;iter++){
+      let moved=false
+      for(const [x,y,z,r] of shape){
+        shell.set(this.side*x,y,z).applyQuaternion(hand).add(wrist).add(guard)
+          .applyQuaternion(model.quaternion).add(model.position)
+        const radius=r*strength
+        if(!pilot.hull.near(shell,radius,surface,true))continue
+        const hit=correction.subVectors(shell,surface)
+        const gap=hit.length()
+        if(gap<1e-6)continue
+        guard.addScaledVector(hit.applyQuaternion(local),(radius-gap)/gap)
+        moved=true
+      }
+      if(!moved)break
+    }
+    guard.clampLength(0,.218*strength).sub(back).clampLength(0,dt*2.6).add(back)
+    wrist.add(guard)
+    return guard.lengthSq()>1e-10
   }
 
   // Project a capsule spanning cuff to fingers onto the section normal

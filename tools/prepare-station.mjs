@@ -14,6 +14,8 @@ import {solarWings} from './solar-wings.mjs'
 import {packStationUVs} from './station-texcoords.mjs'
 import {cablePath,keepCables} from './worksites/loom.mjs'
 import {grappleLayout} from './worksites/grapple-mounts.mjs'
+import {PayloadMaps} from './exterior/payload-maps.mjs'
+import {poisk} from './exterior/printing/poisk.mjs'
 import {fitPlacards} from './worksites/placards.mjs'
 import {measurePorts,portLayout} from './worksites/ports.mjs'
 import {removeRebuiltParts} from './worksites/replace.mjs'
@@ -29,6 +31,7 @@ const scene=root.listScenes()[0]
 const assembly=scene.listChildren()[0]
 // Nominal LVLH. +X forward, +Y zenith, +Z starboard. Source units are inches.
 assembly.setScale([.0254,-.0254,-.0254])
+const payloads=new PayloadMaps()
 const parts=new Map()
 const pivot=new Map()
 const candidates=[],cartRails=[]
@@ -68,6 +71,7 @@ for (const [nodeId,node] of rawNodes.entries()){
       fs.writeFileSync('.work/destiny-line.json',JSON.stringify(run))
     }
     if(removeRebuiltParts(p,nodeId))continue
+    payloads.measure(p,group)
 
     // Tuck the long aft blanket edges against P1/S1 at the corner
     // beams. In the source the blanket passes over the handrails.
@@ -293,13 +297,16 @@ await doc.transform(prune({keepAttributes:true}),dedup())
 console.log('Triangles',prepared.reduce((a,p)=>a+p.getIndices().getCount()/3,0),'vertices',prepared.reduce((a,p)=>a+p.getAttribute('POSITION').getCount(),0))
 const normals=new Set(root.listMaterials().map(m=>m.getNormalTexture()))
 const roughness=new Set(root.listMaterials().map(m=>m.getMetallicRoughnessTexture()))
+const previews=await payloads.build(root.listMaterials(),process.argv.includes('--stage'))
 for(const tex of root.listTextures()){
   const detail=/ELC_Base|Truss|IROSA|Cupola|USLab|MLM|Zarya|Zvezda|JEM_PM|Node[12]/.test(tex.getName())
-  const limit=roughness.has(tex)?384:normals.has(tex)?(detail?768:512):detail?1536:768
-  const src=sharp(tex.getImage())
+  // Preserve the original colour pixels on the pressurised modules.
+  // Smooth metallic/roughness masks need less space than their markings.
+  const limit=roughness.has(tex)?256:normals.has(tex)?(detail?768:512):previews.get(tex)??2048
+  const src=sharp(tex.getName()==='MRM2_Diffuse'?await poisk(tex.getImage()):tex.getImage())
   const {width,height}=await src.metadata()
   const result=await src.resize({width:limit,height:limit,fit:'inside',withoutEnlargement:true})
-    .webp({quality:roughness.has(tex)?80:normals.has(tex)?88:92,effort:4,smartSubsample:true}).toBuffer()
+    .webp({quality:roughness.has(tex)?80:normals.has(tex)?88:94,effort:4,smartSubsample:true}).toBuffer()
   tex.setImage(result).setMimeType('image/webp')
 }
 doc.createExtension(EXTTextureWebP).setRequired(true)

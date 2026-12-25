@@ -1,4 +1,4 @@
-import {Matrix4,Vector3} from 'three'
+import {BufferGeometry,Float32BufferAttribute,Matrix4,Vector3} from 'three'
 import {ParametricGeometry} from 'three/addons/geometries/ParametricGeometry.js'
 import {Build, type XYZ, Random, palette as p, TAU, X, Y, Z, outline} from './mesh'
 import {handle,bolts} from './equipment'
@@ -110,22 +110,46 @@ export function russianPort(b:Build,r:Random,open:boolean,name:string,index=0,or
 
 // One sixth of a sphere from the circular flange to the four edges of a
 // cube map face. Edge vertices coincide exactly with neighbouring panels.
-export function sphericalFace(b:Build,r:Random,R:number,id:number){
+export function sphericalFace(b:Build,r:Random,R:number,id:number,axis:Vector3){
+  b.shell??={center:b.point([0,0,0]).toArray(),radius:R}
   const cols=64
   const start=Math.asin(.627/R)
-  const ring=(v:number,depth=0):XYZ[]=>Array.from({length:cols},(_,i)=>{
-    const a=i*TAU/cols,c=Math.cos(a),s=Math.sin(a)
+  const ring=(v:number,depth=0,count=cols):XYZ[]=>Array.from({length:count},(_,i)=>{
+    const a=i*TAU/count,c=Math.cos(a),s=Math.sin(a)
     const extent=Math.atan(1/Math.max(Math.abs(c),Math.abs(s)))
     const theta=start+(extent-start)*v
     const d=Math.sin(theta)*(R-depth)
     return [d*c,d*s,-Math.cos(theta)*(R-depth)]
   })
-  const colors=[0xd1d1cd,0xcaccca,0xc2c6ca,0xd7d6d1]
-  const paint=colors[id%4]
-  for(let row=0;row<9;row++){
-    const outer=ring((row+1)/9),inner=ring(row/9)
-    b.strip(outer,inner,row===0?0x737b7f:paint,row===0?'metal':'paint')
-    if(row%4===0)for(let j=0;j<cols;j+=8)b.disc(outer[(j+1)%cols],.011,.018,0x707375,'metal',6)
+  // Separate finishes also keep the six light-map islands independent
+  // when the exporter welds otherwise coincident edge vertices.
+  const paint=[0xd1d1cd,0xcaccca,0xc2c6ca,0xd7d6d1,0xd2d1cd,0xcbccca][id]
+  // The shell is curved in both directions. Flat, independently lit
+  // quads let one triangle of a twisted quad pass the planar light-map
+  // test while the other sampled the vertex field. Use one periodic
+  // surface per finish and the inward radius as the exact shading normal.
+  const skin=(first:number,last:number,metal:boolean)=>{
+    const n=cols*2,positions:number[]=[],indices:number[]=[]
+    for(let j=last;j>=first;j--){
+      const row=positions.length/3
+      for(const point of ring(j/18,0,n))positions.push(...point)
+      if(j===first)break
+      for(let i=0;i<n;i++){
+        const a=row+i,c=row+(i+1)%n
+        indices.push(a,c,c+n,a,c+n,a+n)
+      }
+    }
+    const g=new BufferGeometry()
+    g.setAttribute('position',new Float32BufferAttribute(positions,3))
+    g.setAttribute('normal',new Float32BufferAttribute(positions.map(v=>-v/R),3))
+    g.setIndex(indices)
+    b.piece(g,new Matrix4(),metal?0x737b7f:paint,metal?'metal':'paint')
+  }
+  skin(0,2,true)
+  skin(2,18,false)
+  for(const v of [1/9,5/9,1]){
+    const outer=ring(v)
+    for(let j=0;j<cols;j+=8)b.disc(outer[j+1],.011,.018,0x707375,'metal',6)
   }
   for(let j=0;j<cols;j+=8){
     const wire:XYZ[]=[]
@@ -141,8 +165,15 @@ export function sphericalFace(b:Build,r:Random,R:number,id:number){
       })
     }
   }
+  // Each seam belongs to one panel. The two axial panels cover eight
+  // edges and the two lateral panels finish the four top/bottom edges.
   const edge=ring(1,.012)
-  b.cable([...edge,edge[0]],.009,p.gray,'metal',76,5)
+  for(const side of [0,1,2,3]){
+    if(!axis.z&&!(axis.x&&side%2))continue
+    const start=(side*2+7)*cols/8
+    const run=Array.from({length:cols/4+1},(_,i)=>edge[(start+i)%cols])
+    b.cable(run,.009,p.gray,'metal',20,6)
+  }
 }
 
 function corner(b:Build,r:Random,origin:XYZ,normal:Vector3,number:number){
@@ -180,7 +211,7 @@ export function prichal(b:Build,room:Room,r:Random){
   const names=['НАУКА','СОЮЗ МС-29','ПРИЧАЛ   I','ПРИЧАЛ   III','ПРИЧАЛ   II','ПРИЧАЛ   IV']
   for(const [id,axis] of [Z,Z.clone().negate(),X,X.clone().negate(),Y,Y.clone().negate()].entries()){
     b.face([0,0,0],axis,Math.abs(axis.y)>.99?Z:Y,()=>{
-      sphericalFace(b,r,R,id)
+      sphericalFace(b,r,R,id,axis)
       b.at([0,0,-span],()=>russianPort(b,r,id===0,names[id],id,id===2,id===0||id===1))
     })
   }

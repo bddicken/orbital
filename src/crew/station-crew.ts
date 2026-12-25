@@ -1,0 +1,126 @@
+import {Frustum,Matrix4,Sphere,type Group,type MeshStandardMaterial,type PerspectiveCamera} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {CrewAisle} from '../flight/crew-aisle'
+import type {Pilot} from '../flight/pilot'
+import type {OccupantLight} from '../render/occupant-light'
+import type {Interior} from '../station/interior'
+import {modules,type RoomId} from '../station/layout'
+import {CrewRig} from './rig'
+import {CrewStation,type Specialist,type WorkSite} from './station'
+import {Operator} from './operator'
+
+const bounds=new Sphere(undefined,1.17)
+const frustum=new Frustum(),view=new Matrix4()
+const phase={mina:2.91,rae:8.17,lev:5.96}
+async function loadModel(id:Specialist,compact:boolean){
+  const file=`./models/crew/${id}${compact?'-compact':''}.glb`
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  return (await loader.loadAsync(file)).scene
+}
+
+interface Assignment {
+  desk:WorkSite
+  person?:Operator
+  aisle?:CrewAisle
+  field?:OccupantLight
+  retry:number
+}
+
+function release(rig:CrewRig){
+  rig.model.removeFromParent()
+  for(const mesh of rig.meshes){
+    const m=mesh.material as MeshStandardMaterial
+    m.map?.dispose()
+    m.normalMap?.dispose()
+    m.dispose()
+    mesh.geometry.dispose()
+  }
+  for(const skeleton of new Set(rig.meshes.map(mesh=>mesh.skeleton)))skeleton.dispose()
+}
+
+/** Attach operators to the same room asset that supplies the actual
+ * handholds. The rig has a world-space root, independent of rack LOD. */
+export class StationCrew {
+  private assignments=new Map<RoomId,Assignment>()
+  private visible:Assignment[]=[]
+  constructor(private load:(id:Specialist,compact:boolean)=>Promise<Group>=loadModel){}
+
+  private async assign(id:RoomId,desk:WorkSite,interior:Interior,compact:boolean){
+    const task:Assignment={desk,retry:Infinity}
+    this.assignments.set(id,task)
+    let rig:CrewRig|undefined
+    try{
+      const model=await this.load(desk.person,compact)
+      rig=new CrewRig(model)
+      if(this.assignments.get(id)!==task){release(rig);return}
+      const job=new Operator(rig,new CrewStation(modules[id],desk))
+      task.aisle=new CrewAisle(job.site,job.profile)
+      model.visible=false
+      interior.scene.add(model)
+      task.person=job
+    }catch(error){
+      if(rig){
+        interior.releasePerson(rig)
+        release(rig)
+      }
+      task.retry=performance.now()+15000
+      console.warn('Crew unavailable',desk.person,error)
+    }
+  }
+
+  advance(interior:Interior,pilot:Pilot,now:number,compact:boolean){
+    for(const [id,job] of this.assignments){
+      if(job.desk===interior.cabins.get(id)?.userData.desk)continue
+      pilot.crew.delete(id)
+      if(job.person){
+        interior.releasePerson(job.person.rig)
+        release(job.person.rig)
+      }
+      this.assignments.delete(id)
+    }
+    for(const [id,cabin] of interior.cabins){
+      const desk=cabin.userData.desk as WorkSite|undefined
+      if(!desk)continue
+      const job=this.assignments.get(id)
+      if(!job||job.retry<=now){
+        const neighbour=!compact&&pilot.room.openings.some(h=>h.destination.id===id)
+        if(cabin.visible||pilot.room.id===id||pilot.traveling===id||neighbour)void this.assign(id,desk,interior,compact)
+        continue
+      }
+      if(!job.person||!job.aisle)continue
+      const {site,profile}=job.person
+      job.person.update(now*.001+phase[site.person])
+      // On a slow connection the player may have swum up to the keys
+      // before the rig arrives. Wait to introduce it in clear space.
+      if(!pilot.crew.has(id)&&(!pilot.traveling||pilot.room.id!==id)&&profile.gap(pilot.position)>.33)
+        pilot.crew.set(id,job.aisle)
+    }
+  }
+
+  frame(interior:Interior,pilot:Pilot,camera:PerspectiveCamera){
+    this.visible.length=0
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    for(const [id,job] of this.assignments){
+      if(!job.person)continue
+      const {profile,rig}=job.person
+      profile.midpoint(bounds.center)
+      rig.model.visible=pilot.crew.has(id)&&!!interior.cabins.get(id)?.visible&&frustum.intersectsSphere(bounds)
+      if(rig.model.visible)this.visible.push(job)
+    }
+    return this.visible.length>0
+  }
+
+  illuminate(interior:Interior,camera:PerspectiveCamera,now:number,utc:number,fine:boolean){
+    let closest:Assignment|undefined,range=Infinity
+    for(const job of this.visible){
+      const {rig,profile,site}=job.person!
+      rig.watch?.update(utc)
+      rig.detail(camera,fine)
+      job.field=interior.lightPerson(rig,profile,site.room.id,now)
+      const distance=profile.center.distanceToSquared(camera.position)
+      if(distance<range){closest=job;range=distance}
+    }
+    return closest
+  }
+}

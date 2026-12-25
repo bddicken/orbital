@@ -122,14 +122,25 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const rail=mat==='EVA handrail'
   const small=!rail&&!fixture&&orig.length<21000
   const hardware=['ELC_Base','JEM_EF.Payload','STP-H9','exterior-soft','craft-metal'].includes(mat)
+  // The thin rings on Poisk's boom disappear at the usual 22 mm
+  // tolerance. The service module has similar exposed fittings.
+  const service=mat==='Node.MRM2'||mat==='Zvezda.SM'
   // The extra distant level is restricted to small hardware. Even
   // subpixel displacements can change long solar or radiator edges.
   const tolerances=shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:rail?[.009,.015,.025]:suit?[.00124,.0034]:
-    fixture?[.0018,.0059,.022,.026]:small?[.008]:hardware?[.006,.022,.033]:[.006,.022]
+    fixture?[.0018,.0059,.022,.026]:small?[.008]:service?[.006,.015]:hardware?[.006,.022,.033]:[.006,.022]
   // Keep the mount tag in the error metric. Never collapse a shoe
   // into the shaft, which switches to a detailed instance separately.
   const weights=shared?[.14,.14,.14,.042,.042,.15,.27]:rail?[.0012,.0012,.0012,1,0]:
     small?[.012,.012,.012,.076,.076]:[.003,.003,.003,.046,.046]
+  // Visibility lives in vertex alpha on the machined fittings. A flat
+  // CETA deck has almost no geometric error even when all the central
+  // samples collapse into the deep shade under its edge clamps.
+  if(fixture&&!shared)weights.push(.31)
+  // Preserve highlights on visiting craft and the baked light across
+  // the folds of the service module when changing resolution.
+  if(!small&&(service||mat==='craft-metal'))weights.fill(.045,0,3)
+  if(service)weights.push(.24)
   const stride=weights.length
   const pos=new Float32Array(p.count*3),attrs=new Float32Array(p.count*stride)
   const lock=shared?new Uint8Array(p.count):null
@@ -141,6 +152,8 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     if(rail)attrs[i+3]=geometry.attributes._mount.getX(j)
     else if(uv){attrs[i+3]=sx*uv.getX(j);attrs[i+4]=sy*uv.getY(j)}
     else if(color){attrs[i+3]=color.getX(j);attrs[i+4]=color.getZ(j)}
+    if(fixture&&!shared)attrs[i+5]=color.getW(j)
+    if(service)attrs[i+5]=geometry.attributes._visibility.getX(j)
     if(lock){
       // The illumination under the shaft is baked into vertex alpha.
       // Propagating it across the whole disc darkens the face on a
@@ -201,10 +214,12 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   }
   return parts
 }
+const inputs=['station','worksites']
+if(process.argv.includes('--stage-hardware'))inputs.push('hardware')
 const staging=process.argv.includes('--stage')
 for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove']){
   const suit=file==='crew/emu'||file==='eva-glove'
-  const root=staging&&['station','worksites'].includes(file)?'.work/':'public/models/'
+  const root=staging&&inputs.includes(file)?'.work/':'public/models/'
   const {scene}=await loader.parseAsync(new Uint8Array(await readFile(root+file+'.glb')).buffer,'')
   scene.updateMatrixWorld()
   const seen=new Set<BufferGeometry>()

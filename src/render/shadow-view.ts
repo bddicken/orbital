@@ -30,6 +30,7 @@ export class ShadowView {
   readonly target=comparisonTarget()
   readonly fromEye={value:new Matrix4()}
   readonly fromWorld=new Matrix4()
+  readonly blendCenter={value:new Vector3()}
   private center=new Vector3(Infinity,0,0)
   private direction=new Vector3()
   readonly lens:OrthographicCamera
@@ -56,6 +57,11 @@ export class ShadowView {
     lens.position.add(error.applyQuaternion(lens.quaternion))
     lens.updateMatrixWorld()
     toShadow(lens,this.fromWorld)
+  }
+  // The sampling projection stays on the cached texels. The blend
+  // between resolutions follows the observer even on reused frames.
+  follow(center:Vector3){
+    this.blendCenter.value.copy(center).applyMatrix4(this.fromWorld)
   }
   view(camera:Camera){
     this.fromEye.value.multiplyMatrices(this.fromWorld,camera.matrixWorld)

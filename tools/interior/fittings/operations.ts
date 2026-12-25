@@ -92,6 +92,7 @@ function wall(b:Build,w:number,h:number){
 
 export function operations(b:Build,w:number,h:number){
   b.fitting('Payload operations',[0,0,.122],w,h,()=>{
+    b.station('rae')
     wall(b,w,h)
     b.at([.206,.654,.012],()=>voice(b))
     for(const x of [-.037,.422]){
@@ -101,7 +102,9 @@ export function operations(b:Build,w:number,h:number){
       studs(b,[x,dy,.032],.041,.096)
     }
     const lower:XYZ=[-.047,.186,.239],upper:XYZ=[-.224,.629,.161]
-    const a=mountedLaptop(b,lower,[.102,.079,-.02],0,'SSC  12',1.052,-1.496,-1)
+    b.mark('primary',lower)
+    b.mark('secondary',upper)
+    const a=mountedLaptop(b,lower,[.102,.079,-.02],0,'SSC  12',1.052,-1.496,-1,true)
     const c=mountedLaptop(b,upper,[.103,.211,.022],1,'PCS  2',.872,-1.33,1)
     // A laptop power extension sits on the vertical rail. Both ends
     // of each lead terminate at a plug, including the side Ethernet.

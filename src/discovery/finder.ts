@@ -1,6 +1,7 @@
 import {Matrix4,Quaternion,Vector3} from 'three'
 import {accessible,locate,modules,transitAt,type Room,type RoomId} from '../station/layout'
 import type {Hull} from '../flight/collision'
+import type {Profile} from '../flight/profile'
 import {exhibits,type Exhibit,type Zone} from './catalog'
 
 const p=new Vector3(),aim=new Vector3()
@@ -70,16 +71,19 @@ export function outline(room:Room,zone:Zone,out:Vector3[],hull?:Hull){
 }
 
 export interface Vantage {eye:Vector3;attitude:Quaternion}
-/** A clear place to float with the exhibit in the middle of the view. */
-export function vantage(exhibit:Exhibit,hull:Hull,zone=exhibit.zones![0]):Vantage|undefined{
+/** A clear place to float with the exhibit in the middle of the view.
+ * Stay out of the way of a crewmate who is working there, and look past
+ * them when there is an angle for it. */
+export function vantage(exhibit:Exhibit,hull:Hull,zone=exhibit.zones![0],worker?:Profile):Vantage|undefined{
   const room=modules[zone.room],{min,max,face=0}=zone
   const center=new Vector3(...min).add(p.fromArray(max)).multiplyScalar(.5)
   const eye=new Vector3(),target=new Vector3()
   const near=front(zone,hull)
   const outward=face===2?-Math.sign(center.z||1):-Math.sign(center.getComponent(face)||1)
   const a=(face+1)%3,b=(face+2)%3
-  let fallback:Vantage|undefined
-  for(const spread of [0,.28,-.28,.55,-.55])for(const distance of [1.15,.95,.78,1.4,1.75,.62,.48]){
+  let fallback:Vantage|undefined,obscured:Vantage|undefined
+  // Someone at the desk takes up the middle. Look in from further aside.
+  for(const spread of worker?[0,.28,-.28,.55,-.55,.8,-.8,1.05,-1.05]:[0,.28,-.28,.55,-.55])for(const distance of [1.15,.95,.78,1.4,1.75,.62,.48]){
     eye.copy(center)
     eye.setComponent(face,near+outward*distance)
     // Stay toward the middle of the aisle. The view is still square on.
@@ -91,7 +95,7 @@ export function vantage(exhibit:Exhibit,hull:Hull,zone=exhibit.zones![0]):Vantag
       target.setComponent(b===2?a:b,target.getComponent(b===2?a:b)+shift*(max[b===2?a:b]-min[b===2?a:b]))
       const from=room.world(eye.x,eye.y,eye.z),to=room.world(target.x,target.y,target.z)
       if(!accessible(from)||transitAt(from)||locate(from).id!==room.id)break
-      if(hull.near(from,.23))break
+      if(hull.near(from,.23)||worker&&worker.gap(from)<.36)break
       aim.subVectors(to,from).normalize()
       const contact=hull.contact(from,aim,5)
       if(!contact)continue
@@ -99,11 +103,12 @@ export function vantage(exhibit:Exhibit,hull:Hull,zone=exhibit.zones![0]):Vantag
       const reach=contact.point.distanceTo(from)
       const view={eye:from,attitude:new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(from,to,
         Math.abs(aim.dot(room.up))>.93?room.axis:room.up))}
-      if(reach>.42)return view
-      fallback??=view
+      if(worker?.intersects(from,contact.point,.02))obscured??=view
+      else if(reach>.42)return view
+      else fallback??=view
     }
   }
-  return fallback
+  return fallback??obscured
 }
 
 /** A clear view of a small object, from the front if there is one. */

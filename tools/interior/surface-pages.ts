@@ -42,8 +42,8 @@ export async function copyIllumination(folder:string,out:string,id:string,work=f
   return scale
 }
 
-// The map covers only planar faces. At the edge where a curved fillet
-// shares a vertex with a mapped panel, give the untextured triangle its
+// At the edge where an uncharted fillet shares a vertex with a
+// mapped wall or panel, give the untextured triangle its
 // own copy. No position changes and no additional triangles are needed.
 function surfaceUV(doc:Document,p:Primitive,uv:Float32Array,faces:Uint8Array){
   const indices=p.getIndices()!
@@ -111,7 +111,7 @@ export function illumination(folder:string,room:string,scale=1){
       const last=face+p.getIndices()!.getCount()/3
       const end=point+2*p.getAttribute('POSITION')!.getCount()
       const mask=mapped.subarray(face,last)
-      if(mask.includes(1)||mask.includes(2))surfaceUV(doc,p,pages.subarray(point,end),mask)
+      if(mask.some(v=>v!==0))surfaceUV(doc,p,pages.subarray(point,end),mask)
       face=last
       point=end
     },

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import {Group,PerspectiveCamera,Quaternion,Texture,Vector2,Vector3} from 'three'
+import {Group,Matrix4,PerspectiveCamera,Quaternion,Texture,Vector2,Vector3} from 'three'
 import {CrewRig} from '../src/crew/rig'
+import type {Operator} from '../src/crew/operator'
 import {FloatBody} from '../src/crew/float'
 import {Gauntlet} from '../src/crew/gauntlet'
 import {Spacewalker} from '../src/crew/emu'
@@ -17,14 +18,21 @@ import type {Controls} from '../src/flight/controls'
 import type {Canadarm} from '../src/station/canadarm'
 import {railChecker} from './rail-contact'
 
-export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspect:number){
+export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspect:number,crew:Operator[],
+  manual?:{input:Controls,offset:number}){
   const rig=new CrewRig(scene)
   const space=new FlightSpace(),chase=new ChaseCamera(),body=new FloatBody(rig)
   const camera=new PerspectiveCamera(76+Math.max(0,1-aspect)*21,aspect,.021,800)
   const profile=new Profile(),dt=1/hz
   const last=new Quaternion(),p=new Vector3()
+  const joints=rig.limbs.flatMap(l=>[l.thigh,l.knee,l.foot,l.arm,l.elbow])
+  const rotations=joints.map(()=>new Quaternion())
+  const hip=new Vector3(),knee=new Vector3(),ankle=new Vector3(),toe=new Vector3()
+  let seconds=0
   const draw=(id:string)=>{
     space.update(pilot)
+    const other=pilot.crew.get(pilot.room.id)
+    if(other)assert.ok(other.profile.gap(pilot.position)>.202,id+' clear of other crew')
     last.copy(rig.model.quaternion)
     const narrow=body.update(pilot,space,dt)
     profile.crew(rig)
@@ -35,6 +43,17 @@ export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspe
     assert.ok(accessible(camera.position,.034),id+' lens inside cabin')
     assert.ok(space.free(camera.position,camera.position,.034),id+' lens clearance')
     assert.ok(space.free(pilot.position,camera.position,.012),id+' open sightline')
+    // The eye and lens can both be in the clear while a leg swings
+    // through the end cap, or hangs up on the far side of a seal.
+    for(const limb of rig.limbs){
+      rig.world(limb.thigh,hip)
+      rig.world(limb.knee,knee)
+      rig.world(limb.foot,ankle)
+      rig.landmark(limb.foot,0,-.052,.193,toe)
+      assert.ok(space.free(hip,knee,.04),id+' thigh clearance')
+      assert.ok(space.free(knee,ankle,.04),id+' shin clearance')
+      assert.ok(space.free(ankle,toe,.035),id+' foot clearance')
+    }
     const eyes=rig.eyes(p).applyQuaternion(rig.model.quaternion).add(rig.model.position)
     assert.ok(eyes.distanceTo(pilot.position)<1e-5,id+' eye alignment')
     eyes.project(camera)
@@ -43,19 +62,45 @@ export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspe
   for(const room of cabins)for(const door of room.openings){
     const id=room.id+' to '+door.destination.id
     pilot.enter(room.id)
+    if(manual){
+      const vertical=Math.abs(door.normal.dot(room.up))>.96
+      const shift=vertical?room.across:new Vector3().crossVectors(room.up,door.normal).normalize()
+      const target=door.center.clone().addScaledVector(shift,-.11*manual.offset)
+      pilot.position.copy(door.center).addScaledVector(door.normal,-.591).addScaledVector(shift,.246*manual.offset)
+      pilot.target.setFromRotationMatrix(new Matrix4().lookAt(pilot.position,target,vertical?room.axis:room.up))
+      pilot.attitude.copy(pilot.target)
+    }
     body.reset()
     chase.reset()
     draw(id)
-    pilot.cross(door)
+    if(!manual){
+      if(aspect<1&&['destiny','crewlock','nauka'].includes(room.id)){
+        assert.ok(!profile.blocksLight(camera.position,camera.getWorldDirection(p)),id+' clear portrait framing')
+      }
+      pilot.cross(door)
+    }else if(['cupola','bishop','crewlock'].includes(room.id)){
+      for(const {foot} of rig.limbs){
+        const at=rig.world(foot,p)
+        assert.ok(at.sub(pilot.position).dot(door.normal)>.74,id+' feet in the hatch')
+      }
+    }
+    const far=door.destination.openings.find(h=>h.connection===door.connection)!
     let tail=0
     for(let i=0;i<20*hz;i++){
-      pilot.tick(idle,dt)
+      seconds+=dt
+      for(const job of crew)job.update(seconds)
+      joints.forEach((bone,k)=>rotations[k].copy(bone.quaternion))
+      pilot.tick(manual&&!tail?manual.input:idle,dt)
       draw(id+' at '+i)
       assert.ok(last.angleTo(rig.model.quaternion)<4.75*dt,id+' smooth body turn')
-      if(!pilot.traveling&&++tail>hz*.46)break
+      joints.forEach((bone,k)=>{
+        assert.ok(rotations[k].angleTo(bone.quaternion)<8.51*dt,id+' smooth '+bone.name+' at '+i)
+      })
+      const arrived=manual?p.subVectors(pilot.position,far.center).dot(door.normal)>.316:!pilot.traveling
+      if(arrived&&++tail>hz*.46)break
     }
     assert.equal(pilot.room.id,door.destination.id,id)
-    assert.ok(!pilot.traveling,id+' arrived')
+    assert.ok(tail>0&&!pilot.traveling,id+' arrived')
   }
 }
 

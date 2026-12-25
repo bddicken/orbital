@@ -1,9 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
-import {Mesh,Vector3} from 'three'
+import {Group,Mesh,Texture,Vector3} from 'three'
 import {cabinAssets} from './cabin-assets'
+import {stationOperators} from './crew-asset'
 import {Hull} from '../src/flight/collision'
+import {Interior} from '../src/station/interior'
 import {cabins,modules,type RoomId} from '../src/station/layout'
 import {exhibits,moduleText} from '../src/discovery/catalog'
 import {eggs,festive} from '../src/discovery/eggs'
@@ -55,6 +57,29 @@ test('each indoor exhibit can be seen from a clear place in its module',async()=
     assert.ok(!hull.near(view.eye,.22),exhibit.id+' puts the visitor in a wall')
   }
   assert.deepEqual(missing,[])
+})
+
+test('visitors and props stay clear of the crew at work',async()=>{
+  const interior=new Interior(new Texture()),geometry=new Group()
+  for(const id of ['kibo','destiny','zvezda'] as const)geometry.add(...(await assets.room(id)).children)
+  interior.install(geometry,new Texture())
+  const jobs=await stationOperators(interior,true)
+  assert.equal(jobs.length,3)
+  for(const job of jobs){
+    const {profile,site:{room}}=job,hull=await hullOf(room.id)
+    for(const exhibit of exhibits)for(const zone of exhibit.zones??[]){
+      if(zone.room!==room.id)continue
+      job.update(0)
+      const view=vantage(exhibit,hull,zone,profile)
+      assert.ok(view,exhibit.id)
+      for(let t=0;t<40;t+=2){
+        job.update(t)
+        assert.ok(profile.gap(view.eye)>.25,exhibit.id+' puts the visitor in a crewmate')
+      }
+    }
+    for(const egg of eggs)for(const {room:id,at} of egg.spots)
+      if(id===room.id)assert.ok(profile.gap(room.world(...at))>.5,egg.id)
+  }
 })
 
 test('the smallest matching box wins and the outline sits on the rack',async()=>{

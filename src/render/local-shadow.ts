@@ -158,7 +158,7 @@ export class LocalShadow {
         uStationLight:this.bounced.map,uProbeOrigin:{value:gridOrigin},uProbeScale:{value:gridScale},
         uWorkPower:this.work.power,uWorkDepth:this.work.depth,uWorkOrigin:this.work.origins,uWorkBasis:this.work.bases,
         uWorkDiscs:this.work.discs,uWorkCenter:this.work.center,uWorkParts:this.work.parts,uWorkCount:this.work.count,
-        uLocalAmount:this.amount,uLocalFromEye:this.station.fromEye,
+        uLocalAmount:this.amount,uLocalFromEye:this.station.fromEye,uLocalCenter:this.station.blendCenter,
         uLocalDepth:{value:this.station.target.depthTexture},
         uWalkerAmount:this.walkerAmount,uWalkerFromEye:this.walker.fromEye,
         uSuitSlope:this.slope,
@@ -259,6 +259,7 @@ export class LocalShadow {
         scene.overrideMaterial=oldOverride
       }
     }
+    if(this.amount.value)station.follow(center)
     this.view(camera)
   }
   view(camera:Camera){

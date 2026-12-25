@@ -171,7 +171,7 @@ export class Discovery {
     // Prefer the example in the room the visitor is already in.
     const zone=exhibit.zones.find(z=>sim.mode==='inside'&&z.room===pilot.room.id)??exhibit.zones[0]
     if(!await this.arrive(zone.room))return
-    const view=vantage(exhibit,pilot.fixtures.get(zone.room)!,zone)
+    const view=vantage(exhibit,pilot.fixtures.get(zone.room)!,zone,pilot.crew.get(zone.room)?.profile)
     if(view)this.stand(view)
   }
   private stand({eye,attitude}:Vantage){

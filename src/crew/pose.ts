@@ -2,6 +2,7 @@ import {Euler, MathUtils, Quaternion, Vector3} from 'three'
 
 const {clamp,lerp,smoothstep}=MathUtils
 const turn=new Euler()
+const reaching=new Vector3()
 const rotate=(q:Quaternion,x:number,y=0,z=0)=>q.setFromEuler(turn.set(x,y,z,'YXZ'))
 
 export class ArmPose {
@@ -13,9 +14,14 @@ export class ArmPose {
   wrist=0
   curl=.19
   point=0
+  // Optional thumb and finger flexions for a fitted grasp.
+  grip?:readonly number[]
 }
 
 export class LegPose {
+  // Preserve the signed anatomical flexion. At a 90° hip angle the
+  // inverse Euler decomposition can flip both lateral axes by π.
+  readonly hip=new Euler(0,0,0,'YXZ')
   readonly thigh=new Quaternion()
   readonly knee=new Quaternion()
   readonly foot=new Quaternion()
@@ -26,6 +32,10 @@ export interface FlightPosture {
   slope:number
   /** Fraction of a full tuck while passing through a hatch. */
   narrow:number
+  /** Draw the knees up before a free turn in the cabin. */
+  turn:number
+  /** Off-centre approach to the edge of a pressure seal. */
+  shoulder:number
   /** Fraction of normal translation speed. */
   speed:number
   /** Body pitch and yaw lag behind the pilot's line of sight. */
@@ -38,7 +48,7 @@ export interface FlightPosture {
 }
 
 export function resting():FlightPosture{
-  return {slope:.7,narrow:0,speed:0,pitch:0,yaw:0,bank:0,lookX:0,lookY:0}
+  return {slope:.7,narrow:0,turn:0,shoulder:0,speed:0,pitch:0,yaw:0,bank:0,lookX:0,lookY:0}
 }
 
 export class CrewPose {
@@ -77,16 +87,19 @@ export class CrewPose {
       x+aside*.147+.032*Math.sin(2.93*t))
   }
 
-  float(t:number,{slope,narrow,speed,pitch,yaw,bank,lookX,lookY}:FlightPosture){
+  float(t:number,{slope,narrow,turn,shoulder,speed,pitch,yaw,bank,lookX,lookY}:FlightPosture,corner?:{hip:number,knee:number}){
     const still=1-speed,open=1-narrow
+    const flex=corner?.hip??0
     const breathing=Math.sin(1.24*t)+.26*Math.sin(2.48*t)
     const rhythm=Math.sin(t*.814)
     const bend=open*(.062+.025*still+.014*breathing)
     // Slight thoracic flexion and spinal counter-rotation. Head extension
     // peaks before the shoulders and hips line up with the hatch.
     rotate(this.pelvis,slope-bend,yaw*.18,-bank*.3+open*.056*Math.sin(t*.696))
-    rotate(this.spine,bend*.61,.057*open*rhythm+yaw*.22,bank*.53+.018*rhythm)
-    rotate(this.chest,bend*.39+.009*breathing,-.103*open*rhythm+yaw*.26,bank*.56+.034*open*Math.sin(.553*t))
+    // Spread the twist between lumbar and thoracic joints. A full
+    // body roll would sweep the feet across the opposite side.
+    rotate(this.spine,bend*.61,.057*open*rhythm+yaw*.22+.293*shoulder,bank*.53+.018*rhythm)
+    rotate(this.chest,bend*.39+.009*breathing,-.103*open*rhythm+yaw*.26+.368*shoulder,bank*.56+.034*open*Math.sin(.553*t))
     const lift=-Math.min(1.074,slope*.875)+pitch
     const neckTurn=clamp(-yaw*.66+lookX,-.77,.77)
     rotate(this.neck,lift*.51+lookY*.34,neckTurn*.36,-bank*.14)
@@ -114,6 +127,21 @@ export class CrewPose {
       arm.wrist=-.083+.118*wave+.075*s
       arm.curl=.268+.153*still+.087*idle-.093*forwards
       arm.point=0
+      // Gather the fingers and pull the hands in before the raised
+      // arms sweep around a transfer-ring lip.
+      if(flex){
+        arm.reach.multiplyScalar(1-.09*flex)
+        arm.reach.x-=s*.02*flex
+        arm.curl+=.28*flex
+      }
+
+      // Roll one shoulder over the other and reach through the
+      // opening before the elbows reach the near edge of the seal.
+      if(shoulder){
+        arm.pole.lerp(reaching.set(-s*.735,-.3,1),shoulder)
+        arm.reach.lerp(reaching.set(-s*.106,.5,.217),shoulder)
+        arm.curl+=.342*shoulder
+      }
 
       // Relaxed hip and knee flexion, one leg trailing the other. The
       // shoulders and feet have independent periods rather than a walk cycle.
@@ -121,9 +149,10 @@ export class CrewPose {
       // approximately 126 degrees at the hip and 133 at the knee.
       const tuck=open*(.712-.418*speed+.213*s+.083*Math.sin(t*.552+s))
       const scissors=-.092+.103*open+open*(.023+.052*idle)+narrow*.017*wave
-      rotate(leg.thigh,-tuck-.095,s*(.021+open*.149),s*scissors)
-      rotate(leg.knee,.206+.931*tuck+.103*wave*open+narrow*.043*lead)
-      rotate(leg.foot,.326+.293*speed+.509*narrow+.094*idle,s*(.064+.08*wave),s*.058)
+      leg.hip.set(lerp(-tuck-.095,-1.983+.053*s,turn)-flex,s*(.021+open*.149),s*scissors)
+      leg.thigh.setFromEuler(leg.hip)
+      rotate(leg.knee,lerp(.206+.931*tuck+.103*wave*open+narrow*.043*lead,2.43-.044*s,turn)+(corner?.knee??0))
+      rotate(leg.foot,lerp(.326+.293*speed+.509*narrow+.094*idle,.167,turn)-.124*flex,s*(.064+.08*wave),s*.058)
     }
     return this
   }

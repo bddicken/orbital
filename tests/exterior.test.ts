@@ -6,6 +6,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {RailProfiles} from '../src/station/rail-profile'
 import {Group,MeshStandardMaterial,Mesh,Vector3,Box3,Matrix4,PerspectiveCamera} from 'three'
 import {inflateSync} from 'node:zlib'
+import {meshKey,type Manifest} from '../src/render/levels'
 import {workLamps,workMapSize,restoreDepths} from '../src/render/work-lights'
 import {serviceTargets,isServiceTarget,steppedBearing,type ServiceWing} from '../src/station/service-arrays'
 import {joints,isWing} from '../src/station/angles'
@@ -25,6 +26,7 @@ import {ArmRide} from '../src/flight/robotics'
 import {Passage} from '../src/flight/airlock'
 import {blanketPivot,questOrigin} from '../src/station/quest'
 import {spacewalk} from './astronaut'
+import {checkCrewLock} from './quest-exterior'
 import {Pilot,sorties,type Sortie} from '../src/flight/pilot'
 
 test('EVA routes wrap and unwind on the actual station and vehicle meshes',async t=>{
@@ -65,6 +67,41 @@ for(const path of ['station','worksites','visitors','hardware']){
 const shutters=new Shutters()
 shutters.install(assembly,await load('cupola'),o=>{if(o instanceof Mesh)meshes.push(o)})
 assembly.updateMatrixWorld(true)
+await t.test('the rings at the end of the Poisk boom survive the orbital view',async()=>{
+  const boom=meshes.find(m=>!Array.isArray(m.material)&&m.material.name==='Node.MRM2'&&
+    m.geometry.attributes._element.array.includes(270))
+  assert.ok(boom)
+  const {geometry,matrixWorld}=boom
+  const {attributes:{position,_element},index}=geometry
+  // The boom can retain its length while the rings collapse to a
+  // line. Measure the material left in its outermost half metre.
+  function area(indices:ArrayLike<number>){
+    const a=new Vector3(),b=new Vector3(),c=new Vector3()
+    let sum=0
+    for(let i=0;i<indices.length;i+=3){
+      if(_element.getX(indices[i])!==270)continue
+      a.fromBufferAttribute(position,indices[i]).applyMatrix4(matrixWorld)
+      b.fromBufferAttribute(position,indices[i+1]).applyMatrix4(matrixWorld)
+      c.fromBufferAttribute(position,indices[i+2]).applyMatrix4(matrixWorld)
+      if((a.x+b.x+c.x)/3 < -30)sum+=b.sub(a).cross(c.sub(a)).length()*.5
+    }
+    return sum
+  }
+  const full=area(index!.array)
+  assert.ok(full>.45)
+  const bytes=inflateSync(await readFile('public/models/exterior-levels.bin'))
+  const start=4+bytes.readUInt32LE(0)
+  const manifest:Manifest=JSON.parse(bytes.subarray(4,start).toString())
+  const parts=manifest[meshKey(geometry)]
+  assert.equal(parts.length,1)
+  assert.ok(parts[0].levels.length)
+  for(const level of parts[0].levels){
+    const draw=new Uint32Array(level.count)
+    MeshoptDecoder.decodeIndexBuffer(new Uint8Array(draw.buffer),level.count,4,
+      bytes.subarray(start+level.offset,start+level.offset+level.bytes))
+    assert.ok(area(draw)>.75*full)
+  }
+})
 new RailProfiles().install(assembly,new MeshStandardMaterial())
 pilot.handrails.load(assembly)
 await hull.prepare(meshes)
@@ -104,10 +141,23 @@ for(const [i,x,y,z] of [[926,.832,-.020,.554],[938,.631,-.775,0],[875,-.648,.762
     assert.ok(!hull.obstruction(start,end,.004),'finger clearance on S0 rail '+i)
   }
 }
+// The line bridging Unity and Destiny used to cross both approach
+// paths. Check the pilot's clearance and the reach to each bar.
+for(const [x,y,z,gy,gz] of [
+  [-2.2664,-3.892,2.0786,-3.9454,1.9618],
+  [-2.3813,-3.1835,1.0583,-3.0831,1.2429],
+]){
+  const eye=new Vector3(x,y,z),point=new Vector3(-2.761,gy,gz)
+  assert.ok(!hull.near(eye,.345))
+  const look=point.clone().sub(eye).normalize()
+  const grip=pilot.handrails.pick(eye,look,pilot.attitude,hull)
+  assert.ok(grip&&grip.point.distanceTo(point)<.001,'blocked Unity grip at '+point.toArray())
+}
 checkRadiators(assembly,pilot,radiators!)
 checkServiceArrays(assembly,pilot,drive!)
 checkCupola(assembly,pilot,shutters)
 checkObservations(pilot)
+checkCrewLock(cover,hull)
 const nadir=new Vector3(0,-1,0)
 assert.ok(hull.contact(questOrigin,nadir,1.26))
 // The adjacent equipment tray must stay outside both cabin side walls.

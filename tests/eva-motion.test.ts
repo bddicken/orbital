@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {BoxGeometry,DataTexture,Group,Mesh,Quaternion,Vector2,Vector3} from 'three'
+import {BoxGeometry,DataTexture,Group,Mesh,MeshStandardMaterial,Quaternion,Vector2,Vector3} from 'three'
 import {Profile} from '../src/flight/profile'
 import {Pilot} from '../src/flight/pilot'
+import {EvaBoom} from '../src/flight/eva-camera'
+import {HandClearance} from '../src/crew/hand-clearance'
+import {FlightSpace} from '../src/flight/clearance'
 import {EvaMotion,HandContact} from '../src/flight/eva-motion'
 import {ChestDisplay} from '../src/crew/dcm'
 import type {Controls} from '../src/flight/controls'
@@ -247,4 +250,57 @@ test('a cable can graze a sleeve between samples even with both ends and the mid
   assert.ok(shape.intersects(a,b,.016))
   assert.ok(!shape.intersects(a,a,.016))
   assert.ok(shape.intersects(top,top,0))
+})
+
+test('an EVA pan softens a sudden reversal only along a clear sightline',async()=>{
+  const boom=new EvaBoom(),body=new Profile(),space=new FlightSpace(),pilot=outside()
+  const eye=new Vector3(),start=new Vector3(0,0,2),end=new Vector3(-.2,0,2)
+  body.begin(eye,eye)
+  body.add(eye,new Vector3(0,-.5,0),.25)
+  space.update(pilot)
+  const dt=1/60
+  boom.settle(new Vector3(-.05,0,2),start,6,dt)
+  boom.stabilize(start,end,eye,body,space,.08,dt)
+  assert.ok(end.x>0&&end.x<.05)
+  const panel=new Mesh(new BoxGeometry(.18,1,.2))
+  panel.position.set(.06,0,1.5)
+  panel.updateMatrixWorld()
+  await pilot.hull.prepare([panel])
+  assert.ok(!space.free(eye,end,.05))
+  end.set(-.2,0,2)
+  boom.stabilize(start,end,eye,body,space,.08,dt)
+  assert.ok(space.free(eye,end,.05))
+  assert.ok(space.free(start,end,.048))
+  assert.ok(end.x<0)
+})
+
+test('free gloves clear a panel smoothly and the contact query looks behind the handrail',async()=>{
+  const pilot=outside(),body=new Group(),panel=new Mesh(new BoxGeometry(1,1,.04))
+  panel.position.z=-.313
+  const shaft=new Mesh(new BoxGeometry(.31,.04,.04),new MeshStandardMaterial())
+  shaft.material.name='EVA handrail'
+  shaft.position.z=-.16
+  for(const part of [panel,shaft])part.updateMatrixWorld()
+  await pilot.hull.prepare([panel,shaft])
+  const point=new Vector3(),reuse=new Vector3()
+  assert.equal(pilot.hull.near(point,.4,reuse),reuse)
+  assert.ok(Math.abs(reuse.z+.14)<1e-5)
+  assert.equal(pilot.hull.near(point,.4,reuse,true),reuse)
+  assert.ok(Math.abs(reuse.z+.293)<1e-5)
+  for(const rate of [30,60,120]){
+    const clearance=new HandClearance(1)
+    const hand=new Quaternion(),wrist=new Vector3()
+    let last=0
+    for(let i=0;i<rate/4;i++){
+      wrist.setScalar(0)
+      clearance.avoid(body,pilot,undefined,point,wrist,hand,0,1/rate)
+      assert.ok(wrist.z>=last-1e-6&&wrist.z-last<=2.6/rate+1e-6)
+      last=wrist.z
+    }
+    assert.ok(Math.abs(last-.058)<1e-5)
+    clearance.reset()
+    wrist.set(1.5,0,0)
+    assert.ok(!clearance.avoid(body,pilot,undefined,point,wrist,hand,0,1/rate))
+    assert.equal(wrist.z,0)
+  }
 })

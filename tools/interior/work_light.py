@@ -24,7 +24,9 @@ def recover(path,p,n,f):
     face=np.fromfile(path.with_suffix('.faces'),np.uint8)
     uv=np.fromfile(path.with_suffix('.uv'),np.float32).reshape(-1,2)
     if len(p)!=len(uv) or len(f)!=len(face):raise ValueError('Chart topology changed')
-    which=np.where(face>0)[0]
+    # Only fixed and paired planar charts have affine frames. Curved
+    # transfer-bay walls (3) lie outside the reach of the portable lamps.
+    which=np.where((face==1)|(face==2))[0]
     v=f[which]
     flat,group,_,area=planar(p,n,v)
     if len(flat)!=len(which):raise ValueError('Non-planar patch')

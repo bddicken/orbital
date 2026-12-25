@@ -138,12 +138,15 @@ export function ratchet(b:Build,path:XYZ[],width:number,color:Paint,horizontal=f
   const count=Math.max(13,Math.ceil(curve.getLength()*14))
   const points=Array.from({length:count+1},(_,i)=>curve.getPointAt(i/count))
   const transverse=horizontal?new Vector3(0,1,0):new Vector3(1,0,0)
-  const offset=(i:number,s:number)=>points[i].clone().addScaledVector(transverse,s*width).toArray()
-  for(let i=0;i<count;i++){
-    const j=i+1
-    b.quad(offset(i,-.5),offset(i,.5),offset(j,.5),offset(j,-.5),color,'soft')
-    b.quad(offset(i,.49),offset(i,.42),offset(j,.42),offset(j,.49),0xd4d0bb,'soft')
-  }
+  // Weave the pale selvedge into the strap. A second, narrower sheet
+  // on the same plane flickers along its whole length at grazing angles.
+  const section=[[-.5,-.0008],[-.47,0],[.41,0],[.48,0],[.5,-.0008],[.47,-.0016],[-.47,-.0016]]
+  const strap=points.map((center,i)=>{
+    const n=transverse.clone().cross(curve.getTangentAt(i/count)).multiplyScalar(horizontal?-1:1).normalize()
+    return section.map(([s,z])=>center.clone().addScaledVector(transverse,s*width).addScaledVector(n,z).toArray())
+  })
+  if(horizontal)strap.reverse()
+  b.loft(strap,(_,j)=>j===2?0xd4d0bb:color,'soft')
   for(const t of [0,1]){
     const pt=curve.getPointAt(t)
     b.box(pt.toArray(),[width*1.55,width*1.55,.036],p.alum,'metal',.008)

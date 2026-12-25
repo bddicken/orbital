@@ -35,10 +35,10 @@ function acousticPanel(b:Build,unit:number){
       cover(d,[0,0,.007],w,h,.021,brown,'rubber',.019)
       cover(d,[0,0,.008],w-.022,h-.02,.005,unit===1?0x50493e:0x554b3e,'rubber',.011)
       for(const k of pair){
-        d.box([k*.49,0,.007],[.011,.633,.002],0x83735e,'soft')
-        d.box([0,k*.319,.0074],[.975,.011,.002],0x786c5c,'soft')
-        for(let j=-4;j<=4;j++)d.disc([k*.49,.075*j,.0083],.0047,.0015,m.aluminum,'metal',7)
-        for(let j=-7;j<=7;j++)d.disc([.064*j,k*.319,.009],.0051,.0019,m.aluminum,'metal',8)
+        d.box([k*.49,0,.0085],[.011,.633,.002],0x83735e,'soft')
+        d.box([0,k*.319,.0085],[.968,.011,.002],0x786c5c,'soft')
+        for(let j=-4;j<=4;j++)d.disc([k*.49,.075*j,.0099],.0047,.0015,m.aluminum,'metal',7)
+        for(let j=-7;j<=7;j++)d.disc([.064*j,k*.319,.0099],.0051,.0019,m.aluminum,'metal',8)
         for(const t of pair){
           const y=t*.26
           d.box([k*.503,y,-.002],[.056,.044,.012],m.nickel,'metal')

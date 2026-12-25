@@ -51,7 +51,7 @@ export function cevis(b:Build,r:Random,w:number,h:number){
           for(let i=0;i<4;i++)b.box([i*.02-.03,0,.028],[.005,.044,.009],0x181919,'rubber')
           for(const s of [-1,1]){
             b.box([.052*s,0,0],[.011,.057,.041],p.black,'rubber')
-            b.box([.055*s,0,.013],[.009,.041,.015],0xad3a1a,'paint')
+            b.box([.056*s,0,.015],[.009,.041,.015],0xad3a1a,'paint')
           }
         },[0,0,-.406])
       }

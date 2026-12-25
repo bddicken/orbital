@@ -55,6 +55,7 @@ export function simvol(b:Build){
     cover(b,[0,0,0],.333,.307,.042,beige,'paint',.009)
     cover(b,[0,.02,.003],.266,.223,.008,m.gun,'rubber',.006)
     cover(b,[0,.02,.0047],.258,.216,.003,0x232326,'rubber',.004)
+    b.mark('simvol',[0,.02,.006])
     b.display([0,.02,.006],.251,.208,feed.simvol)
     for(const s of sides){
       for(let j=-1;j<2;j++)pad(b,[.148*s,.021+j*.076,.0004],.028,.043,m.tape)

@@ -84,13 +84,26 @@ class Textiles:
 
     def irises(self,color):
         source = Image.open(DATA/'eyes/materials'/(color+'_eye.png')).convert('RGB')
+        if color=='blue':
+            # Keep the sclera and pupil neutral. Desaturate just the
+            # coloured annulus under the clear corneal surface.
+            p=np.asarray(source,dtype=np.float32)
+            y,x=np.indices(p.shape[:2],dtype=np.float32)
+            x/=p.shape[1]
+            y/=p.shape[0]
+            radius=np.minimum(np.hypot(x-.292,y-.709),np.hypot(x-.708,y-.298))
+            m=np.clip((.124-radius)/.005,0.,1.)[:,:,None]
+            mean=p.mean(axis=2,keepdims=True)
+            p=p*(1.-m)+m*(.57*mean+.29*p)*[1.03,.82,.97]
+            source=p
         return dict(map=self.store('irises',source,512,94),rough=.216)
 
 
-    def patches(self):
+    def patches(self,flag):
         from subprocess import run
-        run(['node','tools/crew/patches.mjs'],check=True)
-        source = Image.open('.work/crew/patches.png').convert('RGBA')
+        file=self.path/'insignia.png'
+        run(['node','tools/crew/patches.mjs',flag,str(file)],check=True)
+        source = Image.open(file).convert('RGBA')
         rgb = np.array(source).astype(np.float32)
         y,x = np.indices(rgb.shape[:2])
         stitch = .049*np.sin(x*1.82+y*.477)+.039*self.noise.standard_normal(y.shape)

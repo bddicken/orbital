@@ -1,5 +1,5 @@
 import {luminaire} from './luminaire'
-import {berths,hatchX,hatchY,leaves,quarterWidth,type Berth} from '../../src/station/berths'
+import {aisleHalf,berths,hatchX,hatchY,leaves,quarterWidth,type Berth} from '../../src/station/berths'
 import {Build,Random,TAU,X,Y,palette as p,type Paint,type XYZ} from './mesh'
 import {bag,bolts,handle,laptop,vent} from './equipment'
 import {label,listCard,patch} from './atlas'
@@ -50,6 +50,23 @@ function sleepRestraint(b:Build,r:Random,color:Paint){
   }
 }
 
+// The four berths touch diagonally at the aisle corners. Mitre the
+// padding back to the common diagonal, leaving a narrow seam between
+// neighbours instead of two square end caps in the same plane.
+function bolster(b:Build,x:number){
+  const reach=.92,front=.038,lip=aisleHalf+front-.001,join=reach-aisleHalf+.001
+  const edge=(u:number):XYZ[]=>[
+    [u,-reach,-.384],[u,reach,-.384],[u,reach,-join],
+    [u,lip,-front],[u,-lip,-front],[u,-reach,-join],
+  ]
+  const a=edge(x-.028),d=edge(x+.028)
+  b.strip(a,d,fabric,'soft')
+  for(const [i,j,k,l] of [[0,1,2,5],[5,2,3,4]]){
+    b.quad(a[l],a[k],a[j],a[i],fabric,'soft')
+    b.quad(d[i],d[j],d[k],d[l],fabric,'soft')
+  }
+}
+
 function backWall(b:Build,r:Random,n:number){
   // Reflect the cylindrical pressure hull behind a blanket of acoustic
   // padding. Keep the stowage pockets clear of the sleeping bag.
@@ -67,8 +84,8 @@ function backWall(b:Build,r:Random,n:number){
     }
   }
   for(const s of [-1,1]){
-    b.box([0,s*.945,-.673],[quarterWidth,.036,.759],0xb6b9b1,'soft')
-    b.box([s*(half-.029),0,-.211],[.056,1.84,.346],fabric,'soft')
+    b.box([0,s*.945,-.673],[quarterWidth-.006,.036,.759],0xb6b9b1,'soft')
+    bolster(b,s*(half-.029))
     b.box([s*(half-.046),0,-.662],[.038,1.803,.852],0xccc8ba,'soft',.012)
     for(const j of [-3,-2,-1,0,1,2,3]){
       const y=j*.221
@@ -140,7 +157,7 @@ function front(b:Build,berth:Berth){
       }else vent(b,0,0,.014,.578,.179,14)
       bolts(b,.521,.14,.014)
     },[-s*angle,0,0])
-    b.box([0,s*.952,-.409],[quarterWidth,.025,.232],fabric,'soft')
+    b.box([0,s*.952,-.409],[quarterWidth-.012,.025,.232],fabric,'soft')
     b.box([s*(half-.016),0,-.203],[.031,1.475,.401],0x999b9c,'metal')
     b.box([s*(half-.023),0,.004],[.047,1.421,.023],p.silver,'metal')
     for(let j=-5;j<=5;j++)b.disc([s*(half-.023),j*.124,.019],.006,.008,p.bolt,'metal',8)
@@ -195,7 +212,7 @@ export function quarters(b:Build,r:Random){
     // Lateral closeouts between the aisle and the rack structure.
     for(const s of [-1,1]){
       const x=s*(half-.01)
-      b.box([x,0,-.246],[.021,1.407,.499],p.padded,'soft')
+      b.box([x,0,-.246],[.017,1.407,.499],p.padded,'soft')
       for(const j of [-1,1])b.quad([x,j*.698,-.003],[x,j*.949,-.296],[x,j*.949,-.521],[x,j*.698,-.521],fabric,'soft')
     }
   }))

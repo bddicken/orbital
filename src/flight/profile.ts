@@ -104,14 +104,18 @@ export class Profile {
     return this.count
   }
 
-  repel(p:Vector3,margin:number){
+  repel(p:Vector3,margin:number,velocity?:Vector3){
     for(let i=0;i<this.count;i++){
       const {a,v,dot,r}=this.shape[i]
       relative.subVectors(p,a)
       const u=Math.min(1,Math.max(0,relative.dot(v)*dot))
       span.copy(relative).addScaledVector(v,-u)
       const gap=span.length()
-      if(gap>1e-6&&gap<r+margin)p.addScaledVector(span,(r+margin-gap)/gap)
+      if(gap>1e-6&&gap<r+margin){
+        span.divideScalar(gap)
+        p.addScaledVector(span,r+margin-gap)
+        if(velocity)velocity.addScaledVector(span,-Math.min(0,velocity.dot(span)))
+      }
     }
   }
 

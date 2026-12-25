@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {BoxGeometry,Group,Matrix3,Mesh,PerspectiveCamera,Vector2,Vector3} from 'three'
 import {Hull} from '../src/flight/collision'
+import {orbitNear} from '../src/render/orbit-depth'
 import {Profile} from '../src/flight/profile'
 import {visibleDisc} from '../src/render/sun-glare'
 import {ShadowPose,ShadowView} from '../src/render/shadow-view'
@@ -166,4 +167,61 @@ test('Earth samples stay fixed in terrestrial coordinates while the sky tracks i
     const sky=ray.clone().applyMatrix3(end.worldToStars).applyMatrix3(start.worldToStars.clone().transpose())
     assert.ok(ray.clone().applyMatrix3(view.stars).distanceTo(sky.applyMatrix3(fromEye))<1e-10)
   }
+})
+
+test('orbit depth separates layered panels and keeps the corners clear of a moving wing',async()=>{
+  const camera=new PerspectiveCamera(40,1.7,.088,800)
+  const hull=new Hull(),wing=new Mesh(new BoxGeometry(1,2,.1))
+  camera.position.z=66
+  wing.position.z=34
+  wing.scale.set(1.3,.86,2)
+  wing.updateMatrixWorld()
+  assert.equal(orbitNear(camera,hull,1),.088)
+  await hull.prepare([wing])
+  const near=orbitNear(camera,hull,1)
+  // Two millimetres of separation in a 24-bit depth buffer.
+  const steps=near*camera.far/(camera.far-near)*(1/80-1/80.002)*2**24
+  assert.ok(steps>30)
+  for(const aspect of [.45,1.7,3.9]){
+    camera.aspect=aspect
+    camera.updateProjectionMatrix()
+    let prior=Infinity
+    for(let i=0;i<=120;i++){
+      wing.position.z=34+i*.26
+      wing.updateMatrixWorld()
+      hull.update()
+      camera.near=orbitNear(camera,hull,1)
+      camera.updateProjectionMatrix()
+      const corner=new Vector3(1,-1,-1).applyMatrix4(camera.projectionMatrixInverse).length()
+      assert.ok(corner<camera.position.z-wing.position.z-.1)
+      assert.ok(camera.near<=prior+1e-8)
+      if(i)assert.ok(prior-camera.near<.27)
+      prior=camera.near
+    }
+  }
+  wing.position.z=65.8
+  wing.updateMatrixWorld()
+  hull.update()
+  assert.equal(orbitNear(camera,hull,1),.088)
+})
+
+test('the close-shadow blend stays on the same surfaces across cache refreshes',()=>{
+  const shadow=new ShadowView(3.28,1024)
+  const light=new Vector3(.39,.52,-.76).normalize()
+  const focus=new Vector3(-28,.53,14)
+  const plate=focus.clone().add(new Vector3(1.4,-.2,1.5))
+  const sample=()=>{
+    shadow.follow(focus)
+    return plate.clone().applyMatrix4(shadow.fromWorld).sub(shadow.blendCenter.value)
+  }
+  shadow.project(focus,light)
+  const initial=sample()
+  focus.x+=.37
+  assert.ok(!shadow.moved(focus,light))
+  const cached=sample()
+  assert.ok(cached.distanceTo(initial)>.03)
+  const {x,y}=shadow.blendCenter.value
+  assert.ok(Math.max(Math.abs(x-.5),Math.abs(y-.5))+.433<.496)
+  shadow.project(focus,light)
+  assert.ok(sample().distanceTo(cached)<1e-10)
 })

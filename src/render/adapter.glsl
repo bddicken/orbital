@@ -92,7 +92,7 @@ void adapterCover(inout Finish s,vec2 uv,vec3 sheet,vec3 grain,float amount){
       if(mark.w==6.)d=vec2(-d.y,d.x);
       sd=max(abs(d.x)-22.,abs(d.y)-7.);
       vec2 at=vec2(vAdapter,62.)+vec2(1.,2.)*clamp(d/vec2(44.,14.)+.5,vec2(.012,.041),vec2(.988,.959));
-      ink=textureLod(uCodes,at/vec2(8.,64.),max(0.,log2(aa*8.6))).rgb;
+      ink=textureLod(uCodes,at/uPanelGrid,max(0.,log2(aa*8.6))).rgb;
     }
     float mask=1.-smoothstep(-aa,aa,sd);
     float edgeLight=foldStrip(sd,.25,aa);

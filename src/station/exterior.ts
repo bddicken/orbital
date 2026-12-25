@@ -13,6 +13,7 @@ import {LocalShadow} from '../render/local-shadow'
 import type {Earthshine} from '../render/earthshine'
 import {lightUp} from '../render/shadow-view'
 import {castSections,ExteriorLevels} from '../render/levels'
+import {PayloadDetail} from '../render/payload-detail'
 import {InstanceView} from '../render/instances'
 import {mastView} from '../render/mast'
 import {blanketPivot} from './quest'
@@ -112,11 +113,12 @@ export class Exterior {
   }
   async load(){
     const finish=new Hardware(this.earthshine)
+    const payloads=new PayloadDetail(this.limited)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      model('station',7),model('visitors',2),new TextureLoader().loadAsync('./models/hardware.webp?rev=2'),
-      model('hardware'),new TextureLoader().loadAsync('./models/markings.webp'),
-      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling'),model('pvr'),model('service'),model('cupola'),model('worksites',4),
-      finish.load(this.filtering),this.levels.load(),this.nearby.bounced.load(),this.nearby.work.load(),
+      model('station',10),model('visitors',2),new TextureLoader().loadAsync('./models/hardware.webp?rev=2'),
+      model('hardware',2),new TextureLoader().loadAsync('./models/markings.webp'),
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling'),model('pvr'),model('service'),model('cupola'),model('worksites',6),
+      finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(),this.nearby.work.load(),
     ])
     hardware.flipY=false
     hardware.colorSpace=SRGBColorSpace
@@ -153,6 +155,7 @@ export class Exterior {
         mat.depthWrite=true
         finish.finish(mat)
         if(o.geometry.attributes._visibility)finish.visibility(mat)
+        payloads.add(mat)
         this.nearby.receive(mat)
         if(mat.name==='Lettering_1'){mat.polygonOffset=true;mat.polygonOffsetFactor=-1}
       }
@@ -227,6 +230,7 @@ export class Exterior {
     // render can be a visor face, a depth pass or a camera on the station.
     this.scene.onBeforeRender=(renderer,scene,camera)=>{
       if(this.station.visible){
+        if(!scene.overrideMaterial)payloads.view(renderer,camera)
         this.levels.view(renderer,camera,!!scene.overrideMaterial)
         instances.view(camera,!!scene.overrideMaterial)
       }

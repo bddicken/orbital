@@ -1,7 +1,7 @@
 """Prepare an original adult crew member. Run from the project root."""
 from pathlib import Path
 import argparse
-from fit import Person
+from cast import crew
 from rig import Rig
 from watch import instrument
 from eyes import eyeballs, eyelashes
@@ -12,57 +12,61 @@ from outfit import uncovered, top, trousers, socks, insignia
 from dermis import complexion,detail
 from groom import Scalp
 from brows import eyebrows
+from yarn import textiles
+import ponytail
 
 
 def build(name,style,update):
     folder = Path('.work/crew')/name
-    model = Person(age=.295,details={
-        'head/head-age-incr':.16,'head/head-square':.136,
-        'nose/nose-width2-incr':.094,'chin/chin-width-incr':.15,
-        'expression/units/caucasian/mouth-corner-puller':.23,
-        'expression/units/caucasian/mouth-upward-retraction':.096,
-        'expression/units/caucasian/eyebrows-left-extern-up':.066,
-        'expression/units/caucasian/eyebrows-right-extern-up':.095,
-    })
+    member = crew.get(name,crew['flight'])
+    model = member.fit()
+    style = style or member.style
     rig = Rig(model)
+    if style=='ponytail01':ponytail.joints(rig,model)
     maps = Textiles(folder)
     out = Export(folder,rig)
 
     def material(fn,*args):
         import json
-        record = folder/(fn.__name__+'-'+str(args[-1:]).replace('/','-')+'.json')
+        record=folder/(fn.__name__+'.json')
+        cache_key=repr(member) if fn==maps.face_arms else repr(args[-1:])
         if not update and record.exists():
-            return json.loads(record.read_text())
-        result = fn(*args)
-        record.write_text(json.dumps(result))
+            entry=json.loads(record.read_text())
+            if entry.get('key')==cache_key:return entry['material']
+        result=fn(*args)
+        record.write_text(json.dumps(dict(key=cache_key,material=result)))
         return result
 
     shirt = top(model,rig)
     pants = trousers(model,rig)
-    out.add('polo',shirt,material(maps.shirt,(38,67,101)))
-    out.add('embroidered',insignia(model,shirt),maps.patches())
-    out.add('trousers',pants,material(maps.cargo,(143,131,103)))
+    out.add('polo',shirt,material(maps.shirt,member.shirt))
+    out.add('embroidered',insignia(model,shirt),maps.patches(member.sleeve))
+    out.add('trousers',pants,material(maps.cargo,member.trousers))
     out.add('socks',socks(model,rig),material(maps.socks))
     skin = uncovered(model,rig)
-    dermis = material(maps.face_arms,skin,model,'middleage_caucasian_male')
+    dermis = material(maps.face_arms,skin,model,member.skin)
     globe,ocular=eyeballs(model,rig)
-    dermis.update(complexion(skin,model,globe))
+    dermis.update(complexion(skin,model,globe,member.beard))
     if update or not Path('public/models/crew/skin.webp').is_file():
         detail()
+    if update or not all((Path('public/models/crew')/file).is_file() for file in ('pique.webp','ripstop.webp')):
+        textiles()
     out.add('face',skin,dermis)
     out.add('mouth',*mouth(model,rig))
-    out.add('iris',globe,dict(material(maps.irises,'brown'),ocular=ocular))
+    out.add('iris',globe,dict(material(maps.irises,member.iris),ocular=ocular))
     out.add('lashes',*eyelashes(model,rig))
-    out.add('brows',*eyebrows(model,rig,skin,dermis['color']))
+    out.add('brows',*eyebrows(model,rig,skin,dermis['color'],member.seed-8))
     where = 'hair/'+style
     mat = maps.feature(where,1536,.389,.65)
-    if style=='short02':
+    if style in ('short02','short04','ponytail01','afro01'):
         scalp = Scalp(model,skin,style)
         scalp.shade(skin,dermis['color'])
         part = rig.bind(scalp.g,'head')
         mat.update(scalp.coat(),rough=.722,alpha=.55,
                    normal=maps.store('comb',scalp.packed,1024,91),strength=.035)
-        out.add('strands',*scalp.strands(rig))
+        fibres,properties=scalp.strands(rig,member.seed)
+        if style=='ponytail01':out.add('elastic',*ponytail.gather(rig,scalp,fibres))
+        out.add('strands',fibres,properties)
     else:
         part = rig.bind(model.fit(where),'head')
     out.add('hair',part,mat)
@@ -74,7 +78,7 @@ def build(name,style,update):
 if __name__=='__main__':
     p = argparse.ArgumentParser()
     p.add_argument('name',nargs='?',default='flight')
-    p.add_argument('--hair',default='short02')
+    p.add_argument('--hair')
     p.add_argument('--refresh',action='store_true')
     args=p.parse_args()
     build(args.name,args.hair,args.refresh)

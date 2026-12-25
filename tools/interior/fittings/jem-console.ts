@@ -74,7 +74,7 @@ function television(b:Build,p:XYZ,mon:number,tilt=0){
   })
 }
 
-function controls(b:Build,x:number,y:number,w:number,h:number,rows:number,captions:string[],start:number){
+function controls(b:Build,x:number,y:number,w:number,h:number,rows:number,captions:string[],start:number,record=false){
   b.at([x,y,0],()=>{
     cover(b,[0,0,.003],w,h,.014,metal,'paint',.009)
     cover(b,[0,0,.006],w-.009,h-.009,.006,shell,'paint')
@@ -86,6 +86,7 @@ function controls(b:Build,x:number,y:number,w:number,h:number,rows:number,captio
       inscription(b,[x,y+.295*dy,.0066],.92*dx,Math.min(.012,dy*.182),[label],shell)
       if(id%4===0){
         b.box([x,y-.106*dy,.01],[.034,.028,.009],ink,'rubber')
+        if(record)b.mark(label,[x,y-.106*dy,.023])
         const live=id%12===4
         cover(b,[x,y-.106*dy,.018],.024,.021,.01,live?0x6acd6c:0x9d9784,live?'lamp':'polymer',.002)
       }else{
@@ -229,11 +230,12 @@ export function jemRobot(b:Build,w:number,h:number){
 
 export function jemWorkstation(b:Build,w:number,h:number){
   b.fitting('JPM workstation',[0,0,0],w,h,()=>{
+    b.station('mina')
     cabinet(b,w,h,false)
     b.at([0,0,.103],()=>{
       audio(b,[-.235,.594,0])
       indicators(b,[-.234,-.108,0])
-      controls(b,.222,-.124,.351,.141,2,['CAM','TV','INT','PWR','DATA','HOLD'],1)
+      controls(b,.222,-.124,.351,.141,2,['CAM','TV','INT','PWR','DATA','HOLD'],1,true)
       cover(b,[.231,.579,.002],.391,.427,.009,m.tungsten,'metal')
       cover(b,[.231,.579,.01],.386,.422,.011,shell,'paint')
       latch(b,.23,.401,.01,-1.57,.012)
@@ -252,6 +254,7 @@ export function jemWorkstation(b:Build,w:number,h:number){
       line(b,[[-.191,.018,.066],[-.143,.013,.137],[-.067,.099,.176],
         [-.092,.244,.095],[-.069,.452,.053],[-.123,.648,.057],[-.156,.738,.053]],.0045,
         {color:ink,tags:[[.172,'JPM A/V']],ties:[.461,.824]})
+      b.mark('rail',[-.265,-.286,.097])
       b.rod([-.456,-.286,.097],[.456,-.286,.097],.014,blue,'metal',14)
       for(const t of sides){
         b.box([.421*t,-.286,.049],[.031,.048,.097],metal,'metal',.004)
@@ -266,6 +269,7 @@ export function jemWorkstation(b:Build,w:number,h:number){
       kneeBoard(b,.067,-.437,.058)
       for(const t of sides)grab(b,[.431*t,.537,.001],.38,.05,.009,metal,true)
     })
+    b.mark('video',[.228,.144,.166])
     television(b,[.228,.138,.157],1)
     // A service cable is coiled against the bottom hatch. The tie
     // passes around the bundle and back into the seat track.

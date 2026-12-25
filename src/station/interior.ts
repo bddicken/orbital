@@ -102,6 +102,10 @@ export class Interior {
     this.lighting.occupant(profile)
     return field
   }
+  releasePerson(rig:CrewRig){
+    this.occupants.get(rig)?.dispose()
+    this.occupants.delete(rig)
+  }
   private reflections?:CabinReflections
   private glass?:DisplayGlass
   private faceplates=new Map<RoomId,MeshStandardMaterial>()
@@ -253,6 +257,7 @@ export class Interior {
       const previous=this.resting.get(room.id)
       const group=previous?.group??new Group()
       group.name=room.id
+      group.userData.desk=model.userData.desk
       group.position.copy(room.center)
       group.quaternion.copy(room.rotation)
       group.add(model)

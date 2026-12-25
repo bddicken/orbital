@@ -51,7 +51,7 @@ function access(b:Build,name:string,upper:boolean){
   b.part({name,pivot:axis,axis:[0,1,0],angle:-1.594,
     shift:[0,0,0],seconds:.848,labels:upper?['Open stack','Close stack']:['Open centrifuge','Close centrifuge']},d=>{
     cover(d,[.005,0,.051],.439,.463,.028,0xb5a170,'paint',.012)
-    cover(d,[.005,0,.057],.439,.463,.017,door)
+    cover(d,[.005,0,.057],.432,.456,.017,door)
     for(const s of pair){
       const y=s*.166
       d.rod([-.222,y-.017,.036],[-.222,y+.017,.036],.0076,m.nickel,'metal',12)

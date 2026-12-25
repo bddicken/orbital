@@ -28,7 +28,7 @@ vec3 stencil(vec2 tag,float index){
   vec2 grid=vec2(8.,64.);
   vec2 cell=vec2(mod(index,8.),floor(index/8.));
   vec2 st=(cell+clamp(tag,vec2(.008,.024),vec2(.992,.976)))/grid;
-  return textureGrad(uCodes,st,dFdx(tag)/grid,dFdy(tag)/grid).rgb;
+  return textureGrad(uCodes,panelUV(st),dFdx(tag)/uPanelGrid,dFdy(tag)/uPanelGrid).rgb;
 }
 void targetMark(inout Finish s,vec2 p,float aa,float strength,int row){
   ivec2 grid=ivec2(p/16.);
@@ -218,7 +218,7 @@ void nodePanels(inout Finish s,vec2 uv,vec3 brushed,float range){
           vec2 q=label*(1.-2.*side)+.5;
           float mask=insideLabel(q);
           vec2 code=vec2((number+.5)*.125,.984375)+vec2(.046875,.03125)*(clamp(q,.01,.99)-.5);
-          paint=mix(paint,texture2D(uCodes,code).rgb,mask);
+          paint=mix(paint,texture2D(uCodes,panelUV(code)).rgb,mask);
           height+=.00043*mask;
           metal*=1.-.84*mask;
           roughness=mix(roughness,.72,mask);

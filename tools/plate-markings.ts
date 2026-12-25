@@ -1,5 +1,6 @@
 import { createCanvas } from '@napi-rs/canvas'
 import sharp from 'sharp'
+import {buildHullPrint} from './build-hull-print.ts'
 
 // Identification stencils in the style of the panel tags visible on
 // STS-112 and STS-118. Numbers are local to the reconstructed grid.
@@ -79,5 +80,7 @@ for(let col=4;col<7;col++){
   ctx.fillText('PMA-'+(col-3),0,3,width-41)
   ctx.restore()
 }
-await sharp(atlas.toBuffer('image/png')).webp({quality:95,effort:5}).toFile(
+const labels=atlas.toBuffer('image/png')
+await sharp(labels).webp({quality:95,effort:5}).toFile(
   (process.argv.includes('--stage')?'.work':'public/models')+'/panel-labels.webp')
+await buildHullPrint(labels)

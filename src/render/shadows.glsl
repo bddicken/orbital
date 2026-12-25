@@ -3,7 +3,7 @@ uniform sampler2DShadow uLocalDepth,uWalkerDepth,uLampDepth;
 uniform mat4 uLocalFromEye,uWalkerFromEye,uLampFromEye;
 uniform float uLocalAmount,uWalkerAmount;
 uniform bool uLampShadow;
-uniform vec3 uSuitSlope;
+uniform vec3 uSuitSlope,uLocalCenter;
 
 // A sample beside the receiver has a different depth even on a perfectly
 // flat shield. Fit the plane before branching or applying any normal map.
@@ -50,7 +50,11 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
     vec3 nearCoord=(uLocalFromEye*vec4(-vViewPosition,1.)).xyz;
     vec2 stepUV=1./vec2(textureSize(uLocalDepth,0));
     vec2 gradient=stationSlope(nearCoord,stepUV);
-    nearWeight=coverage(nearCoord)*uLocalAmount;
+    // The cached 6.56 m map may lag the eye by .38 m. Keep its
+    // transition inside the valid texels even just before a refresh.
+    vec2 offset=abs(nearCoord.xy-uLocalCenter.xy);
+    float edge=max(offset.x,offset.y);
+    nearWeight=(1.-smoothstep(.312,.433,edge))*uLocalAmount*step(0.,nearCoord.z)*step(nearCoord.z,1.);
     if(nearWeight>0.)shadow=filterDepth(uLocalDepth,nearCoord,stepUV,gradient,.0000024,.53);
   }
   if(nearWeight<1.){

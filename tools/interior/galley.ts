@@ -142,7 +142,7 @@ function forwardRacks(b:Build,r:Random,w:number,h:number,side:number){
     b.rod([0,.157,.171],[.024,.171,.371],.027,p.alum)
     b.box([.027,-.654,.156],[.931,.449,.139],0xa29e93,'metal',.01)
     controls(b,[.005,-.643,.228],.875,.36,4)
-    handle(b,-.246,-.746,.231,.304,trim)
+    handle(b,-.246,-.746,.237,.304,trim)
     distribution(b,r,.538,h,.156)
     b.decal([-.024,.909,.086],.277,.047,label('N1P3   /   SSC','#e9e7de','#2b2e2d',202,32))
     for(const s of [-1,1]){

@@ -1,6 +1,11 @@
 import type {TextureFiltering} from './graphics'
 import {RepeatWrapping,SRGBColorSpace,TextureLoader,MeshStandardMaterial,Vector2,Vector4,type Texture} from 'three'
 import {shields as panels} from '../station/shield-hardware'
+import {maxSigns,printLayout,printRect,printAsset,printGrid} from '../station/hull-markings'
+import {logisticsAxis,logisticsRings,pmmColumns,pmmRows} from '../station/pressure-plates'
+import logistics from './logistics.glsl?raw'
+import pressurePlates from './pressure-plates.glsl?raw'
+import hullPrint from './hull-print.glsl?raw'
 import handhold from './handhold.glsl?raw'
 import relief from './relief-normal.glsl?raw'
 import fittings from './fittings.glsl?raw'
@@ -37,6 +42,7 @@ export class Hardware {
   private plates!:Texture
   private codes!:Texture
   private node?:Texture
+  private printed=false
   constructor(private earthshine:Texture){}
   get nodePlates(){return !!this.node}
   handhold(){
@@ -252,12 +258,22 @@ export class Hardware {
         `)
     }
   }
-  async load(filtering:TextureFiltering){
+  async load(filtering:TextureFiltering,limited=false){
     const loader=new TextureLoader()
-    const [maps,node]=await Promise.all([
-      Promise.all(['grain','plates','panel-labels'].map(key=>
-        loader.loadAsync('./models/'+key+'.webp'+(key==='panel-labels'?'?rev=3':'')))),
+    // The original panel atlas is a complete fallback. Combining both
+    // sheets keeps the highest detail node material at 16 samplers.
+    const asset=printAsset(limited)
+    const [maps,node,codes]=await Promise.all([
+      Promise.all(['grain','plates'].map(key=>loader.loadAsync('./models/'+key+'.webp'))),
       loader.loadAsync('./models/node-shield.webp').catch(()=>undefined),
+      loader.loadAsync(asset.url).then(map=>{
+        if(map.image.width!==asset.width||map.image.height!==asset.height){
+          map.dispose()
+          throw Error('Unexpected panel sheet dimensions')
+        }
+        this.printed=true
+        return map
+      }).catch(()=>loader.loadAsync('./models/panel-labels.webp?rev=3')),
     ])
     if(node){
       filtering.add(node,4)
@@ -271,8 +287,10 @@ export class Hardware {
     this.grain=maps[0]
     this.grain.wrapS=this.grain.wrapT=RepeatWrapping
     this.plates=maps[1]
-    this.codes=maps[2]
-    this.codes.colorSpace=SRGBColorSpace
+    this.codes=codes
+    codes.flipY=false
+    codes.colorSpace=SRGBColorSpace
+    filtering.add(codes,limited?2:8)
   }
   visibility(m:MeshStandardMaterial){
     const prepare=m.onBeforeCompile
@@ -317,14 +335,21 @@ export class Hardware {
     const grid=section>=5?panelTable(unity):undefined
     if(!section&&!blanket&&!paint.test(name))return
     const adapterMap=name==='PMA'?adapterMarks():undefined
-    m.customProgramCacheKey=()=>grid?'node panels':adapterMap?'adapter covers':'shield surface'
+    const row=this.printed?printLayout(name):undefined
+    const key=name==='JEM_PS'?'logistics':name==='PMM'?'pressure plates':
+      grid?'node panels':adapterMap?'adapter covers':panel?'shield surface':
+      blanket?'insulated surface':'painted surface'
+    m.customProgramCacheKey=()=>row===undefined?key:key+' printed'
     m.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,{
         uShields:{value:section===6?this.node:this.plates},uMetalGrain:{value:this.grain},uCodes:{value:this.codes},
+        uPanelGrid:{value:this.printed?printGrid:[8,64]},
         uPlate:{value:panel?.tile??new Vector4()},
         uModule:{value:section},uBlanket:{value:blanket?name==='MLI.Generic'?.89:.67:0},
       })
       shader.vertexShader=surfaceCoordinates(shader.vertexShader)
+      if(blanket)shader.defines!.INSULATED=1
+      if(panel)shader.defines!.MODULE_SHIELD=1
       let surface=shields
       if(adapterMap){
         shader.uniforms.uAdapterMarks={value:adapterMap}
@@ -348,12 +373,32 @@ export class Hardware {
           `)
         surface='#define NODE_SHIELDS\n'+shields.replace('Finish hardware(',nodeShields+'\nFinish hardware(')
       }
+      if(name==='JEM_PS'){
+        shader.uniforms.uAxis={value:logisticsAxis}
+        shader.uniforms.uRings={value:logisticsRings}
+        shader.uniforms.uType={value:this.printed?printRect('jlp'):new Vector4()}
+        shader.vertexShader='varying vec3 vLogistics;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          vLogistics=(modelMatrix*vec4(position,1.)).xyz;
+        `)
+        surface='#define LOGISTICS\n'+shields.replace('Finish hardware(',pressurePlates+logistics+'\nFinish hardware(')
+      }else if(name==='PMM'){
+        shader.uniforms.uColumns={value:pmmColumns.flat()}
+        shader.uniforms.uRows={value:pmmRows.flat()}
+        surface='#define PRESSURE_PLATES\n'+shields.replace('Finish hardware(',pressurePlates+'\nFinish hardware(')
+      }
+      if(row!==undefined){
+        shader.defines={...shader.defines,PRINT_CAPACITY:maxSigns}
+        Object.assign(shader.uniforms,row)
+        surface+='\n'+hullPrint
+      }
       shader.fragmentShader=shader.fragmentShader
         .replace('void main() {',relief+wear+surface+'\nvoid main() {')
         .replace('#include <map_fragment>',`
           #include <map_fragment>
           #ifdef USE_MAP
             Finish finish=hardware(diffuseColor.rgb,vMapUv);
+            ${row===undefined?'':'if(dot(vViewPosition,vViewPosition)<1764.)hullPrint(finish,vMapUv);'}
           #else
             Finish finish=hardware(diffuseColor.rgb,vec2(0.));
           #endif
