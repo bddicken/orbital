@@ -104,6 +104,20 @@ export class FramePacing {
     this.strikes=this.peak=this.history=0
   }
 
+  /** The scale each place was last brought down to, where one was. */
+  remembered(){
+    const places:Record<string,number>={}
+    const all=new Map(this.known).set(this.place,{ceiling:this.ceiling,hold:this.hold,strikes:this.strikes})
+    for(const [place,{ceiling}] of all)if(place&&Number.isFinite(ceiling))places[place]=ceiling
+    return places
+  }
+  /** Begin with what an earlier visit learned. A place already seen in
+   * this one keeps what it has shown since. */
+  recall(places:Record<string,number>){
+    for(const [place,ceiling] of Object.entries(places))
+      if(place!==this.place&&!this.known.has(place)&&ceiling>0)this.known.set(place,{ceiling,hold:9,strikes:0})
+  }
+
   /** Call on every animation tick, in milliseconds. False skips the frame
    * so that those which are drawn arrive at an even interval. */
   gate(now:number){
@@ -160,6 +174,16 @@ export class FramePacing {
     this.steady=0
   }
   private adopt(interval:number){
+    // With the resolution left to this class, begin a fast display at its
+    // even half rate. Beginning at the full rate showed uneven motion as
+    // soon as the view first moved, on all but the fastest hardware. A
+    // view that seems to have room is tried at the full rate in about
+    // three seconds, once the first images have finished arriving.
+    if(!this.refresh&&this.gated&&this.adaptive&&interval<.012&&this.cadence===1){
+      this.cadence=2
+      this.sinceSlower=0
+      this.retry=1
+    }
     this.refresh=interval
     this.cadence=Math.min(this.cadence,this.slowestCadence)
   }

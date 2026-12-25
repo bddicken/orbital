@@ -1,19 +1,24 @@
 import {
-  Color,CubeCamera,HalfFloatType,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,PerspectiveCamera,
-  UnsignedByteType,Vector3,WebGLCoordinateSystem,WebGLCubeRenderTarget,
-  type Camera,type WebGLRenderer,
+  Color,CubeCamera,DepthTexture,HalfFloatType,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,PerspectiveCamera,
+  UnsignedByteType,UnsignedIntType,Vector3,WebGLCoordinateSystem,WebGLCubeRenderTarget,WebGLRenderTarget,
+  type Camera,type ColorSpace,type Texture,type WebGLRenderer,
 } from 'three'
+import {FeedTarget} from './feed-target'
 import type {Spacewalker} from '../crew/emu'
 import type {Exterior} from '../station/exterior'
 import glass from './visor.glsl?raw'
 
 const sight=new Vector3(),clear=new Color()
 
+/** The sample count of the target the main view is drawn into, and for
+ * the canvas the colour space it is shown in. */
+export type MainView={samples:number;display?:ColorSpace}
+
 /** A probe is only needed when the gold shield faces the observer.
  * Reprojecting into an Earth disc and a local cubemap keeps the cost of
  * refraction, weather and the planet's terrain independent of face count. */
 export class Visor {
-  private target:WebGLCubeRenderTarget
+  private target!:WebGLCubeRenderTarget
   private cube:CubeCamera
   private gain={value:1}
   private last=Number.NEGATIVE_INFINITY
@@ -28,12 +33,21 @@ export class Visor {
   private filling=0
   private shown=1
 
-  constructor(private body:Spacewalker,private exterior:Exterior,renderer:WebGLRenderer,limited:boolean){
-    this.target=new WebGLCubeRenderTarget(limited?144:256,{
-      type:renderer.extensions.has('EXT_color_buffer_float')?HalfFloatType:UnsignedByteType,
-      minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter,generateMipmaps:true,
-    })
-    this.target.texture.name='EVVA surroundings'
+  // The GPU builds a pipeline for every program the first time it draws
+  // into a target of a new format, and a face of a plain cube is one: the
+  // whole station's worth at once, over a second with the figure already
+  // on screen. Draw each face into a small target of exactly the main
+  // view's format and sample count instead, where those pipelines already
+  // exist, and copy the result across.
+  private stage?:WebGLRenderTarget
+  private kind=''
+  private size:number
+  private float:boolean
+  private surroundings:{value:Texture|null}={value:null}
+  constructor(private body:Spacewalker,private exterior:Exterior,renderer:WebGLRenderer,limited:boolean,like?:MainView){
+    this.size=limited?144:256
+    this.float=renderer.extensions.has('EXT_color_buffer_float')
+    this.match(renderer,like)
     // Project from inside the clear bubble, beyond its own rim but close
     // enough to see the hands and chest unit in the lower half.
     this.cube=new CubeCamera(.249,182,this.target)
@@ -44,7 +58,7 @@ export class Visor {
     m.customProgramCacheKey=()=> 'EMU gold outer shield'
     m.onBeforeCompile=(shader,renderer)=>{
       setup.call(m,shader,renderer)
-      shader.uniforms.uLocalScene={value:this.target.texture}
+      shader.uniforms.uLocalScene=this.surroundings
       shader.uniforms.uOrbitalDisc={value:exterior.earthshine}
       shader.uniforms.uVisorGain=this.gain
       shader.fragmentShader=shader.fragmentShader
@@ -57,6 +71,45 @@ export class Visor {
   }
 
   reset(){this.last=-Infinity;this.age=0;this.filling=0}
+  /** Follow the main view when a setting moves it between the canvas and
+   * an HDR target. Without `like` the faces are drawn into the cube. */
+  match(renderer:WebGLRenderer,like?:MainView){
+    const kind=like?like.samples+' '+(like.display??'linear'):'cube'
+    if(kind===this.kind)return
+    this.kind=kind
+    this.stage?.dispose()
+    this.target?.dispose()
+    const {size}=this,display=like?.display
+    // The canvas holds eight bits. Copying needs the cube to hold the same.
+    this.target=new WebGLCubeRenderTarget(size,{
+      type:this.float&&display===undefined?HalfFloatType:UnsignedByteType,
+      minFilter:LinearMipmapLinearFilter,magFilter:LinearFilter,generateMipmaps:true,
+    })
+    this.target.texture.name='EVVA surroundings'
+    this.surroundings.value=this.target.texture
+    this.stage=!like?undefined:display!==undefined?new FeedTarget(size,size,like.samples,display):
+      this.float?new WebGLRenderTarget(size,size,{type:HalfFloatType,depthTexture:new DepthTexture(size,size,UnsignedIntType),samples:like.samples}):undefined
+    // Nothing is drawn into the cube itself then. Create it now.
+    if(this.stage)renderer.initRenderTarget(this.target)
+    this.reset()
+  }
+  private handle(renderer:WebGLRenderer){
+    return (renderer.properties.get(this.target.texture) as {__webglTexture?:WebGLTexture}).__webglTexture
+  }
+  private transfer(renderer:WebGLRenderer,face:number,filter:boolean){
+    const gl=renderer.getContext() as WebGL2RenderingContext,stage=this.stage!
+    const from=(renderer.properties.get(stage) as {__webglFramebuffer?:WebGLFramebuffer}).__webglFramebuffer
+    // A restored context has forgotten the cube.
+    if(!this.handle(renderer))renderer.initRenderTarget(this.target)
+    const cube=this.handle(renderer)
+    if(!from||!cube)return
+    // The stage was resolved when its draw ended.
+    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER,from)
+    renderer.state.bindTexture(gl.TEXTURE_CUBE_MAP,cube)
+    gl.copyTexSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+face,0,0,0,0,0,stage.width,stage.height)
+    if(filter)gl.generateMipmap(gl.TEXTURE_CUBE_MAP)
+    renderer.state.unbindTexture()
+  }
 
   update(renderer:WebGLRenderer,camera:Camera,now:number,fast:boolean,force=false){
     const {body,cube,exterior,target}=this
@@ -123,9 +176,16 @@ export class Visor {
         const lens=cube.children[index] as PerspectiveCamera
         this.stamps[index].copy(at)
         exterior.nearby.view(lens)
-        renderer.setRenderTarget(target,index)
-        renderer.clear()
-        renderer.render(exterior.scene,lens)
+        if(this.stage){
+          renderer.setRenderTarget(this.stage)
+          renderer.clear()
+          renderer.render(exterior.scene,lens)
+          this.transfer(renderer,index,i===count-1)
+        }else{
+          renderer.setRenderTarget(target,index)
+          renderer.clear()
+          renderer.render(exterior.scene,lens)
+        }
         this.age++
       }
     }finally{

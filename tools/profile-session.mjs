@@ -134,7 +134,7 @@ function display(hz){
 
 // Runs in the page. Every helper advances on the simulator's own ticks.
 function install(){
-  const P=window.__p={frames:[],marks:[],loaf:[],steer:undefined}
+  const P=window.__p={frames:[],states:[],loaf:[],steer:undefined}
   let last=0
   const beat=now=>{
     // [vsync timestamp, arrival on the main thread]
@@ -151,7 +151,25 @@ function install(){
           fn:s.sourceFunctionName,forced:s.forcedStyleAndLayoutDuration}))})
     }).observe({type:'long-animation-frame',buffered:true})
   }catch{/* Not available in this engine. */}
-  P.mark=name=>P.marks.push({name,at:performance.now()})
+  // Remember where each decoded image came from, to name a slow upload.
+  const origins=new WeakMap()
+  const blob=Response.prototype.blob
+  Response.prototype.blob=async function(){
+    const data=await blob.call(this)
+    origins.set(data,this.url)
+    return data
+  }
+  const decode=window.createImageBitmap
+  if(decode)window.createImageBitmap=async function(from,...rest){
+    const image=await decode.call(this,from,...rest)
+    const url=from&&typeof from==='object'?origins.get(from)??from.src:undefined
+    if(url)origins.set(image,url)
+    return image
+  }
+  P.origin=image=>{
+    const url=image&&typeof image==='object'?origins.get(image)??image.src:undefined
+    return typeof url==='string'?' '+url.split('/').slice(-2).join('/').slice(-48):''
+  }
   // Name each draw that waits on the GPU: a program linked on first use,
   // or a texture or buffer uploaded in the middle of a frame.
   P.stalls=[]
@@ -159,9 +177,12 @@ function install(){
     const s=window.sim,r=s.renderer,gl=r.getContext()
     let current
     const direct=r.renderBufferDirect
+    // Three also sends buffers and images while it sorts a scene, before
+    // any of its draws. Name a part only while that part is being drawn.
     r.renderBufferDirect=function(camera,scene,geometry,material,object,group){
       current={material,object}
-      return direct.call(this,camera,scene,geometry,material,object,group)
+      try{return direct.call(this,camera,scene,geometry,material,object,group)}
+      finally{current=undefined}
     }
     const describe=()=>{
       if(!current)return 'outside a draw'
@@ -196,7 +217,7 @@ function install(){
     time('bindFramebuffer',6)
     const source=a=>{
       const image=a.at(-1)
-      return image&&typeof image==='object'&&'width' in image?image.constructor.name+' '+image.width+'×'+image.height:
+      return image&&typeof image==='object'&&'width' in image?image.constructor.name+' '+image.width+'×'+image.height+P.origin(image):
         a.length>=9?'bytes '+a[4]+'×'+a[5]:''
     }
     time('texSubImage2D',3,source)
@@ -231,11 +252,17 @@ function install(){
         return ms
       }
     }
+    // What the visitor was looking at when a frame ran long: the mode, the
+    // room, whether a view was awaited and whether the veil covered it.
+    let state=''
     s.renderer.setAnimationLoop(now=>{
       const start=performance.now()
       P.steer?.(now,start)
       const info=s.renderer.info.render,before=info.frame
       loop(now)
+      const next=s.mode+(s.mode==='inside'?' '+s.pilot.room.id:'')+(s.avatar.active?' body':'')+(s.waiting?' waiting':'')
+        +(document.body.classList.contains('loading-view')?' veiled':'')
+      if(next!==state)P.states.push(start,state=next)
       // A tick left out by the frame cadence, or a quiet cabin, draws nothing.
       const drawn=info.frame!==before
       // [arrival, simulator CPU ms, draw calls, triangles, refresh timestamp]
@@ -333,6 +360,18 @@ const scripts={
   ],
   // Things a first visit rarely reaches: night, the aurora, a visiting
   // ship, the arm, the airlock, a tracked pass and a change of preset.
+  // A change of preset in each kind of view, for the pause it causes.
+  settings:[
+    ['enter destiny',async()=>{await sim.go('destiny');await __p.fly(2500,__p.turn(1.2))}],
+    ['inside to low',async()=>{sim.quality='fast';await __p.fly(4000,__p.turn(1.2))}],
+    ['inside to medium',async()=>{sim.quality='auto';await __p.fly(4000,__p.turn(1.2))}],
+    ['to orbit',async()=>{await sim.go('orbit');await __p.fly(2500,__p.turn(.6))}],
+    ['orbit to low',async()=>{sim.quality='fast';await __p.fly(4000,__p.turn(.6))}],
+    ['orbit to medium',async()=>{sim.quality='auto';await __p.fly(4000,__p.turn(.6))}],
+    ['enter eva/truss',async()=>{await sim.go('eva/truss');await __p.fly(2500,__p.turn(.8))}],
+    ['eva to low',async()=>{sim.quality='fast';await __p.fly(4000,__p.turn(.8))}],
+    ['eva to medium',async()=>{sim.quality='auto';await __p.fly(4000,__p.turn(.8))}],
+  ],
   extras:[
     ['night side',async()=>{
       // Half an orbit on from the default start puts the station in eclipse.
@@ -472,7 +511,7 @@ async function record(){
         scale:window.sim.resolution.toArray().join('×')})))
     }
   }
-  const data=await page.evaluate(()=>({frames:__p.frames,loops:__p.loops,loaf:__p.loaf,stalls:__p.stalls,gpu:__p.gpu}))
+  const data=await page.evaluate(()=>({frames:__p.frames,loops:__p.loops,loaf:__p.loaf,stalls:__p.stalls,gpu:__p.gpu,marks:__p.states}))
   const {profile}=await session.send('Profiler.stop')
   let gpuWork
   if(tracing){
@@ -617,7 +656,16 @@ if(!saved)writeFileSync(process.env.OUT??'.work/session.json',JSON.stringify(run
   console.log('\n'+hitches.length+' hitches over '+hitchMs+' ms. Worst '+Math.min(hitches.length,Number(process.env.WORST??14))+':')
   for(const h of hitches.slice(0,Number(process.env.WORST??14))){
     const found=attribute(h.at,h.at+h.gap)
-    console.log('\n'+h.gap.toFixed(0)+' ms  '+h.phase+' +'+(h.offset/1000).toFixed(2)+'s  main thread busy '+found.busy.toFixed(0)+' ms')
+    // The state the frame began in, and the one it ended in when a change
+    // of view fell inside it.
+    const marks=data.marks??[]
+    let before='',after=''
+    for(let i=0;i<marks.length;i+=2){
+      if(marks[i]<=h.at)before=marks[i+1]+' +'+((h.at-marks[i])/1000).toFixed(2)+'s'
+      else if(marks[i]<=h.at+h.gap+20)after=' → '+marks[i+1]
+    }
+    console.log('\n'+h.gap.toFixed(0)+' ms  '+h.phase+' +'+(h.offset/1000).toFixed(2)+'s  main thread busy '+found.busy.toFixed(0)+' ms'
+      +(before?'  ['+before+after+']':''))
     console.log('  self:  '+found.self.join('\n         '))
     console.log('  total: '+found.total.join('\n         '))
   }

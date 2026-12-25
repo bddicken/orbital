@@ -1,5 +1,5 @@
 import {DisplaySize} from './render/display-size'
-import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector3,Vector4,WebGLRenderer,type Material,type Mesh,type Object3D} from 'three'
+import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector3,Vector4,WebGLRenderer,type ColorSpace,type Material,type Mesh,type Object3D} from 'three'
 import {Orbit,FlightTime,type OrbitFrame} from './orbit'
 import {startUpdates} from './data'
 import {Space} from './render/space'
@@ -7,6 +7,7 @@ import {orbitNear} from './render/orbit-depth'
 import {SunGlare} from './render/sun-glare'
 import {Optics} from './render/optics'
 import {FramePacing} from './render/frame-pacing'
+import {recallPlaces,storePlaces,type Places} from './render/pacing-memory'
 import {GpuClock} from './render/gpu-clock'
 import {cacheUniformArrays} from './render/uniform-cache'
 import {hurryUploads,installUploads,pendingMaps,stageTexture} from './render/staged-upload'
@@ -30,7 +31,7 @@ import {CabinStream} from './station/cabin-stream'
 import {findAurora,clearView} from './flight/skywatch'
 import {Passage} from './flight/airlock'
 import {questMouth} from './station/quest'
-import {Visor} from './render/visor'
+import {Visor,type MainView} from './render/visor'
 import {Avatar} from './flight/avatar'
 import {StationCrew} from './crew/station-crew'
 import type {CrewRig} from './crew/rig'
@@ -116,7 +117,10 @@ export class Simulation {
     this.exterior.filtering.apply(filtering,this.renderer)
     this.exterior.mobileMaps?.select(this.graphics.values.detail===0)
     if(resize)this.resize()
-    else this.pacing.restart()
+    else{
+      this.keepPacing()
+      this.pacing.restart()
+    }
     if(this.interior.fittings&&(enhanced!==this.optics.active||this.interior.lighting.panels.active!==(lighting===2)))
       void this.prepareCabin()
   }
@@ -207,10 +211,16 @@ export class Simulation {
     // Starting at the top made the first seconds of every visit drop
     // frames until the resolution had come down.
     this.automaticScale=this.limited?.94:1.2
+    this.pacing.adaptive=!this.graphics.values.resolution
     this.resize()
     window.addEventListener('resize',this.resize)
-    window.addEventListener('pagehide',()=>this.downlink.disconnect())
+    window.addEventListener('pagehide',()=>{
+      this.downlink.disconnect()
+      this.keepPacing()
+    })
     document.addEventListener('visibilitychange',()=>{
+      // A phone rarely reports that a page is going away. This it does.
+      if(document.hidden)this.keepPacing()
       this.last=0
       this.audio.mix()
     })
@@ -218,7 +228,6 @@ export class Simulation {
       e.preventDefault()
       this.graphicsLost=true
       this.programs.reset()
-      this.visorWarm=undefined
       this.pipelines.reset(this.interior.scene)
       this.cabinSetup=undefined
       this.windowSetup=undefined
@@ -340,7 +349,7 @@ export class Simulation {
   private prepareEva(){
     return this.evaReady??=Promise.all([
       this.pilot.hull.prepare(this.exterior.meshes),this.suit.init(),
-    ]).then(()=>this.prepareSuit()).then(()=>{void this.warmVisor()})
+    ]).then(()=>this.prepareSuit())
   }
   // The gloves share a model with the whole suit, so the third-person
   // figure is already here. Give it its mirror now, link its programs and
@@ -350,19 +359,17 @@ export class Simulation {
   private async prepareSuit(){
     const {scene,nearby}=this.exterior
     const walker=await this.suit.pressure().catch(()=>undefined)
-    if(walker?.visor)this.reflection??=new Visor(walker,this.exterior,this.renderer,this.limited)
+    if(walker?.visor)this.reflection??=new Visor(walker,this.exterior,this.renderer,this.limited,this.mainView)
     await this.warmExterior(nearby.crew)
     await this.pipelines.prepare(nearby.crew,scene,this.optics.active?this.optics.sampleCount:'canvas',false)
   }
-  // The gold visor mirrors the station from an HDR cube. With effects off
-  // the main view draws straight to the canvas and has linked none of the
-  // programs that cube needs: its first face stopped the walk for most of
-  // a second. Link them in the background once the visitor is outside.
-  private visorWarm?:Promise<void>
-  private warmVisor(){
-    if(this.optics.active)return
-    const {scene}=this.exterior
-    return this.visorWarm??=this.programs.stream(scene,scene,true).catch(()=>{})
+  // The gold visor mirrors the station through a small target like the
+  // one the main view is drawn into: the canvas with effects off, an HDR
+  // target otherwise. Its programs and GPU pipelines are then the ones the
+  // main view already uses, and nothing waits for the first reflection.
+  private get mainView():MainView{
+    return this.optics.active?{samples:this.optics.sampleCount}:
+      {samples:this.optics.canvasSamples,display:this.renderer.outputColorSpace as ColorSpace}
   }
   private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig,prop=false){
     // A large buffer or character texture can flush the GPU queue even
@@ -497,8 +504,30 @@ export class Simulation {
       this.graphics.values.windows||windowView?this.setupWindows():undefined])
   }
   resize=()=>{
+    this.keepPacing()
     this.pacing.restart()
     this.applySize()
+  }
+  // What each place could hold is kept between visits as a number of
+  // pixels, under the settings it was learned with. A returning visitor
+  // then enters a heavy room at the size it held, before any late frame.
+  private pacingKey=''
+  private viewArea=1
+  private keepPacing(){
+    if(!this.pacingKey)return
+    const places:Places={}
+    for(const [place,scale] of Object.entries(this.pacing.remembered()))places[place]=Math.round(scale*scale*this.viewArea)
+    storePlaces(this.pacingKey,places)
+    this.pacingKey=''
+  }
+  private recallPacing(){
+    this.pacingKey=this.quality+' '+JSON.stringify(this.graphics.values)
+    const places:Places={}
+    for(const [place,pixels] of Object.entries(recallPlaces(this.pacingKey))){
+      const scale=Math.round(Math.sqrt(pixels/this.viewArea)*100)/100
+      if(scale<this.automaticLimit-.015)places[place]=scale
+    }
+    this.pacing.recall(places)
   }
   private applySize(){
     // Automatic resolution changes also invalidate the cached cabin.
@@ -506,6 +535,7 @@ export class Simulation {
     const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
     const {scale,automaticLimit}=this.graphics.size(w,h,devicePixelRatio,this.automaticScale)
     this.automaticLimit=automaticLimit
+    this.viewArea=w*h
     this.renderScale=scale
     this.display.resize(this.renderer,w,h,scale,this.graphics.values.resolution?scale:automaticLimit)
     this.camera.aspect=w/h
@@ -516,13 +546,15 @@ export class Simulation {
     const gpu=this.gpuClock.read()
     const pacing=this.pacing
     pacing.adaptive=!this.graphics.values.resolution
-    if(this.snap||!this.last||this.waiting||this.passage||this.capture){pacing.reset();return}
+    if(this.snap||!this.last||this.waiting||this.capture){pacing.reset();return}
     // A quiet cabin draws only now and then. Keep what the last movement
     // showed: short bursts of motion would otherwise never fill a sample.
     if(this.resting)return
+    if(!this.pacingKey)this.recallPacing()
     const resident=this.mode==='inside'?this.cabinStream.bytes+(this.interior.fittings?.bytes??0):0
     // The cost of a frame belongs to the place it shows.
-    const place=this.mode==='inside'?this.pilot.room.id:this.mode
+    // Both worlds are drawn through the open hatch of an airlock passage.
+    const place=this.passage?'airlock':this.mode==='inside'?this.pilot.room.id:this.mode
     const scale=pacing.sample(dt,this.renderScale,pacing.adaptive?this.automaticLimit:this.renderScale,resident,gpu,
       this.loopCost,this.avatar.active?place+' with crew':place)
     if(scale===undefined)return
@@ -694,8 +726,7 @@ export class Simulation {
   private async prepareBody(mode:Mode){
     if(mode==='eva'){
       await this.avatar.prepareSuit(this.suit)
-      await this.prepareSuit()
-      return this.warmVisor()
+      return this.prepareSuit()
     }
     await this.avatar.prepare(this.interior.scene)
     await this.interior.preparePerson(this.avatar.cabin!.rig)
@@ -1237,7 +1268,8 @@ export class Simulation {
     if(!inside){
       this.space.render(frame,camera,now,false,this.capture?'photo':'live')
       if(walker?.visor){
-        this.reflection??=new Visor(walker,exterior,renderer,this.limited)
+        this.reflection??=new Visor(walker,exterior,renderer,this.limited,this.mainView)
+        this.reflection.match(renderer,this.mainView)
         this.reflection.update(renderer,camera,now,lighting===0,this.capture)
       }
       if(enhanced)this.optics.begin(camera,false)
