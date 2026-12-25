@@ -1,14 +1,9 @@
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import type {DecodeInput} from './cabin-model'
+import {decodeModel,type DecodeJob} from './cabin-decode'
 
-self.onmessage=async({data:{id,inputs}}:{data:{id:number;inputs:DecodeInput[]}})=>{
+self.onmessage=async({data}:{data:DecodeJob&{id:number}})=>{
+  const {id}=data
   try{
-    await MeshoptDecoder.ready
-    const output=inputs.map(([count,stride,source,mode,filter])=>{
-      const data=new Uint8Array(count*stride)
-      MeshoptDecoder.decodeGltfBuffer(data,count,stride,source,mode,filter)
-      return data
-    })
-    self.postMessage({id,output},{transfer:output.map(view=>view.buffer)})
+    const {header,output}=await decodeModel(data)
+    self.postMessage({id,header,output},{transfer:output.map(view=>view.buffer)})
   }catch{self.postMessage({id})}
 }
