@@ -15,6 +15,9 @@
 // rate for FRAMES/60 seconds. speedVariationPct is the standard deviation
 // of angular speed as a percentage of its mean during the steady portion.
 // BENCH_BUILD=1 QUALITY=low MOUSE_HZ=90 SETTLE_MS=3500 FRAMES=129 npm run bench:render -- destiny destiny kibo
+// TOUCH_HZ measures the same steady move with a single timed swipe
+// across up to 80% of the phone viewport, using real pointer handlers.
+// BENCH_BUILD=1 QUALITY=low MOBILE=1 TOUCH_HZ=90 SETTLE_MS=3500 FRAMES=129 npm run bench:render -- destiny kibo
 // TOUCH=1 on Chromium drives the real pointer handlers with horizontal
 // swipes. FRAMES selects the number of moves, independent of callback count.
 // MOBILE=1 TOUCH=1 FRAMES=48 IMMEDIATE=1 GLIDE=1 npm run bench:render -- hatch/unity/quest hatch/harmony/kibo
@@ -77,8 +80,10 @@ const offline=process.env.BENCH_BUILD==='1'
 const base=offline?'http://localhost/':process.env.ORBITAL_URL??'http://localhost:5173/'
 const origin=new URL(base).origin
 const mobile=process.env.MOBILE==='1'
-const touch=process.env.TOUCH==='1'
 const mouseHz=Number(process.env.MOUSE_HZ??0)
+const touchHz=Number(process.env.TOUCH_HZ??0)
+const touch=process.env.TOUCH==='1'||touchHz>0
+const dragHz=mouseHz||touchHz
 const engine=process.env.BROWSER??'chromium'
 assert.ok(['chromium','webkit'].includes(engine),'BROWSER must be chromium or webkit')
 const preset=process.env.QUALITY??(mobile?'low':'medium')
@@ -99,7 +104,7 @@ const roomDelay=Number(process.env.ROOM_DELAY_MS??0)
 const settle=Number(process.env.SETTLE_MS??0)
 const viewport={width:Number(process.env.WIDTH??(mobile?844:1512)),height:Number(process.env.HEIGHT??(mobile?390:982))}
 const deviceScaleFactor=Number(process.env.DPR??(mobile?3:2))
-const views=process.argv.length>2?process.argv.slice(2):mouseHz?['destiny','kibo','unity']:['orbit','eva/truss','kibo','cupola','window/worf','destiny']
+const views=process.argv.length>2?process.argv.slice(2):dragHz?['destiny','kibo','unity']:['orbit','eva/truss','kibo','cupola','window/worf','destiny']
 assert.equal(typeof quality,'string','QUALITY must be low, medium, high, or fixed')
 assert.ok(Number.isInteger(frames)&&frames>=30,'Use at least 30 frames')
 assert.ok(Number.isFinite(rate)&&rate>=0&&rate<=600,'RATE must be between 0 and 600')
@@ -111,9 +116,13 @@ assert.ok(!memory||engine==='chromium','MEMORY requires Chromium')
 assert.ok(Number.isFinite(roomDelay)&&roomDelay>=0,'ROOM_DELAY_MS must be a nonnegative number')
 assert.ok(!glide||views.some(v=>v.startsWith('hatch/')),'GLIDE requires a hatch route')
 assert.ok(Number.isFinite(mouseHz)&&mouseHz>=0,'MOUSE_HZ must be a nonnegative number')
-assert.ok(!mouseHz||!mobile&&engine==='chromium'&&views.every(v=>!['orbit','eva'].includes(v.split('/')[0])),
+assert.ok(Number.isFinite(touchHz)&&touchHz>=0,'TOUCH_HZ must be a nonnegative number')
+const inside=views.every(v=>!['orbit','eva','aurora'].includes(v.split('/')[0]))
+assert.ok(!mouseHz||!mobile&&!touch&&engine==='chromium'&&inside,
   'MOUSE_HZ requires desktop Chromium and interior views')
-assert.ok(!touch||mobile&&engine==='chromium'&&views.every(v=>v.startsWith('hatch/')),
+assert.ok(!touchHz||mobile&&engine==='chromium'&&inside,
+  'TOUCH_HZ requires MOBILE=1, Chromium and interior views')
+assert.ok(!touch||touchHz||mobile&&engine==='chromium'&&views.every(v=>v.startsWith('hatch/')),
   'TOUCH requires MOBILE=1, Chromium and hatch routes')
 assert.ok(Object.values(viewport).every(v=>Number.isInteger(v)&&v>0)&&Number.isFinite(deviceScaleFactor)&&deviceScaleFactor>0,'Invalid display size')
 const respond=offline?await packaged():undefined
@@ -162,7 +171,7 @@ try{
   for(const [key,value] of Object.entries(graphics))assert.equal(hardware.graphics[key],value,'Unsupported setting '+key)
   const session=cpu>1||memory||touch||mouseHz?await page.context().newCDPSession(page):undefined
   if(cpu>1)await session.send('Emulation.setCPUThrottlingRate',{rate:cpu})
-  if(touch)await page.exposeFunction('dragAcrossCabin',async({x,y,width,strokes})=>{
+  if(touch&&!touchHz)await page.exposeFunction('dragAcrossCabin',async({x,y,width,strokes})=>{
     const send=(type,offset=0)=>session.send('Input.dispatchTouchEvent',{type,
       touchPoints:type==='touchEnd'?[]:[{x:x-offset,y,id:1,radiusX:4,radiusY:4,force:.4}],
     })
@@ -174,33 +183,40 @@ try{
       await send('touchEnd')
     }
   })
-  if(mouseHz)await page.exposeFunction('dragAcrossCabin',async({x,y,width})=>{
-    const send=(type,offset=0,at=performance.now())=>session.send('Input.dispatchMouseEvent',{
-      type,x:Math.round(x-offset),y,button:'left',buttons:type==='mouseReleased'?0:1,
-      timestamp:(performance.timeOrigin+at)/1000,clickCount:type==='mouseMoved'?0:1,
-    })
-    await send('mousePressed')
+  if(dragHz)await page.exposeFunction('dragAcrossCabin',async({x,y,width})=>{
+    const send=(phase,offset=0,at=performance.now())=>{
+      const timestamp=(performance.timeOrigin+at)/1000
+      if(touch)return session.send('Input.dispatchTouchEvent',{
+        type:{start:'touchStart',move:'touchMove',end:'touchEnd'}[phase],timestamp,
+        touchPoints:phase==='end'?[]:[{x:x-offset,y,id:1,radiusX:4,radiusY:4,force:.4}],
+      })
+      return session.send('Input.dispatchMouseEvent',{
+        type:{start:'mousePressed',move:'mouseMoved',end:'mouseReleased'}[phase],timestamp,
+        x:Math.round(x-offset),y,button:'left',buttons:phase==='end'?0:1,clickCount:phase==='move'?0:1,
+      })
+    }
+    await send('start')
     // Pace independently of display callbacks. If a timer wakes late,
     // follow the actual clock so the drag still has constant speed.
     const start=performance.now(),duration=frames*1000/60,events=[]
-    const period=1000/mouseHz
+    const period=1000/dragHz
     for(let next=period;;next+=period){
       const wait=Math.min(next,duration)-(performance.now()-start)
       if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait))
       const at=performance.now(),t=at-start
-      events.push(send('mouseMoved',width*Math.min(1,t/duration),at))
+      events.push(send('move',width*Math.min(1,t/duration),at))
       if(t>=duration)break
       if(t>=next+period)next=t
     }
     await Promise.all(events)
-    await send('mouseReleased',width)
+    await send('end',width)
   })
-  console.log({engine,browser:browser.version(),mobile,touch,mouseHz,offline,preset,...hardware,viewport,deviceScaleFactor,
+  console.log({engine,browser:browser.version(),mobile,touch,mouseHz,touchHz,offline,preset,...hardware,viewport,deviceScaleFactor,
     frames,rate,pan,turn,immediate,settle,glide,gpuQueue,roomDelay,cpu,memory:natural?'natural':memory})
   if(/swiftshader|llvmpipe/i.test(hardware.gpu))console.warn('Software rendering detected')
   const results=[]
   for(const view of views){
-    const result=await page.evaluate(async({view,frames,rate,pan,turn,touch,mouseHz,immediate,settle,glide,gpuQueue,initialScale})=>{
+    const result=await page.evaluate(async({view,frames,rate,pan,turn,touch,dragHz,immediate,settle,glide,gpuQueue,initialScale})=>{
       const s=window.sim,r=s.renderer,epoch=Date.parse('2026-12-24T06:13:00Z')
       const hatch=view.startsWith('hatch/')
       const destination=hatch?view.split('/')[1]:view
@@ -274,7 +290,7 @@ try{
       // Count actual links, including background submissions between ticks.
       const link=gl.linkProgram
       let drawn=0,links=0,syncLinks=0,calls=0,triangles=0
-      const swipe={},drag=touch||mouseHz>0,speeds=[]
+      const swipe={},drag=touch||dragHz>0,speeds=[]
       const previous=s.camera.quaternion.clone()
       let started=0,expected=180
       let swiping=false,lastMove=0,moves=0,lag=0,failure
@@ -288,7 +304,7 @@ try{
       if(drag){
         const gain=touch?Math.min(1.5,Math.max(1,600/Math.min(innerWidth,innerHeight))):1
         const distance=Math.PI*s.pilot.zoom/(.0031*s.controls.sensitivity*gain)
-        const strokes=touch?Math.ceil(distance/(innerWidth*.8)):1,width=Math.min(innerWidth*.8,distance/strokes)
+        const strokes=touch&&!dragHz?Math.ceil(distance/(innerWidth*.8)):1,width=Math.min(innerWidth*.8,distance/strokes)
         expected*=width*strokes/distance
         const x=(innerWidth+width)/2
         const y=[.38,.3,.42,.24,.5,.18].map(v=>v*innerHeight)
@@ -315,7 +331,7 @@ try{
         const before=links
         s.loop(now)
         syncLinks+=links-before
-        if(mouseHz){
+        if(dragHz){
           const t=now-started
           if(started&&dt>0&&t>300&&t<frames*1000/60-90)speeds.push(previous.angleTo(s.camera.quaternion)/dt)
           previous.copy(s.camera.quaternion)
@@ -345,7 +361,7 @@ try{
         r.domElement.removeEventListener('pointermove',move)
         const degrees=Math.round(facing.angleTo(s.camera.quaternion)*180/Math.PI)
         if(moves<10||degrees<expected*.8)throw Error('Swipe did not turn toward '+view+' ('+moves+' moves, '+degrees+'°)')
-        if(mouseHz){
+        if(dragHz){
           const mean=speeds.reduce((sum,x)=>sum+x,0)/speeds.length
           if(!(mean>0))throw Error('Too few samples to measure a steady drag in '+view)
           const variance=speeds.reduce((sum,x)=>sum+(x/mean-1)**2,0)/speeds.length
@@ -412,7 +428,7 @@ try{
         drawOver100:draws.filter(t=>t>100).length,
         ...(gpuQueue?{gpuSamples:completed.length,gpuByP50Ms:percentile(.5,completed),gpuByP95Ms:percentile(.95,completed)}:{}),
         wallMaxMs:percentile(1,arrivals),over100ms:arrivals.filter(t=>t>100).length,...swipe,...crossing}
-    },{view,frames,rate,pan,turn,touch,mouseHz,immediate,settle,glide,gpuQueue,initialScale:hardware.initialScale})
+    },{view,frames,rate,pan,turn,touch,dragHz,immediate,settle,glide,gpuQueue,initialScale:hardware.initialScale})
     if(memory){
       await session.send('HeapProfiler.collectGarbage')
       const {backingStorageSize}=await session.send('Runtime.getHeapUsage')
