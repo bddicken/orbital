@@ -21,9 +21,9 @@ function served(){
   }) as typeof fetch
   return {requests,restore(){globalThis.fetch=previous}}
 }
-function station(limited=false){
+function station(limited=false,canLoad?:()=>boolean){
   const scene=new Scene(),material=new MeshBasicMaterial()
-  const fittings=new CabinFittings(()=>material,limited)
+  const fittings=new CabinFittings(()=>material,limited,undefined,undefined,undefined,canLoad)
   const rooms=new Map<RoomId,Group>()
   const mount=(id:RoomId,visible=true)=>{
     const group=new Group()
@@ -76,6 +76,31 @@ test('an arrival waits for the fittings, downloaded once beside the room',async(
     await low.fittings.require('quest','fast',1000)
     assert.equal(low.fittings.loaded,0)
     assert.deepEqual(files.requests,['unity.glb'])
+  }finally{files.restore()}
+})
+
+test('switching to Low stops downloads while the previous picture is still on screen',async()=>{
+  const files=served()
+  try{
+    let enabled=true
+    const {fittings,mount}=station(false,()=>enabled)
+    const unity=mount('unity')
+    await fittings.require('unity','ultra',1000)
+    enabled=false
+    fittings.expect('quest')
+    mount('quest')
+    assert.equal(fittings.awaited('quest'),false)
+    await fittings.require('quest','ultra',1100)
+    fittings.update('unity',modules.unity.center,1120,'ultra')
+    await settle(fittings)
+    assert.ok(unity.children[0]?.visible)
+    assert.deepEqual(files.requests,['unity.glb'])
+    fittings.update('quest',modules.quest.center,1200,'fast')
+    assert.equal(fittings.loaded,0)
+    enabled=true
+    await fittings.require('quest','auto',1300)
+    assert.deepEqual(files.requests,['unity.glb','quest.glb'])
+    assert.ok(fittings.furnished('quest'))
   }finally{files.restore()}
 })
 

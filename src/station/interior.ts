@@ -85,6 +85,7 @@ export class Interior {
   scene=new Scene()
   workstations?:Workstations
   fittings?:CabinFittings
+  readonly downloads={fittings:true,lightmaps:true}
   prepare?: (group:Group,source:RoomId|CrewRig,prop?:boolean)=>Promise<void>
   invalidate?:()=>void
   private changed=(id:RoomId)=>{
@@ -291,7 +292,7 @@ export class Interior {
     this.pass=new CabinPass(atlas,this.lighting)
     this.scene.add(this.pass.sample())
     this.finish=finish
-    this.fittings=new CabinFittings(finish,limited,this.prepare,this.changed,id=>this.ready(id))
+    this.fittings=new CabinFittings(finish,limited,this.prepare,this.changed,id=>this.ready(id),()=>this.downloads.fittings)
   }
   private *assemble(geometry:Group){
     const {limited,finish}=this
@@ -485,7 +486,8 @@ export class Interior {
     this.lighting.panels.enable(panels)
     this.lighting.daylight.select(room.id,detailed)
     this.reflections?.select(renderer,room,performance.now())
-    this.lightmaps.update(room.id,performance.now(),detailed)
+    // Keep the resident map in use until the shader transition ends.
+    if(!detailed||this.downloads.lightmaps)this.lightmaps.update(room.id,performance.now(),detailed)
     const material=this.faceplates.get(room.id)
     // A crossing can start before the final surfaces are linked. Never
     // bake the temporary transit view into the visor's permanent reflection.
