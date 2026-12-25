@@ -167,11 +167,12 @@ function door(b:Build,id:number){
   stock(b,[-.047,.09,.04643],.044,id+14)
   // Woven tab, with a small standing loop over the right edge.
   const path=[[.123,.075,.045],[.132,.071,.068],[.131,0,.079],[.132,-.07,.069],[.123,-.076,.045]]
-  for(let k=1;k<path.length;k++){
-    const [x,y,z]=path[k-1],[a,c,d]=path[k]
-    b.quad([x-.009,y,z],[a-.009,c,d],[a+.009,c,d],[x+.009,y,z],m.ceramic,'soft')
-    b.quad([x+.009,y,z],[a+.009,c,d],[a-.009,c,d],[x-.009,y,z],m.shell,'soft')
-  }
+  const loop=path.map(([x,y,z],k):XYZ[]=>{
+    const a=path[Math.max(0,k-1)],b=path[Math.min(path.length-1,k+1)]
+    const dy=b[1]-a[1],dz=b[2]-a[2],t=.002/Math.hypot(dy,dz)
+    return [[x+.009,y,z],[x-.009,y,z],[x-.009,y-dz*t,z+dy*t],[x+.009,y-dz*t,z+dy*t]]
+  })
+  b.loft(loop,(_,j)=>j===0?m.ceramic:m.shell,'soft')
 }
 
 function controller(b:Build){

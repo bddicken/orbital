@@ -8,6 +8,7 @@ import { meshopt } from '@gltf-transform/functions'
 import { MeshoptEncoder } from 'meshoptimizer'
 
 const name = process.argv[2] ?? 'flight'
+const compact = process.argv.includes('--compact')
 const folder = `.work/crew/${name}`
 const { bones, meshes } = JSON.parse(readFileSync(`${folder}/model.json`))
 const raw = readFileSync(`${folder}/surfaces.bin`)
@@ -41,13 +42,27 @@ const attrib=([shape,format,offset,size])=>{
   return access(shape,new ctor(raw.buffer,raw.byteOffset+offset,size))
 }
 skin.setInverseBindMatrices(access('MAT4',new Float32Array(binds)))
-const texture = id=>doc.createTexture(id).setMimeType('image/webp').setImage(readFileSync(`${folder}/${id}`))
+// The lower-memory renderer uses the fitted hair shell. Preserve the
+// same skinning and hand geometry on both targets so reach is identical.
+const texture = async id=>{
+  let bytes=readFileSync(`${folder}/${id}`)
+  if(compact){
+    const {default:sharp}=await import('sharp')
+    const image=sharp(bytes)
+    const {width,height}=await image.metadata()
+    if(Math.max(width,height)>768){
+      bytes=await image.resize(768,768,{fit:'inside'}).webp({quality:88,alphaQuality:94}).toBuffer()
+    }
+  }
+  return doc.createTexture(id).setMimeType('image/webp').setImage(bytes)
+}
 
 for(const { name, attributes, indices, targets, material:mat } of meshes){
+  if(compact&&name==='strands')continue
   const surface = doc.createMaterial(name).setDoubleSided(!!mat.two)
     .setMetallicFactor(mat.metal??0).setRoughnessFactor(mat.rough)
-  if(mat.map)surface.setBaseColorTexture(texture(mat.map))
-  if(mat.normal)surface.setNormalTexture(texture(mat.normal)).setNormalScale(mat.strength??1)
+  if(mat.map)surface.setBaseColorTexture(await texture(mat.map))
+  if(mat.normal)surface.setNormalTexture(await texture(mat.normal)).setNormalScale(mat.strength??1)
   if(mat.blend)surface.setAlphaMode('BLEND')
   else if(mat.alpha)surface.setAlphaMode('MASK').setAlphaCutoff(mat.alpha)
   const prim=doc.createPrimitive().setIndices(attrib(indices)).setMaterial(surface)
@@ -70,7 +85,8 @@ await doc.transform(meshopt({
   quantizeNormal:12,quantizeWeight:8,quantizeTexcoord:15,quantizeColor:8,
 }))
 mkdirSync('public/models/crew',{recursive:true})
-const out = process.argv[3] ?? `public/models/crew/${name}.glb`
+const out = process.argv.slice(3).find(arg=>!arg.startsWith('--')) ??
+  `public/models/crew/${name}${compact?'-compact':''}.glb`
 await io.write(out,doc)
 console.log(`${out} · ${bones.length} bones • ${Math.round(statSync(out).size/1024)} KiB`)
 

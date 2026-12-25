@@ -153,16 +153,29 @@ def insignia(model,shirt):
         uv = np.column_stack((p@right,-p@up))*.60/width
         f = shirt.faces
         depth = (p@forward)[f].mean(axis=1)
-        use = ((depth>-.033)&(depth<.025)&((n@forward)[f].mean(axis=1)>.20)&
+        use = ((depth>-.072)&(depth<.073)&((n@forward)[f].mean(axis=1)>.20)&
                (uv[f].min(axis=1)<.32).all(axis=1)&(uv[f].max(axis=1)>-.32).all(axis=1))
         badge = shirt.masked(use)
         badge.points += n[np.unique(f[use])]*.00146
         badge.uv = ((uv[f[use]].clip(-.495,.495)+.5)+[tile%2,tile//2])*.5
         return badge
+    def sleeve(side,tile,width):
+        shoulder=model.heads['upperarm01.'+side]
+        axis=model.heads['lowerarm01.'+side]-shoulder
+        sign=1 if side=='L' else -1
+        out=np.array([-sign*axis[1],sign*axis[0],0.])
+        out/=np.linalg.norm(out)
+        center=shoulder+.352*axis+.067*size*out
+        return stamp(tile,center/size,out,width)
+    # Centre the breast insignia between the placket and the sleeve seam.
+    # Match the incline of the cloth over the chest at that height.
+    x,y,z=shirt.points.T
+    mid=(.405 if model.sex=='female' else .391)*size
+    region=(abs(x-.092*size)<.028)&(abs(y-mid)<.026)&(z>.153)
+    facing=n[region].mean(axis=0)
     return merge(
-        stamp(0,[.094,.391,.218],[.122,.167,.98],.077),
-        stamp(1,[.299,.443,.081],[.8,.6,0],.076),
-        stamp(2,[-.299,.443,.081],[-.8,.6,0],.069),
+        stamp(0,[.092,mid/size,z[region].mean()/size],facing,.077),
+        sleeve('L',1,.076),sleeve('R',2,.069),
         stamp(3,[0,.429,-.026],[0,.155,-1],.082),
     )
 

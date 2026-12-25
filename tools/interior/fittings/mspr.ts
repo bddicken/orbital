@@ -132,7 +132,7 @@ function bench(b:Build,id:number){
   // Drawer rails leave a clear slot. The top comes forward on two
   // runners, with all retaining clips part of the moving assembly.
   for(const s of sides){
-    b.box([0,y+s*.044,-.328],[.942,.043,.658],m.deck)
+    b.box([0,y+s*.044,-.3295],[.942,.043,.655],m.deck)
     b.box([s*.433,y,-.319],[.018,.047,.663],m.nickel,'metal')
     b.box([s*.454,y,-.32],[.024,.103,.65],m.iron,'metal')
     latch(b,s*.452,y,.017,s===1?0:Math.PI,.013)

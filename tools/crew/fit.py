@@ -64,6 +64,7 @@ class Person:
     def __init__(self, *, sex='male', ancestry=(.65,.23,.12), age=.204, height=1.794,
                  muscle=.36, details=None, build=.04):
         self.age=age
+        self.sex=sex
         self.base = load_obj(DATA/'3dobjs/base.obj','body')
         points = self.base.points.copy()
         def apply(name, weight):

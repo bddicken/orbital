@@ -57,7 +57,7 @@ function transfer(b:Build,r:Random,room:Room){
   b.at([0,0,offset],()=>{
     for(const [id,normal] of [Z,negative(Z),Y,negative(Y),X,negative(X)].entries()){
       b.face([0,0,0],normal,Math.abs(normal.y)>.99?Z:Y,()=>{
-        sphericalFace(b,r,R,id)
+        sphericalFace(b,r,R,id,normal)
         if(id<4&&caps[id]){
           b.at([0,0,-span],()=>{
             if(id>1){
@@ -303,11 +303,20 @@ export function zarya(b:Build,room:Room,r:Random){
 
 function lintel(b:Build,r:Random,smallX:number,smallY:number,bigX:number,bigY:number,caption='СЛУЖЕБНЫЙ МОДУЛЬ  •  СМ'){
   const rim=(x:number,y:number,z:number,cut=.16)=>outline(x,y,z,cut,64)
-  b.strip(rim(bigX,bigY,0,.07),rim(smallX,smallY,0),0xaaa38b)
-  b.strip(rim(smallX,smallY,-.042),rim(smallX-.048,smallY-.048,.029),0x8d928a,'metal')
+  // Close the step in the pressure lining on both sides. Section
+  // backing plates and the four corner chases end at z=0. A single
+  // sheet there shared their end caps and shimmered on approach.
+  const front=.004,back=-.042
+  const outer=(z:number)=>rim(bigX,bigY,z,.07)
+  const lip=rim(smallX+.049,smallY+.05,front)
+  const throat=rim(smallX,smallY,back)
+  b.strip(outer(front),lip,0xaaa38b)
+  b.strip(throat,outer(back),0xaaa38b)
+  b.strip(outer(back),outer(front),0x8d928a,'metal')
+  b.strip(throat,rim(smallX-.048,smallY-.048,.029),0x8d928a,'metal')
   b.strip(rim(smallX-.048,smallY-.048,.029),rim(smallX-.035,smallY-.035,.068),0x525750,'rubber')
   b.strip(rim(smallX-.035,smallY-.035,.068),rim(smallX+.037,smallY+.038,.071),ivory)
-  b.strip(rim(smallX+.037,smallY+.038,.071),rim(smallX+.049,smallY+.05,0),p.gray,'metal')
+  b.strip(rim(smallX+.037,smallY+.038,.071),lip,p.gray,'metal')
   for(const s of [-1,1]){
     handle(b,s*smallX,.075,.064,.487,0x64726c,true,.016)
     for(let i=0;i<5;i++)b.disc([smallX*s,-.644+i*.32,.074],.012,.01,p.bolt,'metal',6)

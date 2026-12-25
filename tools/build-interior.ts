@@ -113,7 +113,7 @@ for(const room of cabins){
     signals.add(room.id)
     fs.writeFileSync(folder+room.id+'.signals',JSON.stringify(b.signals))
   }
-  const base=emit(b,room.id,{id:room.id,signals:signals.has(room.id),lamps:b.lamps,displays:b.displays,work:b.work,buttons:b.buttons,tanks:b.tanks,shutters,hasDetail,assemblies:b.assemblies.length,probe:!fast})
+  const base=emit(b,room.id,{id:room.id,signals:signals.has(room.id),desk:b.desk,lamps:b.lamps,displays:b.displays,work:b.work,buttons:b.buttons,tanks:b.tanks,shutters,hasDetail,assemblies:b.assemblies.length,probe:!fast})
   for(const {mesh,motion} of b.moving){
     const group=emit(mesh,motion.name,{owner:room.id,motion})
     for(const primitive of group)movable.set(primitive,motion)
@@ -153,6 +153,7 @@ for(const room of cabins){
     fs.closeSync(stream)
     fs.closeSync(colors)
     fs.writeFileSync(folder+room.id+'.json',JSON.stringify(b.lamps))
+    fs.writeFileSync(folder+room.id+'.shell',JSON.stringify(b.shell??null))
     const parts=[]
     let first=0
     for(const p of base){

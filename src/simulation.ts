@@ -22,6 +22,7 @@ import {Passage} from './flight/airlock'
 import {questMouth} from './station/quest'
 import {Visor} from './render/visor'
 import {Avatar} from './flight/avatar'
+import {StationCrew} from './crew/station-crew'
 import {Suit} from './flight/suit'
 import {ArmRide} from './flight/robotics'
 import {Observation,type Pass} from './flight/observation'
@@ -56,6 +57,7 @@ export class Simulation {
   readonly exterior:Exterior
   readonly interior:Interior
   readonly avatar=new Avatar()
+  private crew=new StationCrew()
   private panes?:Panes
   private windowSize=new Vector2()
   private windowRect=new Vector4()
@@ -770,6 +772,7 @@ export class Simulation {
       const watch=pilot.tracking
       if(inside&&this.interior.mechanisms.update(pilot.room.id,dt,pilot.position,pilot.fixtures.get(pilot.room.id)))
         this.interior.lighting.changed()
+      if(inside)this.crew.advance(this.interior,pilot,now,this.limited)
       pilot.tick(controls,dt,frame)
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
         this.announcements('End of pass · Free view')
@@ -794,6 +797,7 @@ export class Simulation {
     if(inside&&!this.waiting)this.cabinStream.update(room,pilot.position,pilot.traveling,now)
     const observer=inside&&this.avatar.active?locate(camera.position):room
     const view=inside?this.interior.visibleFrom(observer,camera):undefined
+    if(inside)this.crew.frame(this.interior,pilot,camera)
     const dome=view==='cupola'
     if(inside)this.interior.fittings?.update(observer.id,camera.position,now,cabinDetail[detail],this.automaticScale)
     if(inside)this.interior.workstations?.update(renderer,exterior,this.space,camera,frame,now,detail===0)
@@ -818,7 +822,9 @@ export class Simulation {
       this.interior.reflect(renderer,frame,observer,lighting>0,lighting===2)
       this.interior.update(pilot.position,frame,now)
       const occupant=this.avatar.active?this.avatar.cabin?.rig:undefined
-      if(occupant?.model.visible)occupant.detail(camera,detail>0&&this.optics.available&&!this.limited)
+      const fine=detail>0&&this.optics.available&&!this.limited
+      const worker=this.crew.illuminate(this.interior,camera,now,frame.when,fine)
+      if(occupant?.model.visible)occupant.detail(camera,fine)
       const field=occupant?.model.visible?this.interior.lightPerson(occupant,this.avatar.profile,room.id,now):undefined
       if(dome&&this.interior.cabins.has('cupola')&&this.interior.cabins.has('tranquility')){
         this.panes??=new Panes(renderer,this.interior,this.limited)
@@ -827,6 +833,8 @@ export class Simulation {
       if(enhanced)this.optics.begin(camera,true,this.interior.lighting.response.shadows.value)
       else renderer.clearDepth()
       if(enhanced&&occupant&&field)this.optics.shadow(camera,this.avatar.profile,occupant,field)
+      else if(enhanced&&worker?.person&&worker.field)
+        this.optics.shadow(camera,worker.person.profile,worker.person.rig,worker.field)
       this.interior.depth.draw(renderer,this.interior.scene,camera,enhanced||lighting===2)
       if(enhanced)this.optics.end(()=>{
         renderer.clear()

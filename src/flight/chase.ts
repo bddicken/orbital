@@ -4,6 +4,7 @@ import type {Controls} from './controls'
 import type {Profile} from './profile'
 import type {FlightSpace} from './clearance'
 import {EvaBoom,evaOcclusion} from './eva-camera'
+import {modules} from '../station/layout'
 
 const {clamp,damp,smoothstep}=MathUtils
 const up=new Vector3(),target=new Vector3(),aim=new Matrix4()
@@ -12,6 +13,7 @@ const offset=new Vector3(),proposed=new Vector3(),check=new Vector3(),temp=new V
 const heading=new Vector3(),back=new Vector3(),bodyTurn=new Quaternion(),flightFrame=new Quaternion()
 const mount=new Vector3(),move=new Vector3(),original=new Vector3()
 const recovery=new Vector3(),candidate=new Vector3()
+const lockView=modules.crewlock.world(.296,.578,modules.crewlock.length*.5-.31)
 const samples=Array.from({length:28},(_,i)=>{
   const z=1-2*(i+.5)/28,r=Math.sqrt(1-z*z)
   return new Vector3(r*Math.cos(2.39996*i),r*Math.sin(2.39996*i),z)
@@ -24,6 +26,11 @@ const positions=[
   [.52,.289,1,.148], [-.16,.46,1,.152], [.038,.058,1,.293],
   [1.25,.926,.62,.187],[-1.02,1.15,.65,.255],[.816,-.82,.685,.323],
   [-1.37,.213,.493,.34],[1.37,.13,.492,.35],[.04,1.57,.459,.381],
+]
+// In a narrow cabin, a shorter boom above the shoulder can clear both
+// the trailing feet and the overhead lip of the previous pressure hatch.
+const cabinPositions=[
+  positions[0],[1.02,1.22,.636,.032],[.65,1.64,.65,.054],...positions.slice(1),
 ]
 // If an exterior orbit runs into a panel, try looking along its face
 // before collapsing the camera into the astronaut's shoulders.
@@ -150,7 +157,9 @@ export class ChaseCamera {
       back.subVectors(profile.head,profile.center).normalize()
       const angle=heading.angleTo(back)
       bodyTurn.setFromUnitVectors(heading,back)
-      const fraction=smoothstep(narrow,.31,.858)*.896*(1-smoothstep(angle,1.54,2.52))
+      // When the pilot turns to look across a seal the hips may
+      // still point through it. Preserve the view of the new target.
+      const fraction=smoothstep(narrow,.31,.858)*.896*(1-smoothstep(angle,.76,1.61))
       swing.identity().slerp(bodyTurn,fraction)
       flightFrame.premultiply(swing)
     }
@@ -158,15 +167,16 @@ export class ChaseCamera {
     else this.rear.rotateTowards(flightFrame,Math.min(dt*3.14,this.rear.angleTo(flightFrame)*(1-Math.exp(-14*dt))))
     basis.multiplyQuaternions(this.rear,this.orbit)
     const orbit=smoothstep(this.orbit.angleTo(identity),.066,1.22)
-    const ratio=clamp(camera.aspect*.89,.59,1)
+    const portrait=pilot.inside?(1-orbit)*(1-smoothstep(camera.aspect,.47,1.08)):0
+    const ratio=clamp(camera.aspect*.89,.59+.19*portrait,1)
     const scale=.743+.257*Math.min(1,this.radius)
-    const d=(pilot.inside?1.745:2.966-.46*Math.abs(this.angle))*this.radius
+    const d=(pilot.inside?1.745+.201*portrait:2.966-.46*Math.abs(this.angle))*this.radius
     const x=(pilot.inside?.568:1.448)*ratio*scale
     const y=(pilot.inside?.502:.681)*scale
     const lens=clamp((pilot.inside?.024:.048)*Math.sqrt(1+(camera.aspect*1.018)**2)+.012,.048,.16)
     mount.subVectors(profile.center,eye).multiplyScalar(orbit*.912)
     let best=-Infinity,winner=0
-    const choices=pilot.inside?positions:exteriorPositions
+    const choices=pilot.inside?cabinPositions:exteriorPositions
     for(let i=0;i<choices.length;i++){
       const [horizontal,vertical,length,penalty]=choices[i]
       // If the eye is quite close to the wall, retaining an offset over
@@ -182,6 +192,13 @@ export class ChaseCamera {
       const distance=eye.distanceTo(proposed)
       let utility=Math.min(1,distance/d)+.32*safe-penalty
         -1.8*(1-smoothstep(gap,.038,.153))+(this.choice===i?.075:0)
+      if(pilot.inside&&utility>best){
+        // A centred sightline along the spine can clear both ankles
+        // yet put the soles across the middle of a portrait display.
+        const lateral=temp.subVectors(proposed,eye)
+        lateral.addScaledVector(back,-back.dot(lateral))
+        utility-=(.31+.28*portrait)*(1-orbit)*(1-smoothstep(lateral.length(),.084,.446))
+      }
       if(!pilot.inside&&utility>best){
         // When flying freely, favor a continuous retreat over taking a
         // shortcut to a clearer angle on the other side of a truss beam.
@@ -200,6 +217,24 @@ export class ChaseCamera {
     }
     this.choice=winner
     check.add(eye)
+    // Looking down at the EVA hatch, the player's legs occupy the
+    // equipment-lock tunnel behind the head. Look back from the clear
+    // end cap, yielding to a deliberate orbit or a turn to the exit.
+    let lock=0
+    if(pilot.inside&&pilot.room===modules.crewlock&&orbit<1){
+      const room=modules.crewlock
+      const z=temp.subVectors(eye,room.center).dot(room.axis)
+      lock=(1-orbit)*smoothstep(-heading.dot(room.up),.56,.954)*
+        (1-smoothstep(Math.abs(z),.31,.828))*smoothstep(lockView.distanceTo(eye),.38,.84)
+      if(lock){
+        proposed.subVectors(lockView,eye).multiplyScalar(scale).add(eye)
+        const span=space.limit(eye,proposed,lens)
+        proposed.lerp(eye,1-span)
+        lock*=smoothstep(span,.52,.96)*smoothstep(profile.gap(proposed),.133,.332)
+        check.lerp(proposed,lock)
+        check.lerpVectors(eye,check,space.limit(eye,check,lens))
+      }
+    }
     if(this.wake)this.position.copy(check)
     else{
       // Keep lens speed bounded even when the best side of a hatch
@@ -258,8 +293,9 @@ export class ChaseCamera {
     const display=Math.min(smoothstep(gap,-.008,.073),smoothstep(this.distance,.175,.37))
     const facing=offset.set(0,0,1).applyQuaternion(basis).dot(this.offset)/Math.max(.01,this.distance)
     const aimDepth=smoothstep(facing,.08,.79)
-    target.set(0,pilot.inside?-.076:-.568,-(pilot.inside?2.45:3.63)*aimDepth)
+    target.set(.203*portrait,pilot.inside?-.076+.28*portrait:-.568,-(pilot.inside?2.45:3.63)*aimDepth)
       .applyQuaternion(basis).add(eye).lerp(profile.center,orbit)
+    if(lock)target.lerp(temp.set(.005,.03,-.54).applyQuaternion(pilot.attitude).add(eye),lock)
     if(!pilot.inside&&orbit>0){
       temp.subVectors(profile.center,profile.head)
       target.addScaledVector(temp,orbit*.66*smoothstep(this.radius,.36,.802))

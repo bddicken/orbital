@@ -90,14 +90,24 @@ g.fillStyle=cream;g.textAlign='center';g.font='bold 27px Arial';g.fillText('I S 
 
 tile(1)
 g.save()
-g.scale(1,.984)
+g.scale(process.argv[2]==='jp'||process.argv[2]==='ru'?.839:1,.984)
 rect(-157,-87,314,174,'#1c2e47')
 rect(-154,-84,308,168,'#c7a263')
 rect(-151,-81,302,162,cream)
-for(let i=0;i<7;i++)rect(-148,-78+24*i,296,12,'#b43642')
-rect(-148,-78,119,84,'#23345e')
-for(let j=0;j<9;j++)for(let i=0;i<6-j%2;i++){
-  star(-138+19.8*i+9.9*(j%2),-69.56+8.37*j,4.7,cream)
+const flag=process.argv[2]||'us'
+if(flag==='jp'){
+  rect(-148,-78,296,156,'#f9f9f8')
+  disk(0,0,47,'#b82038')
+}else if(flag==='ru'){
+  rect(-148,-78,296,52,'#f9f9f8')
+  rect(-148,-26,296,52,'#214983')
+  rect(-148,26,296,52,'#be3b42')
+}else{
+  for(let i=0;i<7;i++)rect(-148,-78+24*i,296,12,'#b43642')
+  rect(-148,-78,119,84,'#23345e')
+  for(let j=0;j<9;j++)for(let i=0;i<6-j%2;i++){
+    star(-138+19.8*i+9.9*(j%2),-69.56+8.37*j,4.7,cream)
+  }
 }
 g.restore()
 
@@ -150,5 +160,4 @@ g.bezierCurveTo(-62,81,65,55,156,-46)
 g.strokeStyle='#e85f3c'
 g.lineWidth=9
 g.stroke()
-writeFileSync('.work/crew/patches.png',c.toBuffer('image/png'))
-
+writeFileSync(process.argv[3]||'.work/crew/patches.png',c.toBuffer('image/png'))

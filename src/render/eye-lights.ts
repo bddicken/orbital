@@ -1,7 +1,8 @@
 import {Vector3,Vector4} from 'three'
 import type {ProbeSource,ProbeVolume} from './probe-volume'
 
-const count=10
+export const catchlightCount=10
+const count=catchlightCount
 const weight=new Float32Array(72)
 const positions=()=>Array.from({length:count},()=>new Vector4())
 const axes=()=>Array.from({length:count},()=>new Vector3())
@@ -101,8 +102,7 @@ export const ocularGloss=emitterUniforms+`
 vec3 glints(vec3 N,vec3 V,float film){
   vec3 ray=reflect(-V,N)*mat3(viewMatrix);
   vec3 shine=vec3(0.);
-  float footprint=clamp(.42*length(fwidth(ray)),.012,.274);
-  float width=sqrt(footprint*footprint+.00052);
+  vec3 dx=dFdx(ray),dy=dFdy(ray);
   for(int i=0;i<${count};i++){
     if(i>=uCatchCount)break;
     vec4 source=uCatchAt[i];
@@ -110,11 +110,16 @@ vec3 glints(vec3 N,vec3 V,float film){
     if(front<=.1)continue;
     vec2 size=vec2(uCatchX[i].w,uCatchY[i].w);
     vec2 p=abs(vec2(dot(ray,uCatchX[i].xyz),dot(ray,uCatchY[i].xyz)))/front;
-    vec2 spread=sqrt(size*size+width*width);
-    vec2 d=p/spread;
-    vec2 box=1.-smoothstep(vec2(.37),vec2(1.38),d);
-    float cover=mix(box.x*box.y,1.-smoothstep(.66,1.23,length(d)),source.w*.72);
-    cover*=size.x*size.y/(spread.x*spread.y);
+    // Evaluate the area of each reflected aperture covered by the pixel.
+    // Its two axes can have very different widths along a curved cornea.
+    vec2 ax=vec2(dot(dx,uCatchX[i].xyz),dot(dy,uCatchX[i].xyz));
+    vec2 ay=vec2(dot(dx,uCatchY[i].xyz),dot(dy,uCatchY[i].xyz));
+    vec2 blur=sqrt(vec2(.00058)+.359*min(vec2(.6),vec2(dot(ax,ax),dot(ay,ay))));
+    vec2 edge=size-p;
+    vec2 box=smoothstep(-blur,blur,edge)-smoothstep(-blur,blur,edge-2.*size);
+    vec2 spread=sqrt(size*size+blur*blur);
+    float disc=(1.-smoothstep(.59,1.41,length(p/spread)))*size.x*size.y/(spread.x*spread.y);
+    float cover=mix(box.x*box.y,disc,source.w);
     shine+=uCatchColor[i]*cover;
   }
   float reflectance=.022+.978*pow(1.-max(dot(V,N),0.),5.);

@@ -1,5 +1,6 @@
 import {Vector3} from 'three'
 import {accessible,passages,transitAt} from '../station/layout'
+import type {Profile} from './profile'
 import type {Pilot} from './pilot'
 import type {Hull,Contact} from './collision'
 
@@ -13,6 +14,7 @@ const through=new Vector3(),radial=new Vector3()
 export class FlightSpace {
   private cabin=true
   private surfaces:Hull[]=[]
+  private crew:Profile[]=[]
   private include(hull?:Hull){
     if(hull&&!this.surfaces.includes(hull))this.surfaces.push(hull)
   }
@@ -20,7 +22,11 @@ export class FlightSpace {
   update(pilot:Pilot){
     this.cabin=pilot.inside
     this.surfaces.length=0
+    this.crew.length=0
     if(!this.cabin){this.include(pilot.hull);return}
+    for(const {profile} of pilot.crew.values()){
+      if(pilot.position.distanceToSquared(profile.center)<5.7**2)this.crew.push(profile)
+    }
     const room=pilot.room
     this.include(pilot.fixtures.get(room.id))
     const crossing=transitAt(pilot.position)
@@ -44,6 +50,7 @@ export class FlightSpace {
   }
 
   free(start:Vector3,end:Vector3,radius:number){
+    for(const person of this.crew)if(person.intersects(start,end,radius))return false
     if(this.cabin){
       const count=Math.ceil(start.distanceTo(end)/.112)
       for(let i=1;i<=count;i++){
@@ -96,6 +103,7 @@ export class FlightSpace {
     axis.divideScalar(d)
     const hit=this.cast(start,axis,d)
     if(hit)end.copy(hit.point).addScaledVector(hit.normal,radius)
+    for(const person of this.crew)person.repel(end,radius)
     zero.setScalar(0)
     for(const hull of this.surfaces)hull.resolve(end,zero,radius)
     if(this.cabin&&!accessible(end,radius)){

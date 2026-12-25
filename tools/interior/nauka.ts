@@ -44,7 +44,7 @@ export function adapter(b:Build,room:Room,r:Random){
   b.at([0,0,offset],()=>{
     for(const [id,axis] of [Z,Z.clone().negate(),Y,Y.clone().negate(),X,X.clone().negate()].entries()){
       b.face([0,0,0],axis,id===2||id===3?Z:Y,()=>{
-        sphericalFace(b,r,Math.hypot(span,.628),id)
+        sphericalFace(b,r,Math.hypot(span,.628),id,axis)
         b.at([0,0,-span],()=>{
           if(id===2)adapterWindow(b)
           else if(id<4){

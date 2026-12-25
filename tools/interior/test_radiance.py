@@ -2,9 +2,10 @@
 import unittest
 import numpy as np
 from radiance import illuminate
-from radiance.motion import Motion, State, encode, powered, transform
+from radiance.motion import Motion, State, encode, powered, slide_sources, transform
 from radiance.charts import Islands, layout, patch_planes, planar
 from radiance.pages import filter_samples
+from radiance.spherical import Shell
 
 
 class PatchPlanes(unittest.TestCase):
@@ -32,6 +33,72 @@ class PatchPlanes(unittest.TestCase):
         self.assertEqual(len(np.unique(groups)),1)
         _,_,valid=patch_planes(p,f,np.zeros(len(f),np.int32))
         self.assertFalse(valid[0])
+
+
+class CurvedLining(unittest.TestCase):
+    def setUp(self):
+        # Six sections of a sphere, deliberately offset from the room
+        # origin. Keep a small fastener off the analytic surface.
+        self.center = np.float32([0,0,-5.66])
+        p,n,f = [],[],[]
+        for side in range(6):
+            axis = side//2
+            for y in range(9):
+                for x in range(9):
+                    d = np.zeros(3)
+                    d[axis] = 1 if side%2==0 else -1
+                    d[(axis+1)%3],d[(axis+2)%3] = .06*(x-4),.06*(y-4)
+                    d /= np.linalg.norm(d)
+                    p.append(self.center+d)
+                    n.append(-d)
+                    if x and y:
+                        i = len(p)-1
+                        f.extend(((i-10,i-9,i),(i-10,i,i-1)))
+        p.extend(self.center+np.float32([[.01,0,.995],[-.01,0,.995],[0,.01,.995]]))
+        n.extend([[0,0,-1]]*3)
+        f.append([len(p)-3,len(p)-2,len(p)-1])
+        self.p,self.n,self.f = np.float32(p),np.float32(n),np.int32(f)
+        self.shell = Shell(self.p,self.n,self.f,self.center,1.)
+
+    def test_projected_wall_samples_stay_on_the_receiver_and_in_their_own_panel(self):
+        st = np.zeros((len(self.p),2),np.float32)
+        def trace(fields,cells,w,h):
+            delta = fields[:,0]-self.center
+            distance = np.linalg.norm(delta,axis=1)
+            self.assertTrue(np.all((distance<=1.000001)&(distance>.998)))
+            self.assertLess(distance.min(),.9998)
+            np.testing.assert_allclose(fields[:,3],-delta/distance[:,None],atol=1e-6)
+            values = np.zeros((h,w,3),np.float32)
+            values[cells[:,1],cells[:,0]] = fields[:,3]
+            return values
+        values,rect,steps = self.shell.sample(self.p,st,768,3,trace)
+        self.assertFalse(self.shell.faces[-1])
+        np.testing.assert_equal(st[-3:],0)
+        for i,(x,y,w,h) in enumerate(rect):
+            section = slice(81*i,81*(i+1))
+            s,t = st[section].astype(int).T
+            self.assertTrue(np.all((s>=x)&(s<x+w)&(t>=y)&(t<y+h)))
+            np.testing.assert_allclose(values[t,s],self.n[section],atol=.015)
+        self.assertTrue(np.all(np.linalg.norm(steps[:,1:3],axis=2)>0))
+
+    def test_appending_panels_preserves_texel_centers_on_both_parts_of_the_atlas(self):
+        st = np.zeros((len(self.p),2),np.float32)
+        width,offset = 768,576
+        _,_,rows = self.shell.chart(self.p,st,width,3)
+        # Fasteners already occupy normalized coordinates on the
+        # preceding page. The curved panels are still in local pixels.
+        st[-3:] = [[.25,.125],[.5,.625],[.875,.75]]
+        expected = st.astype(np.float64)
+        expected[:-3,1] += offset
+        expected[-3:] *= [width,offset]
+        self.shell.place(st,width,offset,offset+rows)
+        np.testing.assert_allclose(st*[width,offset+rows],expected,rtol=0,atol=.00005)
+
+    def test_a_missing_cube_face_cannot_be_silently_mapped_to_another(self):
+        first = self.f[self.f[:,0]>=81]
+        shell = Shell(self.p,self.n,first,self.center,1.)
+        with self.assertRaisesRegex(ValueError,'Missing panel'):
+            shell.chart(self.p,np.zeros((len(self.p),2)),768,3)
 
 
 class Transport(unittest.TestCase):
@@ -134,6 +201,17 @@ class MovingCharts(unittest.TestCase):
             vertex=np.arange(12),face=np.arange(6),face_id=np.arange(3).repeat(2),
             xy=np.tile(points[:,1:],(3,1)),normal=np.tile([1.,0,0],(3,1)),
             origin=positions[::4],area=np.array([.08,.08,.89]))
+
+    def test_carriage_light_changes_only_the_extended_solve(self):
+        cove=dict(at=[0.,1.,0.],u=[.42,0.,0.])
+        lamp=dict(at=[.11,.22,-.13],u=[.073,0.,0.],
+                  slide=dict(name='Clean bench',shift=[-.333,0.,0.]))
+        fixed,moving=slide_sources([cove,lamp])
+        np.testing.assert_allclose(fixed['at'],[0.,1.,0.])
+        np.testing.assert_allclose(moving['at'],[-.223,.22,-.13])
+        np.testing.assert_allclose(moving['u'],lamp['u'])
+        np.testing.assert_allclose(lamp['at'],[.11,.22,-.13])
+        np.testing.assert_allclose(slide_sources([lamp])[0]['at'],moving['at'])
 
     def test_ownership_and_rigid_steps(self):
         fixed,pair=self.motion.partition(self.charts)

@@ -5,6 +5,7 @@ import {
 } from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type {XYZ} from '../../src/station/layout'
+import type {WorkSite} from '../../src/crew/station'
 import type {Motion} from '../../src/station/mechanisms'
 export type {XYZ}
 export type Finish='metal'|'anodized'|'machined'|'paint'|'soft'|'rubber'|'polymer'|'grip'|'lamp'|'print'|'braid'|'tracer'|'leaf'|'fruit'|'growLight'|'instrumentGlass'|'optical'|'film'|'laminate'|'oil'|'screen'|'window'|'visor'|'ceramic'|'core'|'peeled'|'pvr'|'service'|'glazing'
@@ -119,6 +120,7 @@ export interface WorkEmitter {
 export class Build {
   constructor(private singlePiece=false){}
   readonly batches=new Map<Finish,Batch>()
+  shell?:{center:XYZ;radius:number}
   readonly moving:{mesh:Build;motion:Motion}[]=[]
   part(spec:Motion,draw:(b:Build)=>void){
     const mesh=new Build(true)
@@ -180,6 +182,19 @@ export class Build {
     this.extra=true
     run()
     this.extra=previous
+  }
+  // Save actual contact points while building the hardware, including
+  // recessed controls and hinged keyboards, in the operator's frame.
+  desk?:WorkSite
+  station(person:WorkSite['person']){
+    if(this.desk)throw Error('Duplicate workstation for '+person)
+    this.desk={person,frame:this.matrix.toArray(),contacts:{}}
+  }
+  mark(name:string,point:XYZ){
+    const site=this.desk
+    if(!site||name in site.contacts)throw Error('Invalid station contact '+name)
+    const local=new Matrix4().fromArray(site.frame).invert()
+    site.contacts[name]=this.point(point).applyMatrix4(local).toArray()
   }
   readonly lamps:Lamp[]=[]
   // Small, permanently lit indicators are resolved at instrument scale

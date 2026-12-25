@@ -1,21 +1,12 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {crewModel} from './crew-asset'
 import {PerspectiveCamera,Vector3,type SkinnedMesh,type Material} from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {CrewRig} from '../src/crew/rig'
 import {CrewPose,resting} from '../src/crew/pose'
 
 async function open(){
-  const data=readFileSync(new URL('../public/models/crew/flight.glb',import.meta.url))
-  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  loader.register(p=>{
-    p.json.materials=p.json.materials.map(({name}:{name:string})=>({name}))
-    return {name:'Geometry'}
-  })
-  const model=await loader.parseAsync(new Uint8Array(data).buffer,'')
-  const rig=new CrewRig(model.scene)
+  const rig=new CrewRig(await crewModel('flight'))
   const surface=(name:string)=>{
     const found=rig.meshes.find(m=>(m.material as Material).name===name)
     assert.ok(found,name)
@@ -117,4 +108,3 @@ test('full strand geometry is reserved for nearby views at higher detail',async(
   assert.equal(strands.visible,false)
   assert.equal(hair.visible,true)
 })
-

@@ -60,6 +60,7 @@ function controller(b:Build,s:number){
       b.loft(rows,0x262524,'rubber')
       b.rod([s*.003,.006,.205],[s*.003,.007,.241],.017,0x151619,'grip',18)
       annulus(b,[s*.003,.006,.224],.021,.014,.01,0x866036,'metal',18)
+      b.mark(s<0?'translate':'rotate',[s*.003,.008,.253])
       b.sphere([s*.003,.008,.253],[.035,.036,.033],0x171719,'grip')
       if(s<0){
         b.rod([-.003,-.021,.253],[-.003,.042,.253],.031,0x171719,'grip',18)
@@ -102,12 +103,14 @@ function screen(b:Build,x:number,channel:number){
 }
 
 export function toru(b:Build,r:Random,w:number){
+  b.station('lev')
   b.box([0,0,.028],[w-.016,1.722,.046],0x8e8c7e,'soft')
   matingBoard(b)
   b.box([0,-.261,.074],[w*.91,1.216,.057],0x979c9c,'metal')
   b.at([0,.004,.031],()=>{
     b.box([0,.064,.114],[1.01,.33,.176],0x919491,'metal',.021)
     screen(b,-.238,2)
+    b.mark('klest',[.066,.063,.208])
     screen(b,.066,feed.klest)
     keypad(b,[.35,.061,.233])
     for(let k=0;k<6;k++){

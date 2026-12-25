@@ -1,4 +1,4 @@
-"""Surface lighting maps for flat panels and large shell faces."""
+"""Surface lighting maps for flat panels and curved pressure linings."""
 import ctypes as ct
 import os
 from time import perf_counter
@@ -7,6 +7,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 from . import emitters, library
 from .charts import islands, layout
+from .spherical import Shell
 
 
 def sample(p,f,reflectance,lights,lit,chart,width,height,boxes,preview=False,isolated=False):
@@ -50,10 +51,13 @@ def filter_samples(result,rect,fields,pad):
     return atlas
 
 
-def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=None,local_count=None,isolated=False):
+def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=None,local_count=None,isolated=False,shell=None):
     start = perf_counter()
     solid = f if casting is None else casting
     eligible = np.any(reflectance>0,axis=1)
+    lining = Shell(base.p,base.n,f,**shell) if shell else None
+    if lining:
+        eligible[lining.vertices] = False
     views = motion.views(solid) if motion else ()
     charts = islands(scene,base.p,base.n,f,eligible,views)
     fixed,paired = motion.partition(charts) if motion else (charts,None)
@@ -100,6 +104,18 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
         mask[paired.face] = 2
         print('  paired',len(paired),'of which',insert.sum(),'on inserts, total',
               atlas.shape,round(perf_counter()-start,2),'s',flush=True)
+
+    if lining:
+        def trace(fields,cells,w,h):
+            return sample(base.p,solid,reflectance,lamps,base.light,fields,w,h,cells,preview,isolated)
+        values,rect,steps = lining.sample(base.p,coords,width,pad,trace)
+        row = filter_samples(values,rect,steps,pad)
+        old = len(atlas)
+        atlas = np.vstack((atlas,row))
+        if len(atlas)>4096:
+            raise ValueError('Spherical lighting exceeds atlas height')
+        lining.place(coords,width,old,len(atlas))
+        mask[lining.faces] = 3
 
     # Triangles around a fillet can share a vertex with a planar face.
     # The exporter gives them a private unmapped copy of the vertex.

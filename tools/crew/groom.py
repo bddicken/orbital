@@ -11,6 +11,8 @@ from embreex.mesh_construction import TriangleMesh
 from scipy.ndimage import gaussian_filter, map_coordinates
 from PIL import Image
 from mesh import Mesh
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 from export import triangles
 from fetch import DATA
 
@@ -74,7 +76,18 @@ class Scalp:
     def __init__(self,model,skin,style):
         self.o=model.heads['head']+[0,.054,.009]
         g=model.fit('hair/'+style).subdivide()
-        image=Image.open(DATA/'hair'/style/(style+'_diffuse.png'))
+        self.style=style
+        if style=='afro01':
+            # The stock shell has crossed, flat cards at the edge. Keep
+            # the two continuous layers. Curls supply the silhouette.
+            a=g.faces.ravel()
+            b=np.roll(g.faces,-1,axis=1).ravel()
+            m=len(g.points)
+            graph=csr_matrix((np.ones(len(a)),(a,b)),shape=(m,m))
+            _,island=connected_components(graph,directed=False)
+            g=g.masked(np.bincount(island)[island[g.faces[:,0]]]>100)
+        g.uv=np.clip(g.uv,0.,1.)
+        image=Image.open(next((DATA/'hair'/style).glob('*diffuse.png')))
         self.tri=t=triangles(g.faces)
         self.uv=g.uv[:,[0,1,2,0,2,3]].reshape(-1,3,2)
         flow,fall,self.alpha,self.packed=texture_flow(image,g.points[t],self.uv)
@@ -93,7 +106,27 @@ class Scalp:
         np.add.at(blend,t,opacity)
         blend=(blend/np.bincount(t.ravel()))[:,None]
         squeeze=np.minimum(distance*.83,.00088+(1.-smooth((blend-.1)/.85))*.0038)
+        # Fine hair at the change in direction lies flatter and is closer
+        # to the forehead than the opaque volume behind it.
+        front=smooth((q[:,2:3]-self.o[2]-.054)/.031)
+        band=smooth((.96-blend)/.58)*front
+        squeeze+=band*np.maximum(distance-squeeze-.0011,0)*.39
         q-=radial*squeeze
+        if style=='ponytail01':
+            # A second shell converges with the skull under the tie.
+            # Keep the clipped strands clear of the curved occiput.
+            back=smooth((self.o[2]-q[:,2:3]-.036)/.036)
+            gap=np.maximum(.00276-(distance-squeeze),0.)
+            q+=radial*back*gap*smooth((blend+.172)/.47)
+        if style=='short04':
+            # Leave a small gap for chord error on the clipped cap. Long
+            # triangles between the crown and the part can cross the skin
+            # even when all their vertices sit just above the surface.
+            y=q[:,1:2]-self.o[1]
+            skin_gap=.00081+.00182*smooth((y+.032)/.073)
+            q+=radial*np.maximum(0.,skin_gap-(distance-squeeze))*smooth((blend+.055)/.38)
+            # Trim the long ends behind the collar.
+            q[:,1:2]+=np.maximum(-.089-y,0.)*.896
         self.normal=n=g.normals()
         self.fall=fall
         # Resolve the sign using a coarse comb from crown to neck, with
@@ -159,6 +192,12 @@ class Scalp:
     def coat(self):
         shine=.188+.106*smooth(self.thickness/.014)
         color=np.broadcast_to(.594-.215*(1-self.coverage),(len(self.g.points),3)).copy()
+        if self.style=='short04':
+            color*=np.array([1.39,1.25,1.126])
+        elif self.style=='ponytail01':
+            color*=np.array([.45,.584,.737])
+        elif self.style=='afro01':
+            color*=np.array([1.12,1.46,1.65])
         return dict(fiber=np.column_stack((self.tangent,shine)),color=color)
 
 
@@ -167,8 +206,10 @@ class Scalp:
         vary in bend, width and height. Roots terminate inside the coat.
         """
         rng=np.random.default_rng(random_seed)
-        count=6350
-        rim=2410
+        if self.style=='afro01':
+            return self.curls(rig,rng)
+        count=7640 if self.style=='short02' else 5610
+        rim=3680 if self.style=='short02' else 2016
         # Sample tips by surface area. Add a separate, denser fringe on
         # the alpha contour so the silhouette also has fine structure.
         candidates=rng.choice(len(self.area),size=220000,p=self.area/self.area.sum())
@@ -176,7 +217,10 @@ class Scalp:
         uv=interpolate(self.uv[candidates],w)
         coverage=self.sample(uv)
         body=rng.choice(np.flatnonzero(coverage>.78),count-rim,replace=False)
-        tips=rng.choice(np.flatnonzero((coverage>.195)&(coverage<.69)),rim,replace=False)
+        edge=np.flatnonzero((coverage>.156)&(coverage<.724))
+        a=interpolate(self.g.points[self.tri[candidates[edge]]],w[edge])
+        weights=1.+2.18*smooth((a[:,2]-self.o[2]-.057)/.036)
+        tips=rng.choice(edge,rim,replace=len(edge)<rim,p=weights/weights.sum())
         pick=np.r_[tips,body]
         is_edge=(np.arange(count)<rim)[:,None]
         tri=candidates[pick]
@@ -188,6 +232,14 @@ class Scalp:
         fringe=unit(self.fall[tri])
         grain=self.grain[tri]
         axis=unit(orient(grain,fringe)+(.39+1.1*is_edge)*fringe)
+        # Neighbouring tips part into small locks. Vary the tangent over
+        # the head, without putting a periodic wave into each strand.
+        dx,y,z=(tip-self.o).T
+        front=(smooth((z-.064)/.022)*smooth((y+.005)/.023))[:,None]*is_edge
+        phase=dx*947.+1.72*np.cos(dx*147.)+y*211.
+        fall=.62*np.sin(phase)+.31*np.cos(.37*phase+1.3)+.18*np.sin(.151*phase+2.9)
+        sweep=unit(np.column_stack((-.75+.69*fall,-.62+.43*fall,np.zeros(count))))
+        axis=unit(axis*(1.-.72*front)+.782*front*sweep)
         axis=np.where(is_edge,axis,grain)
         axis=unit(axis-.11*rng.normal(size=(count,1))*np.cross(normal,axis))
         axis=unit(axis-dot(axis,normal)*normal)
@@ -199,6 +251,8 @@ class Scalp:
         lift=(.0014+depth*.115)*uniform(.39,1.16)
         lift*=1+flyaway*uniform(.71,2.63)
         overhang=is_edge*uniform(-.0007,.0042)+flyaway*uniform(.0004,.0019)
+        overhang+=front*uniform(.00013,.0041)*(.88+fall[:,None]*.63)
+        lift*=1.-.46*front
         amplitude=uniform(-.077,.077)*length
         phase=uniform(-1.,1.)*np.pi
         turn=uniform(.63,1.3)*np.pi
@@ -220,6 +274,7 @@ class Scalp:
             wave=amplitude*(np.sin(phase+turn*s)-s*np.sin(phase+turn))
             swell=lift*(.91*np.sin(t*1.98)+.21*np.sin(phase+3.*s))
             swell-=(.00078+depth*.073)*s**3
+            swell-=front*np.minimum(depth*.45,.002)*t**3
             path.append(p+normal*swell+wave*lateral+overhang*axis*t**2)
             field.append(normal)
             if j<steps-1:
@@ -229,8 +284,26 @@ class Scalp:
         n=np.stack(field[::-1],axis=1)
         # Smooth only interior samples. Keep the taper and rooted endpoints.
         points[:,1:-1]=.21*(points[:,2:]+points[:,:-2])+.58*points[:,1:-1]
-        tangents=unit(np.gradient(points,axis=1))
         strand_width=uniform(.000132,.000353)*(1-.396*is_edge)*(1-.17*flyaway)
+        texel=(uv[pick,::-1]*self.image.width).astype(int).clip(0,self.image.width-1)
+        rgb=self.pixels[texel[:,0],texel[:,1]]
+        tone=.57*rgb+.43*np.array([69.,56.,46.])
+        tone*=uniform(.66,1.29)
+        if self.style=='short04':
+            temples=smooth((np.abs(tip[:,:1]-self.o[0])-.04)/.032)
+            silver=uniform()<(.091+.21*temples)
+            tone*=np.array([1.08,1.046,1.03])
+        else:
+            silver=uniform()<.0098
+        if self.style=='ponytail01':tone*=np.array([.62,.722,.83])
+        tone=np.where(silver,tone*.55+np.array([94,93,88]),tone)
+        return self.ribbons(rig,rng,points,n,tone,is_edge,lift,strand_width)
+
+    def ribbons(self,rig,rng,points,n,tone,is_edge,lift,strand_width):
+        count,steps,_=points.shape
+        def uniform(a,b):
+            return rng.uniform(a,b,(count,1))
+        tangents=unit(np.gradient(points,axis=1))
         curve=np.linspace(0,1,steps)[None,:]
         radius=.5*strand_width*np.sqrt(1.-.989*curve**1.92)
         right=unit(np.cross(tangents,n))
@@ -240,14 +313,7 @@ class Scalp:
         idx=np.arange(count*steps*2,dtype=np.int32).reshape(count,steps,2)
         faces=np.concatenate((idx[:,:-1],idx[:,1:,::-1]),axis=2).reshape(-1,4)
         geometry=Mesh(xy.reshape(-1,3),faces,np.zeros((len(faces),4,2)))
-        # Modulate melanin in groups using the undercoat plus a little
-        # individual variation. Exposed tips have less optical depth.
-        texel=(uv[pick,::-1]*self.image.width).astype(int).clip(0,self.image.width-1)
-        rgb=self.pixels[texel[:,0],texel[:,1]]
-        tone=.57*rgb+.43*np.array([69.,56.,46.])
-        tone*=uniform(.66,1.29)
-        silver=uniform()<.0098
-        tone=np.where(silver,tone*.55+np.array([94,93,88]),tone)
+        # Exposed tips have less optical depth.
         linear=((tone+14)/269)**2.4
         ao=(.54+.48*smooth(curve*1.84)+.26*is_edge*curve)*(.71+.55*smooth(lift/.004))
         color=linear[:,None,:]*ao[:,:,None]
@@ -257,4 +323,40 @@ class Scalp:
             return np.repeat(value.reshape(-1,value.shape[-1]),2,axis=0)
         return rig.bind(geometry,'head'),dict(fiber=repeat(fibre),color=repeat(color),
              rough=.75,two=True,axis=repeat(n))
+
+
+    def curls(self,rig,rng):
+        """Grow coiled fibres in clusters from the two fitted layers."""
+        count,steps=8130,9
+        candidates=rng.choice(len(self.area),size=66000,p=self.area/self.area.sum())
+        w=rng.dirichlet([1.,1.,1.],len(candidates))
+        uv=interpolate(self.uv[candidates],w)
+        coverage=self.sample(uv)
+        good=np.flatnonzero(coverage>.255)
+        picks=rng.choice(good,count,replace=False)
+        ix=self.tri[candidates[picks]]
+        start=interpolate(self.g.points[ix],w[picks])
+        n=unit(interpolate(self.normal[ix],w[picks]))
+        n=unit(orient(n,start-self.o)+.57*unit(start-self.o))
+        # A local, slightly irregular bundle of helices. Lift the middle
+        # of the loop, leaving both the root and neighbouring tips held.
+        def uniform(a,b):
+            return rng.uniform(a,b,(count,1))
+        forward=unit(rng.normal(size=n.shape)+1.16*interpolate(self.tangent[ix],w[picks]))
+        x=unit(np.cross(n,forward))
+        y=unit(np.cross(x,n))
+        tilt=uniform(-.91,.91)
+        cross=y*np.cos(tilt)+n*np.sin(tilt)
+        t=np.linspace(0.,1.,steps)[None,:]
+        angle=uniform(-np.pi,np.pi)+t*uniform(4.64,9.18)+.16*rng.normal(size=(count,steps))
+        radius=uniform(.0016,.00466)*(.88+.25*np.sin(3.5*t))
+        lift=uniform(.0019,.0067)
+        spine=uniform(.0024,.0091)*(t-.5)
+        height=lift*np.sin(t*2.86)-.0013
+        p=start[:,None]+n[:,None]*height[:,:,None]+y[:,None]*spine[:,:,None]
+        p+=radius[:,:,None]*(x[:,None]*np.cos(angle)[:,:,None]+cross[:,None]*np.sin(angle)[:,:,None])
+        field=np.broadcast_to(n[:,None],p.shape)
+        edge=coverage[picks,None]<.55
+        tone=uniform(.61,1.33)*np.array([39.,29.,24.])
+        return self.ribbons(rig,rng,p,field,tone,edge,lift,uniform(.000164,.00048))
 

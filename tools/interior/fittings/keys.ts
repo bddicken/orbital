@@ -56,7 +56,7 @@ export function keycap(b:Build,p:XYZ,w:number,h:number,name:string,blue=false){
   })
 }
 
-export function keyboard(b:Build,at:XYZ,w:number,h:number,compact=false){
+export function keyboard(b:Build,at:XYZ,w:number,h:number,compact=false,capture=false){
   b.fitting(compact?'Robotics keyboard':'Laptop keyboard',at,w,h,()=>{
     const pitch=w/15.37
     const rowH=Math.min(h/(compact?6.31:9.43),pitch*.947)
@@ -72,6 +72,7 @@ export function keyboard(b:Build,at:XYZ,w:number,h:number,compact=false){
         const [name,width]=typeof entry==='string'?[entry,1]:entry
         const x=left+.5*width*pitch
         const gap=j===0&&['Esc','F4','F8','F12'].includes(name)?.0037:.00127
+        if(capture&&/^[A-Z]$/.test(name))b.mark(name,[x,y,.00353])
         keycap(b,[x,y,.00046],pitch*width-gap,stepH-.0009,name,name==='Enter')
         if(name==='G'){stickX=x+pitch*.5;stickY=y-.5*rowH}
         left+=pitch*width

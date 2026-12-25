@@ -127,6 +127,7 @@ export class OccupantLight {
     material.needsUpdate=true
   }
 
+  dispose(){this.texture.dispose()}
   private fill(){
     const {active,data,corner}=this
     const sun=this.lamps.daylight.occupied.current

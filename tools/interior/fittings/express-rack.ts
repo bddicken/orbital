@@ -100,12 +100,12 @@ function band(b:Build){
     for(const side of sides)for(const s of sides)screw(b,.056*side,.029*s,.025,.0049)
     legend(b,[0,-.027,.02468],.086,.0094,'LATCH LOCK','blue')
     for(const s of sides)b.box([s*.058,0,.039],[.023,.051,.037],m.aluminum,'metal')
-    for(let i=0;i<14;i++){
-      const path=(t:number,h:number):XYZ=>[.059*Math.cos(t),h,.058+.063*Math.sin(t)]
-      const u=i*Math.PI/14,v=u+Math.PI/14
-      b.quad(path(u,.023),path(v,.023),path(v,-.023),path(u,-.023),i===7?m.iron:m.tape,'soft')
-      b.quad(path(u,-.023),path(v,-.023),path(v,.023),path(u,.023),m.shell,'soft')
-    }
+    const loop=Array.from({length:15},(_,i)=>{
+      const angle=i*Math.PI/14
+      const point=(h:number,t=0):XYZ=>[(.059-t)*Math.cos(angle),h,.058+(.063-t)*Math.sin(angle)]
+      return [point(-.023),point(.023),point(.023,.002),point(-.023,.002)]
+    })
+    b.loft(loop,(i,j)=>j===0?i===7?m.iron:m.tape:m.shell,'soft')
   },[0,.031,-.018])
 }
 

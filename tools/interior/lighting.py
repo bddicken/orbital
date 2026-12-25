@@ -36,6 +36,10 @@ def bake(path):
     if parts_path.exists():
         digest.update(parts_path.read_bytes())
     motions=json.loads(parts_path.read_text()) if parts_path.exists() else []
+    shell_path=path.with_suffix('.shell')
+    shell=json.loads(shell_path.read_text()) if shell_path.is_file() else None
+    if shell:
+        digest.update(shell_path.read_bytes())
     for file in [path,path.with_suffix('.json'),path.with_suffix('.rgb'),src,src.with_name('probes.py')]:
         digest.update(file.read_bytes())
     adjacent={}
@@ -74,7 +78,7 @@ def bake(path):
     scene=rtcore_scene.EmbreeScene()
     geo=TriangleMesh(scene,P,solid)
     radiance(scene,solid,path,lit,adjacent)
-    prepare(path,scene,base,F,C,lights,motion,casting=solid,local_count=count,isolated=isolated)
+    prepare(path,scene,base,F,C,lights,motion,casting=solid,local_count=count,isolated=isolated,shell=shell)
     del scene,geo
     if motion:
         motion.save(path)

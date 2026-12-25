@@ -2,6 +2,8 @@ import {
   Bone, Group, MathUtils, Quaternion, SkinnedMesh, Vector3, type MeshStandardMaterial,type PerspectiveCamera,
 } from 'three'
 import {hair} from './hair'
+import {garment} from './garment'
+import {TiedHair} from './tied-hair'
 import {tissue} from './skin'
 import {Cornea} from './cornea'
 import {Wristwatch} from './watch'
@@ -43,12 +45,13 @@ class Hand {
   apply(pose:ArmPose){
     for(let i=0;i<5;i++){
       const joints=this.digits[i]
+      const curl=pose.grip?.[i]??pose.curl
       if(i===0){
-        joints[0].quaternion.setFromAxisAngle(this.thumbAxis,.164+pose.curl*.437)
-        joints[1].quaternion.setFromAxisAngle(this.thumbAxis,.158+pose.curl*.309)
-        joints[2].quaternion.setFromAxisAngle(this.thumbAxis,.139+pose.curl*.327)
+        joints[0].quaternion.setFromAxisAngle(this.thumbAxis,.164+curl*.437)
+        joints[1].quaternion.setFromAxisAngle(this.thumbAxis,.158+curl*.309)
+        joints[2].quaternion.setFromAxisAngle(this.thumbAxis,.139+curl*.327)
       }else{
-        const grip=pose.curl*(i===1?1-pose.point:1)*(.82+i*.078)
+        const grip=curl*(i===1?1-pose.point:1)*(.82+i*.078)
         joints[0].quaternion.setFromAxisAngle(this.axis,.861*grip).premultiply(this.restSpread[i])
         joints[1].quaternion.setFromAxisAngle(this.axis,1.147*grip)
         joints[2].quaternion.setFromAxisAngle(this.axis,.685*grip)
@@ -82,11 +85,28 @@ class Limb {
     this.fingers=new Hand(bones,s)
   }
 
-  apply(arm:ArmPose,leg:LegPose){
+  private bend(arm:ArmPose){
     this.shoulder.quaternion.copy(arm.clavicle)
     const solve=this.reach.solve(arm.reach,arm.pole)
     this.arm.quaternion.copy(arm.clavicle).invert().multiply(solve.upper)
     this.elbow.quaternion.copy(solve.upper).invert().multiply(solve.lower)
+    return solve
+  }
+
+  // Match a known wrist frame in chest coordinates. Separate rotation
+  // about the radius from flexion at the wrist before sharing the twist.
+  contact(arm:ArmPose,orientation:Quaternion){
+    const solve=this.bend(arm)
+    const local=armTurn.copy(solve.lower).invert().multiply(orientation)
+    const axis=solve.axis
+    if(local.w<0)local.set(-local.x,-local.y,-local.z,-local.w)
+    const turn=2*Math.atan2(axis.x*local.x+axis.y*local.y+axis.z*local.z,local.w)
+    this.twist.quaternion.setFromAxisAngle(axis,turn*.72)
+    this.hand.quaternion.copy(this.twist.quaternion).invert().multiply(local)
+  }
+
+  apply(arm:ArmPose,leg:LegPose){
+    const solve=this.bend(arm)
     // Divide pronation between radius and wrist. The ulnar head stays
     // aligned with the elbow when the palm turns to take a grip.
     this.twist.quaternion.setFromAxisAngle(solve.axis,arm.twist*.72)
@@ -106,6 +126,7 @@ export class CrewRig {
   readonly meshes:SkinnedMesh[]=[]
   watch?:Wristwatch
   cornea?:Cornea
+  readonly tiedHair?:TiedHair
   private strands?:SkinnedMesh
   private expressions:{values:number[];index:number;key:'eyesClosed'|'smile'|'breath'|'seal'|'lift'|'focus'}[]=[]
   /** Reference point halfway between the eyes in head coordinates. */
@@ -126,6 +147,7 @@ export class CrewRig {
         this.watch=new Wristwatch()
         this.watch.install(m)
       }
+      if(m.name==='polo'||m.name==='trousers')garment(m)
       if(m.name==='embroidered'){
         m.alphaToCoverage=true
         m.polygonOffset=true
@@ -138,7 +160,6 @@ export class CrewRig {
         m.depthWrite=true
         m.forceSinglePass=true
       }
-      if(m.name==='face'&&node.geometry.hasAttribute('_dermis'))tissue(m)
       if(m.name==='iris'&&m.map&&node.geometry.hasAttribute('_ocular'))this.cornea=new Cornea(m)
       if(m.name==='hair')m.alphaToCoverage=true
       if(m.name==='strands'){
@@ -156,8 +177,11 @@ export class CrewRig {
       this.meshes.push(node)
     })
     if(this.cornea)for(const node of this.meshes){
-      if(node.geometry.hasAttribute('_fiber'))hair(node.material as MeshStandardMaterial,this.cornea.reflections)
+      const material=node.material as MeshStandardMaterial
+      if(node.geometry.hasAttribute('_fiber'))hair(material,this.cornea.reflections)
+      if(node.geometry.hasAttribute('_dermis'))tissue(material,this.cornea.reflections)
     }
+    if(this.bones.tail0)this.tiedHair=new TiedHair(this.bones.tail0)
     this.limbs=[new Limb(this.bones,'L'),new Limb(this.bones,'R')]
     this.eye.lerpVectors(this.bones.eyeL.position,this.bones.eyeR.position,.5)
     this.eye.z+=.012

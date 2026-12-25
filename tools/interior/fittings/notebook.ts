@@ -42,7 +42,7 @@ export function elbowArm(b:Build,base:XYZ,elbow:XYZ,end:XYZ){
 }
 
 export function mountedLaptop(b:Build,p:XYZ,angle:XYZ,channel:number,tag:string,scale=1,
-  tilt=-1.423,wireSide=1){
+  tilt=-1.423,wireSide=1,record=false){
   const w=.367*scale,h=.24*scale,x=w*.5,y=h*.5
   const origin=b.matrix.clone().invert()
   const cords:XYZ[]=[]
@@ -73,7 +73,7 @@ export function mountedLaptop(b:Build,p:XYZ,angle:XYZ,channel:number,tag:string,
     b.at([0,-y,.004],()=>{
       cover(b,[0,-.111*scale,.005],w,.232*scale,.026,hinge,'rubber',.008)
       cover(b,[0,-.111*scale,.0072],w-.004,.23*scale,.0046,body,'rubber',.009)
-      keyboard(b,[0,-.111*scale,.00755],w-.024,.205*scale)
+      keyboard(b,[0,-.111*scale,.00755],w-.024,.205*scale,false,record)
       legend(b,[x*.651,-.195*scale,.0077],.078,.016,tag)
       b.box([0,-.224*scale,.0076],[.033,.001,.0013],m.nickel,'metal')
       b.box([0,-.112*scale,-.023],[w+.009,.231*scale,.009],0x9a9d9e,'metal')

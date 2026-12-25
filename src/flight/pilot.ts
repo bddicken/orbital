@@ -3,6 +3,7 @@ import { accessible, locate, modules, poiskPorts, transitAt, tunnelOwner, findPa
 import type {QuarterDoor,Quarters} from '../station/quarters'
 import {hatchX,hatchY} from '../station/berths'
 import type { Viewpoint } from '../station/viewpoints'
+import type {CrewAisle} from './crew-aisle'
 import type { Controls } from './controls'
 import { requiresSupport,Hull } from './collision'
 import {Tether,tetherMax} from './tether'
@@ -52,6 +53,7 @@ interface Transit {
   turnIn:number
   turnOut:number
   destination:RoomId
+  opening?:Opening
   gate?:QuarterDoor
 }
 export class Pilot {
@@ -71,6 +73,7 @@ export class Pilot {
   get anchor(){return this.tether.anchor}
   quarters?:Quarters
   readonly fixtures=new Map<RoomId,Hull>()
+  readonly crew=new Map<RoomId,CrewAisle>()
   waitForCabin?:(id:RoomId)=>void
   // Never put the pilot in an unindexed room or a tunnel whose
   // equipment is still downloading. The user can always turn back.
@@ -84,6 +87,7 @@ export class Pilot {
   }
   private cabinContact(p:Vector3){
     const id=locate(p).id
+    this.crew.get(id)?.profile.repel(p,bodyRadius,this.velocity)
     this.fixtures.get(id)?.resolve(p,this.velocity,bodyRadius)
     // Keep contact with the connector beyond the halfway mark.
     const passage=transitAt(p)
@@ -101,6 +105,25 @@ export class Pilot {
   private remaining:Opening[]=[]
   get destination(){return this.remaining.at(-1)?.destination??(this.transit?modules[this.transit.destination]:undefined)}
   get traveling(){return this.transit?.destination}
+  get crossing(){return this.transit?.opening?.connection}
+  get sideApproach(){return this.transit?.aisle?this.transit.opening:undefined}
+  /** A node or adjacent side hatch leaves no straight approach.
+   * Keep the knees tucked while pivoting in the central bay. */
+  get cabinPivot(){
+    const route=this.transit
+    if(!route?.turnIn||route.aisle||!route.opening)return 0
+    const {turnIn,elapsed,opening}=route
+    if((opening.face==='start'||opening.face==='end')&&this.room.kind!=='node')return 0
+    return .81*MathUtils.smoothstep(turnIn,0,.28)*MathUtils.smoothstep(elapsed,0,.25)*
+      (1-MathUtils.smoothstep(elapsed-turnIn,.406,.843))
+  }
+  get turning(){
+    const route=this.transit
+    if(!route||!route.turnIn)return 0
+    const {turnIn,elapsed}=route
+    return MathUtils.smoothstep(turnIn,.27,.989)*MathUtils.smoothstep(elapsed,0,.416)*
+      (1-MathUtils.smoothstep(elapsed-turnIn,.027,.647))
+  }
   get room(){return locate(this.position)}
   get distance(){return this.tether.length(this.position)}
   get forward(){return forward.clone().applyQuaternion(this.attitude)}
@@ -140,9 +163,10 @@ export class Pilot {
       this.position.copy(room.world(0,0,-.578))
       look=room.world(.023,.033,.51)
     }else if(id==='destiny'){
-      // Parallax separates the open Harmony hatch from the closed
-      // docking adapter visible another six metres beyond it.
-      this.position.copy(room.world(-.31,.168,-2.39))
+      // Leave space on the laptop side for the flight engineer. The
+      // offset also separates the open hatch from the distant adapter.
+      this.position.copy(room.world(.182,.127,-2.71))
+      look=room.world(-.373,.026,3.28)
     }else if(id==='bishop'){
       this.position.copy(room.world(.018,.042,-.443))
       look=room.world(-.014,.003,.514)
@@ -156,8 +180,10 @@ export class Pilot {
       this.position.copy(room.world(.061,.08,-room.length*.5+.298))
       look=room.world(-.632,.135,-1.027)
     }else if(id==='zvezda'){
-      this.position.copy(room.world(-.021,.065,-.914))
-      look=room.world(.062,-.068,3.282)
+      // Start in the wider bay aft of the console, with space to
+      // pivot in either direction before approaching the transfer ring.
+      this.position.copy(room.world(-.017,.147,.248))
+      look=room.world(.074,-.068,3.641)
     }else if(id==='zarya'){
       this.position.copy(room.world(-.061,.04,-room.length*.5+2.106))
       look=room.world(.123,-.013,1.76)
@@ -165,8 +191,8 @@ export class Pilot {
       this.position.copy(room.world(-.073,.085,-1.127))
       look=room.world(.066,-.146,1.142)
     }else if(id==='poisk'){
-      this.position.copy(room.world(.097,-.479,-.169))
-      look=room.world(-.081,.898,.426)
+      this.position.copy(room.world(.054,-.314,-.322))
+      look=room.world(-.063,1.21,.343)
     }else if(id==='prichal'){
       this.position.copy(room.world(.083,.035,-.57))
       look=room.world(-.53,-.132,.781)
@@ -344,6 +370,7 @@ export class Pilot {
     // a perpendicular corridor happens after the pressure seal, keeping
     // the open aperture in sight along the entire narrow section.
     const course=new Quaternion().setFromUnitVectors(heading.clone().normalize(),outward).multiply(finish)
+    this.crew.get(this.room.id)?.guide(points)
     this.route(points,finish,dest.id,remaining,gate,course,door)
   }
   private route(points:Vector3[],finish:Quaternion,destination:RoomId,remaining:Opening[],gate?:QuarterDoor,course?:Quaternion,door?:Opening){
@@ -374,7 +401,7 @@ export class Pilot {
     const turnIn=Math.max(0,angleIn-.51)*.432
     const turnOut=Math.max(0,angleOut-.42)*.471
     this.transit={points,length,start:this.attitude.clone(),course,aisle,aisleLength,turnIn,turnOut,
-      finish,elapsed:0,duration:1.02+length*.43,destination,gate}
+      finish,elapsed:0,duration:1.02+length*.43,destination,gate,opening:door}
   }
   private glideStep(dt:number){
     const route=this.transit!
@@ -480,7 +507,8 @@ export class Pilot {
     const step=dt/count
     for(let i=0;i<count;i++){
       if(this.inside){
-        if(this.velocity.lengthSq()===0)break
+        // A hand, elbow or hip can drift into a resting pilot.
+        if(this.velocity.lengthSq()===0&&!this.crew.has(this.room.id))break
         trial.copy(this.position).addScaledVector(this.velocity,step)
         if(this.fixtures.size)this.cabinContact(trial)
         if(accessible(trial)&&!this.waitingAtGate(trial))this.position.copy(trial)
@@ -565,6 +593,7 @@ export class Pilot {
       desired.multiplyScalar(max)
       if(this.inside&&!vertical&&Math.abs(axial)>.23&&Math.abs(horizontal)<Math.abs(axial)*.39){
         const room=this.room
+        this.crew.get(room.id)?.steer(this.position,desired)
         this.hatchGuide.steer(room,this.position,desired,this.fixtures.get(room.id))
       }else this.hatchGuide.reset()
       this.velocity.lerp(desired,1-Math.exp(-dt*(desired.lengthSq()>0?4.8:2.4)))

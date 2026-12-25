@@ -91,13 +91,13 @@ export class Cornea {
           // The curved tear film reflects the same aperture that lights
           // the iris. Its narrow lower meniscus catches a fainter streak.
           vec3 V=normalize(vViewPosition);
-          float wet=.49+.51*smoothstep(-.3,1.19,depth);
+          float wet=.73+.27*smoothstep(-.5,.88,depth);
           vec3 sparkle=glints(normal,V,wet);
           float line=1.-smoothstep(.08,.32+fwidth(rim.y)*.37,abs(rim.y-lower-.27));
           vec3 bead=normalize(normal+.245*vOcularY);
           reflectedLight.directSpecular=mix(reflectedLight.directSpecular,.22*reflectedLight.directSpecular+sparkle,
             uCatchCount>0?1.:0.);
-          reflectedLight.directSpecular+=line*(.235*glints(bead,V,wet)+.048*reflectedLight.indirectDiffuse);
+          reflectedLight.directSpecular+=line*(.41*glints(bead,V,wet)+.092*reflectedLight.indirectDiffuse);
         `)
     }
   }

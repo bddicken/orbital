@@ -1,9 +1,10 @@
-import { readFile } from 'node:fs/promises'
+import {crewModel,stationOperators} from './crew-asset'
 import { before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,Matrix4,Mesh,PerspectiveCamera,Raycaster,Texture,Vector2,Vector3,Quaternion} from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {fileURLToPath} from 'node:url'
+import sharp from 'sharp'
+import {Box2,Box3,Matrix4,Mesh,PerspectiveCamera,Raycaster,Texture,Vector2,Vector3,Quaternion} from 'three'
+import {CrewAisle} from '../src/flight/crew-aisle'
 import type {Mechanism} from '../src/station/mechanisms'
 import {Interior} from '../src/station/interior'
 import {feed} from '../src/station/lab-feed'
@@ -13,7 +14,7 @@ import {keyPitch,keys as lightKeys} from '../src/station/ssla'
 import {Shutters,shutterIndices} from '../src/station/cupola'
 import {spindles} from '../src/station/shutter-controls'
 import {questOffset} from '../src/station/quest'
-import {cabins, modules, bodyRadius,labPitch,accessible,poiskPorts,poiskHatchZ} from '../src/station/layout'
+import {cabins, modules, bodyRadius,deckWindows,transferRing,labPitch,accessible,poiskPorts,poiskHatchZ} from '../src/station/layout'
 import {windowIds,windows} from '../src/station/viewpoints'
 import {hatchX,hatchY} from '../src/station/berths'
 import {Hull} from '../src/flight/collision'
@@ -88,6 +89,68 @@ test('the loaded 3D cabin model has a clear spawn in every room',()=>{
     const models=pilot.fixtures.get(room.id)!
     assert.ok(models.surfaces.length>2)
     assert.equal(models.near(pilot.position,bodyRadius),undefined,room.name)
+  }
+})
+
+test('the four spherical transfer bays have inward normals and continuous lighting across each panel',async()=>{
+  const v=new Vector3(),n=new Vector3(),local=new Matrix4()
+  for(const id of ['prichal','zvezda','zarya','nauka'] as const){
+    const room=modules[id]
+    const z=id==='prichal'?0:id==='nauka'?deckWindows.nauka!.offset:room.sides[0].offset
+    const radius=id==='prichal'?1.284:Math.hypot(room.length/2-Math.abs(z),.628)
+    const map=new URL('../public/interior/light/'+id+'-surfaces.webp',import.meta.url)
+    const {width,height}=await sharp(fileURLToPath(map)).metadata()
+    const chart=new Box2(),pixel=new Vector2()
+    let count=0
+    for(const {mesh,pose} of pilot.fixtures.get(id)!.surfaces){
+      if(Array.isArray(mesh.material)||!['metal','paint'].includes(mesh.material.name))continue
+      local.multiplyMatrices(room.inverse,pose)
+      const {position,normal,uv1}=mesh.geometry.attributes
+      const wall=new Uint8Array(position.count)
+      for(let i=0;i<position.count;i++){
+        v.fromBufferAttribute(position,i).applyMatrix4(local)
+        v.z-=z
+        if(Math.abs(v.length()-radius)>.00019)continue
+        n.fromBufferAttribute(normal,i).transformDirection(local)
+        if(n.dot(v.normalize())>-.996)continue
+        assert.ok(n.add(v).length()<.014,id+' faceted wall')
+        assert.ok(uv1&&uv1.getX(i)>0&&uv1.getY(i)>0,id+' missing wall sample')
+        // Check one complete angular chart in the shipped texture.
+        // Omit the shared edge where two panel IDs are equally valid.
+        if(v.x>Math.max(Math.abs(v.y),Math.abs(v.z))+.001)
+          chart.expandByPoint(pixel.set(uv1.getX(i)*width,uv1.getY(i)*height))
+        wall[i]=1
+      }
+      const index=mesh.geometry.index!
+      for(let j=0;j<index.count;j+=3){
+        const a=index.getX(j)
+        if(!wall[a])continue
+        for(let k=1;k<=2;k++){
+          const b=index.getX(j+k)
+          assert.ok(wall[b]&&Math.hypot(uv1.getX(a)-uv1.getX(b),uv1.getY(a)-uv1.getY(b))<.02,
+            id+' crosses a lighting seam')
+        }
+        count++
+      }
+    }
+    assert.ok(count>6000,id+' incomplete lining')
+    const span=chart.getSize(pixel)
+    assert.ok(span.x>0&&Math.abs(span.x-span.y)<.5,id+' distorted lining light map '+span.toArray())
+  }
+})
+
+test('both sides of the Zvezda and Nauka door frames stand clear of the corner panel ends',()=>{
+  for(const room of [modules.zvezda,modules.nauka]){
+    const hull=pilot.fixtures.get(room.id)!
+    const split=room.id==='zvezda'?.6*transferRing(room)+.2*room.length:.846
+    for(const x of [-.9635,.9635])for(const y of [-.9573,.9573])for(const side of [-1,1]){
+      const eye=room.world(x,y,split+.09*side)
+      const hit=hull.contact(eye,room.axis.clone().multiplyScalar(-side),.1)
+      assert.ok(hit,room.id+' open corner')
+      // The old single sheet was flush with the four chase end caps.
+      const offset=side*(room.local(hit.point).z-split)
+      assert.ok(offset>.003&&offset<.05,room.id+' overlapping frame at '+[x,y,side])
+    }
   }
 })
 
@@ -329,6 +392,32 @@ test('open, enter, close and leave each of the four crew quarters in Harmony',()
 })
 
 
+test('sewn bags carry unbroken material coordinates and dimensions in the exported cabin',()=>{
+  for(const id of ['kibo','columbus','leonardo'] as const){
+    let count=0,interiorPoints=0
+    const corners=new Set<number>()
+    interior.cabins.get(id)!.traverse(o=>{
+      if(!(o instanceof Mesh))return
+      const a=o.geometry.getAttribute('_sewn')
+      if(!a)return
+      for(const material of [o.material].flat())assert.equal(material.name,'soft')
+      assert.equal(a.itemSize,4)
+      assert.equal(a.count,o.geometry.attributes.position.count)
+      for(let i=0;i<a.count;i++){
+        const w=(a.getZ(i)*255/160)**2,h=(a.getW(i)*255/160)**2
+        if(w===0&&h===0)continue
+        assert.ok(w>.001&&h>.001&&w<2.56&&h<2.56)
+        const x=a.getX(i),y=a.getY(i)
+        if((x===0||x===1)&&(y===0||y===1))corners.add(x+2*y)
+        if(x>0&&x<1&&y>0&&y<1)interiorPoints++
+        count++
+      }
+    })
+    assert.equal(corners.size,4,id)
+    assert.ok(count>0&&interiorPoints>count/3,id)
+  }
+})
+
 test('the cabin model leaves all laptop display faces and work lamps unobstructed',()=>{
   let count=0
   for(const room of cabins){
@@ -538,16 +627,51 @@ test('tracking clears the Cupola retaining ring and stays behind the actual glaz
   }
 })
 
-for(const [hz,aspect] of [[30,1.644],[23,.475],[16,.545],[40,.482]]){
-  test('third-person hatch clearance at '+hz+' Hz, aspect '+aspect,async()=>{
-    const bytes=await readFile(new URL('../public/models/crew/flight.glb',import.meta.url))
-    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-    loader.register(parser=>{
-      parser.json.materials=parser.json.materials.map(({name}:{name:string})=>({name}))
-      return {name:'Untextured'}
-    })
-    const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
-    cabinTravel(scene,pilot,idle,hz,aspect)
+test('first-person flight can pass every occupied workstation at both speeds',async()=>{
+  const crew=await stationOperators(interior,true)
+  assert.equal(crew.length,3)
+  let time=0
+  const dt=1/30
+  try{
+    for(const job of crew){
+      const {site,profile}=job,{room}=site
+      const z=room.local(new Vector3().setFromMatrixPosition(site.transform)).z
+      const hull=pilot.fixtures.get(room.id)!
+      pilot.crew.set(room.id,new CrewAisle(site,profile))
+      for(const sign of [-1,1])for(const fast of [false,true]){
+        pilot.enter(room.id)
+        pilot.position.copy(room.world(0,0,z-sign*2))
+        pilot.target.setFromRotationMatrix(new Matrix4().lookAt(pilot.position,room.world(0,0,z+sign*2),room.up))
+        pilot.attitude.copy(pilot.target)
+        const input=controls()
+        input.key=(...keys)=>keys.includes('KeyW')||fast&&keys.includes('ShiftLeft')?1:0
+        const label=site.person+' '+sign+(fast?' fast':' normal')
+        for(let i=0;i<6/dt&&(room.local(pilot.position).z-z)*sign<1.62;i++){
+          job.update(time+=dt)
+          pilot.tick(input,dt)
+          assert.ok(accessible(pilot.position),label+' out of bounds')
+          assert.ok(profile.gap(pilot.position)>bodyRadius-.003,label+' crew contact')
+          assert.ok(!hull.near(pilot.position,bodyRadius-.003),label+' fixture contact')
+          assert.equal(pilot.traveling,undefined)
+        }
+        assert.ok((room.local(pilot.position).z-z)*sign>=1.62,label+' obstructed aisle')
+      }
+    }
+  }finally{pilot.crew.clear()}
+})
+
+for(const [hz,aspect,offset] of [
+  [30,1.644],[23,.475],[16,.545],[40,.482],
+  [30,1.62,0],[23,.475,-1],[16,.545,1],
+] as const){
+  const manual=offset===undefined?undefined:{input:go,offset}
+  const travel=manual?'manual':'guided'
+  test('third-person '+travel+' hatch clearance at '+hz+' Hz, aspect '+aspect,async()=>{
+    const crew=await stationOperators(interior,aspect<1)
+    for(const {site,profile} of crew)pilot.crew.set(site.room.id,new CrewAisle(site,profile))
+    try{
+      cabinTravel(await crewModel('flight'),pilot,idle,hz,aspect,crew,manual)
+    }finally{pilot.crew.clear()}
   })
 }
 test('the combustion chamber can be inspected and its cover stops before contact',()=>{
@@ -914,6 +1038,24 @@ test('Saibo doors frame six independently reachable trays and the rotor on its c
     assert.equal(mechanisms.resolve(id,origin,center.sub(origin).normalize(),
       pilot.fixtures.get(id))?.motion.name,part.motion.name)
   }
+  const fixtures=interior.cabins.get(id)!.children[0].userData.lamps as {
+    at:[number,number,number];slide?:{name:string};independent?:boolean
+  }[]
+  const carried=fixtures.filter(f=>f.slide?.name===bench.motion.name).map(f=>{
+    assert.ok(f.independent)
+    const at=room.world(...f.at)
+    const lamp=interior.lighting['sources'].find(s=>s.at.distanceTo(at)<1e-6)
+    assert.ok(lamp&&lamp.independent)
+    return {lamp,local:bench.mount.worldToLocal(at)}
+  })
+  assert.equal(carried.length,2)
+  let samples=0
+  const unbind=bench.onLight(()=>{
+    for(const {lamp,local} of carried){
+      assert.ok(bench.mount.localToWorld(local.clone()).distanceTo(lamp.at)<1e-6)
+    }
+    samples++
+  })
   assert.ok(!rotor.toggle(eye))
   aim(bench)
   advance(bench,eye)
@@ -937,6 +1079,8 @@ test('Saibo doors frame six independently reachable trays and the rotor on its c
   advance(bench,eye)
   advance(stack,eye)
   advance(lower,eye)
+  unbind()
+  assert.ok(samples>30)
   assert.equal(bench.fraction,0)
   assert.ok(!chain.visible&&!rotor.mount.visible)
   assert.ok(trays.every(tray=>!tray.mount.visible))
