@@ -1,4 +1,4 @@
-import {Frustum,Matrix4,Vector3,Vector4,type Camera} from 'three'
+import {Frustum,Matrix4,Sphere,Vector3,Vector4,type Camera} from 'three'
 import {windowsOf} from './window-layout'
 import {deckWindows,modules,poiskPorts,transitAt,tunnelOwner,type Room, type RoomId} from './layout'
 
@@ -14,6 +14,11 @@ const decks=(['destiny','zvezda','nauka'] as const).map(id=>{
   return {id,normal:room.up,radius:deck.radius,depth:deck.depth,mouth:room.world(0,-height,deck.offset),
     glass:room.world(0,-height-deck.depth,deck.offset)}
 })
+// A sphere spanning both Kibo bores, or the mouth of a deck window.
+const portsByRoom:Partial<Record<WindowRoom,Sphere>>={
+  kibo:new Sphere(ports[0].clone().lerp(ports[1],.5),kibo.radius*.5+.31)
+}
+for(const {id,mouth} of decks)portsByRoom[id]=new Sphere(mouth,deckOpening+.05)
 // Bound the actual inner glass, including the reflective area inside
 // each deep bore. The dome axis is vertical, so the projected world-up
 // in through() is parallel to each side window's height.
@@ -119,7 +124,7 @@ export class Sightlines {
   }
   readonly visible=new Set<RoomId>()
   private areas=new Map<RoomId,Bounds>()
-  private aperture?:Bounds & {id:WindowRoom}
+  private aperture?:Bounds & {id:WindowRoom;mixed?:boolean}
   private walk(room:Room,previous:Room|undefined,area:Bounds,entrance?:Bounds){
     this.visible.add(room.id)
     this.areas.set(room.id,area)
@@ -183,12 +188,17 @@ export class Sightlines {
     if(!b)return
     const a=this.aperture
     if(!a){this.aperture={id,...b};return}
+    if(a.id!==id)a.mixed=true
     a.left=Math.min(a.left,b.left)
     a.right=Math.max(a.right,b.right)
     a.bottom=Math.min(a.bottom,b.bottom)
     a.top=Math.max(a.top,b.top)
   }
   get window(){return this.aperture?.id}
+  get singlePort(){
+    const a=this.aperture
+    return a&&!a.mixed?portsByRoom[a.id]:undefined
+  }
   get windowFraction(){
     const a=this.aperture
     return a?Math.min(1,(a.right-a.left)*(a.top-a.bottom)*.25):0

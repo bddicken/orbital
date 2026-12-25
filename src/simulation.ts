@@ -1073,7 +1073,8 @@ export class Simulation {
       const cuts=view==='cupola'||view==='poisk'?clear:view==='kibo'?cutKibo:view==='nauka'?cutNauka:cutDeck
       oblique=!!cuts.length&&this.windowClip.clip(camera,cuts[0])
       renderer.clippingPlanes=oblique?clear:cuts
-      exterior.window(renderer,camera,stream&&!this.pilot.traveling&&interior.ready(view))
+      const port=!this.capture&&!this.pilot.tracking&&area<.08?interior.sightlines.singlePort:undefined
+      exterior.window(renderer,camera,stream&&!this.pilot.traveling&&interior.ready(view),port)
     }finally{
       if(oblique)this.windowClip.restore(camera)
       renderer.clippingPlanes=planes

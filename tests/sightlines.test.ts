@@ -239,6 +239,8 @@ test('window presets keep their exterior view with a bounded scissor in portrait
       camera.updateProjectionMatrix()
       sight.update(room,camera)
       assert.equal(sight.window,room.id,preset.name)
+      const small=room.id==='kibo'||!!deckWindows[room.id]
+      assert.equal(!!sight.singlePort,small,preset.name)
       const area=sight.windowRect(w,h,rect)
       assert.ok(area>0&&area<=1,preset.name)
       assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.z<=w&&rect.y+rect.w<=h)
