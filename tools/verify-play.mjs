@@ -101,9 +101,12 @@ for(const target of targets){
     await body('orbit')
     phase='graphics'
     const presets=page.locator('#hud [data-quality]')
-    assert.deepEqual(await presets.evaluateAll(buttons=>buttons.map(b=>[
+    const shown=await presets.evaluateAll(buttons=>buttons.map(b=>[
       b.getAttribute('aria-label'),b.textContent.trim(),b.querySelectorAll('svg rect').length,
-    ])),[['Low graphics','',4],['Medium graphics','',9],['High graphics','',16]])
+    ]))
+    // Ultra is offered only where the device can draw it.
+    assert.deepEqual(shown.slice(0,3),[['Low graphics','',4],['Medium graphics','',9],['High graphics','',16]])
+    assert.deepEqual(shown.slice(3),shown.length>3?[['Ultra graphics','',25]]:[])
     assert.equal(await page.locator('[data-quality][aria-pressed=true]').getAttribute('data-quality'),touch?'fast':'auto')
     const graphics=async id=>{
       await click('#hud [data-quality="'+id+'"]')
