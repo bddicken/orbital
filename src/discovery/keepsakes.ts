@@ -4,6 +4,7 @@ import {
 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import type {PropPart} from '../render/cabin-region'
 import {KeepsakeLight} from '../render/keepsake-light'
 import {WaterBall} from '../render/water-ball'
 import type {Interior} from '../station/interior'
@@ -42,7 +43,7 @@ export class Keepsake {
   readonly home=new Vector3()
   readonly rest=new Quaternion()
   readonly state:Record<string,number>={}
-  private targets:{frame:Object3D;box:Box3}[]=[]
+  readonly targets:PropPart[]=[]
   readonly pieces:{model:Object3D;square:string;from:Vector3;to:Vector3;t:number;taken?:boolean}[]=[]
   light?:KeepsakeLight
   water?:WaterBall
@@ -317,6 +318,7 @@ const loose=new Set(['int-ball','brick-station','little-earth','water-ball','gui
 
 /** Loads each prop near its room, animates it and keeps it lit. */
 export class Keepsakes {
+  readonly drifting:PropPart[]=[]
   readonly all=eggs.map(egg=>new Keepsake(egg))
   private loading=new Map<Keepsake,Promise<void>>()
   private failed=new Map<Keepsake,number>()
@@ -481,15 +483,19 @@ export class Keepsakes {
    * the reduced rate of the other moving equipment. */
   motion(camera:PerspectiveCamera,now:number):'lively'|'drifting'|undefined{
     frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    this.drifting.length=0
     let result:'drifting'|undefined
     for(const k of this.all){
       if(!k.room||!k.ready||!k.root.visible||!this.interior.cabins.get(k.room)?.visible)continue
       const lively=now<k.livelyUntil
-      if(!lively&&(result||still.has(k.egg.id)||!calm&&k.egg.id!=='int-ball'))continue
+      if(!lively&&(still.has(k.egg.id)||!calm&&k.egg.id!=='int-ball'))continue
       k.world(bubble.center)
       bubble.radius=k.radius+.05
-      if(!frustum.intersectsSphere(bubble))continue
+      // A cabin beyond a hatch can be visible while its walls hide
+      // a floating object well outside the opening.
+      if(!this.interior.sightlines.section(k.room,frustum).intersectsSphere(bubble))continue
       if(lively)return 'lively'
+      for(const part of k.targets)this.drifting.push(part)
       result='drifting'
     }
     return result
