@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {
-  Box3,BoxGeometry,Group,Matrix4,Mesh,MeshStandardMaterial,Vector3,
+  Box3,BoxGeometry,BufferGeometry,Float32BufferAttribute,Group,Matrix4,Mesh,MeshStandardMaterial,Vector3,
 } from 'three'
 import {cabinSections} from '../src/render/cabin-sections'
 import {chamberView} from '../src/station/chamber-view'
@@ -49,6 +49,33 @@ test('a chamber lens sees the physical rails, omits distant geometry and release
   assert.ok(panel.geometry.attributes.position)
   assert.equal(view.parent,null)
   assert.equal(view.children.length,0)
+})
+
+test('a chamber keeps faces that cross or touch its bounds, even without an interior vertex',()=>{
+  const room=new Group(),geometry=new BufferGeometry()
+  const positions:number[]=[],indices:number[]=[],kept:number[]=[]
+  for(let axis=0;axis<3;axis++)for(const sign of [-1,1]){
+    const first=positions.length/3
+    for(const [x,y] of [[2,0],[2,.5],[2,-.5],[-2,0],[1,0],[0,0]]){
+      const p=new Vector3()
+      p.setComponent(axis,sign*x)
+      p.setComponent((axis+1)%3,y)
+      positions.push(...p.toArray())
+    }
+    // Outside, straddling the box, touching the plane, one point inside.
+    indices.push(first,first+1,first+2)
+    for(const j of [3,4,5]){
+      indices.push(first+1,first+2,first+j)
+      kept.push(first+1,first+2,first+j)
+    }
+  }
+  geometry.setAttribute('position',new Float32BufferAttribute(positions,3))
+  geometry.setIndex(indices)
+  room.add(new Mesh(geometry,new MeshStandardMaterial()))
+  const bounds=new Box3(new Vector3(-1,-1,-1),new Vector3(1,1,1))
+  const view=chamberView(room,new Matrix4(),bounds)
+  assert.equal(view.children.length,1)
+  assert.deepEqual(Array.from((view.children[0] as Mesh).geometry.index!.array),kept)
 })
 
 test('a feed copies one full mesh per part independently of the pilot’s draw ranges',()=>{
