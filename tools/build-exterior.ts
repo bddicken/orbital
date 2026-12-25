@@ -5,6 +5,7 @@ import {MeshoptEncoder} from 'meshoptimizer'
 import {execFileSync} from 'node:child_process'
 import fs from 'node:fs'
 import {Build} from './interior/mesh'
+import {Fixture} from './worksites/machine'
 import {saveExteriorLabels} from './exterior/graphics'
 import {crewBarrel,thermalCover} from './exterior/quest'
 import {effector,footPlate} from './exterior/lee'
@@ -25,8 +26,12 @@ function add(name:string,build:(b:Build)=>void){
   build(b)
   objects.set(name,b)
 }
-add('Crew lock',crewBarrel)
-add('Thermal cover',thermalCover)
+const crew=new Fixture(0)
+crewBarrel(crew)
+objects.set('Crew lock',crew)
+const cover=new Fixture(0)
+thermalCover(cover)
+objects.set('Thermal cover',cover)
 const rails=new Map<string,number[][]>()
 for(const [i,joint] of armature.entries()){
   const spans:number[][]=[]
@@ -40,6 +45,7 @@ for(const [i,joint] of armature.entries()){
 add('Boot plate',footPlate)
 await MeshoptEncoder.ready
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
+const output=process.argv.includes('--stage')?'.work':'public/models'
 async function exportModel(objects:Map<string,Build>,name:string) {
 const doc=new Document()
 const scene=doc.createScene('EVA hardware')
@@ -50,7 +56,8 @@ fs.mkdirSync('public/models',{recursive:true})
 const stream=fs.openSync(prefix+'.bin','w')
 for(const [name,b] of objects){
   const mesh=doc.createMesh(name)
-  scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({part:name,spans:rails.get(name)}))
+  const fittings=b instanceof Fixture&&b.seats.length?b.seats:undefined
+  scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({part:name,spans:rails.get(name),fittings}))
   let count=0
   for(const [key,data] of b.batches){
     const attr=(type:'VEC2'|'VEC3',values:number[])=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(new Float32Array(values))
@@ -95,22 +102,26 @@ if(!process.argv.includes('--fast')){
   if(k!==data.length)throw Error('Exterior AO count mismatch')
 }
 await doc.transform(prune({keepAttributes:true}),meshopt({encoder:MeshoptEncoder,level:'medium',quantizePosition:16,quantizeTexcoord:16,quantizeNormal:10,quantizeColor:8}))
-await io.write('public/models/'+name+'.glb',doc)
+await io.write(output+'/'+name+'.glb',doc)
 }
 
+if(process.argv.includes('--hardware-only')){
+  await exportModel(objects,'hardware')
+  process.exit(0)
+}
 const dome=cupolaExterior()
 const suit=new Build()
 rider(suit)
 if(process.argv.includes('--tether-only')){
   await exportModel(tetherParts(),'tether')
-  await saveExteriorLabels()
+  await saveExteriorLabels(output)
   process.exit(0)
 }
 if(!['--suit-only','--truss-only','--cooling-only','--service-only'].some(flag=>process.argv.includes(flag))){
   await exportModel(dome,'cupola')
 }
 if(process.argv.includes('--cupola-only')){
-  await saveExteriorLabels()
+  await saveExteriorLabels(output)
   process.exit(0)
 }
 if(!['--suit-only','--truss-only','--cooling-only'].some(flag=>process.argv.includes(flag)))
@@ -129,6 +140,6 @@ if(!process.argv.includes('--suit-only')){
 }
 if(process.argv.includes('--truss-only'))process.exit(0)
 await exportModel(tetherParts(),'tether')
-await saveExteriorLabels()
+await saveExteriorLabels(output)
 if(!process.argv.includes('--suit-only'))await exportModel(objects,'hardware')
 await exportModel(new Map([['Lower torso assembly',suit]]),'rider')

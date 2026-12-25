@@ -1,23 +1,35 @@
 import {Ray,Triangle,Vector3} from 'three'
 import {components} from '../islands.mjs'
 
-// Keep the original artwork, UVs and tessellation. Some of the labels
-// touch the skin after position quantization. The two on Tranquility's
-// end cone are nearly 17 mm inside it even in the uncompressed assembly.
+// Matching reference components, before the material batches are merged.
+// A decal can straddle a facet break, so move individual vertices rather
+// than pushing the whole label out from a single plane.
+const placards=new Map([
+  // element, material, island count, supporting shell and decal islands
+  [19,['Columbus',20,19,[8,9,10,11,12]]],
+  [240,['JEM_PM',11,1,[2,3]]],
+  [316,['Node 2_3',15,14,[0,1,2,3,4]]],
+  [319,['Node 2_3',14,13,[0,1,2,3]]],
+  [348,['PMM',11,2,[0,1]]],
+  [571,['Zarya',109,38,[0,1,3,4,5,9,10,11,12]]],
+])
+
 export function fitPlacards(prim,id){
-  if((id!==316&&id!==319)||prim.getMaterial()?.getName()!=='Node 2_3')return
+  const layout=placards.get(id)
+  if(!layout||prim.getMaterial()?.getName()!==layout[0])return
+  const [,count,base,labels]=layout
   const pos=prim.getAttribute('POSITION').getArray()
   const parts=Array.from(components(prim))
-  const count=id===316?5:4
-  const shell=parts.at(-1).vertices
-  if(parts.length!==count+10||shell.length!==2007*3)throw Error('Unexpected node shell '+id)
+  if(parts.length!==count)throw Error('Unexpected placard assembly '+id)
+  const shell=parts[base].vertices
   const vertex=i=>new Vector3().fromArray(pos,3*i)
   const hull=[]
   for(let i=0;i<shell.length;i+=3){
     hull.push(new Triangle(vertex(shell[i]),vertex(shell[i+1]),vertex(shell[i+2])))
   }
   const ray=new Ray(),hit=new Vector3(),normal=new Vector3()
-  for(const {vertices} of parts.slice(0,count)){
+  for(const index of labels){
+    const {vertices}=parts[index]
     // Use a common projection direction across UV seams. Follow the
     // actual triangular panels, including the breaks in the taper.
     normal.setScalar(0)

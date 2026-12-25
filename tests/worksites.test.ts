@@ -82,6 +82,27 @@ test('all three banks on the laboratory and the eight forward covers accept cont
   }
 })
 
+test('the Destiny line has two seated elbows and five clamps with the original contact ID',async()=>{
+  const {hull}=await worksites
+  // Probe the back of each foot in the compressed mesh. The small
+  // overlap lets the foot meet the host plate even after quantization.
+  for(const [x,y,z,i,j,k,depth] of [
+    [-3.492,-2.24543,-1.205,0,-1,0,.0025],
+    [-1.115,-6.75765,1.115,.0002,-.8606,.5094,.0025],
+    [-2.72029,-2.16293,-.36,-.6947,-.7193,.0006,.002],
+    [-2.72174,-2.16155,.373,-.6946,-.7194,-.0008,.002],
+    [-2.91293,-3.15353,1.43876,0,.7414,.671,.002],
+    [-1.753,-4.5129,2.31476,0,0,1,.002],
+    [-1.58386,-6.74004,1.14491,.0002,-.8606,.5094,.002],
+  ]){
+    const normal=new Vector3(i,j,k).normalize()
+    const center=new Vector3(x,y,z)
+    const hit=hull.contact(center.clone().addScaledVector(normal,-.012),normal,.015,.0001)
+    assert.equal(hit?.element,545,'mount at '+center.toArray())
+    assert.ok(hit!.point.distanceTo(center.addScaledVector(normal,-depth))<.00022)
+  }
+})
+
 test('S0 panel shells, pin rims and the bottoms of the four bores are real contact surfaces',async()=>{
   const {hull}=await worksites
   const axis=new Vector3(.630107,-.776508,0).normalize(),up=new Vector3(-axis.y,axis.x,0)

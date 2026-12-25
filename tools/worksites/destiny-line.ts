@@ -19,38 +19,59 @@ function route(){
     points[i].x+=.082*w
     points[i].z+=.137*w
   }
-  // Across and above the inclined Z1 panel, then along its length.
-  // Duck under both grip bars, around their feet and over the two ribs.
+  // Follow the back of the Z1 tray between the two ribs. Coordinates
+  // are across, height and length relative to the inclined panel.
   const z1:XYZ[]=[
-    [-.017,-.15,-1.099],[.03,-.099,-1.05],[.06,-.101,-1.026],[.073,-.115,-.985],
-    [.084,-.12,-.951],[.086,-.12,-.9],[.086,-.12,-.833],[.095,-.115,-.744],
-    [.121,-.09,-.677],[.141,-.039,-.63],[.154,-.001,-.579],[.17,.001,-.532],
-    [.174,.002,-.36],[.17,.001,-.17],[.17,.001,.012],[.17,.001,.193],
-    [.17,.001,.373],[.167,.003,.491],[.168,.005,.545],[.149,-.02,.592],
-    [.122,-.084,.651],[.047,-.124,.694],[-.081,-.122,.773],[-.082,-.12,.867],
-    [-.01,-.114,.925],[.133,-.119,.971],
+    [-.027,-.191,-1.11],
+    [.018,-.223,-1.078],[.04,-.244,-1.042],[.068,-.25,-.985],
+    [.092,-.249,-.951],[.113,-.243,-.9],[.136,-.238,-.833],
+    [.155,-.238,-.744],[.17,-.238,-.677],[.18,-.238,-.63],[.19,-.238,-.579],
+    [.201,-.238,-.532],[.214,-.238,-.36],[.219,-.238,-.17],[.22,-.238,.012],[.219,-.238,.193],
+    [.212,-.241,.373],[.208,-.245,.491],[.206,-.249,.545],[.204,-.252,.592],
+    [.203,-.254,.651],[.202,-.256,.694],[.203,-.256,.773],[.208,-.25,.867],
+    [.221,-.238,.944],[.251,-.226,1.001],[.317,-.221,1.048],
   ]
   z1.forEach(([s,h,z],i)=>points[i+25].set(-2.74+(s+h)*Math.SQRT1_2,-1.88+(h-s)*Math.SQRT1_2,z))
-  // Clear the Unity handholds, then follow the lab cylinder inboard of
-  // its EVA rails. The first section lies over a raised blanket.
-  for(let i=51;i<=76;i++)points[i].x+=.102*smooth(i,50,53)*(1-smooth(i,67,76))
-  for(let i=78;i<128;i++){
+  // Pass between the pairs of handholds, then cross to Destiny. Use
+  // axial position, radius and angle around their shared centreline.
+  const bridge:XYZ[]=[
+    [-2.795,2.672,25],[-2.846,2.494,29],[-2.894,2.37,33],[-2.918,2.316,37],
+    [-2.921,2.316,41],[-2.921,2.336,44],[-2.916,2.362,46.5],[-2.893,2.398,48],
+    [-2.846,2.44,49],[-2.772,2.476,49.65],[-2.676,2.50,50],[-2.573,2.51,50],
+    [-2.45,2.51,50],[-2.32,2.51,50],[-2.19,2.51,50],[-2.06,2.51,50],
+    [-1.944,2.51,50],[-1.84,2.51,50.3],[-1.732,2.51,50.9],[-1.645,2.51,52],
+    [-1.578,2.506,53.8],[-1.55,2.498,55.9],[-1.55,2.49,58.6],[-1.565,2.481,61.1],
+    [-1.586,2.469,63.5],[-1.610,2.457,65.7],[-1.639,2.445,67.8],[-1.664,2.436,69.3],
+    [-1.681,2.434,70.4],[-1.689,2.432,71.13],[-1.694,2.432,71.82],
+  ]
+  bridge.forEach(([x,r,angle],i)=>{
+    const a=MathUtils.degToRad(angle)
+    points[52+i].set(x,-4.85+r*Math.cos(a),r*Math.sin(a))
+  })
+  // Follow the raised blanket, dropping back down to the shield at
+  // the last bend. Leave room to push away from the two lab grips.
+  for(let i=83;i<points.length;i++){
     const p=points[i],w=smooth(i,78,86)*(1-smooth(i,114,128))
     const radius=2.445-.099*smooth(i,85,94)-.088*smooth(i,97,105)
     const scale=1+(radius/Math.hypot(p.y+4.85,p.z)-1)*w
-    p.x+=(-1.753+.073*smooth(i,100,108)-p.x)*w
-    p.y=-4.85+(p.y+4.85)*scale
-    p.z*=scale
+    const end=smooth(i,109,128)
+    p.x+=(-1.753+.073*smooth(i,100,108)-p.x)*w-.368*end
+    p.y=-4.85+(p.y+4.85)*scale+.1325*end
+    p.z=p.z*scale+.267*end
   }
-  // Relax the tight turns at the new termination. Keep the barrel,
-  // clamp stations and approach to the first grip fixed.
+  // Relax the tight bends at the splice points before seating the
+  // five clamps. Both ends stay pinned to the elbows.
   points.unshift(V([-3.448,-2.314,-1.253]),V([-3.354,-2.313,-1.317]),
     V([-3.312,-2.302,-1.382]),V([-3.258,-2.31,-1.419]))
-  for(let pass=0;pass<18;pass++){
-    const end=pass<3?33:27
-    const before=points.slice(0,end+2).map(p=>p.clone())
-    for(let i=1;i<=end;i++)points[i].lerp(before[i-1].add(before[i+1]).multiplyScalar(.5),.5)
+  const relax=(start:number,end:number,passes:number)=>{
+    for(let pass=0;pass<passes;pass++){
+      const before=points.slice(start-1,end+2).map(p=>p.clone())
+      for(let j=0;j<=end-start;j++)points[start+j].lerp(before[j].add(before[j+2]).multiplyScalar(.5),.5)
+    }
   }
+  relax(1,33,3)
+  relax(1,27,15)
+  relax(51,62,4)
   const path=new CatmullRomCurve3(points)
   const frames=cableSections(path,points.map((_,k)=>k/(points.length-1)))
   return {frames,path,r:line.radius}
@@ -114,16 +135,18 @@ export function labLine(b:Fixture){
   })
   b.loft(rows,(_,j)=>j===0?0xc6c1b3:0xdedcd4,'soft')
   elbow(b,[-3.492,-2.24543,-1.205],V([0,-1,0]),path.points[0])
-  elbow(b,[-.747,-6.88598,.85639],V([0,-.9185,.3953]).normalize(),path.points[path.points.length-1])
+  elbow(b,[-1.115,-6.75765,1.115],V([.0002,-.8606,.5094]).normalize(),path.points[path.points.length-1])
   for(const [i,center,n] of [
-    [42,[-2.57308,-2.04551,-.17],[-.7188,.6952,0]],
+    [41,[-2.72029,-2.16293,-.36],[-.6947,-.7193,.0006]],
+    [45,[-2.72174,-2.16155,.373],[-.6946,-.7194,-.0008]],
+    [60,[-2.91293,-3.15353,1.43876],[0,.7414,.671]],
     [92,[-1.753,-4.5129,2.31476],[0,0,1]],
-    [122,[-1.55925,-6.76017,1.11089],[.0002,-.8606,.5094]],
+    [125,[-1.58386,-6.74004,1.14491],[.0002,-.8606,.5094]],
   ] as [number,XYZ,XYZ][]){
     clamp(b,center,V(n).normalize(),path.points[i],path.getTangent(i/(path.points.length-1)))
   }
   b.detail(()=>{
-    for(const i of [8,22,31,47,55,61,69,77,86,95,106,114,128]){
+    for(const i of [8,22,31,48,55,63,69,77,86,95,106,114,128]){
       const n=path.getTangent(i/(path.points.length-1))
       b.face(path.points[i].toArray(),n,Math.abs(n.x)<.9?X:Z,()=>{
         const w=i===55||i===95?.014:.0045

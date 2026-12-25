@@ -17,10 +17,12 @@ loader.register(parser=>{
 })
 const chunks:Buffer[]=[]
 let faces=0
+const inputs=['station','worksites']
+if(process.argv.includes('--stage-hardware'))inputs.push('hardware')
 const stage=process.argv.includes('--stage')
 const output=stage?'.work/':'public/models/'
 for(const file of ['station','worksites','visitors','hardware']){
-  const prefix=file==='station'||file==='worksites'?output:'public/models/'
+  const prefix=inputs.includes(file)?output:'public/models/'
   const bytes=await readFile(prefix+file+'.glb')
   const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
   scene.updateMatrixWorld(true)

@@ -38,6 +38,25 @@ export class EvaBoom {
     const radial=offset.dot(this.velocity)/Math.max(.001,offset.length())
     return dt*Math.max(.84,acceleration*dt-radial)
   }
+  // A collision correction during an orbit around the suit can reverse
+  // the boom in one frame. Ease into the correction only when both the
+  // new sightline and the sweep from the previous lens are still clear.
+  stabilize(start:Vector3,end:Vector3,eye:Vector3,body:Profile,space:FlightSpace,radius:number,dt:number){
+    step.copy(this.velocity).multiplyScalar(dt)
+    from.subVectors(end,start).sub(step)
+    const limit=42*dt*dt
+    if(from.lengthSq()<=limit*limit)return
+    to.copy(start).add(step).add(from.clampLength(0,limit))
+    const safe=(p:Vector3)=>body.gap(p)>.126&&p.distanceToSquared(eye)>.36**2&&
+      space.free(eye,p,radius*.731)&&space.free(start,p,radius*.6)
+    if(safe(to))end.copy(to)
+    else{
+      for(const w of [.33,.67]){
+        from.lerpVectors(to,end,w)
+        if(safe(from)){end.copy(from);break}
+      }
+    }
+  }
   settle(start:Vector3,end:Vector3,maxSpeed:number,dt:number){
     if(dt>0)this.velocity.subVectors(end,start).divideScalar(dt).clampLength(0,maxSpeed)
   }

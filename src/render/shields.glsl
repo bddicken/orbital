@@ -2,6 +2,10 @@
 // texel per millimetre. The original UV map still indexes the individual
 // modules, fiducial targets and structural hardware outside each shield.
 uniform sampler2D uCodes;
+uniform vec2 uPanelGrid;
+vec2 panelUV(vec2 p){
+  return p*vec2(8.,64.)/uPanelGrid;
+}
 uniform int uModule;
 uniform vec4 uPlate;
 uniform float uBlanket;
@@ -54,7 +58,8 @@ Finish hardware(vec3 baseColor,vec2 uv){
   s.height=(grain.x*.00028+grain.y*.000068+grain.z*.000079)*closeUp;
   s.roughness=(grain.y*.294+.177*grain.r+.148*grain.z)*closeUp;
   s.metal=.062*metal*closeUp;
-  if(uBlanket>.0){
+  #ifdef INSULATED
+  {
     #ifdef ADAPTER_COVERS
     // Slack insulation between restraints, without a tiled square hem.
     vec3 p=vHardware*vec3(.923,1.131,.816)+.23*vHardware.zxy;
@@ -72,11 +77,18 @@ Finish hardware(vec3 baseColor,vec2 uv){
     return s;
     #endif
   }
+  #endif
   #ifdef USE_MAP
-  #ifdef NODE_SHIELDS
+  #ifdef LOGISTICS
+  logistics(s,uv,brushed,range);
+  return s;
+  #elif defined(PRESSURE_PLATES)
+  leonardo(s,uv,brushed,range);
+  return s;
+  #elif defined(NODE_SHIELDS)
   nodePanels(s,uv,brushed,range);
   return s;
-  #else
+  #elif defined(MODULE_SHIELD)
   vec2 tile=(uv-uPlate.xy)*uPlate.zw,offset=vec2(0.);
   vec2 size=vec2(1.13,1.364);
   vec2 letters=vec2(0.);
@@ -143,7 +155,7 @@ Finish hardware(vec3 baseColor,vec2 uv){
   vec2 tag=vec2(f.y-.685,.87-f.x)*size.yx/vec2(.187,.041)+.5;
   if(section==2.)tag=(f-vec2(.381,.865))*size/vec2(.187,.041)+.5;
   vec2 st=(clamp(letters,vec2(0.),vec2(7.,47.))+clamp(tag,.009,.991))/vec2(8.,64.);
-  vec3 code=textureGrad(uCodes,st,dFdx(tag)/vec2(8.,64.),dFdy(tag)/vec2(8.,64.)).rgb;
+  vec3 code=textureGrad(uCodes,panelUV(st),dFdx(tag)/uPanelGrid,dFdy(tag)/uPanelGrid).rgb;
   float printArea=insideLabel(tag);
   cover=mix(cover,code,printArea);
   metallic*=1.-.79*printArea;

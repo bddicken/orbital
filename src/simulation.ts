@@ -2,6 +2,7 @@ import {ACESFilmicToneMapping,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vec
 import {Orbit,FlightTime,type OrbitFrame} from './orbit'
 import {startUpdates} from './data'
 import {Space} from './render/space'
+import {orbitNear} from './render/orbit-depth'
 import {SunGlare} from './render/sun-glare'
 import {Optics} from './render/optics'
 import {FramePacing} from './render/frame-pacing'
@@ -764,10 +765,7 @@ export class Simulation {
     if(mode==='orbit'){
       this.project(40,1,camera.near)
       this.overview.tick(camera,controls,frame,dt,this.snap)
-      // Keep the near plane outside a 70 m sphere enclosing every
-      // wing tip when pulling away. Millimetre-thick detail needs the
-      // additional depth precision in a full-station view.
-      this.project(camera.fov,camera.zoom,clamp((camera.position.length()-70)*.25,.088,12))
+      this.project(camera.fov,camera.zoom,orbitNear(camera,pilot.hull,exterior.meshes.length))
     }else{
       const watch=pilot.tracking
       if(inside&&this.interior.mechanisms.update(pilot.room.id,dt,pilot.position,pilot.fixtures.get(pilot.room.id)))

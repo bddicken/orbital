@@ -194,15 +194,19 @@ export class Hull {
     }
     return false
   }
-  near(point:Vector3,max:number) {
+  near(point:Vector3,max:number,reuse?:Vector3,skipRail=false) {
     let closest:Vector3|undefined
     for(const s of this.surfaces){
       if(s.bounds.distanceToPoint(point)>max)continue
+      // A hand gripping a bar needs the panel behind it. The rail has
+      // a separate contact profile and decals have no physical depth.
+      const {material}=s.mesh
+      if(skipRail&&!Array.isArray(material)&&(material.name==='EVA handrail'||material.name==='Lettering_1'))continue
       p.copy(point).applyMatrix4(s.inverse)
       if(s.mesh.geometry.boundingBox!.distanceToPoint(p)>max/s.scale)continue
       const contact=s.tree.closestPointToPoint(p,hit,0,max/s.scale)
       if(contact&&contact.distance*s.scale<max){
-        closest=contact.point.clone().applyMatrix4(s.mesh.matrixWorld)
+        closest=(closest??reuse??new Vector3()).copy(contact.point).applyMatrix4(s.mesh.matrixWorld)
         max=contact.distance*s.scale
       }
     }

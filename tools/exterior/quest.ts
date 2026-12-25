@@ -1,9 +1,12 @@
-import {Build,V,Y,Z,TAU,outline,palette as p,type XYZ} from '../interior/mesh'
-import {questOrigin,cutDepth} from '../../src/station/quest'
+import {BufferGeometry,Float32BufferAttribute,MathUtils,Matrix4,Shape,ShapeGeometry,Vector2} from 'three'
+import type {Fixture} from '../worksites/machine'
+import {Build,V,Y,Z,outline,palette as p,type XYZ} from '../interior/mesh'
+import {blanketPivot,questOrigin,cutDepth} from '../../src/station/quest'
 import {label} from './graphics'
+import {bearing,lockRails} from './lock-rails.mjs'
 
 const barrel=.901
-const seam=0x888986,steel=0xbcc0c2
+const steel=0xbcc0c2
 const circle=(r:number,z:number)=>outline(r,r,z,1,112)
 const D=(r:number,z:number)=>circle(r,z).map(([x,y])=>[x,Math.min(y,r-cutDepth),z] as XYZ)
 const up=V([0,0,1])
@@ -11,95 +14,234 @@ const first=-.662,last=1.17
 const radial=(a:number,t:number,r=barrel):XYZ=>[Math.sin(a)*r,t,Math.cos(a)*r]
 const corner=Math.PI/3
 
-function endPlate(b:Build){
-  b.disc([0,0,0],barrel,.027,0xb8babc,'metal',96)
-  b.hoop([0,0,.024],.864,.021,steel,'metal',96)
-  b.hoop([0,0,.031],.835,.008,p.gray,'rubber',96)
-  b.hoop([0,0,.038],.817,.014,0xdcdcd8,'metal',96)
-  for(let i=0;i<4;i++)b.at([0,0,0],()=>{
-    const sector=(r:number,k:number,z:number):XYZ[]=>{
-      const start=Math.asin(k/r)
-      const outer=Array.from({length:25},(_,j):XYZ=>{
-        const a=start+j*(Math.PI/2-2*start)/24
-        return [Math.cos(a)*r,Math.sin(a)*r,z]
-      })
-      const inner=Array.from({length:8},(_,j):XYZ=>{
-        const a=Math.PI/2-j*Math.PI/14
-        return [k+.088*Math.cos(a),k+.088*Math.sin(a),z]
-      })
-      return [...outer,...inner]
+// Plan view of the four pressed shields in KSC-01pp0956. The rail
+// centre lines run along the two edges of each quadrant. Round the
+// corners with arcs tangent to both the straight edge and the rim.
+function quadrant(outer:number,inner:number,gap:number,r:number,z:number){
+  const points:XYZ[]=[]
+  const arc=(x:number,y:number,radius:number,a:number,b:number,n:number,start=1)=>{
+    for(let i=start;i<=n;i++){
+      const t=a+(b-a)*i/n
+      points.push([x+radius*Math.cos(t),y+radius*Math.sin(t),z])
     }
-    const profiles=[[.827,.035,.025],[.823,.039,.055],[.804,.047,.065],[.747,.101,.065],
-      [.738,.112,.074],[.724,.127,.077],[.711,.141,.062],[.703,.149,.058],[.469,.217,.058],[.443,.225,.058]]
-    for(let j=1;j<profiles.length;j++){
-      const ring=(a:number[])=>sector(a[0],a[1],a[2])
-      b.strip(ring(profiles[j-1]),ring(profiles[j]),j===1?0x999989:j===4?0xe4dfd1:0xc8c9c6,'paint')
-    }
-    const edge=sector(.443,.225,.058)
-    for(let j=0;j<edge.length;j++)b.quad(edge[j],edge[(j+1)%edge.length],[.267,.267,.058],[.267,.267,.058],0xc8c9c6)
-    b.box([.412,0,.046],[.638,.058,.044],0x87744d,'metal')
-    for(const x of [.146,.729]){
-      b.box([x,0,.074],[.067,.05,.049],0xb79353,'metal',.006)
-      b.disc([x,0,.102],.009,.008,p.bolt,'metal',8)
-    }
-    for(let j=0;j<14;j++){
-      const a=(j+.5)*Math.PI/28
-      b.disc([.85*Math.cos(a),.85*Math.sin(a),.047],.0063,.009,p.bolt,'metal',6)
-    }
-    b.at([.729,.222,.076],()=>b.decal([0,0,.001],.134,.028,label('A/L • '+(i+1))),[0,0,1.879])
-  },[0,0,Math.PI/4+TAU*i/4])
-  b.disc([0,0,.083],.13,.063,p.alum,'metal',32)
-  b.disc([0,0,.12],.108,.027,p.white,'paint',32)
-  for(let i=0;i<8;i++)b.disc([.104*Math.cos(i*TAU/8),.104*Math.sin(i*TAU/8),.14],.009,.021,p.bolt,'metal',6)
+  }
+  const y=gap+r,h=Math.PI/2
+  const a=Math.asin(y/(outer-r)),b=Math.asin(y/(inner+r))
+  const x=(outer-r)*Math.cos(a),u=(inner+r)*Math.cos(b)
+  arc(x,y,r,-h,a,6,0)
+  arc(0,0,outer,a,h-a,36)
+  arc(y,x,r,h-a,2*h,6)
+  arc(y,u,r,2*h,3*h-b,5,0)
+  arc(0,0,inner,h-b,b,12)
+  arc(u,y,r,2*h+b,3*h,5)
+  return points
 }
 
-function panel(b:Build,i:number,j:number,y0:number,y1:number){
-  const a0=corner+i*Math.PI/6
-  const a1=a0+Math.PI/6
-  const curve=(a:number,y:number,z=0)=>radial(a,y,barrel+z)
-  const x=(t:number)=>a0+(a1-a0)*t
-  const y=(t:number)=>y0+(y1-y0)*t
-  const shell=(a0:number,a1:number,y0:number,y1:number,z:number,r:number,c:number,n=9)=>{
-    for(let k=0;k<n;k++){
-      const a=x(a0+(a1-a0)*k/n),d=x(a0+(a1-a0)*(k+1)/n)
-      b.quad(curve(a,y(y0),z),curve(d,y(y0),z),curve(d,y(y1),r),curve(a,y(y1),r),c,'metal')
-    }
+function shield(b:Fixture,index:number){
+  // Trace the gasket, folded perimeter and the shallow pressed recess
+  // as one surface. Triangulate the curved centre without a fan across
+  // the inner radius, where the plate is concave.
+  const skin=index%2?0xcececa:0xcbccca
+  const contours:[number,number,number,number,number,number][]=[
+    [.812,.201,.066,.017,-.028,0x66676a],
+    [.812,.201,.066,.017,-.021,0x818283],
+    [.808,.205,.070,.016,-.019,0xb8b8b2],
+    [.804,.209,.074,.015,-.013,0xd7d7d2],
+    [.797,.216,.081,.014,-.011,skin],
+    [.722,.285,.137,.015,-.011,0xdcdcd4],
+    [.716,.291,.143,.014,-.008,0x9b9b98],
+    [.711,.296,.148,.014,-.008,0xbebebb],
+    [.692,.315,.167,.015,-.021,0xa3a4a4],
+    [.688,.319,.171,.015,-.022,skin],
+  ]
+  let edge:XYZ[]=[]
+  for(const [a,d,w,r,z,c] of contours){
+    const next=quadrant(a,d,w,r,z)
+    if(edge.length)b.strip(edge,next,c)
+    edge=next
   }
-  shell(0,1,0,1,-.004,-.004,0x716d63)
-  shell(.013,.987,.01,.99,0,0,0xbdbfbe)
-  shell(.062,.938,.059,.084,0,.008,0xd1d0ca)
-  shell(.062,.938,.916,.942,.008,0,0xd1d0ca)
-  shell(.062,.938,.084,.916,.008,.008,(i+j)%3===0?0xc6c6c3:0xc3c4c4)
-  for(const s of [.064,.936]){
-    const z=s>.5?1:-1
-    for(let k=0;k<2;k++){
-      const a=x(s),d=x(s-z*.026)
-      const t=k===0?.059:.51,f=k===0?.51:.941
-      b.quad(curve(a,y(t),0),curve(d,y(t),.008),curve(d,y(f),.008),curve(a,y(f),0),0xbdbcb9,'metal')
-    }
+  const outline=new Shape(edge.map(([x,y])=>new Vector2(x,y)))
+  b.piece(new ShapeGeometry(outline),new Matrix4().makeTranslation(0,0,edge[0][2]),skin)
+  const angle=Math.PI*.329
+  b.at([.761*Math.cos(angle),.761*Math.sin(angle),-.011],()=>{
+    b.box([0,0,.0006],[.157,.037,.0016],0xaba79e,'paint')
+    b.decal([0,0,.0021],.151,.033,label('A/L • '+(index+1)))
+  },[0,0,angle-Math.PI/2])
+  for(const a of [.147,Math.PI/4,Math.PI/2-.147]){
+    b.bolt(.789*Math.cos(a),.789*Math.sin(a),-.011,.0044)
   }
-  for(const s of [.036,.964])for(const t of [.036,.964]){
-    const a=x(s)
-    b.rod(curve(a,y(t),-.001),curve(a,y(t),.004),.0053,p.bolt,'metal',6)
+  for(const a of [.403,Math.PI/2-.403])b.bolt(.238*Math.cos(a),.238*Math.sin(a),-.011,.0044)
+}
+
+function endPlate(b:Fixture){
+  // The four radial handholds and all eight flared feet belong to the
+  // station GLB. The feet land 20.84 mm behind the end of the barrel.
+  // A fan would interpolate the occlusion at the bolt and outer rim
+  // all the way across the open channels between the four shields.
+  const backing:[number,number][]=[[0,-.05],[.896,-.05],[.896,-.0265]]
+  for(const r of [.873,.84,.811,.787,.73,.635,.54,.445,.35,.255,.199,.161,.131,.102,0])
+    backing.push([r,-.0265])
+  b.turn([0,0,0],backing,0xbcbebd,144,'paint')
+  b.turn([0,0,0],[[.886,-.042],[.905,-.042],[.91,-.037],[.91,-.014],[.907,-.012],
+    [.907,.002],[.903,.006],[.889,.007],[.886,.004],[.886,-.004],[.885,-.014],
+    [.871,-.014],[.867,-.019],[.856,-.021],[.854,-.027]],0xc7c9c7,160)
+  b.turn([0,0,0],[[.886,.003],[.888,.004],[.888,.007],[.886,.007]],0x656260,160,'rubber')
+  b.turn([0,0,0],[[.107,-.029],[.107,-.020],[.104,-.017],[.087,-.017],
+    [.086,-.015],[.071,-.015],[.067,-.012],[.067,-.008],[.064,-.005],
+    [.055,-.005],[.053,-.008],[.049,-.008]],0xb5b5b3,80)
+  b.disc([0,0,-.011],.051,.009,0xdad9d2,'paint',64)
+  b.disc([0,0,-.005],.027,.006,0x999894,'metal',40)
+  b.bolt(0,0,-.002,.011)
+  for(let i=0;i<4;i++){
+    b.at([.002,-.0005,0],()=>{
+      shield(b,i)
+      for(const r of [.15,.816]){
+        b.turn([r,0,0],[[.036,-.027],[.036,-.024],[.034,-.022],[.032,-.022],
+          [.031,-.0207],[0,-.0207]],0x989795,32)
+      }
+    },[0,0,Math.PI/4+i*Math.PI/2])
   }
-  if((i+2*j)%4===1)b.face(curve(x(.5),y(.757),.01),V(curve(x(.5),0)),Y,()=>{
-    b.decal([0,0,.001],.133,.032,label('A/L C'+(j+1)+'–'+(i+1)))
+  for(let i=0;i<16;i++){
+    const a=(i+.5)*Math.PI/8
+    b.bolt(.878*Math.cos(a),.878*Math.sin(a),-.014,.0058)
+  }
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4
+    b.bolt(.08*Math.cos(a),.08*Math.sin(a),-.015,.0066)
+  }
+}
+
+// Use the actual cylindrical normal even where a cutout or seam makes
+// one triangle much narrower than its neighbour. These strips can be
+// open (the centre of a panel) or closed (the skirt around the hatch).
+function skin(b:Build,a:XYZ[],d:XYZ[],color:number,closed=true){
+  const index:number[]=[],normal:number[]=[]
+  const n=a.length
+  for(let i=0;i<(closed?n:n-1);i++){
+    const j=(i+1)%n
+    index.push(i,j,i+n,i+n,j,j+n)
+  }
+  const mesh=new BufferGeometry()
+  const vertices=[...a,...d]
+  for(const [x,,z] of vertices){
+    const r=Math.hypot(x,z)
+    normal.push(x/r,0,z/r)
+  }
+  mesh.setIndex(index)
+  mesh.setAttribute('position',new Float32BufferAttribute(vertices.flat(),3))
+  mesh.setAttribute('normal',new Float32BufferAttribute(normal,3))
+  b.piece(mesh,new Matrix4(),color,'metal')
+}
+
+function panel(b:Fixture,i:number,j:number,y0:number,y1:number){
+  const step=Math.PI/6,mid=corner+(i+.5)*step
+  const w=barrel*step/2,h=(y1-y0)/2
+  const surface=(x:number,y:number,z:number)=>radial(mid+x/barrel,(y0+y1)/2+y,barrel+z)
+  const line=(u:number,y:number,z:number)=>{
+    const row:XYZ[]=[]
+    for(let k=0;k<=12;k++)row.push(surface(u*(k/6-1),y,z))
+    return row
+  }
+  // Follow the turned edge down to the gasket. A single pressed plate
+  // replaces the separate overlapping faces of the stock panel.
+  function perimeter(inset:number,z:number,chamfer:number){
+    const u=w-inset,v=h-inset,k=chamfer
+    return [...line(u-k,-v,z),surface(u,-v+k,z),surface(u,v-k,z),
+      ...line(u-k,v,z).reverse(),surface(-u,v-k,z),surface(-u,-v+k,z)]
+  }
+  const tone=(i+j)%3===0?0xc8c8c6:0xc3c4c4
+  const frame=[
+    perimeter(.0028,-.0093,.005),perimeter(.0028,-.0015,.005),
+    perimeter(.0045,0,.005),perimeter(.031,0,.013),
+    perimeter(.034,.002,.013),perimeter(.038,.002,.013),perimeter(.049,-.006,.009),
+    perimeter(.052,-.0065,0),
+  ]
+  const colors=[0x636464,0xaaa9a7,0xc5c5c0,0xe4e4df,0xc9c9c6,0xa5a6a5,tone]
+  skin(b,line(w,-h,-.009),line(w,h,-.009),0x606160,false)
+  for(let k=0;k<colors.length;k++){
+    const a=frame[k],d=frame[k+1]
+    if(k===2||k===4)skin(b,a,d,colors[k])
+    else b.strip(a,d,colors[k],'metal')
+  }
+  const u=w-.052,v=h-.052
+  skin(b,line(u,-v,-.0065),line(u,v,-.0065),tone,false)
+  for(const x of [w-.018,.018-w])for(const y of [h-.018,.018-h]){
+    b.bolt(...surface(x,y,-.0001),.0066,V(radial(mid+x/barrel,0,1)))
+  }
+  if((i+2*j)%4===1)b.face(surface(0,.51*h,-.0065),V(radial(mid,0)),Y,()=>{
+    // Back the marker with a shallow carrier. A flat decal by itself
+    // would lift more than 2 mm clear of the round surface at the ends.
+    b.box([0,0,0],[.138,.037,.0054],0xaaa79e,'metal',.0015)
+    b.decal([0,0,.0031],.133,.032,label('A/L C'+(j+1)+'–'+(i+1)))
   })
 }
-function threshold(b:Build){
-  const h=barrel*Math.sin(corner)
-  const apron=outline(h,(last-first)/2,0,0,112).map(([x,y])=>[x,y+(last+first)/2,Math.sqrt(barrel*barrel-x*x)] as XYZ)
-  const foot=D(.653,0).map(([x,y])=>[x,y,Math.sqrt(barrel*barrel-x*x)] as XYZ)
-  let prior=apron
-  for(let j=1;j<=10;j++){
-    const row=apron.map(([x,y],n):XYZ=>{
-      const u=x+(foot[n][0]-x)*j/10,v=y+(foot[n][1]-y)*j/10
-      return [u,v,Math.sqrt(barrel*barrel-u*u)]
+
+function mountingPlates(b:Fixture){
+  for(const {angle,start,end,eye} of lockRails){
+    const outward=V(radial(angle,0,1))
+    for(const sign of [1,-1]){
+      const z=sign>0?start:end
+      const y=z+(eye?-.0318:.003)*sign
+      b.face(radial(angle,y,bearing),outward,Y,()=>{
+        if(eye){
+          b.panel([0,0,-.012],[.051,.103,.024],0xacaead,.005,.0015,'metal')
+          for(const s of [-1,1])b.bolt(0,.044*s,0,.0048)
+        }else{
+          b.turn([0,0,0],[[.038,-.024],[.038,-.007],[.035,-.004],[.033,-.004],
+            [.032,-.001],[.031,0],[0,0]],0xb6b7b3,32)
+        }
+      })
+    }
+  }
+}
+// The blanket swings about a single transverse pin. Interleave the
+// hinge leaves on that same axis so the closed and open meshes agree.
+const hy=blanketPivot.z-questOrigin.z,hz=questOrigin.y-blanketPivot.y
+function hinge(b:Fixture,s:number,moving:boolean){
+  const ax=(x:number):XYZ=>[s*x,hy,hz]
+  const ends=[.078,.114,.156,.184,.232,.26,.3,.333]
+  if(!moving){
+    b.axis(ax(.069),ax(.342),length=>{
+      b.turn([0,0,0],[[0,0],[.011,0],[.013,.002],[.013,.007],[.009,.007],
+        [.009,length-.007],[.013,length-.007],[.013,length-.002],[.011,length],[0,length]],p.bolt,32)
     })
-    b.strip(prior,row,0xbfc0bf,'metal')
+  }
+  for(let i=moving?1:0;i<ends.length-1;i+=2){
+    const a=ends[i]+.0008,d=ends[i+1]-.0008,x=s*(a+d)/2,w=d-a-.006
+    b.axis(ax(a),ax(d),t=>{
+      b.turn([0,0,0],[[.0103,0],[.0155,0],[.017,.0015],[.017,t-.0015],
+        [.0155,t],[.0103,t],[.0103,0]],moving?steel:p.alum,32)
+    })
+    if(moving){
+      b.box([x,hy-.045,hz+.031],[w,.092,.014],0xd5d6d0,'metal',.003)
+      b.box([x,hy-.011,hz+.021],[w,.022,.018],steel,'metal',.002)
+      for(const y of [.447,.479]){
+        b.disc([x,y,hz+.0385],.008,.002,0x908d83,'metal',20)
+        b.disc([x,y,hz+.041],.0055,.004,p.alum,'metal',6)
+      }
+    }else{
+      b.box([x,hy+.004,1.002],[w+.009,.031,.064],0xb8bab9,'metal',.0035)
+      b.box([x,hy+.009,1.037],[w,.022,.032],p.alum,'metal',.003)
+      for(const z of [.982,1.01])b.bolt(x,hy+.0195,z,.007,Y)
+    }
+  }
+}
+
+function threshold(b:Fixture){
+  // Unroll the barrel before interpolating toward the D-shaped hole.
+  // Uniform angular spacing keeps the long triangles off the shoulders.
+  const split=.594
+  const apron=outline(corner,(split-first)/2,0,0,112)
+  for(let k=0;k<=28;k++)apron[14+k][0]=corner*(1-k/14)
+  const foot=D(.653,0).map(([x,y])=>[Math.asin(x/barrel),y] as const)
+  let prior:XYZ[]=[]
+  for(let j=0;j<=26;j++){
+    const t=j/26
+    const row=apron.map(([a,y],n)=>radial(a*(1-t)+foot[n][0]*t,(y+(split+first)/2)*(1-t)+foot[n][1]*t))
+    if(j)skin(b,prior,row,0xbfc0bf)
     prior=row
   }
-  b.strip(foot,D(.641,.944),0x9c9c93,'metal')
+  b.loft([prior,D(.641,.944)],0xa5a59d,'metal')
   const sections=[
     [.641,.944,steel],[.637,.957,0xc7c9cc],[.628,.971,0xdedbd0],[.621,.984,0x737778],
     [.619,1.016,0xcbd0d1],[.615,1.032,p.alum],[.606,1.039,0xe6e6df],
@@ -112,41 +254,59 @@ function threshold(b:Build){
   ]
   for(let i=1;i<sections.length;i++){
     const [r0,z0]=sections[i-1],[r,z,c]=sections[i]
-    b.strip(D(r0,z0),D(r,z),c,'metal')
+    b.loft([D(r0,z0),D(r,z)],c,'metal')
   }
   for(const [k,[x,y]] of D(.593,1.041).entries())if(k%2===0){
-    b.disc([x,y,1.039],.009,.005,p.alum,'metal',12)
-    b.disc([x,y,1.043],.0053,.004,0x66564a,'metal',6)
+    b.bolt(x,y,1.039,.0085)
   }
   for(const s of [-1,1]){
-    b.rod([s*.328,.515,1.056],[s*.077,.515,1.056],.016,p.gray,'metal',18)
-    for(const v of [.098,.165,.235,.305]){
-      b.box([s*v,.546,1.019],[.049,.11,.036],p.alum,'metal',.008)
-      b.disc([s*v,.577,1.04],.009,.013,p.bolt,'metal',6)
-    }
+    hinge(b,s,false)
     b.at([s*.671,.185,.897],()=>{
-      b.box([0,0,0],[.095,.114,.059],0x808586,'metal',.008)
-      b.box([0,0,.041],[.081,.077,.038],p.alum,'metal',.006)
-      b.hoop([0,0,.069],.023,.005,p.gray)
+      b.box([0,0,-.076],[.078,.095,.112],0x989b9c,'metal',.008)
+      b.panel([0,0,0],[.095,.114,.059],0x81878b,.011,.002,'metal')
+      b.panel([0,0,.043],[.078,.08,.032],p.alum,.008,.002,'metal')
+      b.corners([0,0,.0295],.071,.094,.005)
+      b.turn([0,0,0],[[.028,.058],[.028,.062],[.026,.064],[.026,.068],
+        [.024,.07],[.018,.07],[.016,.068],[.016,.06],[0,.06]],0x919595,36)
+      b.disc([0,0,.061],.015,.002,0x434442,'rubber',32)
+      b.turn([0,0,0],[[.011,.061],[.011,.066],[.009,.068],[0,.068]],0xb3aa95,6)
+      b.bolt(0,0,.068,.006)
     },[0,s*.641,0])
   }
-  b.decal([0,.746,.91],.196,.052,label('CREW LOCK','#9f3822','#efe2c0'))
-  for(const y of [.644,1.102])for(let k=-6;k<6;k++){
-    const x=corner*k/6
-    b.rod(radial(x,y,.903),radial(x+corner/6,y,.903),.006,0xc6c7c3,'metal',8)
+  // Sample along the circumferential seams. Stray vertices just inside
+  // a band would extend its ambient occlusion in spikes across the shell.
+  const row=(y:number,r=barrel)=>Array.from({length:85},(_,k)=>radial(corner*(k/42-1),y,r))
+  const rows=[split,.629,.635,.644,.654,.663,.678,.69,.704,.71,.74,.787,.811,.83,
+    .852,.89,.938,.99,1.03,1.058,1.08,1.093,1.102,1.111,last-.042]
+  for(let i=1;i<rows.length;i++)skin(b,row(rows[i-1]),row(rows[i]),0xbfc0bf,false)
+  for(const y of [.644,1.102]){
+    const strip=[row(y-.007,.9),row(y-.005,.904),row(y+.005,.904),row(y+.007,.9)]
+    for(let k=0;k<3;k++)skin(b,strip[k],strip[k+1],k===1?0xc4c5bf:0x898b87,false)
+  }
+  const [u,v,w,h]=label('CREW LOCK','#9f3822','#efe2c0')
+  for(let j=0;j<12;j++){
+    const a=(j-6)*.196/(12*barrel),d=(j-5)*.196/(12*barrel)
+    b.quad(radial(a,.72,.9018),radial(d,.72,.9018),radial(d,.772,.9018),
+      radial(a,.772,.9018),0xffffff,'print',[u+w*j/12,v,w/12,h])
   }
 }
-export function crewBarrel(b:Build){
+export function crewBarrel(b:Fixture){
   b.face(questOrigin.toArray(),Y.clone().negate(),Z,()=>{
     threshold(b)
-    const edges=[first,-.18,.295,.693,last]
+    mountingPlates(b)
+    const edges=[first,-.18,.295,.693,last-.042]
     for(let i=0;i<8;i++)for(let j=0;j<4;j++)panel(b,i,j,edges[j],edges[j+1])
-    for(const y of [first+.058,.691,last-.045,last-.021]){
-      b.face([0,y,0],Y,up,()=>b.hoop([0,0,0],.897,.009,0x969997,'metal',88))
+    for(const y of [first+.058,.691,last-.045]){
+      b.face([0,y,0],Y,up,()=>b.turn([0,0,0],[[.891,-.008],[.903,-.008],[.905,-.006],[.905,.006],[.903,.008],[.891,.008]],0xadafad,144))
     }
     b.face([0,last,0],Y,up.clone().negate(),()=>endPlate(b))
   })
 }
+
+const patchSites=[-1,1].flatMap(side=>[-1,0,1].map(k=>{
+  const a=.77*k,c=side*Math.cos(a),s=Math.sin(a)
+  return {x:.516*c,y:.516*s,c,s}
+}))
 
 function surface(x:number,y:number,face:number):XYZ {
   const k=Math.min(1,Math.hypot(x,y)/.601)
@@ -155,15 +315,24 @@ function surface(x:number,y:number,face:number):XYZ {
   const crease=.0061*Math.sin(21*v+2.8*x)+.0036*Math.sin(31*x+5*v)+.0021*Math.sin(62*x-15*v)
     +.0022*Math.sin(73*v+Math.sin(x*17))+.0016*Math.sin(63*x+46*y+1.7*Math.cos(24*v))
   const bunch=.0045*Math.sin(93*y+38*x)*Math.pow(k,3)
-  const height=.011+(.011+crease)*(1-.782*edges)+bunch
-  return [x,y,1.064+face*height]
+  let height=.011+(.011+crease)*(1-.782*edges)+bunch
+  if(face>0&&k>.705){
+    for(const site of patchSites){
+      const a=x-site.x,b=y-site.y
+      if(Math.abs(a)>.084||Math.abs(b)>.084)continue
+      const u=Math.abs(a*site.s-b*site.c)-.046
+      const v=Math.abs(a*site.c+b*site.s)-.037
+      height=MathUtils.lerp(.0135,height,MathUtils.smoothstep(Math.max(u,v),0,.02))
+    }
+  }
+  return [x,y,1.0685+face*height]
 }
 
 function sewing(b:Build,face:number){
   for(const side of [-1,1]){
-    const x=side*.227
-    const w=.039
-    const length=.477
+    const x=side*.132
+    const w=.032
+    const length=.397
     const p=(x:number,y:number):XYZ=>{
       const [u,v,z]=surface(x,y,face)
       return [u,v,z+face*.0028]
@@ -171,16 +340,19 @@ function sewing(b:Build,face:number){
     for(let i=0;i<66;i++){
       const lo=-length+2*length*i/66
       const hi=lo+2*length/66
-      b.quad(p(x-w,lo),p(x+w,lo),p(x+w,hi),p(x-w,hi),face===1?0xdbd7c9:0xd5cbbb,'soft')
+      for(let j=-2;j<2;j++){
+        const a=x+w*j/2,d=a+w/2
+        b.quad(p(a,lo),p(d,lo),p(d,hi),p(a,hi),face===1?0xdcd9ce:0xd5cbbb,'soft')
+      }
       for(const s of [-1,1]){
         const sx=x+s*(w-.005)
         b.rod(p(sx,lo),p(sx,hi-.0025),.00068,0xaca58f,'soft',4)
       }
     }
     for(const s of [-1,1]){
-      const y=s*.379
+      const y=s*.387
       const [,,z]=surface(x,y,face)
-      b.box([x,y,z+.003*face],[.083,.012,.005],0xafa698,'soft',.002)
+      b.box([x,y,z+.003*face],[.064,.01,.005],0xc4beb0,'soft',.002)
     }
   }
   for(const t of [.98,.93]){
@@ -192,7 +364,20 @@ function sewing(b:Build,face:number){
     b.cable(path,.0034,t>.95?0xd9d1b7:0xded9c9,'soft',152,6)
   }
 }
-export function thermalCover(b:Build){
+// The cloth is compressed under each reinforced patch and eyelet.
+function patches(b:Fixture){
+  for(const {x,y,c,s} of patchSites){
+    b.face([x,y,surface(x,y,1)[2]],Z,V([c,s,0]),()=>{
+      b.box([0,0,.0005],[.086,.072,.009],0xb9b6ac,'soft',.004)
+      b.box([0,0,.003],[.077,.065,.007],0xd1cec3,'soft',.003)
+      b.turn([0,0,0],[[.016,.005],[.016,.007],[.013,.009],[.009,.009],
+        [.007,.008],[.006,.0065],[0,.0065]],0x948976,24)
+      b.disc([0,0,.008],.005,.0025,0x605645,'metal',6)
+    })
+  }
+}
+
+export function thermalCover(b:Fixture){
   b.face(questOrigin.toArray(),Y.clone().negate(),Z,()=>{
     let outside:XYZ[][]=[]
     for(const face of [1,-1]){
@@ -202,24 +387,21 @@ export function thermalCover(b:Build){
         const row=D(.598,0).map(([x,y])=>surface(x*k,y*k,face))
         rows.push(face===1?row:row.reverse())
       }
-      b.loft(rows,(i,j)=>i<4?0xddd8cc:i===12||j%12===0?0xe0dace:0xe6e4dd)
+      b.loft(rows,i=>i<3?0xddd8cc:0xe6e4dd)
       outside.push(rows[0])
       sewing(b,face)
     }
     b.strip(outside[0],outside[1].reverse(),0xaca693,'soft')
-    b.hoop([0,0,1.09],.032,.005,0xc7b99c,'soft')
+    patches(b)
+    b.box([.036,.315,surface(.036,.315,1)[2]+.001],[.023,.052,.005],0xbd9552,'soft',.002)
     b.box([0,-.486,1.094],[.119,.202,.012],p.padded,'soft',.005)
-    b.box([0,-.514,1.105],[.095,.053,.012],0xb6ad98,'soft')
-    b.decal([0,-.486,1.114],.082,.022,label('A/L','#ece1ca','#443428'))
+    b.box([0,-.496,1.105],[.095,.053,.012],0xb6ad98,'soft',.003)
+    b.decal([0,-.496,1.1115],.082,.022,label('A/L','#ece1ca','#443428'))
+    b.cable([[.059,-.532,1.105],[.085,-.559,1.168],[.067,-.603,1.191],[0,-.616,1.197],
+      [-.067,-.603,1.191],[-.085,-.559,1.168],[-.059,-.532,1.105]],.008,p.white,'soft',32,12)
     for(const side of [-1,1]){
-      if(side===1)b.cable([[side*.059,-.532,1.105],[side*.085,-.559,1.168],[side*.067,-.603,1.191],
-        [0,-.616,1.197],[-side*.067,-.603,1.191],[-side*.085,-.559,1.168],[-side*.059,-.532,1.105]],.008,p.white,'soft',24,8)
-      b.box([side*.237,.467,1.083],[.167,.057,.021],0xb1a582,'soft',.005)
-      b.rod([side*.081,.518,1.061],[side*.319,.518,1.061],.02,steel,'metal',24)
-      b.box([side*.185,.461,1.088],[.041,.139,.018],0xddd9d0,'metal',.005)
-      for(const y of [.431,.478])b.disc([side*.185,y,1.099],.009,.009,p.bolt,'metal',8)
-      b.box([side*.339,.223,1.086],[.059,.118,.015],0xe4ddc9,'soft',.004)
-      b.box([side*.339,.223,1.097],[.023,.119,.009],0xc7bca7,'soft')
+      b.box([side*.208,.464,1.083],[.212,.063,.017],0xb1a582,'soft',.005)
+      hinge(b,side,true)
     }
   })
 }

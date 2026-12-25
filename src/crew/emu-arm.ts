@@ -16,6 +16,13 @@ const originWorld=new Vector3(),middleWorld=new Vector3(),endWorld=new Vector3()
 const around=new Vector3(),suggestion=new Vector3()
 const swivels=[0,-.41,.383,-.782,.817,-1.148,1.166,-1.544,1.522,-2.051,2.168]
 const rolls=[0,.236,-.236,.465,-.465,.7,-.7,.966,-.966]
+// Cross-section of the curled glove and cuff relative to the bar,
+// projected along the handrail. Coordinates are in metres.
+const outline=[
+ [-.053,.03],[-.052,.027],[-.019,-.054],[-.015,-.058],[-.004,-.063],[.016,-.064],[.032,-.063],
+ [.046,-.056],[.048,-.054],[.058,-.04],[.112,.119],[.116,.147],[-.033,.159],
+]
+const panelPoint=new Vector3()
 
 function orient(result:Quaternion){
   return result.setFromRotationMatrix(basis.makeBasis(x,y,z))
@@ -37,6 +44,8 @@ export class PressureArm {
   private tuck=0
   private swivel=0
   private held?:RailGrip
+  private panel=new Vector3()
+  private panelDistance=0
   private angle=0
   private clearance:HandClearance
   private progress=0
@@ -96,15 +105,41 @@ export class PressureArm {
     let best=-.367+centre+ideal
     // The back of the hand can clear a bracket while the wrist ring
     // still hits it. Roll about the same contact point within reach.
+    if(this.held!==grip){
+      grip.hand(side,originWorld)
+      const nearest=pilot.hull.near(originWorld,.142,panelPoint,true)
+      this.panelDistance=0
+      if(nearest){
+        this.panel.subVectors(nearest,originWorld)
+          .applyQuaternion(turn.multiplyQuaternions(model.quaternion,this.holdAim).invert())
+        const h=this.panel.length()
+        this.panel.normalize()
+        if(Math.abs(this.panel.x)<.55)this.panelDistance=h
+      }
+    }
+    let bestCost=Infinity
     for(const shift of rolls){
       const tilt=ideal+shift
       if(Math.abs(tilt)>limit+.0001)continue
       const angle=-.367+centre+tilt
+      let cost=0
+      if(this.panelDistance){
+        const n=this.panel
+        const c=Math.cos(angle),s=Math.sin(angle)
+        const y=c*n.y+s*n.z,z=c*n.z-s*n.y
+        for(const [h,d] of outline)cost=Math.max(cost,h*y+d*z+.001-this.panelDistance)
+      }
+      // Strongly discourage rolling past the rail lip. This keeps the
+      // thumb free to open while the shoulder is still under tension.
+      cost+=.003*Math.abs(shift)+.31*Math.max(0,Math.abs(angle+.367)-1.32)
+      if(cost>=bestCost)continue
       turn.copy(this.holdAim).multiply(roll.setFromAxisAngle(localX,angle))
       endWorld.copy(wristToBar).applyQuaternion(turn).add(palm)
       middleWorld.copy(endWorld).lerp(mount,.202).applyQuaternion(model.quaternion).add(model.position)
       endWorld.applyQuaternion(model.quaternion).add(model.position)
-      if(!pilot.hull.obstruction(endWorld,middleWorld,.114)){best=angle;break}
+      if(pilot.hull.obstruction(endWorld,middleWorld,.114))cost+=.084
+      if(cost<bestCost){bestCost=cost;best=angle}
+      if(!bestCost)break
     }
     // Keep the rail-relative roll while the fingers are unhooking.
     // Re-solving it against the retreating shoulder can snap the

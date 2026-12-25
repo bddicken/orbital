@@ -256,7 +256,9 @@ export class ChaseCamera {
         // Run back along the last clear sightline. Continuing to push
         // towards the goal here would jam the lens behind a corner.
         let backoff=step*1.23
-        if(!pilot.inside&&space.free(eye,original,lens*.73))
+        // A view accepted at .72 clearance must still be valid at
+        // the next frame. Leave a little room for a glancing turn.
+        if(!pilot.inside&&space.free(eye,original,lens*.67))
           backoff=Math.min(backoff,this.boom.retreat(this.offset,dt))
         temp.lerpVectors(original,this.eye,Math.min(.73,backoff/this.distance))
         shift(temp)
@@ -282,7 +284,10 @@ export class ChaseCamera {
         }
       }
       this.clearLens(eye,space,profile,lens,step)
-      if(!pilot.inside)this.boom.settle(original,proposed,maxSpeed,dt)
+      if(!pilot.inside){
+        if(orbit>.05)this.boom.stabilize(original,proposed,eye,profile,space,lens,dt)
+        this.boom.settle(original,proposed,maxSpeed,dt)
+      }
       this.position.copy(proposed)
     }
     this.eye.copy(eye)

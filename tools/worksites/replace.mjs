@@ -20,7 +20,8 @@ const swaps=new Map([
   ['276/Truss',[74,range(28,73)]],
   // End-ring connector bases, blanking caps and plugs on the three
   // nodes. Remove the flat ID quads floating above the Harmony sockets.
-  ['0/ELC_Base',[1179,[4,16]]],
+  // Quest's curved exit rail, five standoffs, diagonal strap and two Unity plates.
+  ['0/ELC_Base',[1179,[4,6,7,16,276,1087,1172,1173,1174]]],
   ['296/ELC_Base',[144,[28,29,30,...range(63,126),...range(132,138)]]],
   ['307/ELC_Base',[93,[...range(0,86),91,92]]],
   ['310/ELC_Base',[694,[...range(122,129),...range(133,136)]]],

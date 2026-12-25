@@ -14,12 +14,13 @@ import {insulation} from './worksites/insulation'
 import {Matrix4,Vector3} from 'three'
 import {grapple,grappleFixtures,type Mount} from './worksites/grapple'
 import {avionics} from './worksites/avionics'
+import {exitRail} from './worksites/exit-rail'
 import {covers} from './worksites/port-cover'
 import {receptacles} from './worksites/receptacles'
 import {umbilicals,forwardBank} from './worksites/umbilicals'
 
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})

@@ -30,10 +30,10 @@ export function label(text:string,paper='#d4c6a3',ink='#2b231b'):Rect{
   return rect
 }
 
-export async function saveExteriorLabels(){
+export async function saveExteriorLabels(directory:string){
   reelLabel()
   await sharp(pixels.toBuffer('image/png')).webp({quality:96,smartSubsample:true})
-    .toFile('public/models/markings.webp')
+    .toFile(directory+'/markings.webp')
 }
 
 // Fixed patch beside the two arm emblems. A partial build of the arm
