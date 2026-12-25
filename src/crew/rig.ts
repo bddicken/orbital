@@ -1,0 +1,219 @@
+import {
+  Bone, Group, MathUtils, Quaternion, SkinnedMesh, Vector3, type MeshStandardMaterial,type PerspectiveCamera,
+} from 'three'
+import {hair} from './hair'
+import {tissue} from './skin'
+import {Cornea} from './cornea'
+import {Wristwatch} from './watch'
+import {Reach} from './reach'
+import type {ArmPose,CrewPose,LegPose} from './pose'
+
+const v=new Vector3(),armTurn=new Quaternion(),wrist=new Quaternion()
+const across=new Vector3(),around=new Vector3()
+
+export type Side='L'|'R'
+type Bones=Record<string,Bone>
+
+class Hand {
+  private digits:Bone[][]=[]
+  private axis=new Vector3()
+  private thumbAxis=new Vector3()
+  private restSpread:Quaternion[]=[]
+  private roll:number
+  constructor(bones:Bones,s:Side){
+    this.roll=s==='L'?1:-1
+    for(let i=1;i<=5;i++){
+      const joint=(j:number)=>bones[`finger${s}${i}${j}`]
+      this.digits.push([joint(1),joint(2),joint(3)])
+    }
+    const index=this.digits[1][0].position
+    const pinky=this.digits[4][0].position
+    this.axis.subVectors(pinky,index).normalize().multiplyScalar(this.roll)
+    const thumb=this.digits[0][1].position
+    this.thumbAxis.crossVectors(thumb,this.digits[2][0].position).normalize()
+    for(const [i,joints] of this.digits.entries()){
+      const along=v.addVectors(joints[1].position,joints[2].position)
+      along.add(new Vector3().fromArray(joints[2].userData.tip))
+      const axis=new Vector3().crossVectors(along,this.axis).normalize()
+      const close=[0,.251,.081,-.059,-.165][i]
+      this.restSpread.push(new Quaternion().setFromAxisAngle(axis,this.roll*close))
+    }
+  }
+
+  apply(pose:ArmPose){
+    for(let i=0;i<5;i++){
+      const joints=this.digits[i]
+      if(i===0){
+        joints[0].quaternion.setFromAxisAngle(this.thumbAxis,.164+pose.curl*.437)
+        joints[1].quaternion.setFromAxisAngle(this.thumbAxis,.158+pose.curl*.309)
+        joints[2].quaternion.setFromAxisAngle(this.thumbAxis,.139+pose.curl*.327)
+      }else{
+        const grip=pose.curl*(i===1?1-pose.point:1)*(.82+i*.078)
+        joints[0].quaternion.setFromAxisAngle(this.axis,.861*grip).premultiply(this.restSpread[i])
+        joints[1].quaternion.setFromAxisAngle(this.axis,1.147*grip)
+        joints[2].quaternion.setFromAxisAngle(this.axis,.685*grip)
+      }
+    }
+    return wrist.setFromAxisAngle(this.axis,pose.wrist)
+  }
+}
+
+class Limb {
+  readonly shoulder:Bone
+  readonly arm:Bone
+  readonly elbow:Bone
+  readonly twist:Bone
+  readonly hand:Bone
+  readonly reach:Reach
+  readonly thigh:Bone
+  readonly knee:Bone
+  readonly foot:Bone
+  private fingers:Hand
+  constructor(bones:Bones,s:Side){
+    this.shoulder=bones['clavicle'+s]
+    this.arm=bones['arm'+s]
+    this.elbow=bones['elbow'+s]
+    this.twist=bones['twist'+s]
+    this.hand=bones['hand'+s]
+    this.thigh=bones['thigh'+s]
+    this.knee=bones['knee'+s]
+    this.foot=bones['foot'+s]
+    this.reach=new Reach(this.elbow.position,v.addVectors(this.twist.position,this.hand.position))
+    this.fingers=new Hand(bones,s)
+  }
+
+  apply(arm:ArmPose,leg:LegPose){
+    this.shoulder.quaternion.copy(arm.clavicle)
+    const solve=this.reach.solve(arm.reach,arm.pole)
+    this.arm.quaternion.copy(arm.clavicle).invert().multiply(solve.upper)
+    this.elbow.quaternion.copy(solve.upper).invert().multiply(solve.lower)
+    // Divide pronation between radius and wrist. The ulnar head stays
+    // aligned with the elbow when the palm turns to take a grip.
+    this.twist.quaternion.setFromAxisAngle(solve.axis,arm.twist*.72)
+    armTurn.setFromAxisAngle(solve.axis,arm.twist*.28)
+    this.hand.quaternion.copy(armTurn).multiply(this.fingers.apply(arm))
+
+    this.thigh.quaternion.copy(leg.thigh)
+    this.knee.quaternion.copy(leg.knee)
+    this.foot.quaternion.copy(leg.foot)
+  }
+}
+
+export class CrewRig {
+  readonly model:Group
+  readonly bones:Bones={}
+  readonly limbs:Limb[]
+  readonly meshes:SkinnedMesh[]=[]
+  watch?:Wristwatch
+  cornea?:Cornea
+  private strands?:SkinnedMesh
+  private expressions:{values:number[];index:number;key:'eyesClosed'|'smile'|'breath'|'seal'|'lift'|'focus'}[]=[]
+  /** Reference point halfway between the eyes in head coordinates. */
+  private eye=new Vector3()
+
+  constructor(scene:Group){
+    this.model=scene
+    scene.traverse(node=>{
+      if(node instanceof Bone)this.bones[node.name]=node
+      if(!(node instanceof SkinnedMesh))return
+      // A mesh's AABB describes the fitted pose. Culling it independently
+      // could leave the outfit behind when the astronaut folds into a hatch.
+      node.frustumCulled=false
+      node.receiveShadow=node.castShadow=true
+      const m=node.material as MeshStandardMaterial
+      if(m.map)m.map.anisotropy=8
+      if(m.name==='dial'&&typeof document!=='undefined'){
+        this.watch=new Wristwatch()
+        this.watch.install(m)
+      }
+      if(m.name==='embroidered'){
+        m.alphaToCoverage=true
+        m.polygonOffset=true
+        m.polygonOffsetFactor=-1
+        m.polygonOffsetUnits=-1
+      }
+      if(m.name==='brows'||m.name==='lashes'){
+        node.castShadow=false
+        // Tapered fibres have real depth and move with the skin.
+        m.depthWrite=true
+        m.forceSinglePass=true
+      }
+      if(m.name==='face'&&node.geometry.hasAttribute('_dermis'))tissue(m)
+      if(m.name==='iris'&&m.map&&node.geometry.hasAttribute('_ocular'))this.cornea=new Cornea(m)
+      if(m.name==='hair')m.alphaToCoverage=true
+      if(m.name==='strands'){
+        this.strands=node
+        node.castShadow=false
+        node.visible=false
+        m.forceSinglePass=true
+      }
+      if(node.morphTargetInfluences)for(const [target,index] of Object.entries(node.morphTargetDictionary??{})){
+        const key=target.startsWith('blink_')?'eyesClosed':target
+        if(key==='eyesClosed'||key==='smile'||key==='breath'||key==='seal'||key==='lift'||key==='focus'){
+          this.expressions.push({values:node.morphTargetInfluences,index,key})
+        }
+      }
+      this.meshes.push(node)
+    })
+    if(this.cornea)for(const node of this.meshes){
+      if(node.geometry.hasAttribute('_fiber'))hair(node.material as MeshStandardMaterial,this.cornea.reflections)
+    }
+    this.limbs=[new Limb(this.bones,'L'),new Limb(this.bones,'R')]
+    this.eye.lerpVectors(this.bones.eyeL.position,this.bones.eyeR.position,.5)
+    this.eye.z+=.012
+  }
+
+  detail(camera:PerspectiveCamera,enabled:boolean){
+    if(!this.strands)return
+    const span=this.world(this.bones.head,v).distanceTo(camera.position)/camera.projectionMatrix.elements[5]
+    this.strands.visible=enabled&&span<(this.strands.visible?1.72:1.48)
+  }
+
+  pose(pose:CrewPose){
+    const b=this.bones
+    b.pelvis.quaternion.copy(pose.pelvis)
+    b.spine.quaternion.copy(pose.spine)
+    b.chest.quaternion.copy(pose.chest)
+    b.neck.quaternion.copy(pose.neck)
+    b.head.quaternion.copy(pose.head)
+    // Each optical axis turns towards the same depth. The separation
+    // between the joints belongs to this particular face.
+    const distance=MathUtils.clamp(pose.sightDistance,.36,7)
+    for(const eye of [b.eyeL,b.eyeR]){
+      eye.quaternion.copy(pose.gaze)
+      eye.rotateY(-Math.atan(eye.position.x/distance))
+    }
+    this.cornea?.pose(pose.gaze,pose.eyesClosed)
+    for(const {values,index,key} of this.expressions)values[index]=MathUtils.clamp(pose[key],0,1)
+    for(let i=0;i<2;i++)this.limbs[i].apply(pose.arms[i],pose.legs[i])
+  }
+
+  /** A landmark in model coordinates. Evaluating just the ancestor chain
+   * lets the camera and contact solvers run before the final world update. */
+  point(joint:Bone,out:Vector3,offset?:Vector3){
+    if(offset)out.copy(offset)
+    else out.set(0,0,0)
+    for(let b:Bone|null=joint;b instanceof Bone;b=b.parent as Bone|null){
+      out.applyQuaternion(b.quaternion).add(b.position)
+    }
+    return out
+  }
+
+  eyes(out:Vector3){
+    return this.point(this.bones.head,out,this.eye)
+  }
+
+  place(at:Vector3,rotation:Quaternion){
+    this.model.quaternion.copy(rotation)
+    this.model.position.copy(at).sub(this.eyes(across).applyQuaternion(rotation))
+  }
+
+  world(joint:Bone,out:Vector3,offset?:Vector3){
+    return this.point(joint,out,offset).applyQuaternion(this.model.quaternion).add(this.model.position)
+  }
+
+  landmark(joint:Bone,x:number,y:number,z:number,out:Vector3){
+    return this.world(joint,out,around.set(x,y,z))
+  }
+}
+

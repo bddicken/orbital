@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npx tsc --noEmit && npx vite build --outDir dist/iss --emptyOutDir",
+  "outputDirectory": "dist",
+  "redirects": [{ "source": "/", "destination": "/iss/", "permanent": false }],
+  "headers": [
+    {
+      "source": "/iss/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ]
+}

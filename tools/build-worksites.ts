@@ -1,0 +1,130 @@
+// Rebuild with node --import tsx tools/build-worksites.ts after the station
+// export. The main meshes are always present for picking, contact and depth.
+// Finer fittings and silk screens are independent, short-range meshes.
+import {Document,NodeIO,type Primitive} from '@gltf-transform/core'
+import {ALL_EXTENSIONS,EXTTextureWebP} from '@gltf-transform/extensions'
+import {meshopt,prune,weldPrimitive} from '@gltf-transform/functions'
+import {MeshoptEncoder} from 'meshoptimizer'
+import {execFileSync} from 'node:child_process'
+import {readFileSync,mkdirSync,openSync,writeSync,closeSync} from 'node:fs'
+import {saveTags} from './worksites/markings'
+import {type Worksite} from './worksites/machine'
+import {carriage,trussMounts} from './worksites/carriage'
+import {insulation} from './worksites/insulation'
+import {Matrix4,Vector3} from 'three'
+import {grapple,grappleFixtures,type Mount} from './worksites/grapple'
+import {avionics} from './worksites/avionics'
+import {covers} from './worksites/port-cover'
+import {receptacles} from './worksites/receptacles'
+import {umbilicals,forwardBank} from './worksites/umbilicals'
+
+const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers()]
+const prefix='.work/worksites'
+const destination=process.argv.includes('--stage')?'.work':'public/models'
+mkdirSync('.work',{recursive:true})
+await saveTags(prefix+'.webp')
+await MeshoptEncoder.ready
+const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
+const doc=new Document()
+const scene=doc.createScene('ISS exterior fittings'),buffer=doc.createBuffer()
+const sheet=doc.createTexture('EVA markings').setImage(readFileSync(prefix+'.webp')).setMimeType('image/webp')
+doc.createExtension(EXTTextureWebP).setRequired(true)
+const style=doc.createMaterial('EVA fittings').setDoubleSided(true)
+const decal=doc.createMaterial('EVA stencil').setBaseColorTexture(sheet).setDoubleSided(true).setMetallicFactor(.08).setRoughnessFactor(.59)
+const surfaces=new Map<string,[number,number]>([
+  ['metal',[.354,.76]],['machined',[.261,.84]],['paint',[.538,.25]],
+  ['anodized',[.459,.59]],['soft',[.779,.025]],['rubber',[.605,.046]],
+  ['braid',[.593,.26]],['print',[.59,.08]],
+])
+
+const occluders:Primitive[]=[]
+const stream=openSync(prefix+'.bin','w')
+
+function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mount[]){
+  const positions:number[]=[],normals:number[]=[],colors:number[]=[],index:number[]=[],ids:number[]=[],uv:number[]=[]
+  const print=layer==='lettering'
+  for(const b of site.fixtures){
+    const batches=layer==='trim'?b.trim.batches:b.batches
+    // A shared fixture is one rigid object. Its bevels and guides
+    // reduce together, with the little studs still drawn separately.
+    const all=placements?[...batches,...b.trim.batches]:batches
+    for(const [type,part] of all){
+      if((type==='print')!==print)continue
+      const start=positions.length/3
+      const property=surfaces.get(type)
+      if(!property)throw Error('Unknown finish '+type)
+      for(const i of part.indices)index.push(start+i)
+      for(let j=0;j<part.positions.length;j+=3){
+        const i=j/3
+        positions.push(part.positions[j],part.positions[j+1],part.positions[j+2])
+        normals.push(part.normals[j],part.normals[j+1],part.normals[j+2])
+        colors.push(part.colors[j],part.colors[j+1],part.colors[j+2],1)
+        ids.push(b.element+1)
+        if(print)uv.push(part.uv[i*2],part.uv[i*2+1])
+        else uv.push(...property)
+      }
+    }
+  }
+  if(!index.length)return
+  const name=site.name+' '+layer
+  if(![positions,normals,colors,uv].every(v=>v.every(Number.isFinite)))throw Error('Invalid '+name)
+  const attr=(type:'VEC2'|'VEC3'|'VEC4'|'SCALAR',array:Float32Array<ArrayBuffer>|Uint16Array<ArrayBuffer>|Uint32Array<ArrayBuffer>)=>
+    doc.createAccessor().setType(type).setBuffer(buffer).setArray(array)
+  const prim=doc.createPrimitive().setMaterial(print?decal:style)
+    .setAttribute('POSITION',attr('VEC3',new Float32Array(positions)))
+    .setAttribute('NORMAL',attr('VEC3',new Float32Array(normals)))
+    .setAttribute('COLOR_0',attr('VEC4',new Float32Array(colors)))
+    .setAttribute('TEXCOORD_0',attr('VEC2',new Float32Array(uv)))
+    .setIndices(attr('SCALAR',new Uint32Array(index)))
+  if(!placements)prim.setAttribute('_ELEMENT',attr('SCALAR',new Uint16Array(ids)))
+  weldPrimitive(prim,{overwrite:true})
+  const fittings=layer==='solid'?site.fixtures.flatMap(b=>b.seats):undefined
+  const mesh=doc.createMesh(name).addPrimitive(prim)
+  if(placements){
+    for(const {id,joint,matrix} of placements){
+      const pose=new Matrix4().fromArray(matrix)
+      const seats=fittings!.map(row=>{
+        const p=new Vector3().fromArray(row).multiplyScalar(.0001).applyMatrix4(pose)
+        const n=new Vector3().fromArray(row,3).transformDirection(pose)
+        return [...[...p,...n].map(q=>Math.round(q*10000)),row[6]]
+      })
+      scene.addChild(doc.createNode(name+' '+id).setMatrix(pose.elements).setMesh(mesh)
+        .setExtras({worksite:site.name,layer,fittings:seats,sourceElement:id,joint}))
+    }
+  }else{
+    scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({worksite:site.name,layer,fittings}))
+  }
+  const pos=prim.getAttribute('POSITION')!,normal=prim.getAttribute('NORMAL')!,idx=prim.getIndices()!
+  console.log(name,idx.getCount()/3,'triangles',fittings?.length??0,'sockets')
+  if(!print){
+    // Resolve creases and the shadow beneath washers at a finer scale
+    // than on the full assembly. Alpha stores visibility independently
+    // of the metal's colour and the shadow from the directional light.
+    occluders.push(prim)
+    // Bake each shared mesh by itself. Neither of the two prototypes
+    // at the local origin should occlude a neighbour in the station.
+    const shift=placements?(placements[0].powered?40:36):0
+    const enlarged=Float32Array.from(pos.getArray()!,(x,i)=>(x+(i%3===0?shift:0))*10)
+    for(const v of [new Int32Array([pos.getCount(),idx.getCount()]),enlarged,normal.getArray()!,Uint32Array.from(idx.getArray()!)])
+      writeSync(stream,v)
+  }
+}
+for(const area of work)for(const layer of ['solid','trim','lettering'] as const)assemble(area,layer)
+for(const {site,placements} of grappleFixtures())assemble(site,'solid',placements)
+closeSync(stream)
+if(!process.argv.includes('--fast')){
+  execFileSync(process.env.PYTHON||'.work/venv/bin/python',['tools/bake-ao.py',prefix],{
+    stdio:'inherit',env:{AO_SAMPLES:'128',...process.env},
+  })
+  const ao=readFileSync(prefix+'.ao')
+  let cursor=0
+  for(const p of occluders){
+    const tint=p.getAttribute('COLOR_0')!.getArray()!
+    for(let i=3;i<tint.length;i+=4)tint[i]=ao[cursor++]/255
+  }
+  if(cursor!==ao.length)throw Error('Incorrect hardware occlusion size')
+}
+await doc.transform(prune({keepAttributes:true}),meshopt({encoder:MeshoptEncoder,level:'medium',
+  quantizePosition:16,quantizeNormal:10,quantizeColor:8,quantizeTexcoord:15}))
+await io.write(destination+'/worksites.glb',doc)

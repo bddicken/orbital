@@ -1,0 +1,59 @@
+import {Vector3} from 'three'
+import {deckWindows,modules,poiskHatchZ,type RoomId} from './layout'
+import {domeGlass,domeStep,paneNormal,paneVertical} from './cupola'
+
+// Effective solar irradiance in the cabin renderer's compressed range.
+export const incidentSun=25.3
+
+// Room-space position of the outer opening, including its recess. A ray
+// from here to an interior surface still has to clear the entire barrel.
+export interface Aperture {
+  center:Vector3
+  outward:Vector3
+  up:Vector3
+  height:number
+  bottom:number
+  top:number
+  round:boolean
+  depth:number
+}
+const z=new Vector3(0,0,1)
+const y=new Vector3(0,1,0)
+
+function circle(center:Vector3,outward:Vector3,up:Vector3,radius:number,depth:number):Aperture{
+  return {center,outward,up,height:2*radius,bottom:2*radius,top:2*radius,round:true,depth}
+}
+// The bore in the two deep, Earth-facing deck windows cuts off direct
+// sun before the grazing angle at which the Sun clears the limb.
+export function receivesSun(id:RoomId){
+  return id==='cupola'||id==='poisk'||id==='kibo'||id==='nauka'
+}
+export function windowsOf(id:RoomId):Aperture[]{
+  const room=modules[id],deck=deckWindows[id]
+  if(deck){
+    return [circle(new Vector3(0,-(deck.height??room.radius)-deck.depth,deck.offset),
+      y.clone().negate(),z.clone(),deck.radius,deck.depth)]
+  }
+  if(id==='kibo'){
+    return [-1,1].map(s=>circle(new Vector3(s*room.radius*.5,.756,room.length*.5+.18),
+      z.clone(),y.clone(),.236,.198))
+  }
+  if(id==='poisk'){
+    return [-1,1].map(s=>circle(new Vector3(s*1.228,0,poiskHatchZ),
+      new Vector3(s,0,0),y.clone(),.153,.164))
+  }
+  if(id==='cupola'){
+    const a=domeGlass
+    const panes:Aperture[]=[]
+    for(let i=0;i<6;i++){
+      const outward=paneNormal.clone().applyAxisAngle(z,i*domeStep)
+      const up=paneVertical.clone().applyAxisAngle(z,i*domeStep)
+      const center=outward.clone().multiplyScalar(a.sideExterior).addScaledVector(up,a.tangent)
+      panes.push({center,outward,up,bottom:a.lowerWidth,top:a.upperWidth,
+        height:a.sideHeight,round:false,depth:a.sideThickness})
+    }
+    panes.push(circle(new Vector3(0,0,a.exterior),z.clone(),y.clone(),a.radius,a.thickness))
+    return panes
+  }
+  return []
+}

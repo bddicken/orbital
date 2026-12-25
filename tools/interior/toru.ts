@@ -1,0 +1,149 @@
+import {Build, type XYZ,Random,palette as p,TAU} from './mesh'
+import {label} from './atlas'
+import {feed} from '../../src/station/lab-feed'
+import {annulus,ringBolts,turned} from './fittings/rings'
+import {hole,polygon,stamp} from './fittings/punch'
+import {stock,legend} from './fittings/markings'
+import {indicator} from './indicators'
+import {matingBoard,simvol,keypad,tray} from './fittings/docking'
+import {laptop,bolts,vent} from './equipment'
+import {loom,terminal,coiled} from './harness'
+import {telephoto} from './observatory'
+
+const steel=0x8c9499,gray=0x999f9d,bronze=0xb48d55,rubber=0x212122
+
+// Articulated clamp on a vertical rail. End positions remain explicit
+// so the camera bodies, lamp heads and portable computers can share it.
+export function arm(b:Build,path:XYZ[]){
+  b.disc(path[0],.058,.024,p.dark,'metal',16)
+  let previous=path[0]
+  for(const [i,pt] of path.entries()){
+    if(i){
+      b.rod(previous,pt,.014,0x24272c,'metal',12)
+      const mid=previous.map((v,axis)=>.72*v+.28*pt[axis]) as XYZ
+      b.rod(previous,mid,.019,0x4b4b49,'metal')
+    }
+    b.disc(pt,.031,.046,rubber,'rubber',16)
+    b.disc([pt[0],pt[1],pt[2]+.021],.02,.014,p.alum,'metal',14)
+    b.disc([pt[0],pt[1],pt[2]+.03],.011,.009,p.dark,'metal',6)
+    previous=pt
+  }
+  b.cable(path.map(([x,y,z],i):XYZ=>[x-.012,y-(i>0&&i<path.length-1?.07:.02),z-.005]),.004,p.rubber,'rubber',18)
+}
+export function utilityCamera(b:Build,at:XYZ,side:number,heavy=false){
+  b.at(at,()=>{
+    arm(b,[[-side*.254,.188,.008],[-side*.27,.068,.095],[.04,.016,.192],[-.012,-.082,.277]])
+    telephoto(b,[0,0,.291],[.11,-side*(heavy?2.21:1.75),.176],heavy?.281:.193)
+    b.box([0,-.079,.283],[.139,.016,.084],p.black,'metal',.008)
+    b.cable([[.06,0,.266],[.074,-.087,.272],[-.022,-.193,.177],[-side*.124,-.164,.042],[-side*.114,-.185,0]],.004,p.rubber)
+  })
+}
+// Flex boot, stub shaft, moving ball and adjustable forearm support.
+// The rotation control has a round palm knob and the translation side
+// has a longer vertical grip. Restraints sit outboard of the tray.
+function controller(b:Build,s:number){
+  b.fitting(s>0?'Rotation grip':'Translation grip',[s*.31,-.16,.291],.171,.212,()=>{
+    b.at([0,0,0],()=>{
+      turned(b,[0,0,0],[[.07,-.011],[.074,-.004],[.074,.117],[.07,.124],
+        [.066,.124],[.064,.132],[.042,.132],[.042,-.011]],0x676d6d,'paint',28)
+      annulus(b,[0,0,.13],.073,.063,.017,p.bolt,'metal',28)
+      ringBolts(b,[0,0,.131],.068,8,.0041)
+      b.disc([0,0,.134],.063,.012,0x303133,'rubber',22)
+      const rows:XYZ[][]=[]
+      for(let k=0;k<6;k++)for(const [phase,scale] of [[0,.83],[.35,1],[.55,.992],[.96,.8]]){
+        const t=(k+phase)/6,r=(.061-.036*t)*scale
+        rows.push(Array.from({length:24},(_,i)=>{
+          const a=i*TAU/24
+          return [r*Math.cos(a)+t*s*.003,r*Math.sin(a)+t*.006,.139+t*.071-.002*Math.sin(a)*t]
+        }))
+      }
+      b.loft(rows,0x262524,'rubber')
+      b.rod([s*.003,.006,.205],[s*.003,.007,.241],.017,0x151619,'grip',18)
+      annulus(b,[s*.003,.006,.224],.021,.014,.01,0x866036,'metal',18)
+      b.sphere([s*.003,.008,.253],[.035,.036,.033],0x171719,'grip')
+      if(s<0){
+        b.rod([-.003,-.021,.253],[-.003,.042,.253],.031,0x171719,'grip',18)
+        for(const k of [-1,1])b.sphere([-.003,.011+k*.033,.253],[.031,.019,.031],rubber,'grip')
+        b.disc([-.004,.041,.284],.012,.009,0x873126,'paint',12)
+      }
+      for(const side of [-1,1]){
+        b.at([side*.074,0,.078],()=>{
+          legend(b,[0,0,.0005],.048,.021,s>0?'РУО':'РУД','foil')
+        },[0,side*Math.PI/2,0])
+        b.at([0,side*.074,.053],()=>stock(b,[0,0,.00057],.056,3+s),[-side*Math.PI/2,0,0])
+      }
+    },[.029,s*.058,.009])
+    b.rod([0,-.07,.107],[0,-.159,.107],.023,p.alum,'metal')
+    b.box([0,-.169,.105],[.091,.029,.252],steel,'metal',.009)
+    b.fitting('Wrist rest',[s*.05,-.078,.081],.044,.204,()=>{
+      // The outer adjustment strut carries a punched lock plate.
+      b.at([0,0,0],()=>{
+        const shape=polygon([[-.012,.01],[.016,.01],[.15,-.06],[.151,-.085],[.134,-.086],[-.012,-.014]])
+        for(let i=0;i<6;i++)hole(shape,.013+.023*i,-.005-.0119*i,.0074-i*.00034)
+        stamp(b,shape,.005,.009,p.alum,'metal',7)
+        for(const [x,y] of [[0,0],[.145,-.073]]){
+          b.disc([x,y,0],.016,.037,steel,'metal',16)
+          for(const t of [-1,1])b.disc([x,y,.021*t],.007,.008,p.bolt,'metal',6)
+        }
+      },[0,-Math.PI/2,0])
+    })
+    b.cable([[s*.05,-.061,.043],[s*.101,-.11,-.014],[s*.121,-.022,-.087],
+      [s*.095,.044,-.103],[s*.043,.043,-.183]],.006,p.padded,'braid',22)
+  })
+}
+function screen(b:Build,x:number,channel:number){
+  b.at([x,.059,.188],()=>{
+    b.box([0,0,.011],[.299,.212,.047],gray,'metal',.006)
+    b.box([0,.008,.037],[.273,.181,.008],0x262a2d,'rubber')
+    b.display([0,.008,.042],.248,.157,channel)
+    for(const s of [-1,1])b.disc([s*.143,.096,.037],.005,.012,p.dark,'metal',6)
+    for(let i=0;i<9;i++)b.box([.023*(i-4),-.093,.036],[.015,.012,.009],i<7?p.cream:0x656663,'paint')
+  })
+}
+
+export function toru(b:Build,r:Random,w:number){
+  b.box([0,0,.028],[w-.016,1.722,.046],0x8e8c7e,'soft')
+  matingBoard(b)
+  b.box([0,-.261,.074],[w*.91,1.216,.057],0x979c9c,'metal')
+  b.at([0,.004,.031],()=>{
+    b.box([0,.064,.114],[1.01,.33,.176],0x919491,'metal',.021)
+    screen(b,-.238,2)
+    screen(b,.066,feed.klest)
+    keypad(b,[.35,.061,.233])
+    for(let k=0;k<6;k++){
+      b.box([-.454,.128-.029*k,.217],[.04,.024,.018],k===1?p.gray:0xe5e1cb,'paint')
+      indicator(b,[-.418,.128-.029*k,.203],.0046,k===4?0xf8b828:0x8ccb54,k!==2&&k!==5)
+    }
+    b.decal([-.024,-.083,.21],.344,.026,label('ТОРУ     ПУЛЬТ УПРАВЛЕНИЯ','#c7c4b8','#19191b',295,28))
+  },[-.207,0,0])
+  // Translation and orientation handles flank the angled pushbutton tray.
+  for(const s of [-1,1]){
+    controller(b,s)
+    b.box([s*.318,-.159,.165],[.16,.183,.361],0x5b6365,'metal',.016)
+    b.rod([s*.254,-.296,.309],[s*.248,-.733,.181],.025,bronze)
+    b.rod([s*.254,-.563,.235],[s*.248,-.752,.181],.044,bronze)
+    b.rod([s*.248,-.741,.184],[s*.225,-.789,.077],.027,steel)
+    b.rod([s*.254,-.53,.241],[s*.405,-.503,.098],.014,steel)
+    b.box([s*.303,-.339,.41],[.168,.03,.292],0xa7abad,'metal',.012)
+    b.box([s*.302,-.316,.46],[.148,.024,.168],0x686865,'rubber',.009)
+  }
+  b.at([0,-.107,.253],()=>{
+    b.box([0,-.161,-.016],[.447,.333,.054],steel,'metal',.017)
+    tray(b)
+    b.at([0,-.161,.016],()=>bolts(b,.209,.149,0))
+    for(const s of [-1,1])b.rod([s*.214,-.321,.022],[s*.214,-.009,.022],.006,p.alum)
+  },[-.919,0,0])
+  simvol(b)
+  arm(b,[[-.05,.546,.061],[-.102,.439,.238],[-.231,.427,.293],[-.27,.391,.322]])
+  laptop(b,[-.259,.485,.349],[.068,.142,-.05],0,.981)
+  vent(b,-.394,-.558,.111,.203,.312)
+  terminal(b,[.4,-.396,.104],.027)
+  terminal(b,[.4,-.55,.104],.027)
+  loom(b,r,[[.386,-.397,.163],[.47,-.456,.244],[.471,-.688,.302],[.385,-.801,.284],[.121,-.741,.176],[.008,-.82,.138]],.026,4,p.black)
+  coiled(b,r,[.022,-.563,.142],.128,p.white,6)
+  for(let i=0;i<4;i++){
+    const s=i%2?1:-1
+    const d=r.range(.03,.15)
+    b.cable([[s*.411,.322,.057],[s*(.378+d),.158,.259],[s*.471,-.117,.361],[s*.459,-.22-d,.483],[s*.326,-.35-d,.377],[s*.32,-.531,.193],[s*.196,-.686,.086]],.004,r.pick([p.black,0xd2d1c2,0xc6c7c3,0x747776]),'rubber',27)
+  }
+}

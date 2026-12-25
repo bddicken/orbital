@@ -1,0 +1,85 @@
+import {createCanvas} from '@napi-rs/canvas'
+import sharp from 'sharp'
+import type {Rect} from '../interior/mesh'
+
+export type Mark='stencil'|'letter'|'engraved'|'warning'|'serial'|'port'|'stripe'
+const size=2048,step=128,pad=12
+const texture=createCanvas(size,size)
+const pen=texture.getContext('2d')
+const known=new Map<string,Rect>()
+let x=0,y=0
+function text(value:string,left:number,top:number,w:number,h:number,ink:string,mono=false){
+  pen.save()
+  pen.font=mono?'bold 92px Menlo, monospace':'bold 92px Helvetica, sans-serif'
+  pen.fillStyle=ink
+  pen.textAlign='center'
+  pen.textBaseline='alphabetic'
+  pen.translate(left+w*.5,top+h)
+  pen.scale(w/pen.measureText(value).width,h/66)
+  pen.fillText(value,0,0)
+  pen.restore()
+}
+
+// The panel letters and geometry follow the marks in the truss atlas.
+// Smaller equipment tags use reconstructed local designations.
+export function marking(value:string,kind:Mark):Rect{
+  const key=kind+'/'+value
+  const prior=known.get(key)
+  if(prior)return prior
+  const w=kind==='stripe'?512:kind==='serial'?428:
+    Math.min(650,Math.max(112,52*value.length+18))
+  const h=step-2*pad
+  if(x+w+pad*2>size){y+=step;x=0}
+  if(y+step>size)throw Error('Worksite label atlas full')
+  pen.save()
+  pen.translate(x+pad,y+pad)
+  const dark=kind==='engraved',light=kind==='port'
+  const paper=dark?'#29292b':kind==='warning'?'#d38539':light?'#d2c7a9':'#e3decb'
+  const ink=dark?'#ebeadf':'#222121'
+  pen.fillStyle=paper
+  pen.fillRect(-pad,-pad,w+2*pad,step)
+  if(kind==='stripe'){
+    pen.fillStyle='#cc9a48'
+    pen.fillRect(0,0,w,h)
+    pen.fillStyle=ink
+    for(let i=-1;i<6;i++){
+      pen.beginPath()
+      pen.moveTo(i*w/5,0)
+      pen.lineTo(i*w/5+w/10,0)
+      pen.lineTo((i+1)*w/5,h)
+      pen.lineTo(i*w/5+w/10,h)
+      pen.fill()
+    }
+  }else if(kind==='serial'){
+    pen.fillStyle=ink
+    pen.fillRect(0,0,w,h)
+    text(value,13,12,w-26,27,paper,true)
+    pen.fillStyle=paper
+    pen.fillRect(10,49,w-20,46)
+    pen.fillStyle='#202122'
+    // Fine identification bars on the lower half of each data plate.
+    for(let i=17;i<w-24;){
+      const code=value.charCodeAt(i%value.length)
+      const band=1+((code^i)&3)
+      pen.fillRect(i,53,band,38)
+      i+=band+2+(code%4)
+    }
+  }else{
+    if(kind!=='letter'){
+      pen.strokeStyle=ink
+      pen.lineWidth=1.8
+      pen.strokeRect(4,4,w-8,h-8)
+    }
+    if(kind==='letter')text(value,.27*w,17,.46*w,70,ink)
+    else text(value,13,22,w-26,60,ink,light)
+  }
+  pen.restore()
+  const rect:Rect=[(x+pad)/size,(y+pad)/size,w/size,h/size]
+  known.set(key,rect)
+  x+=w+2*pad
+  return rect
+}
+
+export async function saveTags(file:string){
+  await sharp(texture.toBuffer('image/png')).webp({quality:96,effort:5,smartSubsample:true}).toFile(file)
+}

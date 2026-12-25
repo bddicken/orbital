@@ -1,0 +1,109 @@
+"""Surface lighting maps for flat panels and large shell faces."""
+import ctypes as ct
+import os
+from time import perf_counter
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter
+from . import emitters, library
+from .charts import islands, layout
+
+
+def sample(p,f,reflectance,lights,lit,chart,width,height,boxes,preview=False,isolated=False):
+    lib = library()
+    lib.illuminate_patches.argtypes = [ct.c_int]*3+[ct.c_void_p]*5+[ct.c_int]+[ct.c_void_p]*2+[
+        ct.c_int,ct.c_void_p,ct.c_int,ct.c_int,ct.c_int,ct.c_int]
+    lib.illuminate_patches.restype = ct.c_int
+    result = np.zeros((height,width,3),np.float32)
+    lamps = emitters(lights)
+    def address(a,dtype=np.float32):
+        if a.dtype!=dtype or not a.flags.c_contiguous:
+            raise ValueError('Bad data layout for surface lighting')
+        return a.ctypes.data
+    threads = max(1,int(os.environ.get('CABIN_THREADS',min(6,os.cpu_count() or 2))))
+    status = lib.illuminate_patches(len(p),len(f),len(lamps),
+        address(p),address(f,np.int32),address(reflectance),address(lamps),address(lit),
+        len(chart),address(chart),address(boxes,np.int32),width,address(result),threads,
+        7 if preview else 19, 3 if preview else 8,int(isolated))
+    if status or not np.isfinite(result).all():
+        raise RuntimeError('Cabin texture generation failed')
+    return result
+
+
+def filter_samples(result,rect,fields,pad):
+    # Never blur a nearby unrelated face into this one. Indirect lighting
+    # changes more slowly than the shadow from a thin cable or latch.
+    atlas = np.zeros(result.shape[:2],np.uint8)
+    for (x,y,w,h),axes in zip(rect,fields):
+        patch = result[y:y+h,x:x+w]
+        resolution = np.linalg.norm(axes[1:3],axis=1).mean()
+        blur = min(4., max(1.1,.011/resolution))
+        direct = gaussian_filter(patch[:,:,0],.744,mode='nearest',truncate=2.9)
+        indirect = gaussian_filter(patch[:,:,1],blur,mode='nearest',truncate=2.)
+        # Restore a little high-frequency near-field contact lost in
+        # the low-pass indirect estimate. Leave the direct term intact.
+        vis = gaussian_filter(patch[:,:,2],.72,mode='nearest')
+        broad = gaussian_filter(patch[:,:,2],blur,mode='nearest',truncate=2.)
+        indirect *= np.clip((.184+vis)/(.184+broad),.57,1.31)
+        output = np.rint(127.5*np.sqrt(np.minimum(direct+indirect,4))).astype(np.uint8)
+        atlas[y-pad:y+h+pad,x-pad:x+w+pad] = np.pad(output,pad,mode='edge')
+    return atlas
+
+
+def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=None,local_count=None,isolated=False):
+    start = perf_counter()
+    solid = f if casting is None else casting
+    eligible = np.any(reflectance>0,axis=1)
+    views = motion.views(solid) if motion else ()
+    charts = islands(scene,base.p,base.n,f,eligible,views)
+    fixed,paired = motion.partition(charts) if motion else (charts,None)
+    maximum = 2048 if preview else 3328
+    # A densely fitted research bay has thousands of small movable
+    # parts. Reserve space for them before filling the page with walls.
+    # Keep even the largest room at one 4096² R8 texture or smaller.
+    dense = not preview and paired is not None and len(paired)>2500
+    width,height,fields,boxes,uv,pad = (layout(fixed,width=4096,max_height=2752)
+                                         if dense else layout(fixed,maximum))
+    coords = np.zeros((len(base.p),2),np.float32)
+    mask = np.zeros(len(f),np.uint8)
+    coords[fixed.vertex] = uv
+    mask[fixed.face] = 1
+
+    def render(state,frame,rect,w,h):
+        sources = lamps if state is base else motion.sources
+        result = sample(state.p,solid,reflectance,sources,state.light,frame,w,h,rect,preview,isolated)
+        return filter_samples(result,rect,frame,pad)
+
+    atlas = render(base,fields,boxes,width,height)
+    print('  mapped',path.stem,round(perf_counter()-start,2),'s',flush=True)
+    if paired is not None and len(paired):
+        # Park pairs below the fixed atlas. Each open patch is exactly
+        # half the texture width to the right of the same closed patch.
+        # One UV and a single sampler suffice for either pose and the
+        # interpolation never crosses another piece of hardware.
+        limit = 3072 if preview else 4096
+        w,h,initial,cells,local,border = layout(paired,width=width//2,max_height=limit-height)
+        if border!=pad or 2*w!=width or h+height>limit:
+            raise ValueError('Moving surface atlas exceeds its bounds')
+        final,insert = motion.directions(initial)
+        halves = []
+        for a,b,axes in [(base,motion.opened,initial),(motion.opened,motion.extended,final)]:
+            half = np.zeros((h,w),np.uint8)
+            for state,chosen in [(a,~insert),(b,insert)]:
+                if chosen.any():
+                    half |= render(state,axes[chosen],cells[chosen],w,h)
+            halves.append(half)
+        atlas = np.vstack([atlas,np.hstack(halves)])
+        coords[fixed.vertex,1] *= height/(height+h)
+        coords[paired.vertex,0] = local[:,0]*.5
+        coords[paired.vertex,1] = (height+local[:,1]*h)/(height+h)
+        mask[paired.face] = 2
+        print('  paired',len(paired),'of which',insert.sum(),'on inserts, total',
+              atlas.shape,round(perf_counter()-start,2),'s',flush=True)
+
+    # Triangles around a fillet can share a vertex with a planar face.
+    # The exporter gives them a private unmapped copy of the vertex.
+    coords[:local_count].tofile(path.with_suffix('.uv'))
+    mask.tofile(path.with_suffix('.faces'))
+    Image.fromarray(atlas).save(path.with_suffix('.illumination.webp'),quality=95,method=4)
+    print('  filtered',path.stem,round(perf_counter()-start,2),'s',flush=True)

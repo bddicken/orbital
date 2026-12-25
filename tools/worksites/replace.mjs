@@ -1,0 +1,77 @@
+import {grappleSwaps,registerGrapples} from './grapple-mounts.mjs'
+import {components} from '../islands.mjs'
+import {compactPrimitive} from '@gltf-transform/functions'
+
+// Connected pieces in the unmodified JSC assembly, before the handholds
+// are separated. Keep all the adjacent hardware, including the selectable
+// rails. Each replacement in worksites.glb carries the original element ID.
+const range=(i,j)=>Array.from({length:j-i+1},(_,k)=>i+k)
+// Preserve the extrusions for EVA grabs. Replace the four pairs
+// of standoffs and the flat end blocks around them.
+const feet=first=>Array.from({length:4},(_,i)=>[0,1,2,3,5,6].map(j=>first+7*i+j)).flat()
+const swaps=new Map([
+  ...grappleSwaps,
+  // CETA decks, cargo restraints, extendible handles and their bearings.
+  ['273/Truss',[251,[...feet(23),127,128,...range(139,154),181,182,184,185,
+    ...range(190,193),199,200,...range(206,217),...range(220,224),226,...range(230,242)]]],
+  ['274/Truss',[46,range(0,45)]],
+  ['275/Truss',[253,[39,40,...range(41,56),...range(69,81),...feet(82),
+    ...range(206,209),212,213,...range(216,226),...range(229,235),238,...range(249,252)]]],
+  ['276/Truss',[74,range(28,73)]],
+  // End-ring connector bases, blanking caps and plugs on the three
+  // nodes. Remove the flat ID quads floating above the Harmony sockets.
+  ['0/ELC_Base',[1179,[4,16]]],
+  ['296/ELC_Base',[144,[28,29,30,...range(63,126),...range(132,138)]]],
+  ['307/ELC_Base',[93,[...range(0,86),91,92]]],
+  ['310/ELC_Base',[694,[...range(122,129),...range(133,136)]]],
+  // The circular covers on Harmony nadir and Tranquility zenith.
+  // Keep the original on Unity under the berthed cargo vehicle.
+  ['311/Node 2_3',[1,[0]]],
+  ['318/Node 2_3',[1,[0]]],
+  ['314/ELC_Base',[69,[49,50,51]]],
+  ['317/ELC_Base',[1189,[...range(98,119),...range(1047,1052),1096,1098]]],
+  ['320/ELC_Base',[23,range(0,15)]],
+  // S0 grapple, forward avionics panels, umbilical trays and launch pins.
+  ['512/Truss',[549,[0,1,2,19,...range(22,32),45,...range(48,52),...range(138,177),...range(330,339),354,376,377,...range(540,547)]]],
+  ['513/Truss',[1043,[
+    ...range(891,894),...range(896,899),...range(901,903),...range(905,908),
+    1035,...range(1038,1040),
+  ]]],
+  ['514/Truss',[1995,[
+    ...range(10,31),...range(33,46),...range(108,111),278,
+    464,466,470,...range(473,480),484,
+    ...range(694,697),...range(932,934),...range(1217,1225),...range(1230,1234),
+    1755,...range(1776,1788),...range(1793,1814),...range(1824,1833),
+  ]]],
+  ['514/ELC_Base',[21,[19,20]]],
+  ['515/Truss',[460,[66,120,237,240,242,243,244,246,247,248,...range(358,363),...range(373,378)]]],
+  // The two connector banks on the lab. Several cylinders run
+  // through to the centre of the module and share vertices down there.
+  ['538/ELC_Base',[80,[
+    ...range(2,10),...range(16,20),...range(22,30),34,35,36,41,...range(44,58),60,61,...range(64,79),
+  ]]],
+  ['541/ELC_Base',[237,range(194,197)]],
+  ['545/MLI.Generic',[13,[12]]],
+  ['553/ELC_Base',[509,[36,37,...range(260,302),...range(355,384),400,...range(405,407),...range(409,412)]]],
+  ['557/ELC_Base',[22,range(5,20)]],
+])
+
+export function removeRebuiltParts(prim,nodeId){
+  const key=nodeId+'/'+prim.getMaterial()?.getName()
+  const replacement=swaps.get(key)
+  if(!replacement)return false
+  const [expected,removed]=replacement,omit=new Set(removed)
+  const keep=[]
+  let count=0
+  const pieces=[...components(prim)]
+  for(const {vertices} of pieces){
+    if(!omit.delete(count))for(const i of vertices)keep.push(i)
+    count++
+  }
+  if(count!==expected||omit.size)throw Error('Unexpected worksite assembly '+key)
+  registerGrapples(nodeId,prim,pieces)
+  if(!keep.length)return true
+  prim.setIndices(prim.getIndices().clone().setArray(new Uint32Array(keep)))
+  compactPrimitive(prim)
+  return false
+}

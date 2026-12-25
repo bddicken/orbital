@@ -1,0 +1,372 @@
+import type {TextureFiltering} from './graphics'
+import {RepeatWrapping,SRGBColorSpace,TextureLoader,MeshStandardMaterial,Vector2,Vector4,type Texture} from 'three'
+import {shields as panels} from '../station/shield-hardware'
+import handhold from './handhold.glsl?raw'
+import relief from './relief-normal.glsl?raw'
+import fittings from './fittings.glsl?raw'
+import wear from './wear.glsl?raw'
+import vehicle from './vehicle.glsl?raw'
+import cooling from './cooling.glsl?raw'
+import {collar,keeper,nodeRows,unityRows,panelTable,stud} from '../station/node-panels'
+import {adapterMarks} from '../station/adapter-panels'
+import adapter from './adapter.glsl?raw'
+import nodeShields from './node-shields.glsl?raw'
+import shields from './shields.glsl?raw'
+import earthReflection from './earth-reflection.glsl?raw'
+import photovoltaic from './photovoltaic.glsl?raw'
+import throughFilm from './through-film.glsl?raw'
+import service from './service.glsl?raw'
+
+const fabric=/^MLI\.|PMA|Zarya|Zvezda|Russian Docking Module|Node\.MRM|Node\.MLM|^MLM$|BEAM/
+const paint=/^Node[ .]|^ELC_Base|^Truss$|^JEM_|^PMM$|BishopMaterial/
+
+function surfaceCoordinates(vertex:string){
+  return `varying vec3 vHardware;
+    varying vec3 vLocalFace;\n`+vertex.replace('#include <worldpos_vertex>',`
+      #include <worldpos_vertex>
+      vHardware=position*length(modelMatrix[0].xyz);
+      #ifdef USE_INSTANCING
+        vHardware*=length(instanceMatrix[0].xyz);
+      #endif
+      vLocalFace=normal;
+    `)
+}
+
+export class Hardware {
+  private grain!:Texture
+  private plates!:Texture
+  private codes!:Texture
+  private node?:Texture
+  constructor(private earthshine:Texture){}
+  get nodePlates(){return !!this.node}
+  handhold(){
+    const m=new MeshStandardMaterial({name:'Rail extrusion',metalness:.69,roughness:.346})
+    m.customProgramCacheKey=()=>m.name
+    m.onBeforeCompile=shader=>{
+      shader.uniforms.uRailGrain={value:this.grain}
+      shader.vertexShader='varying vec4 vRail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        float span=length(instanceMatrix[0].xyz);
+        vRail=vec4(position.x*span,.5*span,position.yz);
+      `)
+      shader.fragmentShader='uniform sampler2D uRailGrain;\nvarying vec4 vRail;\n'+shader.fragmentShader
+        .replace('#include <color_fragment>',handhold)
+        .replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          roughnessFactor=clamp(.427+.17*wear.r+.13*grain.y-.134*polish-.073*lip,.231,.57);
+        `)
+    }
+    return m
+  }
+  fasteners(material:MeshStandardMaterial){
+    // The same part repeats thousands of times. Sample the machined
+    // finish in metres on the parent bank, including on rotating rails.
+    material.customProgramCacheKey=()=>'Anodized fittings'
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.uMetalGrain={value:this.grain}
+      shader.vertexShader='varying vec3 vHardware; varying vec3 vLocalFace;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          vHardware=6.3*(instanceMatrix*vec4(position,1.)).xyz;
+          vLocalFace=normalize(mat3(instanceMatrix)*normal);
+        `)
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',relief+wear+'\nvoid main() {')
+        .replace('#include <normal_fragment_maps>',`
+          #ifdef USE_COLOR_ALPHA
+            // The collar's white ceramic ring shares the metal batch.
+            metalnessFactor=mix(metalnessFactor,.043,vColor.a);
+            roughnessFactor=mix(roughnessFactor,.535,vColor.a);
+            diffuseColor.a=1.;
+          #endif
+          vec3 grain=wear();
+          diffuseColor.rgb*=1.+dot(grain,vec3(.213,.186,.129));
+          normal=applyRelief(normal,dot(grain,vec3(.000029,.000012,.000009)));
+          roughnessFactor=clamp(roughnessFactor+dot(grain,vec3(.246,.186,.12)),.21,.57);
+        `)
+    }
+  }
+  private solar(material:MeshStandardMaterial){
+    const roll=material.name==='Roll-out blanket'
+    const russian=material.name==='exterior-service'
+    material.customProgramCacheKey=()=>material.name
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.uEarthshine={value:this.earthshine}
+      shader.uniforms.uSolarWear={value:this.grain}
+      if(roll)shader.defines!.ROLL_OUT=1
+      shader.vertexShader=`varying vec2 vBlanket;
+        varying float vWing;
+      `+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vBlanket=uv;
+        vWing=3.+sign(position.y)*12.5+sign(normal.z)*1.3;
+      `)
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',earthReflection+throughFilm+photovoltaic+(russian?service:'')+'\nvoid main() {')
+        .replace('#include <color_fragment>',`
+          PVSurface sheet=${russian?'serviceSheet':'pvSheet'}();
+          diffuseColor.rgb=sheet.color;
+          #include <color_fragment>
+          ${russian?'diffuseColor.rgb=mix(sheet.color,diffuseColor.rgb,.47);':''}
+        `)
+        .replace('#include <normal_fragment_maps>',`
+          #include <normal_fragment_maps>
+          normal=glassNormal(normal,sheet.tilt);
+          roughnessFactor=sheet.roughness;
+          metalnessFactor=.04+.14*sheet.glass;
+        `)
+        .replace('#include <lights_fragment_end>',`
+          #include <lights_fragment_end>
+          reflectedLight.directSpecular*=(.33+.23*sheet.glass)*sheet.specularTint;
+          reflectedLight.indirectSpecular*=.53-.32*sheet.glass;
+          totalEmissiveRadiance+=throughFilm(normal,sheet.transmitted);
+        `)
+        .replace('#include <emissivemap_fragment>',`
+          totalEmissiveRadiance+=earthReflection(normal,sheet.glass,sheet.roughness)*sheet.specularTint;
+        `)
+    }
+  }
+  // An anti-reflective stack still shows a bright Earth at grazing
+  // incidence. The interior behind each aperture is real, so the view
+  // shifts with eye position, including through a second open window.
+  private window(material:MeshStandardMaterial){
+    material.customProgramCacheKey=()=>material.name
+    material.roughness=.103
+    material.metalness=.0
+    material.transparent=true
+    material.depthWrite=false
+    material.forceSinglePass=true
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.uEarthshine={value:this.earthshine}
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',earthReflection+'\nvoid main() {')
+        .replace('#include <opaque_fragment>',`
+          float shallow=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
+          vec3 globe=earthReflection(normal,1.,.084)*vec3(.84,1.,1.26);
+          float opacity=mix(.432,.911,shallow);
+          diffuseColor.a=opacity;
+          outgoingLight=globe/(.075+.925*opacity)
+            +reflectedLight.directSpecular*.64
+            +reflectedLight.indirectSpecular*.073
+            +vec3(.002,.005,.012);
+          #include <opaque_fragment>
+        `)
+    }
+  }
+  private craft(material:MeshStandardMaterial){
+    const fan=material.name==='craft-fan'
+    const cells=fan||material.name==='craft-cells',glass=material.name==='craft-visor'
+    if(cells||glass){
+      // The dark windows have sealed interiors. Reflect the current
+      // planet on their front surface and on the cell cover glass.
+      material.customProgramCacheKey=()=>material.name
+      material.onBeforeCompile=shader=>{
+        shader.uniforms.uEarthshine={value:this.earthshine}
+        shader.fragmentShader=shader.fragmentShader
+          .replace('void main() {',earthReflection+'\nvoid main() {')
+          .replace('#include <emissivemap_fragment>',cells?`
+            float foil=smoothstep(.025,.18,diffuseColor.r-diffuseColor.b);
+            roughnessFactor=mix(.239,.427,foil);
+            metalnessFactor=mix(.155,.482,foil);
+            totalEmissiveRadiance+=earthReflection(normal,.82-.49*foil,roughnessFactor);
+          `:`
+            totalEmissiveRadiance+=earthReflection(normal,1.,.104)*vec3(.87,1.,1.19);
+          `)
+        if(fan){
+          // Use one membrane for both sides, including shadow tests.
+          // The two synchronized atlas tiles have identical extents.
+          shader.uniforms.uReverseUV={value:new Vector2().fromArray(material.userData.reverseUV)}
+          shader.fragmentShader=shader.fragmentShader
+            .replace('void main() {',throughFilm+'\nuniform vec2 uReverseUV;\nvoid main() {')
+            .replace('#include <map_fragment>',`
+              vec2 sideUV=gl_FrontFacing?vec2(0.):uReverseUV;
+              vec3 cells=texture2D(map,vMapUv+sideUV).rgb;
+              diffuseColor.rgb*=cells;
+            `)
+            .replace('#include <lights_fragment_end>',`
+              #include <lights_fragment_end>
+              if(!gl_FrontFacing){
+                float gap=smoothstep(.06,.42,cells.g)*(1.-smoothstep(.08,.34,cells.b));
+                totalEmissiveRadiance+=throughFilm(normal,vec3(.229,.091,.01)*(.124+.876*gap));
+              }
+            `)
+        }
+      }
+    }else if(['craft-paint','craft-metal','craft-soft'].includes(material.name)){
+      material.customProgramCacheKey=()=>'vehicle skin'
+      material.onBeforeCompile=shader=>{
+        shader.uniforms.uInsulation={value:material.name==='craft-soft'}
+        shader.uniforms.uMetalGrain={value:this.grain}
+        shader.uniforms.uShields={value:this.plates}
+        shader.vertexShader=surfaceCoordinates(shader.vertexShader)
+        shader.fragmentShader=shader.fragmentShader
+          .replace('void main() {',relief+wear+'\nuniform bool uInsulation;\nvoid main() {')
+          .replace('#include <normal_fragment_maps>',vehicle)
+      }
+    }
+  }
+  private fittings(material:MeshStandardMaterial){
+    material.customProgramCacheKey=()=>material.name
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.uMetalGrain={value:this.grain}
+      shader.uniforms.uShields={value:this.plates}
+      shader.vertexShader='varying vec2 vFinish;\n'+surfaceCoordinates(shader.vertexShader)
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n vFinish=uv;')
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',relief+wear+fittings+'\nvoid main() {')
+        .replace('#include <normal_fragment_maps>',`
+          fitSurface(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);
+          float occlusion=diffuseColor.a;
+          diffuseColor.a=1.;
+        `)
+        .replace('#include <aomap_fragment>',`
+          reflectedLight.indirectDiffuse*=occlusion;
+          reflectedLight.indirectSpecular*=occlusion;
+          reflectedLight.directSpecular*=mix(1.,occlusion,.32);
+        `)
+    }
+  }
+  private panel(material:MeshStandardMaterial){
+    material.customProgramCacheKey=()=>material.name
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.uMetalGrain={value:this.grain}
+      if(material.name==='exterior-pvr')shader.defines!.POWER_PANEL=1
+      if(material.name==='exterior-core')shader.defines!.EXPOSED_CORE=1
+      if(material.name==='exterior-peeled')shader.defines!.LIFTED_SKIN=1
+      shader.vertexShader='varying vec2 vPanel;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vPanel=uv;
+      `)
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',relief+cooling+'\nvoid main() {')
+        .replace('#include <color_fragment>',`
+          #include <color_fragment>
+          RejectionSurface surface=radiator();
+          diffuseColor.rgb*=surface.color;
+        `)
+        .replace('#include <normal_fragment_maps>',`
+          #include <normal_fragment_maps>
+          normal=applyRelief(normal,surface.height);
+          roughnessFactor=surface.roughness;
+          metalnessFactor=surface.metal;
+        `)
+    }
+  }
+  async load(filtering:TextureFiltering){
+    const loader=new TextureLoader()
+    const [maps,node]=await Promise.all([
+      Promise.all(['grain','plates','panel-labels'].map(key=>
+        loader.loadAsync('./models/'+key+'.webp'+(key==='panel-labels'?'?rev=3':'')))),
+      loader.loadAsync('./models/node-shield.webp').catch(()=>undefined),
+    ])
+    if(node){
+      filtering.add(node,4)
+      node.flipY=false
+      this.node=node
+    }
+    for(const map of maps){
+      map.flipY=false
+      filtering.add(map,4)
+    }
+    this.grain=maps[0]
+    this.grain.wrapS=this.grain.wrapT=RepeatWrapping
+    this.plates=maps[1]
+    this.codes=maps[2]
+    this.codes.colorSpace=SRGBColorSpace
+  }
+  visibility(m:MeshStandardMaterial){
+    const prepare=m.onBeforeCompile
+    const key=m.customProgramCacheKey()+' baked visibility'
+    m.customProgramCacheKey=()=>key
+    m.onBeforeCompile=(shader,renderer)=>{
+      prepare.call(m,shader,renderer)
+      shader.vertexShader='attribute float _visibility; varying float vVisibility;\n'+
+        shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          vVisibility=_visibility;
+        `)
+      shader.fragmentShader='varying float vVisibility;\n'+shader.fragmentShader
+        .replace('#include <aomap_fragment>',`
+          #include <aomap_fragment>
+          // The mesh stores hemispherical visibility. Keep contact in
+          // the indirect light and let the solar map handle direct light.
+          reflectedLight.indirectDiffuse*=vVisibility;
+          reflectedLight.indirectSpecular*=vVisibility;
+          reflectedLight.directDiffuse*=mix(1.,vVisibility,.25);
+          reflectedLight.directSpecular*=mix(1.,vVisibility,.37);
+        `)
+    }
+  }
+  finish(m:MeshStandardMaterial) {
+    const name=m.name
+    if(name==='EVA fittings')return this.fittings(m)
+    if(name==='EVA stencil'){
+      m.polygonOffset=true
+      m.polygonOffsetFactor=-1
+      m.polygonOffsetUnits=-1
+      return
+    }
+    if(name.startsWith('craft-'))return this.craft(m)
+    if(name==='exterior-glazing')return this.window(m)
+    if(name==='Silicon blanket'||name==='Roll-out blanket'||name==='exterior-service')return this.solar(m)
+    if(/^exterior-(ceramic|core|peeled|pvr)$/.test(name))return this.panel(m)
+    const blanket=fabric.test(name)
+    const panel=panels.get(name)
+    const unity=name==='Node 1'
+    const section=panel?.section??(unity?5:name==='Node 2_3'&&this.node?6:0)
+    const grid=section>=5?panelTable(unity):undefined
+    if(!section&&!blanket&&!paint.test(name))return
+    const adapterMap=name==='PMA'?adapterMarks():undefined
+    m.customProgramCacheKey=()=>grid?'node panels':adapterMap?'adapter covers':'shield surface'
+    m.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,{
+        uShields:{value:section===6?this.node:this.plates},uMetalGrain:{value:this.grain},uCodes:{value:this.codes},
+        uPlate:{value:panel?.tile??new Vector4()},
+        uModule:{value:section},uBlanket:{value:blanket?name==='MLI.Generic'?.89:.67:0},
+      })
+      shader.vertexShader=surfaceCoordinates(shader.vertexShader)
+      let surface=shields
+      if(adapterMap){
+        shader.uniforms.uAdapterMarks={value:adapterMap}
+        shader.vertexShader='attribute float _element; flat varying float vAdapter;\n'+shader.vertexShader
+          .replace('#include <begin_vertex>',`
+            #include <begin_vertex>
+            vAdapter=_element==326.?4.:_element==336.?5.:6.;
+          `)
+        surface='#define ADAPTER_COVERS\n'+shields.replace('Finish hardware(',adapter+'\nFinish hardware(')
+      }else if(grid){
+        shader.uniforms.uNodeGrid={value:grid}
+        shader.uniforms.uCollar={value:new Vector2().fromArray(collar)}
+        shader.uniforms.uKeeper={value:new Vector2().fromArray(keeper)}
+        shader.uniforms.uStud={value:new Vector2().fromArray(stud)}
+        shader.uniforms.uRows={value:unity?unityRows:nodeRows}
+        shader.vertexShader='attribute float _element; flat varying float vNodeId;\n'+shader.vertexShader
+          .replace('#include <begin_vertex>',`
+            #include <begin_vertex>
+            // The same atlases also hold caps, covers and the PMAs.
+            vNodeId=_element==305.?1.:_element==317.?2.:_element==320.?3.:0.;
+          `)
+        surface='#define NODE_SHIELDS\n'+shields.replace('Finish hardware(',nodeShields+'\nFinish hardware(')
+      }
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',relief+wear+surface+'\nvoid main() {')
+        .replace('#include <map_fragment>',`
+          #include <map_fragment>
+          #ifdef USE_MAP
+            Finish finish=hardware(diffuseColor.rgb,vMapUv);
+          #else
+            Finish finish=hardware(diffuseColor.rgb,vec2(0.));
+          #endif
+          diffuseColor.rgb=finish.color;
+        `)
+        .replace('#include <normal_fragment_maps>',`
+          vec3 unperturbed=normal;
+          #include <normal_fragment_maps>
+          vec2 gradient=vec2(dFdx(finish.height),dFdy(finish.height))+finish.relief;
+          normal=reliefNormal(mix(normal,unperturbed,finish.replace),gradient);
+          metalnessFactor=clamp(metalnessFactor*(1.-finish.replace)+finish.metal,0.,.94);
+          roughnessFactor=clamp(roughnessFactor*(1.-finish.replace)+finish.roughness,.19,1.);
+        `)
+    }
+  }
+}

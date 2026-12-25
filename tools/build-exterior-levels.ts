@@ -1,0 +1,234 @@
+// node --import tsx tools/build-exterior-levels.ts
+// Bake alternate index buffers only. All attributes, including joint
+// weights, identifiers and baked occlusion, stay in the original GLBs.
+import {readFile,writeFile} from 'node:fs/promises'
+import {deflateSync} from 'node:zlib'
+import {Mesh,Vector3,Box3,type BufferGeometry} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify} from 'meshoptimizer'
+import {meshKey,minIndices,type Manifest,type Section} from '../src/render/levels'
+import {strict as assert} from 'node:assert'
+
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+loader.register(parser=>{
+  // Keep the UV scale for the error metric even with texture loading disabled.
+  type Input={name:string;pbrMetallicRoughness?:{baseColorTexture?:{extensions?:{KHR_texture_transform?:{scale:number[]}}}}}
+  parser.json.materials=parser.json.materials.map((m:Input)=>({
+    name:m.name,extras:{uvScale:m.pbrMetallicRoughness?.baseColorTexture?.extensions?.KHR_texture_transform?.scale},
+  }))
+  return {name:'geometryOnly'}
+})
+await Promise.all([simplify.ready,encoder.ready])
+const manifest:Manifest={}
+const chunks:Buffer[]=[]
+let bytes=0,total=0
+
+// Spatially separate disconnected assemblies. Keep welded seams together
+// so two levels can never open a crack between adjoining triangles.
+function clusters(pos:Float32Array,idx:Uint32Array,fixture:boolean,dense:boolean){
+  // A tray or a bank of plugs can be across the module from another
+  // one in the same mesh. Keep those spatial cells tighter than trusses.
+  const [target,span,minimum,width]=fixture?[5700,2.6,3540,1.3]:
+    dense?[9800,5.55,3600,2.3]:[18000,11,5600,3.4]
+  const links=simplify.generatePositionRemap(pos,3)
+  function root(i:number){
+    while(links[i]!==i){links[i]=links[links[i]];i=links[i]}
+    return i
+  }
+  for(let i=0;i<idx.length;i+=3){
+    const a=root(idx[i])
+    links[root(idx[i+1])]=links[root(idx[i+2])]=a
+  }
+  const islands=new Map<number,{box:Box3;indices:number[];center:Vector3}>()
+  const p=new Vector3()
+  for(let i=0;i<idx.length;i+=3){
+    const k=root(idx[i])
+    let part=islands.get(k)
+    if(!part)islands.set(k,part={box:new Box3(),indices:[],center:new Vector3()})
+    part.indices.push(i)
+    for(let j=i;j<i+3;j++)part.box.expandByPoint(p.fromArray(pos,3*idx[j]))
+  }
+  type Island=NonNullable<ReturnType<typeof islands.get>>
+  for(const s of islands.values())s.box.getCenter(s.center)
+  const groups:Uint32Array[]=[]
+  function divide(set:Island[]){
+    const box=new Box3()
+    let triangles=0
+    for(const piece of set){box.expandByPoint(piece.center);triangles+=piece.indices.length}
+    const {x,y,z}=box.getSize(p)
+    const axis=x>y&&x>z?'x':y>z?'y':'z'
+    const extent=Math.max(x,y,z)
+    if((triangles<target&&extent<span)||triangles<minimum||extent<width||set.length===1){
+      groups.push(Uint32Array.from(set.flatMap(s=>s.indices)).sort())
+      return
+    }
+    set.sort((a,b)=>a.center[axis]-b.center[axis])
+    let count=0,best=-Infinity,split=0
+    for(let i=1;i<set.length;i++){
+      count+=set[i-1].indices.length
+      const gap=set[i].center[axis]-set[i-1].center[axis]
+      const score=gap/extent-Math.abs(.5-count/triangles)*.84
+      if(score>best){split=i;best=score}
+    }
+    divide(set.slice(0,split))
+    divide(set.slice(split))
+  }
+  divide([...islands.values()])
+  return groups
+}
+// The standoffs can lose most of their bevels long before we can
+// afford to lose a long grip. Reduce the two separately. If a post
+// collapses to a sliver, reuse just that post from the preceding level.
+type Reduce=(indices:Uint32Array,tolerance:number,distant:boolean)=>[Uint32Array,number]
+function railLevels(high:Uint32Array,attrs:Float32Array,reduce:Reduce){
+  const bars:number[]=[],feet:number[]=[]
+  const tag=(i:number)=>attrs[5*i+3]
+  for(let i=0;i<high.length;i+=3){
+    const target=tag(high[i])?feet:bars
+    target.push(high[i],high[i+1],high[i+2])
+  }
+  const [shafts,deviation]=reduce(new Uint32Array(bars),.009,false)
+  const mounts=new Uint32Array(feet)
+  let last=mounts
+  return (tolerance:number,distant:boolean):[Uint32Array,number]=>{
+    const [posts,error]=reduce(mounts,tolerance,distant)
+    const counts=new Map<number,number>()
+    for(let i=0;i<posts.length;i+=3){
+      const id=tag(posts[i])
+      counts.set(id,(counts.get(id)??0)+1)
+    }
+    const indices:number[]=[]
+    for(const source of [posts,last])for(let i=0;i<source.length;i+=3){
+      const keep=(counts.get(tag(source[i]))??0)>=6
+      if(keep===(source===posts))indices.push(source[i],source[i+1],source[i+2])
+    }
+    last=new Uint32Array(indices)
+    const result=new Uint32Array(shafts.length+last.length)
+    result.set(shafts)
+    result.set(last,shafts.length)
+    return [result,Math.max(deviation,error)]
+  }
+}
+
+const v=new Vector3()
+function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false){
+  const {position:p,normal:n,uv,color}=geometry.attributes
+  const orig=new Uint32Array(geometry.index!.array)
+  // Small fittings need just one conservative reduction for the whole-
+  // station view. Weight normals more heavily to retain their highlights.
+  // The turned profiles on the carts and cable trays are dense enough
+  // for an intermediate level even with less than 2 mm of deviation.
+  const rail=mat==='EVA handrail'
+  const small=!rail&&!fixture&&orig.length<21000
+  const hardware=['ELC_Base','JEM_EF.Payload','STP-H9','exterior-soft','craft-metal'].includes(mat)
+  // The extra distant level is restricted to small hardware. Even
+  // subpixel displacements can change long solar or radiator edges.
+  const tolerances=shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:rail?[.009,.015,.025]:suit?[.00124,.0034]:
+    fixture?[.0018,.0059,.022,.026]:small?[.008]:hardware?[.006,.022,.033]:[.006,.022]
+  // Keep the mount tag in the error metric. Never collapse a shoe
+  // into the shaft, which switches to a detailed instance separately.
+  const weights=shared?[.14,.14,.14,.042,.042,.15,.27]:rail?[.0012,.0012,.0012,1,0]:
+    small?[.012,.012,.012,.076,.076]:[.003,.003,.003,.046,.046]
+  const stride=weights.length
+  const pos=new Float32Array(p.count*3),attrs=new Float32Array(p.count*stride)
+  const lock=shared?new Uint8Array(p.count):null
+  let highest=-Infinity
+  for(let j=0;j<p.count;j++){
+    const i=j*stride
+    v.fromBufferAttribute(p,j).multiplyScalar(scale).toArray(pos,3*j)
+    v.fromBufferAttribute(n,j).toArray(attrs,i)
+    if(rail)attrs[i+3]=geometry.attributes._mount.getX(j)
+    else if(uv){attrs[i+3]=sx*uv.getX(j);attrs[i+4]=sy*uv.getY(j)}
+    else if(color){attrs[i+3]=color.getX(j);attrs[i+4]=color.getZ(j)}
+    if(lock){
+      // The illumination under the shaft is baked into vertex alpha.
+      // Propagating it across the whole disc darkens the face on a
+      // level change. Include both luminance and visibility in the fit.
+      attrs[i+5]=.24*color.getX(j)+.67*color.getY(j)+.09*color.getZ(j)
+      attrs[i+6]=color.getW(j)
+      highest=Math.max(highest,p.getZ(j)*scale)
+      // Preserve the two ends of the thin black alignment bar. Its
+      // thickness becomes subpixel long before its width does.
+      if(color.getX(j)<.02&&Math.abs(pos[3*j+1])>.136&&n.getZ(j)>.95)lock[j]=1
+    }
+  }
+  if(lock)for(let j=0;j<p.count;j++)if(highest-pos[j*3+2]<.0006)lock[j]=1
+  const reduce:Reduce=(source,tolerance,distant)=>{
+    if(!source.length)return [source,0]
+    const target=shared?288:Math.max(3,Math.floor(source.length/(distant?150:36))*3)
+    return simplify.simplifyWithAttributes(source,pos,3,attrs,stride,weights,lock,target,tolerance,
+      ['Permissive','ErrorAbsolute','Sparse'])
+  }
+  const dense=rail||mat==='ELC_Base'
+  const split=!shared&&!suit&&orig.length>(fixture?23100:dense?67770:102000)
+  const groups=split?clusters(pos,orig,fixture,dense):[null]
+  const parts:Section[]=[]
+  for(const triangles of groups){
+    const pieces=groups.length>1
+    const high=pieces?new Uint32Array(triangles!.length*3):orig
+    const box=new Box3(),runs:number[]=[]
+    if(pieces){
+      let i=0
+      for(const t of triangles!){
+        if(runs.length&&runs[runs.length-2]+runs[runs.length-1]===t)runs[runs.length-1]+=3
+        else runs.push(t,3)
+        for(let j=t;j<t+3;j++){
+          high[i++]=orig[j]
+          box.expandByPoint(v.fromBufferAttribute(p,orig[j]))
+        }
+      }
+    }
+    const levels:Section['levels']=[]
+    let prior=high.length
+    // Resist collapsing sharp folds or jumping between atlas islands.
+    // Never prune a whole disconnected bracket, handle or strut.
+    const rails=rail?railLevels(high,attrs,reduce):undefined
+    for(const [step,tolerance] of tolerances.entries()){
+      const distant=step>=(fixture?3:2)
+      const [idx,error]=rails?rails(tolerance,distant):reduce(high,tolerance,distant)
+      if(idx.length>=prior*.82||idx.length===0)continue
+      prior=idx.length
+      const data=encoder.encodeIndexBuffer(new Uint8Array(idx.buffer,idx.byteOffset,idx.byteLength),idx.length,4)
+      // Even a low-error bevel can change the appearance of a curved
+      // surface. Wait until the entire fitting occupies very few pixels.
+      const minimum=shared?0:small?(hardware?.052:.103):distant?.038:0
+      levels.push({count:idx.length,error:Math.max(minimum,Math.ceil(error*1e6)/1e6),offset:bytes,bytes:data.byteLength})
+      chunks.push(Buffer.from(data))
+      bytes+=data.byteLength
+    }
+    parts.push({runs,levels,bounds:pieces?[...box.min.toArray(),...box.max.toArray()]:[]})
+  }
+  return parts
+}
+const staging=process.argv.includes('--stage')
+for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove']){
+  const suit=file==='crew/emu'||file==='eva-glove'
+  const root=staging&&['station','worksites'].includes(file)?'.work/':'public/models/'
+  const {scene}=await loader.parseAsync(new Uint8Array(await readFile(root+file+'.glb')).buffer,'')
+  scene.updateMatrixWorld()
+  const seen=new Set<BufferGeometry>()
+  scene.traverse(o=>{
+    if(!(o instanceof Mesh)||o.geometry.index!.count<(suit?21000:minIndices))return
+    if(file==='worksites'&&o.userData.layer==='lettering')return
+    const mat=o.material.name
+    if(['emu-visor','exterior-ceramic','Lettering_1'].includes(mat))return
+    if(mat.endsWith(' blanket')||mat==='exterior-peeled'||mat==='Truss'&&o.name.includes('BETA_ROT'))return
+    // One source mesh is reused at every matching grapple mount.
+    const shared=o.userData.sourceElement!==undefined
+    if(shared&&seen.has(o.geometry))return
+    if(shared)seen.add(o.geometry)
+    const key=meshKey(o.geometry)
+    assert.ok(!manifest[key],'Duplicate source '+key)
+    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared)
+    if(parts.length===1&&!parts[0].levels.length)return
+    manifest[key]=parts
+    total+=parts.length
+  })
+}
+const header=Buffer.from(JSON.stringify(manifest))
+const size=Buffer.alloc(4)
+size.writeUInt32LE(header.byteLength)
+const packed=deflateSync(Buffer.concat([size,header,...chunks]),{level:9})
+await writeFile((staging?'.work/':'public/models/')+'exterior-levels.bin',packed)
+console.log({sources:Object.keys(manifest).length,total,bytes,header:header.byteLength,packed:packed.byteLength})

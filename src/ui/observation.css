@@ -1,0 +1,135 @@
+.window-pick,.track-controls,.site-caption,.site-title,.pass-bar,.pass-geo,#pass-facts>div{
+  display:flex;align-items:center;justify-content:space-between;gap:12px
+}
+.window-pick{margin-top:17px}
+.window-pick .caption,.window-pick+.views{margin-top:0}
+.window-pick+.views{margin-top:13px}
+#large-map,#pass-map{cursor:crosshair}
+#large-map{margin-bottom:7px}
+#observer{font-size:14px}
+.search-field{
+  display:flex;align-items:center;gap:12px;border:1px solid #cbe3fd2e;background:#070f1b91;
+  border-radius:13px;padding:8px 15px;color:#adbbcc
+}
+.search-field:focus-within{border-color:#92cecead}
+.search-field input{
+  min-width:0;flex:1;margin:0;padding:4px 0;border:none;font-size:14px;color:white;background:none;outline:none;
+  user-select:text;-webkit-user-select:text
+}
+.search-field input::placeholder{color:#a4b1c1}
+.search-field .link{border-left:1px solid var(--line);padding-left:16px}
+.site-caption{margin:15px 0 17px;min-height:25px}
+.site-caption p{font-size:13px;color:#becbd8;margin:0}
+.site-caption .link{min-height:0;text-align:right}
+.site-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.site-cards button{
+  aspect-ratio:1.83;position:relative;display:block;overflow:hidden;text-align:left;isolation:isolate;
+  background:#1a2b3a;border-radius:13px;box-shadow:inset 0 0 0 1px #dcefff21
+}
+.site-cards button::after{
+  position:absolute;content:"";inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(0deg,#020918e6,#05122270 40%,transparent 82%);border:1px solid var(--line)
+}
+.site-cards button:hover::after{border-color:#97dddd}
+.site-cards img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:filter .3s,transform .3s}
+.site-cards button:hover img{transform:scale(1.036);filter:brightness(1.21)}
+.site-cards button span{
+  position:absolute;bottom:14px;left:16px;right:13px;font-size:15px;font-weight:540;line-height:1.2;
+  letter-spacing:-.018em;color:#fff;text-wrap:balance;text-shadow:0 2px 8px #05111f
+}
+.site-hits{display:grid;margin-top:12px}
+.site-hits button{padding:12px;justify-content:flex-start;gap:14px;border-radius:9px;text-align:left}
+.site-hits button:hover,.pass-list button:hover{background:#deeeff0c}
+.site-hits button:first-child{background:#83dfe611}
+.site-hits img{width:41px;height:39px;object-fit:cover;border-radius:6px}
+.site-hits .glyph:first-child{width:41px;color:var(--accent)}
+.site-hits b,.site-hits small,.cloud-condition small{display:block}
+.site-hits b{font-size:14px;font-weight:540}
+.site-hits small,.site-title small,.cloud-condition small{color:#a9b9cc;font-size:12px;line-height:1.5;margin-top:2px}
+.site-hits .hit-position{margin-left:auto;font:11px var(--mono);color:#c0cddd}
+.site-title{justify-content:flex-start;align-items:center;gap:19px;margin:0 0 19px}
+#observer .site-title h3{margin:0;line-height:1.32;font-size:20px;font-weight:540;letter-spacing:-.03em}
+.site-title .link{margin-left:-5px;padding-right:19px;border-right:1px solid var(--line);gap:4px}
+.pass-layout{display:grid;grid-template-columns:1.43fr 1fr;gap:24px;align-items:start}
+.pass-preview,.pass-options{min-width:0}
+#pass-map{display:block;width:100%;height:auto;background:#0d1d2f;border-radius:11px;border:1px solid var(--line)}
+.pass-geo{font:11px var(--mono);white-space:pre;color:#c1ccda;margin-top:10px}
+.pass-geo span:first-child{display:inline-flex;align-items:center;gap:7px}
+.pass-geo svg{color:#ffda83}
+#pass-facts:not(:empty){border-top:1px solid var(--line);padding-top:14px;margin-top:15px;font-size:13px}
+#pass-facts strong{font-weight:560}
+#pass-facts>div:first-child{color:#e9eef5;letter-spacing:-.018em}
+#pass-facts>div+div{color:#b0bed1;margin-top:4px;font-size:12px}
+.pass-bar{color:#b7c6d9;font-size:12px;font-weight:460;padding:0 6px 9px}
+.pass-bar span{font:11px var(--mono);letter-spacing:.08em}
+.pass-list{
+  position:relative;display:grid;gap:6px;max-height:276px;overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-color:#536176 transparent;scrollbar-width:thin;align-content:start;touch-action:pan-y
+}
+.pass-list button{
+  justify-content:space-between;gap:9px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#ffffff03
+}
+.pass-list button[aria-pressed=true]{background:#75e0dd15;color:#b7fefc;border-color:#90ece2ad}
+.pass-name{display:flex;align-items:center;gap:10px}
+.pass-name b{font:12px var(--mono)}
+.pass-name svg{color:#f6d790}
+.pass-kind{font-size:12px;color:#bbc6d7}
+.pass-list button[aria-pressed=true] .pass-kind{color:#a6efee}
+.cloud-condition label{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:520}
+.cloud-condition input{margin:0;width:15px;height:15px;accent-color:var(--accent)}
+.pass-actions .primary{min-height:44px;padding:11px 21px;gap:10px;font-size:14px}
+@media(max-width:760px){
+  .pass-layout{gap:16px;grid-template-columns:1.22fr 1fr}
+  .pass-list{max-height:228px}
+  #pass-facts>div:first-child{font-size:12px}
+  .site-cards button span{left:12px;bottom:11px;font-size:14px}
+  .site-cards{gap:9px}
+}
+@media(max-width:665px){
+  .window-pick,.track-controls,.site-caption{align-items:flex-start;flex-direction:column;gap:5px}
+  .search-field{padding:7px 10px;gap:8px}
+  .search-field input{font-size:16px}
+  .search-field input::placeholder{font-size:13px}
+  .search-field .link{padding-left:11px}
+  .search-field .link span,.site-hits .hit-position{display:none}
+  .site-caption{margin:12px 0 14px}
+  .site-caption p{font-size:12px}
+  .site-hits button{gap:9px;padding:11px 4px}
+  .site-hits .glyph:last-child{margin-left:auto}
+  .site-cards{grid-template-columns:repeat(2,1fr);gap:9px}
+  .site-cards button{aspect-ratio:1.43}
+  .site-cards button span{left:10px;right:7px;bottom:10px;font-size:13px}
+  .site-title{gap:11px;margin-bottom:14px}
+  .site-title .link{padding-right:11px}
+  #observer .site-title h3{font-size:17px}
+  .pass-layout{display:flex;flex-direction:column;gap:14px;align-items:stretch}
+  .pass-list{max-height:147px;overscroll-behavior:auto}
+  .pass-name b{font-size:13px}
+  .pass-bar{padding:0 2px 7px}
+  .pass-list button{padding:10px 12px}
+  #pass-facts:not(:empty){padding-top:8px;margin-top:10px}
+  .pass-geo{margin-top:7px}
+  .pass-actions{align-items:stretch;flex-direction:column;gap:13px;margin-top:16px;padding-top:15px}
+  .cloud-condition small{font-size:11px}
+}
+@media(max-width:385px){
+  .site-cards button span{font-size:12px}
+  .pass-geo{font-size:10px}
+  #pass-facts>div{flex-wrap:wrap;gap:3px 9px}
+}
+@media(max-height:724px) and (min-width:666px){
+  .site-title{margin-bottom:12px}
+  #observer .site-title h3{font-size:18px}
+  .pass-actions{margin-top:14px;padding-top:12px}
+  #site-content .caption{margin-top:8px}
+  #pass-facts:not(:empty){margin-top:9px;padding-top:10px}
+  .pass-geo{margin-top:7px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .pass-layout{display:grid;grid-template-columns:1fr 1fr}
+  .pass-actions{position:sticky;bottom:0;padding:8px 0;background:#101926;flex-direction:row;align-items:center}
+  .pass-actions .primary{font-size:12px}
+  .pass-actions .cloud-condition small{font-size:10px}
+  #pass-map{max-height:154px;width:auto;max-width:100%}
+  .pass-list{max-height:184px}
+}

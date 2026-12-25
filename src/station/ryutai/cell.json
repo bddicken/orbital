@@ -1,0 +1,9 @@
+{
+  "discRadius": 15,
+  "spacing": 30,
+  "volumeFraction": 0.95,
+  "profile": [0.03884044505, -0.00386248246, 0.00022783687, -0.00001282406, 0.00000060787],
+  "temperatureDifference": 6,
+  "particles": 2000,
+  "diameter": 0.18
+}

@@ -1,0 +1,12 @@
+{
+  "rtcore.h": "c12461525b0fef4fe67a2bdc65a824b8338ff9f530a457982e09e3d6ac86f418",
+  "rtcore_buffer.h": "fc2884a40dbd741e7ecda7a55bf3c260318dc826266ea4a38bd1d5234c08e1d8",
+  "rtcore_builder.h": "069e3beb13a98d97a4dff4d818b9f54bbf448562151cbf2800c8edd30ba06d89",
+  "rtcore_common.h": "4821826751be6837324b04bb725f8182dacd7c27583fe0eea4a16e6c395b0b56",
+  "rtcore_device.h": "ff6661e622dd133b3b59857f0ef16d8b327970d65cdee888500b711ece292c4a",
+  "rtcore_geometry.h": "555603773896d8ff5ed2b35cc9917fe966755cfff0e8024ed7fc2ba616fb6348",
+  "rtcore_quaternion.h": "671aa7ac66e3236d16c8e64849fe624c9294a132417d1fa9ea596abb712b2e99",
+  "rtcore_ray.h": "011b7fdea10911f36e830452df9855657ba446b1d0a1699c4537de24cab63d06",
+  "rtcore_scene.h": "7a7e99381d577b06ac596d0d78d91862f4f793b00410305507fa29e50342e6f7",
+  "rtcore_config.h.in": "1bdf46006feffcea777842c4d39c6f757a85bb36e033cc70077ab7cbffab1cc3"
+}

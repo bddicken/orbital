@@ -1,0 +1,43 @@
+import {
+  DoubleSide,LessEqualDepth,Material,MeshDepthMaterial,type Camera,type GeometryGroup,type MeshStandardMaterial,
+  type Scene,type WebGLRenderer,
+} from 'three'
+
+// Fill depth from the already culled opaque draw list before shading the
+// racks. Submitting a second scene would walk it twice and resolve the
+// multisampled HDR target twice. Keep the existing draw order for colour.
+export class CabinDepth {
+  private readonly depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
+  private camera?:Camera
+
+  include(surface:MeshStandardMaterial){
+    if(surface.side!==DoubleSide||!surface.depthWrite||!surface.depthTest||surface.depthFunc!==LessEqualDepth)return
+    if(surface.transparent||surface.alphaTest||surface.alphaHash||surface.alphaToCoverage)return
+    if(surface.wireframe||surface.displacementMap||surface.polygonOffset||surface.clippingPlanes?.length)return
+    if(surface.onBeforeRender!==Material.prototype.onBeforeRender)return
+    // Plant vertices move in the airflow shader.
+    if(surface.name==='leaf'||surface.name==='fruit')return
+    surface.onBeforeRender=this.start
+  }
+
+  draw(renderer:WebGLRenderer,scene:Scene,camera:Camera,enabled:boolean){
+    this.camera=enabled?camera:undefined
+    try{renderer.render(scene,camera)}
+    finally{this.camera=undefined}
+  }
+
+  // The first participating material sees the final list, including each
+  // visible index span chosen by cabinSections. No work in shadow cameras,
+  // visor captures or any other render outside the main view.
+  private readonly start=(renderer:WebGLRenderer,scene:Scene,camera:Camera)=>{
+    if(this.camera!==camera)return
+    this.camera=undefined
+    for(const {object,geometry,material,group} of renderer.renderLists.get(scene,0).opaque){
+      if(!geometry||material.onBeforeRender!==this.start||!object.layers.test(camera.layers))continue
+      object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,object.matrixWorld)
+      // This is the geometry's draw range or null. @types/three currently
+      // types the render list field as a scene graph Group.
+      renderer.renderBufferDirect(camera,scene,geometry,this.depth,object,group as unknown as GeometryGroup)
+    }
+  }
+}

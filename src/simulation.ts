@@ -1,0 +1,853 @@
+import {ACESFilmicToneMapping,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector2,Vector3,Vector4,WebGLRenderer} from 'three'
+import {Orbit,FlightTime,type OrbitFrame} from './orbit'
+import {startUpdates} from './data'
+import {Space} from './render/space'
+import {SunGlare} from './render/sun-glare'
+import {Optics} from './render/optics'
+import {FramePacing} from './render/frame-pacing'
+import {Graphics,cabinDetail,type Quality} from './render/graphics'
+import {Downlink} from './station/downlink'
+import {Exterior} from './station/exterior'
+import {Interior} from './station/interior'
+import {windows,type WindowId} from './station/viewpoints'
+import {locate,modules,poiskPorts,type RoomId} from './station/layout'
+import {Controls,type Mode} from './flight/controls'
+import {Overview} from './flight/overview'
+import {inspectEquipment,type Equipment} from './flight/inspection'
+import {Site} from './flight/site'
+import {Pilot,sorties,type Sortie} from './flight/pilot'
+import {CabinStream} from './station/cabin-stream'
+import {findAurora,clearView} from './flight/skywatch'
+import {Passage} from './flight/airlock'
+import {questMouth} from './station/quest'
+import {Visor} from './render/visor'
+import {Avatar} from './flight/avatar'
+import {Suit} from './flight/suit'
+import {ArmRide} from './flight/robotics'
+import {Observation,type Pass} from './flight/observation'
+import {Panes} from './render/panes'
+import {Ambience} from './audio'
+import {offsetForShip,type Ship} from './station/visitors'
+import {Geography} from './ui/geography'
+import {Track} from './ui/track'
+import {Workstations} from './station/workstations'
+
+export type Destination='orbit'|'aurora'|RoomId|'eva'|`eva/${Sortie|'arm'}`|`window/${WindowId}`
+export type {Quality} from './render/graphics'
+type Stop={pilot:ReturnType<Pilot['park']>,camera?:ReturnType<Avatar['camera']['framing']>}
+const direction=new Vector3()
+const cutKibo=[new Plane(new Vector3(0,0,-1),-13.48)]
+const cutNauka=[new Plane(new Vector3(-1,0,0),-25.389)]
+const cutDeck=[new Plane(new Vector3(0,-1,0),-7.28)]
+const clear:Plane[]=[]
+const {clamp}=MathUtils
+export class Simulation {
+  readonly renderer:WebGLRenderer
+  readonly camera=new PerspectiveCamera(40,1,.021,800)
+  readonly time=new FlightTime()
+  readonly orbit=new Orbit()
+  readonly downlink=new Downlink()
+  get measured(){return this.time.live?this.downlink.sample:undefined}
+  readonly overview=new Overview()
+  readonly pilot=new Pilot()
+  readonly controls:Controls
+  readonly space:Space
+  readonly optics:Optics
+  readonly exterior:Exterior
+  readonly interior:Interior
+  readonly avatar=new Avatar()
+  private panes?:Panes
+  private windowSize=new Vector2()
+  private windowRect=new Vector4()
+  private priorScissor=new Vector4()
+  readonly suit:Suit
+  private reflection?:Visor
+  private sunGlare=new SunGlare()
+  readonly armRide:ArmRide
+  readonly audio=new Ambience()
+  readonly geography=new Geography()
+  readonly track=new Track(this.orbit,this.geography)
+  readonly limited:boolean
+  frame:OrbitFrame
+  mode:Mode='orbit'
+  sortie:Sortie|'arm'|'site'='truss'
+  private landing?:Site
+  readonly graphics:Graphics
+  get quality(){return this.graphics.preset}
+  set quality(preset:Quality){
+    this.graphics.select(preset)
+    this.applyGraphics(true)
+  }
+  tuneGraphics(changes:unknown){
+    this.graphics.tune(changes)
+    this.applyGraphics(!!changes&&typeof changes==='object'&&'resolution' in changes)
+  }
+  private applyGraphics(resize:boolean){
+    const {aa,effects,filtering}=this.graphics.values
+    this.optics.configure(aa,effects)
+    this.interior.filtering.apply(filtering)
+    this.exterior.filtering.apply(filtering)
+    if(resize)this.resize()
+    else this.pacing.reset()
+  }
+  capture=false
+  lastRoom:RoomId='destiny'
+  inspected?:Ship
+  announcements:(message:string)=>void=()=>{}
+  updated:(now:number)=>void=()=>{}
+  onEnter:()=>void=()=>{}
+  onResize:()=>void=()=>{}
+  private snap=true
+  private last=0
+  private graphicsLost=false
+  private evaReady?:Promise<void>
+  private cabinStream:CabinStream
+  private pending=0
+  passage?:Passage
+  private renderScale=1
+  private automaticScale=1
+  private automaticLimit=1
+  private pacing=new FramePacing()
+  private canvas:HTMLCanvasElement
+  private oldClockRate=1
+  private entering?:Mode
+  private cameraRequest?:boolean
+  private cameraChange=0
+  private parked:Partial<Record<'inside'|'eva',Stop>>={}
+  private lastShip?:Ship
+  constructor(canvas:HTMLCanvasElement) {
+    this.canvas=canvas
+    const coarse=matchMedia('(pointer:coarse)').matches
+    // On macOS Chromium, retaining the multisampled canvas between
+    // presents is faster at large sizes. We still clear every frame.
+    // Keep the default on mobile and other browsers to conserve memory.
+    const preserveDrawingBuffer=!coarse&&/Macintosh.*Chrome\//.test(navigator.userAgent)
+    const renderer=this.renderer=new WebGLRenderer({canvas,antialias:true,alpha:false,preserveDrawingBuffer,powerPreference:'high-performance'})
+    this.limited=renderer.capabilities.maxTextureSize<8192||coarse||
+      /swiftshader|llvmpipe/i.test(this.deviceName())
+    renderer.toneMapping=ACESFilmicToneMapping
+    renderer.toneMappingExposure=1.05
+    renderer.shadowMap.enabled=true
+    renderer.shadowMap.type=PCFShadowMap
+    renderer.autoClear=false
+    renderer.info.autoReset=false
+    this.frame=this.orbit.frame(this.time.read())
+    startUpdates(this.orbit)
+    this.controls=new Controls(canvas)
+    this.controls.enabled=false
+    this.controls.onTap=(x,y)=>this.tap(x,y)
+    this.space=new Space(renderer,this.limited)
+    this.optics=new Optics(renderer,this.limited)
+    this.graphics=new Graphics({limited:this.limited,available:this.optics.available,
+      samples:this.optics.samples,canvasSamples:this.optics.canvasSamples,
+      anisotropy:renderer.capabilities.getMaxAnisotropy()})
+    this.exterior=new Exterior(renderer,this.limited,this.space.earthshine)
+    this.armRide=new ArmRide(this.exterior.arm)
+    this.interior=new Interior(this.exterior.scene.environment!)
+    this.pilot.quarters=this.interior.quarters
+    this.cabinStream=new CabinStream(this.interior,this.pilot.fixtures,text=>this.announcements(text),
+      (this.limited?43:105)*1048576)
+    this.pilot.waitForCabin=id=>this.cabinStream.waiting(id)
+    this.suit=new Suit(this.exterior)
+    this.automaticScale=this.limited?.94:1.48
+    this.resize()
+    window.addEventListener('resize',this.resize)
+    window.addEventListener('pagehide',()=>this.downlink.disconnect())
+    document.addEventListener('visibilitychange',()=>{
+      this.last=0
+      this.audio.mix()
+    })
+    canvas.addEventListener('webglcontextlost',e=>{
+      e.preventDefault()
+      this.graphicsLost=true
+      // These reflection targets belong to the lost context. Releasing
+      // them after restoration would delete old handles on the new one.
+      this.interior.resetReflections()
+      this.announcements('Graphics paused. Restoring the view…')
+    })
+    canvas.addEventListener('webglcontextrestored',()=>{
+      this.graphicsLost=false
+      this.last=0
+      this.exterior.sun.shadow.needsUpdate=true
+      this.exterior.nearby.reset()
+      this.space.earthshine.reset()
+      this.reflection?.reset()
+      this.panes?.reset()
+      this.announcements('View restored')
+    })
+  }
+  private deviceName(){
+    const context=this.renderer.getContext()
+    const ext=context.getExtension('WEBGL_debug_renderer_info')
+    return ext?context.getParameter(ext.UNMASKED_RENDERER_WEBGL):''
+  }
+  get waiting(){return this.entering!==undefined}
+  async init(progress:(label:string,percent:number)=>void){
+    let value=6
+    const signal=(label:string,amount:number)=>progress(label,value+=amount)
+    progress('Preparing the view',value)
+    await Promise.all([
+      this.geography.load().catch(()=>{}).then(()=>signal('Plotting the ground track',8)),
+      this.space.init().then(()=>signal('Mapping Earth and sky',31)),
+      this.exterior.load().then(()=>signal('Assembling the station',42)),
+    ])
+    this.frame=this.orbit.frame(this.time.read())
+    this.overview.home(this.frame)
+    this.pilot.handrails.load(this.exterior.station)
+    this.exterior.point(this.frame,this.measured)
+    this.exterior.light(this.frame,performance.now())
+    this.exterior.station.updateMatrixWorld(true)
+    signal('Adjusting the light',9)
+    this.loop(performance.now())
+    this.controls.enabled=true
+    this.renderer.setAnimationLoop(this.loop)
+    this.pilot.hull.prepare(this.exterior.meshes).catch(()=>{})
+  }
+  private prepareEva(){
+    return this.evaReady??=Promise.all([
+      this.pilot.hull.prepare(this.exterior.meshes),this.suit.init(),
+    ]).then(()=>{})
+  }
+  private async prepareInterior(id:RoomId){
+    this.interior.workstations??=new Workstations(this.orbit,this.track,this.limited)
+    await Promise.all([this.interior.load(this.limited),this.cabinStream.require(id)])
+  }
+  resize=()=>{
+    this.pacing.reset()
+    this.applySize()
+  }
+  private applySize(){
+    const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
+    const {scale,automaticLimit}=this.graphics.size(w,h,devicePixelRatio,this.automaticScale)
+    this.automaticLimit=automaticLimit
+    this.renderScale=scale
+    this.renderer.setDrawingBufferSize(w,h,this.renderScale)
+    this.camera.aspect=w/h
+    this.camera.updateProjectionMatrix()
+    this.onResize()
+  }
+  private adapt(dt:number){
+    if(this.graphics.values.resolution)return
+    if(this.snap||!this.last||this.waiting||this.passage||this.capture){this.pacing.reset();return}
+    const resident=this.mode==='inside'?this.cabinStream.bytes+(this.interior.fittings?.bytes??0):0
+    const scale=this.pacing.sample(dt,this.renderScale,this.automaticLimit,resident)
+    if(scale===undefined)return
+    this.automaticScale=scale
+    this.applySize()
+  }
+  // Top-level views resume in place. A map destination, airlock crossing,
+  // or explicit reset always starts at the requested location instead.
+  switchTo(mode:Mode){
+    if(this.mode===mode&&this.waiting){
+      this.pending++
+      this.entering=undefined
+      this.cameraRequest=undefined
+      document.body.classList.remove('loading-view')
+      return
+    }
+    return this.travel(mode==='inside'?this.lastRoom:mode,1,false,this.mode!==mode)
+  }
+  go(place:Destination|Pass|Site,side=1,through=false) {
+    return this.travel(place,side,through,false)
+  }
+  private async travel(place:Destination|Pass|Site,side:number,through:boolean,resume:boolean) {
+    const site=place instanceof Site?place:
+      place==='eva'&&this.sortie==='site'?this.landing:undefined
+    const pass=typeof place==='string'||place instanceof Site?undefined:place
+    const destination:Destination=typeof place==='string'?place:site?'eva':'window/nadir'
+    const token=++this.pending
+    const mode:Mode=destination==='orbit'?'orbit':destination==='aurora'||destination.startsWith('eva')?'eva':'inside'
+    const view=destination.startsWith('window/')?windows[destination.slice(7) as WindowId]:undefined
+    const room=view?.room??destination as RoomId
+    const stop=resume&&mode!=='orbit'?this.parked[mode]:undefined
+    this.entering=mode
+    this.cameraChange++
+    if(view&&!pass)this.cameraRequest=false
+    this.controls.clear()
+    if(document.pointerLockElement&&mode==='orbit')document.exitPointerLock()
+    const loading=setTimeout(()=>{
+      if(this.pending===token)document.body.classList.add('loading-view')
+    },230)
+    try{
+      if(mode==='inside')await this.prepareInterior(room)
+      if(mode==='eva')await this.prepareEva()
+      if(this.pending!==token)return
+      if((this.cameraRequest??this.avatar.enabled)&&mode!=='orbit'){
+        try{await this.prepareBody(mode)}
+        catch(error){
+          if(this.pending!==token)return
+          this.cameraRequest=false
+          console.warn(error)
+          this.announcements('Could not load third person · Using first person')
+        }
+      }
+      if(this.pending!==token)return
+      const aurora=destination==='aurora'?findAurora(this.orbit,this.frame.when,this.space.aurora.forecast):undefined
+      if(destination==='aurora'&&!aurora){
+        this.announcements('No visible aurora in the next day')
+        return
+      }
+      if(aurora){
+        this.time.seek(aurora.when,this.time.rate===0?0:1)
+        this.frame=this.orbit.frame(aurora.when)
+      }
+      if(mode==='eva'){
+        this.exterior.point(this.frame,this.measured)
+        this.exterior.light(this.frame,performance.now())
+        this.exterior.station.updateMatrixWorld(true)
+        this.pilot.hull.update()
+      }
+      const arrival=stop?undefined:site?.choose(this.pilot)
+      if(site&&!stop&&!arrival){
+        this.announcements('No open space here. Select a more exposed point.')
+        return
+      }
+      if(this.mode==='orbit')this.lastShip=this.inspected
+      else if(!this.passage&&this.mode!==mode){
+        this.parked[this.mode]={
+          pilot:this.pilot.park(),
+          camera:this.avatar.active?this.avatar.camera.framing():undefined,
+        }
+      }
+      if(!this.passage&&this.mode==='inside')this.lastRoom=this.pilot.room.id
+      this.pilot.stop()
+      if(mode!=='orbit'&&this.cameraRequest!==undefined)this.avatar.enabled=this.cameraRequest
+      this.avatar.reset()
+      this.reflection?.reset()
+      this.inspected=mode==='orbit'&&resume?this.lastShip:undefined
+      if(this.passage)this.endPassage()
+      if(through&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        const {position,attitude,zoom}=this.pilot
+        this.passage=new Passage(mode==='eva',position,attitude,zoom)
+        this.suit.reset()
+        this.lastRoom='crewlock'
+        document.body.classList.add('crossing')
+        this.canvas.focus({preventScroll:true})
+        return
+      }
+      this.mode=this.controls.mode=mode
+      this.snap=true
+      this.controls.clear()
+      if(mode==='orbit'){
+        if(!resume||this.overview.watchingSun)this.overview.home(this.frame)
+      }else if(stop){
+        this.pilot.resume(stop.pilot)
+        if(stop.camera)this.avatar.camera.restore(stop.camera,this.pilot.inside)
+        if(this.avatar.enabled)this.pilot.zoom=this.pilot.zoomTarget=1
+        if(mode==='eva')this.suit.reset()
+      }else if(mode==='inside'){
+        this.lastRoom=room
+        if(view){
+          this.pilot.observe(view)
+          if(room==='cupola'){
+            const shutters=this.exterior.shutters
+            if(view===windows.dome)shutters.all(1,true)
+            else shutters.view(view===windows.limb?0:view===windows.aft?4:6)
+          }
+        }
+        else this.pilot.enter(room)
+        if(pass){
+          const follow=new Observation(pass)
+          const paused=this.time.rate===0||matchMedia('(prefers-reduced-motion: reduce)').matches
+          const lead=paused?0:24_000
+          const at=this.orbit.frame(Math.max(pass.from,pass.when-lead))
+          if(follow.aim(this.pilot,at)){
+            this.time.seek(at.when,paused?0:1)
+            this.frame=at
+            this.pilot.tracking=follow
+            this.pilot.zoom=this.pilot.zoomTarget=clamp(2.5*pass.range/490,2.34,4.17)
+          }else this.announcements('Orbit updated · Find a new pass')
+        }
+      }else{
+        if(site&&arrival){
+          this.landing=site
+          this.sortie='site'
+          site.arrive(this.pilot,arrival)
+        }else{
+          this.sortie=aurora?clearView(aurora.direction,this.pilot.hull):(destination.split('/')[1]||this.sortie) as Sortie|'arm'
+          if(this.sortie==='arm')this.boardArm()
+          else this.pilot.exit(this.sortie,side)
+        }
+        if(aurora)this.pilot.aimSky(aurora.direction,Math.min(1.69,1.04+.4*this.camera.aspect))
+        this.suit.reset()
+      }
+      this.audio.mix(mode)
+      document.body.dataset.mode=mode
+      this.onEnter()
+      if(aurora){
+        const utc=new Date(aurora.when).toISOString().slice(11,16)
+        this.announcements((aurora.northern?'Northern':'Southern')+' lights · '+utc+' UTC')
+      }
+      this.canvas.focus({preventScroll:true})
+    }catch(e){
+      if(this.pending!==token)return
+      console.error(e)
+      if(mode==='eva')this.evaReady=undefined
+      this.announcements('This view could not load. Try it again.')
+    }finally{
+      clearTimeout(loading)
+      if(token===this.pending){
+        this.entering=undefined
+        this.cameraRequest=undefined
+        document.body.classList.remove('loading-view')
+      }
+    }
+  }
+  private prepareBody(mode:Mode){
+    return mode==='eva'?this.avatar.prepareSuit(this.suit):this.avatar.prepare(this.interior.scene)
+  }
+  async perspective(){
+    if(this.passage||(this.entering??this.mode)==='orbit')return
+    const avatar=this.avatar
+    const third=!(this.cameraRequest??(!this.pilot.tracking&&avatar.enabled))
+    const revision=++this.cameraChange
+    this.cameraRequest=third
+    // A quick 3, 4 on a cold connection selects a suited astronaut even
+    // while the first-person gloves and the collision mesh are loading.
+    if(this.waiting)return
+    if(this.pilot.tracking)this.pilot.stop()
+    const indicator=setTimeout(()=>{
+      if(revision===this.cameraChange)document.body.classList.add('loading-view')
+    },250)
+    try{
+      if(third)await this.prepareBody(this.mode)
+      if(revision!==this.cameraChange||this.passage)return
+      avatar.enabled=third
+      avatar.reset()
+      if(third)this.pilot.zoom=this.pilot.zoomTarget=1
+      this.announcements(!third?'First person':matchMedia('(pointer:coarse)').matches?
+        'Third person · Drag two fingers to look around':'Third person · Right-drag to look around')
+    }catch(e){
+      if(revision!==this.cameraChange)return
+      console.error(e)
+      this.announcements('Could not load the crew model')
+    }finally{
+      clearTimeout(indicator)
+      if(revision===this.cameraChange){
+        this.cameraRequest=undefined
+        document.body.classList.remove('loading-view')
+      }
+    }
+  }
+  private endPassage(){
+    this.passage=undefined
+    this.controls.clear()
+    this.exterior.cover.rotation.x=0
+    this.exterior.sun.shadow.needsUpdate=true
+    this.interior.isolate(0,0,0,false)
+    this.interior.scene.updateMatrixWorld(true)
+    this.pilot.fixtures.get('crewlock')?.update()
+    document.body.classList.remove('crossing')
+  }
+  skipPassage(){
+    if(this.passage)this.passage.elapsed=this.passage.duration
+  }
+  private crossLock(frame:OrbitFrame,now:number,dt:number){
+    this.space.clear=false
+    const {pilot,interior,exterior,controls,renderer,camera,passage}=this
+    const pose=passage!.sample(passage!.elapsed+dt)
+    exterior.cover.rotation.x=-1.918*pose.cover
+    exterior.light(frame,now)
+    exterior.station.updateMatrixWorld(true)
+    pilot.hull.update()
+    interior.isolate(pose.pressure,pose.cover,pose.lever,true)
+    pilot.position.copy(pose.position)
+    pilot.target.copy(pose.attitude)
+    pilot.attitude.copy(pose.attitude)
+    pilot.zoomTarget=pilot.zoom=pose.zoom
+    if(pose.outside===pilot.inside){
+      if(pose.outside){
+        this.sortie='quest'
+        pilot.tether.attachNear(pilot.position,new Vector3(...sorties.quest.clip))
+      }
+      pilot.inside=!pose.outside
+      this.mode=controls.mode=pose.outside?'eva':'inside'
+      delete this.parked[this.mode]
+      this.audio.mix(this.mode)
+      document.body.dataset.mode=this.mode
+      this.onEnter()
+    }
+    if(pose.outside)pilot.tether.constrain(pose.position,pilot.velocity)
+    this.project(76-3*pose.field+Math.max(0,1-camera.aspect)*21,pose.zoom)
+    camera.position.copy(pilot.position)
+    camera.quaternion.copy(pilot.attitude)
+    camera.updateMatrixWorld()
+    this.snap=false
+    controls.afterFrame()
+    this.suit.update(pose.outside&&pose.hands>0,camera,pilot,now,dt,pose.hands)
+    exterior.details(camera.position)
+    exterior.nearby.update(camera,exterior.sun,this.graphics.values.lighting>0,
+      pose.hands>.5&&this.suit.showHands&&!this.suit.focus,false,this.suit.focus)
+    // In the opening both worlds share the same depth buffer. The near
+    // lip, the far lip, and the flaps occlude one another from either side.
+    const enhanced=this.optics.active
+    renderer.info.reset()
+    renderer.clear()
+    this.space.render(frame,camera,now)
+    if(enhanced)this.optics.begin(camera,pose.field<.5,this.interior.lighting.response.shadows.value)
+    renderer.render(exterior.scene,camera)
+    interior.update(pilot.position,frame,now)
+    renderer.render(interior.scene,camera)
+    if(enhanced)this.optics.end()
+    if(pose.finished)this.endPassage()
+  }
+  async showEquipment(key:Equipment){
+    const token=this.pending
+    const {hull}=this.pilot
+    const {station,meshes,arrays,radiators}=this.exterior
+    await hull.prepare(meshes)
+    if(token!==this.pending)return
+    station.updateMatrixWorld(true)
+    hull.update()
+    const view=inspectEquipment(key,hull,arrays,radiators,this.camera.aspect)
+    if(!view){
+      this.announcements('This part is behind other equipment. Try a different orbital time.')
+      return
+    }
+    await this.go('orbit')
+    if(this.pending!==token+1)return
+    this.overview.followEquipment(view)
+    this.snap=true
+  }
+  async inspect(ship:Ship){
+    await this.go('orbit')
+    this.inspected=ship
+    const z=ship.id==='cygnus'?4.78:3.56
+    const at=new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),z)
+    this.overview.inspect(at,new Vector3(...offsetForShip(ship,this.frame.sun.x)))
+    this.snap=true
+  }
+  private visitShip(ship:Ship){
+    const axis=new Vector3(...ship.axis)
+    const eye=this.camera.position
+    const base=new Vector3(...ship.origin)
+    const look=axis.clone()
+    for(const at of [3.5,1.7,4.85,2.33,5.7]){
+      const point=base.clone().addScaledVector(axis,at)
+      for(const position of [eye,point.clone().add(new Vector3(...offsetForShip(ship,this.frame.sun.x)))]){
+        const hit=this.pilot.hull.contact(position,look.subVectors(point,position).normalize())
+        if(!hit)continue
+        const site=new Site(hit,position)
+        if(site.component.ship===ship){void this.go(site.from(this.camera));return}
+      }
+    }
+    this.announcements('Select a point on the spacecraft to begin a spacewalk')
+  }
+  reset(){
+    this.inspected=undefined
+    if(this.mode==='orbit'){this.overview.home(this.frame);return}
+    if(this.mode==='inside')void this.go(this.pilot.room.id)
+    else void this.go('eva')
+  }
+  private boardArm(){
+    this.sortie='arm'
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+    this.armRide.board(this.pilot,reduced)
+    this.suit.reset()
+    this.announcements(reduced?'Arm paused · Use the play button to ride':'Look around · Move to float free')
+  }
+  private focused(){
+    if(this.passage)return {label:'Skip passage',perform:()=>this.skipPassage()}
+    if(this.waiting)return
+    const p=this.pilot
+    if(this.mode==='orbit'){
+      const site=this.overview.site,ship=this.inspected
+      if(site||ship)return {label:'Spacewalk here',perform:()=>{
+        if(site)void this.go(site.from(this.camera))
+        else if(ship)this.visitShip(ship)
+      }}
+      return
+    }
+    if(p.tracking)return {label:'Stop tracking',perform:()=>p.stop()}
+    if(p.traveling)return {label:'Stop glide',perform:()=>p.stop()}
+    if(p.ride)return {label:'Release boots',perform:()=>p.stop()}
+    if(p.grip)return {label:'Push off',perform:()=>p.pushOff()}
+    if(this.avatar.active){
+      const center=this.camera.getWorldDirection(direction)
+      const selected=this.target(center,true)
+      if(selected)return selected
+      // As the follow camera pulls back, the pilot's own body can hide
+      // a handhold directly in front of them. Keep it within easy reach.
+      if(center.dot(p.forward)<.25)return
+    }
+    const target=this.target(p.forward,false)
+    if(target)return target
+    if(this.mode==='inside'&&p.room.id==='crewlock')
+      return {label:'Begin spacewalk',perform:()=>this.go('eva/quest',1,true)}
+    if(this.mode==='eva'){
+      const id=p.returnRoom
+      if(id)return {label:id==='poisk'?'Enter Poisk':'Enter Quest',perform:()=>this.go(id,1,id==='crewlock')}
+    }
+  }
+
+  get action(){return this.focused()?.label??''}
+
+  interact(){
+    if(this.waiting)return
+    const action=this.focused()
+    if(action)void action.perform()
+    else if(this.mode==='inside')this.announcements('Look toward an open hatch')
+    else if(this.mode==='eva')this.announcements('Reach for a handrail or approach Quest or Poisk')
+  }
+
+  /** The cursor, the center prompt, and F resolve the same hardware.
+   * Only a hatch can be chosen at a distance. Reach is measured from
+   * the pilot even when the camera is on the other side of a turn. */
+  private target(ray:Vector3,onScreen:boolean){
+    const {pilot:p,camera}=this
+    const aim=onScreen?this.avatar.sight(camera.position,ray,p):ray
+    if(this.mode==='inside'){
+      const id=p.room.id,hull=p.fixtures.get(id)
+      const displays=this.interior.workstations
+      const panel=displays?.resolve(p.position,aim,id,hull)
+      if(panel)return {label:displays!.label(panel),perform:()=>this.announcements(displays!.next(panel))}
+      const lighting=this.interior.lighting
+      const key=lighting.resolve(id,p.position,aim,hull)
+      if(key)return {label:lighting.label(key),perform:()=>this.announcements(lighting.press(key))}
+      const knob=id==='cupola'?this.interior.shutterControls.resolve(p.position,aim,hull):undefined
+      if(knob!==undefined){
+        const shutters=this.exterior.shutters
+        const label=(shutters.goals[knob]>.5?'Close':'Open')+' W'+(knob+1)
+        return {label,perform:()=>shutters.toggle(knob)}
+      }
+      const part=this.interior.mechanisms.resolve(id,p.position,aim,hull)
+      if(part)return {label:part.label,perform:()=>{
+        if(!part.toggle(p.position))this.announcements(part.blocker??'Float back')
+      }}
+      const berth=id==='harmony'?p.quarters?.resolve(p.position,aim,hull):undefined
+      if(berth)return {label:berth.label,perform:()=>{
+        if(berth.kind==='switch'){
+          if(!berth.door.toggle(p.position))this.announcements('Float clear of the doors to move them')
+        }else p.useBerth(berth.door,berth.kind==='enter')
+      }}
+      const door=p.openingAt(ray,onScreen?camera.position:p.position)
+      if(door)return {label:'Enter '+door.destination.name,perform:()=>p.cross(door)}
+      const side=p.poiskExit(aim)
+      if(side)return {label:'Begin spacewalk',perform:()=>this.go('eva/poisk',side)}
+      if(p.questExit(aim))return {label:'Begin spacewalk',perform:()=>this.go('eva/quest',1,true)}
+      return
+    }
+    if(this.mode!=='eva'||p.ride)return
+    if(p.grip){
+      const grip=p.grip,at=grip.point.clone().sub(p.position)
+      if(at.dot(aim)>0&&at.addScaledVector(aim,-at.dot(aim)).lengthSq()<.238**2)
+        return {label:'Push off',perform:()=>p.pushOff()}
+      return
+    }
+    if(this.armRide.canBoard(p,aim))return {label:'Ride Canadarm2',perform:()=>this.boardArm()}
+    const rail=p.handrailAt(aim)
+    if(rail)return {label:'Grab handrail',perform:()=>p.holdRail(rail)}
+    const id=p.returnRoom
+    if(id){
+      const point=p.hull.raycast(p.position,aim,6.45)
+      if(point&&id==='crewlock'&&point.distanceTo(questMouth)<.612)
+        return {label:'Enter Quest',perform:()=>this.go('crewlock',1,true)}
+      if(point&&id==='poisk'&&poiskPorts.some(port=>point.distanceTo(port.center)<.597))
+        return {label:'Enter Poisk',perform:()=>this.go('poisk')}
+    }
+  }
+  private point(x:number,y:number){
+    return direction.set(2*x/innerWidth-1,1-2*y/innerHeight,.5).unproject(this.camera).sub(this.camera.position).normalize()
+  }
+  private hover(){
+    const {pilot,controls}=this
+    let interactive=false
+    if(controls.hovering&&controls.enabled&&!pilot.tracking&&!pilot.traveling&&!this.waiting&&!this.passage){
+      const look=this.point(controls.cursor.x,controls.cursor.y)
+      interactive=this.mode==='orbit'?!!pilot.hull.contact(this.camera.position,look):!!this.target(look,true)
+    }
+    this.canvas.classList.toggle('interactive',interactive)
+  }
+  private tap(x:number,y:number){
+    if(this.waiting||this.passage)return
+    const {camera,pilot}=this
+    const look=this.point(x,y)
+    if(this.mode==='orbit'){
+      this.inspected=undefined
+      const hit=pilot.hull.contact(camera.position,look)
+      if(hit){
+        const site=new Site(hit,camera.position,new Vector3(0,1,0).applyQuaternion(camera.quaternion))
+        this.overview.focus(site,camera)
+      }
+      else if(!this.overview.following)this.overview.home(this.frame)
+    }else if(!pilot.tracking&&!pilot.traveling)void this.target(look,true)?.perform()
+  }
+  attach(){
+    if(this.mode!=='eva'||this.passage)return
+    if(this.pilot.ride){
+      this.armRide.paused=!this.armRide.paused
+      this.announcements(this.armRide.paused?'Canadarm2 paused':'Canadarm2 moving')
+      return
+    }
+    const {pilot,camera}=this
+    let clipped=false
+    if(this.avatar.active){
+      const aim=camera.getWorldDirection(direction)
+      const point=pilot.hull.raycast(camera.position,aim,25+camera.position.distanceTo(pilot.position))
+      if(point)clipped=pilot.clip(aim.subVectors(point,pilot.position).normalize(),point)
+    }else clipped=pilot.clip()
+    this.announcements(clipped?'Tether secured':'Center a reachable surface within 25 m')
+  }
+  pause(){
+    if(this.time.rate>0){this.oldClockRate=this.time.rate;this.time.setRate(0)}
+    else this.time.setRate(this.oldClockRate)
+  }
+  get label(){
+    if(this.mode==='inside')return this.pilot.tracking?.pass.target.name??this.pilot.room.name
+    if(this.mode==='orbit')return this.inspected?.name??this.overview.site?.component.name??'Station overview'
+    if(this.sortie==='site')return this.landing!.component.name
+    return this.sortie==='arm'?'Canadarm2':sorties[this.sortie].name
+  }
+  private project(fov:number,zoom:number,near=.021){
+    if(this.camera.fov===fov&&this.camera.zoom===zoom&&this.camera.near===near)return
+    this.camera.near=near
+    this.camera.fov=fov
+    this.camera.zoom=zoom
+    this.camera.updateProjectionMatrix()
+  }
+  private throughWindow(view:RoomId,frame:OrbitFrame,now:number){
+    const {renderer,camera,exterior,interior}=this
+    const {x:w,y:h}=renderer.getSize(this.windowSize)
+    const area=interior.sightlines.windowRect(w,h,this.windowRect)
+    if(!area)return
+    const clipped=area<1,priorTest=renderer.getScissorTest()
+    const planes=renderer.clippingPlanes
+    if(clipped){
+      renderer.getScissor(this.priorScissor)
+      renderer.setScissor(this.windowRect)
+      renderer.setScissorTest(true)
+    }
+    try{
+      // A small port costs less to shade directly than to refresh a padded
+      // full-screen sky. Keep the original lens and an uncached photo path.
+      this.space.render(frame,camera,now,false,!this.capture&&area>.2?'window':undefined)
+      exterior.light(frame,now,view==='cupola',view==='poisk')
+      renderer.clippingPlanes=view==='cupola'||view==='poisk'?clear:view==='kibo'?cutKibo:view==='nauka'?cutNauka:cutDeck
+      renderer.render(exterior.scene,camera)
+    }finally{
+      renderer.clippingPlanes=planes
+      if(clipped){
+        renderer.setScissor(this.priorScissor)
+        renderer.setScissorTest(priorTest)
+      }
+    }
+  }
+  private loop=(now:number)=>{
+    if(document.hidden||this.graphicsLost)return
+    const elapsed=this.last?(now-this.last)*.001:1/60
+    this.adapt(elapsed)
+    this.last=now
+    const dt=this.snap?1/60:clamp(elapsed,.0001,.065)
+    const {camera,renderer,controls,pilot,exterior,mode}=this
+    const frame=this.frame=this.orbit.frame(this.time.read())
+    exterior.shutters.tick(dt)
+    if(this.interior.shutterControls.update(exterior.shutters)){
+      this.interior.lighting.shutters(exterior.shutters)
+      pilot.fixtures.get('cupola')?.update()
+    }
+    exterior.point(frame,this.measured)
+    if(this.passage){
+      this.crossLock(frame,now,dt)
+      if(this.capture)this.savePhoto()
+      this.updated(now)
+      return
+    }
+    const inside=mode==='inside',eva=mode==='eva'
+    this.avatar.control(mode,controls,pilot,dt)
+    if(!inside){
+      exterior.light(frame,now)
+      exterior.station.updateMatrixWorld(true)
+      pilot.hull.update()
+    }
+    if(mode==='orbit'){
+      this.project(40,1,camera.near)
+      this.overview.tick(camera,controls,frame,dt,this.snap)
+      // Keep the near plane outside a 70 m sphere enclosing every
+      // wing tip when pulling away. Millimetre-thick detail needs the
+      // additional depth precision in a full-station view.
+      this.project(camera.fov,camera.zoom,clamp((camera.position.length()-70)*.25,.088,12))
+    }else{
+      const watch=pilot.tracking
+      if(inside&&this.interior.mechanisms.update(pilot.room.id,dt,pilot.position,pilot.fixtures.get(pilot.room.id)))
+        this.interior.lighting.changed()
+      pilot.tick(controls,dt,frame)
+      if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
+        this.announcements('End of pass · Free view')
+      this.project((inside?76:this.avatar.active?65.7:73)+Math.max(0,1-camera.aspect)*21,pilot.zoom,eva?.046:.021)
+      camera.position.copy(pilot.tracking?.lens??pilot.position)
+      camera.quaternion.copy(pilot.attitude)
+      this.avatar.update(camera,pilot,dt,frame.when)
+    }
+    this.snap=false
+    controls.afterFrame()
+    camera.updateMatrixWorld()
+    this.hover()
+    const walker=eva&&this.avatar.active?this.avatar.outside:undefined
+    this.suit.update(eva,camera,pilot,now,dt,1,walker)
+    if(!inside)exterior.details(camera.position)
+    const {lighting,detail}=this.graphics.values
+    exterior.nearby.update(camera,exterior.sun,lighting>0&&(eva||
+      mode==='orbit'&&!this.overview.following&&camera.position.length()<70),
+      eva&&!walker&&this.suit.showHands&&!this.suit.focus,eva&&!!pilot.ride,this.suit.focus)
+    this.space.clear=!!pilot.tracking?.pass.clear
+    const room=inside?pilot.room:modules.unity
+    if(inside&&!this.waiting)this.cabinStream.update(room,pilot.position,pilot.traveling,now)
+    const observer=inside&&this.avatar.active?locate(camera.position):room
+    const view=inside?this.interior.visibleFrom(observer,camera):undefined
+    const dome=view==='cupola'
+    if(inside)this.interior.fittings?.update(observer.id,camera.position,now,cabinDetail[detail],this.automaticScale)
+    if(inside)this.interior.workstations?.update(renderer,exterior,this.space,camera,frame,now,detail===0)
+    const enhanced=this.optics.active
+    renderer.info.reset()
+    // Keep all canvas draws together. The HDR cabin and its filters use
+    // offscreen targets and can finish before drawing the view outside.
+    if(!inside||!enhanced)renderer.clear()
+    if(!inside){
+      this.space.render(frame,camera,now,false,this.capture?'photo':'live')
+      if(walker?.visor){
+        this.reflection??=new Visor(walker,exterior,renderer,this.limited)
+        this.reflection.update(renderer,camera,now,lighting===0,this.capture)
+      }
+      if(enhanced)this.optics.begin(camera,false)
+      renderer.render(exterior.scene,camera)
+      if(enhanced)this.optics.end()
+      this.sunGlare.draw(renderer,camera,frame,this.space.exposure,pilot.hull,
+        enhanced?this.optics.coverage:undefined,eva?this.suit.outline:undefined)
+    }else{
+      if(view&&!enhanced)this.throughWindow(view,frame,now)
+      this.interior.reflect(renderer,frame,observer,lighting>0,lighting===2)
+      this.interior.update(pilot.position,frame,now)
+      const occupant=this.avatar.active?this.avatar.cabin?.rig:undefined
+      if(occupant?.model.visible)occupant.detail(camera,detail>0&&this.optics.available&&!this.limited)
+      const field=occupant?.model.visible?this.interior.lightPerson(occupant,this.avatar.profile,room.id,now):undefined
+      if(dome&&this.interior.cabins.has('cupola')&&this.interior.cabins.has('tranquility')){
+        this.panes??=new Panes(renderer,this.interior,this.limited)
+        this.panes.update(renderer,frame,exterior.shutters,now,this.avatar.active,this.capture)
+      }
+      if(enhanced)this.optics.begin(camera,true,this.interior.lighting.response.shadows.value)
+      else renderer.clearDepth()
+      if(enhanced&&occupant&&field)this.optics.shadow(camera,this.avatar.profile,occupant,field)
+      this.interior.depth.draw(renderer,this.interior.scene,camera,enhanced||lighting===2)
+      if(enhanced)this.optics.end(()=>{
+        renderer.clear()
+        if(view)this.throughWindow(view,frame,now)
+      })
+    }
+    if(this.capture)this.savePhoto()
+    this.updated(now)
+  }
+  get resolution(){return this.renderer.getDrawingBufferSize(new Vector2())}
+  private savePhoto(){
+    this.capture=false
+    const name='Orbital-'+this.label.replaceAll(' ','-')+'-'+new Date(this.frame.when).toISOString().replaceAll(':','-').slice(0,19)+'Z.png'
+    this.canvas.toBlob(blob=>{
+      if(!blob){this.announcements('Unable to capture frame');return}
+      const link=document.createElement('a')
+      link.href=URL.createObjectURL(blob)
+      link.download=name
+      link.click()
+      window.setTimeout(()=>URL.revokeObjectURL(link.href),8000)
+      this.announcements('Saved a clean frame')
+    })
+  }
+}

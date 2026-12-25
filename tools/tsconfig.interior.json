@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["build-interior.ts", "interior/**/*.ts"]
+}

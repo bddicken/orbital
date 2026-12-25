@@ -1,0 +1,9 @@
+float endDistance=vRail.y-abs(vRail.x);
+float lip=smoothstep(.0109,.0148,abs(vRail.z));
+vec2 track=vec2(vRail.x,vRail.z+.35*vRail.w);
+vec3 wear=texture2D(uRailGrain,track*vec2(2.2,14.2)).rgb-.5;
+vec3 grain=texture2D(uRailGrain,track*vec2(7.,6.5)+vRail.y).rgb-.5;
+float polish=smoothstep(.04,.47,wear.r+.4*grain.g+.32*lip);
+vec3 gold=mix(vec3(.785,.436,.093),vec3(.923,.688,.287),.19*lip+.66*polish);
+diffuseColor.rgb=gold*(1.+.32*grain.x+.24*wear.g+.14*wear.b);
+diffuseColor.rgb*=mix(.43,1.,smoothstep(.015,.049,endDistance));

@@ -1,0 +1,271 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {test} from 'node:test'
+import {InstancedMesh,Matrix4,Mesh,Vector3} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {Hull} from '../src/flight/collision'
+import {ShieldHardware} from '../src/station/shield-hardware'
+
+async function load(){
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  loader.register(parser=>{
+    parser.json.materials=parser.json.materials.map((m:{name:string})=>({name:m.name}))
+    return {name:'untextured'}
+  })
+  const file=await readFile('public/models/worksites.glb')
+  const {scene}=await loader.parseAsync(new Uint8Array(file).buffer,'')
+  scene.updateMatrixWorld(true)
+  const parts:Mesh[]=[]
+  scene.traverse(o=>{if(o instanceof Mesh)parts.push(o)})
+  const solids=parts.filter(m=>m.userData.layer==='solid')
+  const hull=new Hull()
+  await hull.prepare(solids)
+  return {scene,parts,solids,hull}
+}
+const worksites=load()
+
+test('the collision surfaces on the carts and S0 carry their source element IDs',async()=>{
+  const {hull}=await worksites
+  const at=(point:Vector3,normal:Vector3,element:number,tolerance=.00025)=>{
+    const hit=hull.contact(point.clone().addScaledVector(normal,.034),normal.clone().negate(),.065)
+    assert.equal(hit?.element,element,'at '+point.toArray())
+    assert.ok(hit!.point.distanceTo(point)<tolerance,'at '+point.toArray()+' got '+hit!.point.toArray())
+  }
+  const mount=new Vector3(-1.4458,.09765,-4.9961)
+  const a=33*Math.PI/180,n=new Vector3(-Math.cos(a),0,-Math.sin(a)),x=new Vector3(n.z,0,-n.x)
+  at(mount.clone().addScaledVector(n,.2679),n,512)
+  at(mount.clone().addScaledVector(x,.135).addScaledVector(n,.069),n,513)
+  at(mount.clone().add(new Vector3(0,.177,0)),n,514)
+  at(mount.clone().addScaledVector(x,.266).addScaledVector(n,.1042),n,514)
+  const forward=new Vector3(1,0,0)
+  for(const [i,base,dz] of [[0,1.9474,0],[1,1.9484,-6.3711]]){
+    // A ray through the open centre of restraint B reaches the cargo
+    // plate. A second ray 126 mm to one side lands on the raised rim.
+    at(new Vector3(base+.004,-.03,-1.6409+dz),forward,274+2*i)
+    at(new Vector3(base+.1059,.096,-1.6409+dz),forward,274+2*i)
+    at(new Vector3(2.983,-.2563+i*.006,i?-7.6602:-2.7484),forward,273+2*i)
+  }
+  at(new Vector3(1.5103,-1.90805,1.3946),forward,515)
+})
+
+test('all three banks on the laboratory and the eight forward covers accept contact at their actual height',async()=>{
+  const {hull}=await worksites
+  function touch(x:number,axis:Vector3,r:number){
+    const center=new Vector3(x,-4.85,0)
+    const from=center.clone().addScaledVector(axis,r+.03)
+    const hit=hull.contact(from,axis.clone().negate(),.047)
+    assert.equal(hit?.element,538)
+    assert.ok(Math.abs(hit!.point.distanceTo(center)-r)<.00025)
+  }
+  for(const row of [
+    [-.4144,-.5046,-.5941,-.682,-.7683,-.8547,-.9387,-1.0212],
+    [.4149,.5028,.5899,.6755,.7603,.8443,.926,1.0077,1.0863],
+  ])for(const [i,z] of row.entries()){
+    const s=z/2.244
+    // At a connected plug the centre ray runs into the cable. Probe
+    // a point on the metal shoulder just outside the sleeve instead.
+    const axis=new Vector3(0,Math.sqrt(1-s*s),s)
+    if([0,1,2,5].includes(i)){
+      const from=new Vector3(-1.672+.03,-4.85,0).addScaledVector(axis,2.205+.124)
+      const hit=hull.contact(from,axis.clone().negate(),.042)
+      assert.equal(hit?.element,538)
+    }else touch(-1.672,axis,2.205+([3,4,7].includes(i)?.158:i===8?.124:.143)+.006)
+  }
+  for(const z of [-.1802,-.0604,.0602,.18]){
+    const s=z/2.244
+    touch(-1.647,new Vector3(0,Math.sqrt(1-s*s),s),2.205+.2725)
+  }
+  for(const y of [.2076,.2986,.3873,.4768,.5655,.6534,.7382,.8245]){
+    const c=y/2.244
+    touch(5.748,new Vector3(0,c,-Math.sqrt(1-c*c)),2.198+.072)
+  }
+})
+
+test('S0 panel shells, pin rims and the bottoms of the four bores are real contact surfaces',async()=>{
+  const {hull}=await worksites
+  const axis=new Vector3(.630107,-.776508,0).normalize(),up=new Vector3(-axis.y,axis.x,0)
+  const line=new Vector3(0,0,-1)
+  const faces=[[-.679,1],[-.599,1],[-.499,1.18],[-.407,.8],[-.324,1],[-.25,1],
+    [.159,.86],[.24,.85],[.317,1],[.406,.95],[.493,1.2],[.594,1],[.69,1]]
+  for(const side of [-1,1]){
+    for(const [offset,size] of faces){
+      const origin=new Vector3(.614643,-1.905302,side===1?3.31555:-3.29214)
+        .addScaledVector(line,offset*side).addScaledVector(up,-.006).addScaledVector(axis,.061)
+      const hit=hull.contact(origin.clone().addScaledVector(up,.042),up.clone().negate(),.032,.0001)
+      assert.equal(hit?.element,512)
+      assert.ok(Math.abs(hit!.point.distanceTo(origin)-(.027*size+.002))<.00025)
+    }
+    for(const sign of [-1,1])for(const [x,z] of [[.036,.209],[0,.061]]){
+      const p=new Vector3(x,sign*2.51,side*4.09582)
+      const hit=hull.contact(p,new Vector3(0,-sign,0),.226)
+      assert.equal(hit?.element,512)
+      assert.ok(Math.abs(hit!.point.y-sign*(2.27165+z))<.0003)
+    }
+  }
+})
+
+test('socket washers meet a physical surface and switch detail without duplication',async()=>{
+  const {scene,parts,solids}=await worksites
+  const mounting=new Hull()
+  await mounting.prepare(parts.filter(m=>m.userData.layer!=='lettering'))
+  const seen=new Set<string>()
+  const p=new Vector3(),n=new Vector3()
+  for(const m of solids){
+    for(const row of m.userData.fittings as number[][]){
+      assert.equal(row.length,7)
+      const key=row.slice(0,3).join()
+      assert.ok(!seen.has(key),'duplicate seat at '+key)
+      seen.add(key)
+      const [x,y,z,i,j,k,r]=row.map(q=>q*.0001)
+      p.set(x,y,z)
+      n.set(i,j,k)
+      assert.ok(Math.abs(n.length()-1)<.0001&&r>0)
+      // The washer overlaps its support by 0.102 radii. Allow a
+      // tenth of a millimetre for GLB and instance quantization.
+      const span=.102*r+.0001
+      const hit=mounting.contact(p.clone().addScaledVector(n,span),n.negate(),2*span,.000001)
+      assert.ok(hit,'unsupported seat at '+key)
+    }
+  }
+  assert.ok(seen.size>1500)
+  const hardware=new ShieldHardware()
+  hardware.install(scene)
+  const batches=scene.children.filter(o=>o instanceof InstancedMesh)
+  assert.equal(batches.length,2)
+  const [near,far]=batches
+  assert.ok(far.geometry.index!.count<near.geometry.index!.count*.4)
+  const matrix=new Matrix4()
+  for(const mesh of batches){
+    assert.equal(mesh.instanceMatrix.count,seen.size)
+    const normals=mesh.geometry.attributes.normal
+    for(let i=0;i<normals.count;i++)assert.ok(n.fromBufferAttribute(normals,i).length()>.999)
+  }
+  for(const eye of [[-1.98,1.58,-7.58],[3.21,.735,-2.27],[-3.08,-2.099,1.28]]){
+    hardware.update(p.fromArray(eye))
+    const visible=new Set<string>()
+    for(const mesh of batches){
+      assert.equal(mesh.visible,mesh.count>0)
+      if(mesh.visible)assert.deepEqual(mesh.instanceMatrix.updateRanges,[{start:0,count:mesh.count*16}])
+      for(let i=0;i<mesh.count;i++){
+        mesh.getMatrixAt(i,matrix)
+        const key=n.setFromMatrixPosition(matrix).toArray().map(q=>Math.round(10000*q)).join()
+        assert.ok(seen.has(key)&&!visible.has(key))
+        visible.add(key)
+      }
+    }
+    assert.ok(visible.size>30&&visible.size<seen.size)
+  }
+  const seat=solids.flatMap(m=>m.userData.fittings as number[][])[0].map(q=>q*.0001)
+  const center=new Vector3().fromArray(seat),out=new Vector3().fromArray(seat,3)
+  for(const [scale,level] of [[84,0],[216,1],[88,0]]){
+    hardware.update(p.copy(center).addScaledVector(out,scale*seat[6]))
+    for(const [j,mesh] of batches.entries()){
+      let found=0
+      for(let i=0;i<mesh.count;i++){
+        mesh.getMatrixAt(i,matrix)
+        if(n.setFromMatrixPosition(matrix).distanceTo(center)<1e-5)found++
+      }
+      assert.equal(found,j===level?1:0)
+    }
+  }
+  hardware.update(p.set(56,32,125))
+  for(const mesh of batches)assert.ok(!mesh.visible&&mesh.count===0)
+})
+
+test('machined surfaces retain normals, per-vertex visibility and finish after compression',async()=>{
+  const {parts}=await worksites
+  const n=new Vector3()
+  for(const m of parts){
+    const {normal,color,uv,position,_element}=m.geometry.attributes
+    assert.equal(normal.count,position.count)
+    assert.equal(uv.count,position.count)
+    let dark=1,bright=0
+    for(let i=0;i<position.count;i++){
+      assert.ok(Number.isFinite(n.fromBufferAttribute(position,i).lengthSq()))
+      assert.ok(Math.abs(n.fromBufferAttribute(normal,i).length()-1)<.01)
+      if(_element)assert.ok(_element.getX(i)>0)
+      else assert.ok(Number.isInteger(m.userData.sourceElement))
+      assert.ok(uv.getX(i)>0&&uv.getX(i)<1&&uv.getY(i)>0&&uv.getY(i)<1)
+      if(m.userData.layer==='lettering')continue
+      const a=color.getW(i)
+      dark=Math.min(dark,a)
+      bright=Math.max(bright,a)
+    }
+    if(m.userData.layer!=='lettering')assert.ok(dark>.25&&dark<.65&&bright>.8,m.name)
+  }
+})
+
+
+test('shared grapple pins keep their own contact IDs, including the two radiator beams',async()=>{
+  const {solids,hull}=await worksites
+  const mounts=solids.filter(m=>m.userData.sourceElement!==undefined)
+  assert.equal(mounts.length,46)
+  assert.equal(new Set(mounts.map(m=>m.geometry)).size,2)
+  // Two different plates on Tranquility, both PMA-2 grips and one
+  // on each radiator. Approach the head along the measured shaft.
+  for(const [id,x,y,z,i,j,k] of [
+    [319,-2.190887,-5.130416,-4.003298,.992663,-.120904,-.001174],
+    [319,-4.442004,-2.694166,-6.637514,-.007433,.999955,.005869],
+    [335,13.976654,-6.366232,-1.055844,-.514013,-.703016,-.491486],
+    [335,13.868143,-5.942513,1.247784,.030676,-.560492,.827592],
+    [498,-1.168394,-1.980105,-14.037305,-.449768,-.893145,-.000441],
+    [518,-1.168352,1.980018,14.037309,-.449886,.893086,.000441],
+  ]){
+    const axis=new Vector3(i,j,k).normalize()
+    const tip=new Vector3(x,y,z).addScaledVector(axis,.2679)
+    const touch=hull.contact(tip.clone().addScaledVector(axis,.042),axis.negate(),.06)
+    assert.equal(touch?.element,id)
+    assert.ok(touch!.point.distanceTo(tip)<.00013)
+  }
+})
+
+test('the node end rings have physical sockets, recessed caps and sixteen insulated leads',async()=>{
+  const {solids,hull}=await worksites
+  for(const [name,seats] of [['Unity',376],['Harmony',278],['Tranquility',112]] as const){
+    const part=solids.find(m=>m.userData.worksite===name+' rings')
+    assert.equal(part?.userData.fittings.length,seats)
+  }
+  for(const [id,x,y,z,i,j,k,height] of [
+    [296,-2.99142,-2.85359,.97384,0,.89877,.43842,.032],
+    [296,-2.99142,-6.55759,1.43257,0,-.7661,.64272,.032],
+    [307,6.83018,-2.742,-.05511,-1,0,0,.013],
+    [307,12.42581,-5.26265,2.19403,0,-.18484,.98277,.032],
+    [317,-4.83269,-2.66046,-8.11334,-.17409,.98473,0,.032],
+    [317,-6.48743,-5.76446,-2.74452,-.91426,-.40512,0,.032],
+  ]){
+    const axis=new Vector3(i,j,k).normalize()
+    const cap=new Vector3(x,y,z).addScaledVector(axis,height)
+    const hit=hull.contact(cap.clone().addScaledVector(axis,.066),axis.negate(),.08)
+    assert.equal(hit?.element,id)
+    assert.ok(hit!.point.distanceTo(cap)<.00022)
+  }
+  for(const sign of [-1,1])for(let j=0;j<8;j++){
+    const angle=sign*(31.3+3.23*j+1.9*Math.floor(j/2))*Math.PI/180
+    const radial=new Vector3(0,-Math.cos(angle),Math.sin(angle))
+    const foot=new Vector3(-7.9692,-4.8245,.0008).addScaledVector(radial,1.231)
+    // Look at the shoulder of the gland from the wider side.
+    const origin=foot.add(new Vector3(-.085,0,0)).addScaledVector(radial,.019)
+    const gland=hull.contact(origin,new Vector3(1,0,0),.082,.001)
+    assert.equal(gland?.element,320)
+  }
+})
+
+test('berthing covers keep the blanket, four shield faces and four hinge axles at separate contact depths',async()=>{
+  const {hull}=await worksites
+  for(const [id,x,y,z,sign] of [
+    [311,10.961288,-6.881394,-.004307,-1],
+    [318,-4.444,-2.823141,-6.64573,1],
+  ]){
+    const axis=new Vector3(0,-sign,0)
+    for(let i=0;i<4;i++){
+      const angle=(i+.5)*Math.PI/2
+      for(const [radius,height,tolerance] of [[.447,.003,.016],[.707,.0536,.001],[.965,.1,.0004]]){
+        const p=new Vector3(x+radius*Math.cos(angle),y+sign*.149,z+radius*Math.sin(angle))
+        const hit=hull.contact(p,axis,.17)
+        assert.equal(hit?.element,id)
+        assert.ok(Math.abs((hit!.point.y-y)*sign-height)<tolerance,id+' at '+p.toArray())
+      }
+    }
+  }
+})

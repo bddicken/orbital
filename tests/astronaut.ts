@@ -1,0 +1,270 @@
+import assert from 'node:assert/strict'
+import {Group,PerspectiveCamera,Quaternion,Texture,Vector2,Vector3} from 'three'
+import {CrewRig} from '../src/crew/rig'
+import {FloatBody} from '../src/crew/float'
+import {Gauntlet} from '../src/crew/gauntlet'
+import {Spacewalker} from '../src/crew/emu'
+import {flightEye} from '../src/crew/emu-balance'
+import {Profile} from '../src/flight/profile'
+import {FlightSpace} from '../src/flight/clearance'
+import {ChaseCamera} from '../src/flight/chase'
+import {Harness} from '../src/flight/harness'
+import {TetherFittings} from '../src/flight/tether-fittings'
+import {ArmRide,articulation} from '../src/flight/robotics'
+import {type Pilot,sorties,type Sortie} from '../src/flight/pilot'
+import {cabins,accessible} from '../src/station/layout'
+import type {Controls} from '../src/flight/controls'
+import type {Canadarm} from '../src/station/canadarm'
+import {railChecker} from './rail-contact'
+
+export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspect:number){
+  const rig=new CrewRig(scene)
+  const space=new FlightSpace(),chase=new ChaseCamera(),body=new FloatBody(rig)
+  const camera=new PerspectiveCamera(76+Math.max(0,1-aspect)*21,aspect,.021,800)
+  const profile=new Profile(),dt=1/hz
+  const last=new Quaternion(),p=new Vector3()
+  const draw=(id:string)=>{
+    space.update(pilot)
+    last.copy(rig.model.quaternion)
+    const narrow=body.update(pilot,space,dt)
+    profile.crew(rig)
+    const show=chase.place(camera,pilot,space,narrow,dt,profile)
+    camera.updateMatrixWorld()
+    assert.ok(show>.74,id+' actor stays visible')
+    assert.ok(chase.distance<3.19,id+' follow distance')
+    assert.ok(accessible(camera.position,.034),id+' lens inside cabin')
+    assert.ok(space.free(camera.position,camera.position,.034),id+' lens clearance')
+    assert.ok(space.free(pilot.position,camera.position,.012),id+' open sightline')
+    const eyes=rig.eyes(p).applyQuaternion(rig.model.quaternion).add(rig.model.position)
+    assert.ok(eyes.distanceTo(pilot.position)<1e-5,id+' eye alignment')
+    eyes.project(camera)
+    assert.ok(eyes.z<1&&Math.abs(eyes.x)<1&&Math.abs(eyes.y)<1,id+' eyes in frame')
+  }
+  for(const room of cabins)for(const door of room.openings){
+    const id=room.id+' to '+door.destination.id
+    pilot.enter(room.id)
+    body.reset()
+    chase.reset()
+    draw(id)
+    pilot.cross(door)
+    let tail=0
+    for(let i=0;i<20*hz;i++){
+      pilot.tick(idle,dt)
+      draw(id+' at '+i)
+      assert.ok(last.angleTo(rig.model.quaternion)<4.75*dt,id+' smooth body turn')
+      if(!pilot.traveling&&++tail>hz*.46)break
+    }
+    assert.equal(pilot.room.id,door.destination.id,id)
+    assert.ok(!pilot.traveling,id+' arrived')
+  }
+}
+
+export async function spacewalk(load:(id:string)=>Promise<Group>,pilot:Pilot,arm:Canadarm){
+  const [scene,glove,hardware]=await Promise.all([load('crew/emu'),load('eva-glove'),load('tether')])
+  const body=new Spacewalker(scene,[-1,1].map(side=>{
+    const g=new Group()
+    g.add(glove.clone())
+    g.scale.x=side
+    return new Gauntlet(g,new Texture(),{receive(){}})
+  }))
+  const space=new FlightSpace(),chase=new ChaseCamera()
+  const camera=new PerspectiveCamera(65.7,1.612,.046,800)
+  const dt=1/30
+  const p=new Vector3(),q=new Vector3()
+  const points=Array.from({length:61},()=>new Vector3())
+  const lead=new Harness(61),fittings=new TetherFittings()
+  fittings.install(hardware)
+  const {tether}=pilot
+  assert.ok(body.visor)
+  body.helmetView(true)
+  assert.equal(body.visor.layers.test(camera.layers),false,'the wearer sees through the outer shell')
+  assert.ok(body.visor.layers.isEnabled(1),'the helmet still casts into the crew map')
+  assert.ok(body.meshes.some(mesh=>mesh.layers.test(camera.layers)),'the torso stays visible')
+  body.helmetView(false)
+  assert.ok(body.visor.layers.test(camera.layers),'chase camera sees the visor')
+  assert.equal(body.legs.length,2)
+  assert.equal(body.lights.length>0,true)
+  let t=0
+  const draw=(id:string,reset=false)=>{
+    if(reset){chase.reset();body.reset()}
+    space.update(pilot)
+    body.update(pilot,dt)
+    const show=chase.place(camera,pilot,space,0,dt,body.outline)
+    camera.updateMatrixWorld()
+    assert.ok(show>.74,id+' suit stays visible')
+    assert.ok(!pilot.hull.near(camera.position,.046),id+' lens outside station')
+    assert.ok(!pilot.hull.obstruction(pilot.position,camera.position,.014),id+' sightline')
+    p.copy(flightEye).applyMatrix4(body.model.matrixWorld)
+    assert.ok(p.distanceTo(pilot.position)<1e-5,id+' flight eye')
+    const n=61-tether.count
+    lead.route(points,n,body,pilot,t+=dt,0)
+    for(let i=n;i<61;i++)points[i].copy(tether.guide(60-i))
+    fittings.fit(points,tether)
+    assert.ok(fittings.object.visible,id+' visible safety line')
+    assert.ok(fittings.first<fittings.last)
+    assert.ok(Math.abs(fittings.from.distanceTo(body.harness)-.096)<1e-5,id+' waist clip')
+    assert.ok(Math.abs(fittings.to.distanceTo(tether.guide(1))-.19)<1e-5,id+' reel')
+  }
+  const axes=[new Vector3(1,0,0),new Vector3(0,0,1),new Vector3(-.1,.86,.52).normalize(),new Vector3(0,1,0)]
+  for(const id of Object.keys(sorties) as Sortie[]){
+    pilot.exit(id)
+    draw(id,true)
+    if(id!=='quest')assert.ok(tether.onRail,id+' starts at a modeled handrail')
+    const home=pilot.attitude.clone()
+    for(let j=0;j<axes.length*96;j++){
+      pilot.attitude.copy(home).multiply(new Quaternion().setFromAxisAngle(axes[Math.floor(j/96)],2*Math.PI*j/96))
+      draw(id)
+      assert.ok(body.outline.gap(body.harness)>.009,id+' waist hook clear of the thigh')
+      let length=0
+      for(let k=fittings.first;k<fittings.last;k++){
+        const a=k===fittings.first?fittings.from:points[k]
+        const b=k+1===fittings.last?fittings.to:points[k+1]
+        const radius=length<.19?.01365:.00353
+        assert.ok(!pilot.hull.obstruction(a,b,radius),id+' cable struck hull at '+j+' / '+k)
+        for(const f of [0,.5,1])assert.ok(body.outline.gap(q.lerpVectors(a,b,f))>radius-.003,
+          id+' cable penetrated suit at '+j+' / '+k)
+        length+=a.distanceTo(b)
+      }
+    }
+  }
+  pilot.exit('rail')
+  const last=new Quaternion(),pan=new Vector2()
+  const controls={pan,look:new Vector2(),stick:new Vector2(),sensitivity:1,zoom:0,key:()=>0} as unknown as Controls
+  draw('rail orbit',true)
+  for(let i=0;i<174;i++){
+    last.copy(camera.quaternion)
+    pan.set(i>10&&i<141?9.26:0,Math.cos(i*.128)*7.3)
+    chase.control(controls,dt)
+    draw('rail orbit')
+    assert.ok(last.angleTo(camera.quaternion)<4.55*dt,'camera cut through the helmet on a pan')
+  }
+  pan.set(0,0)
+  draw('Destiny',true)
+  assert.ok(pilot.grab())
+  const grip=pilot.grip!
+  assert.ok(grip.twoHands)
+  const section=railChecker(await load('station'))
+  const checkRail=section(grip.point)
+  for(let j=0;j<52;j++){
+    if(j>19)pilot.attitude.multiply(new Quaternion().setFromAxisAngle(q.set(0,0,1),.032))
+    draw('Destiny')
+    if(j<20)for(const a of body.arms)checkRail(a.glove.root,j>15)
+    if(j>17)for(const a of body.arms){
+      const hand=a.glove.contact(p).applyMatrix4(body.model.matrixWorld)
+      assert.ok(hand.distanceTo(grip.hand(a.side,q))<.001,'fingers remain on the rail')
+    }
+  }
+  const resting=pilot.park(),anchor=pilot.anchor.clone()
+  pilot.enter('harmony')
+  pilot.resume(resting)
+  assert.equal(pilot.grip,grip)
+  assert.ok(pilot.anchor.distanceTo(anchor)<1e-6,'line still attached to its handrail')
+  assert.ok(pilot.position.distanceTo(resting.position)<1e-5,'return to the same stance')
+  assert.ok(pilot.pushOff())
+  for(let j=0;j<12;j++){
+    pilot.tick(controls,dt)
+    draw('push-off')
+    for(const a of body.arms)checkRail(a.glove.root,false)
+  }
+  const ride=new ArmRide(arm)
+  ride.board(pilot)
+  for(let k=0;k<=28;k++){
+    ride.elapsed=ride.duration*k/28
+    ride.tick(pilot,dt,.021,-.033,0,false)
+    draw('Canadarm2',k===0)
+    for(const [i,leg] of body.legs.entries()){
+      const boot=p.setFromMatrixPosition(leg.ankle.matrixWorld)
+      const plate=q.set(i?.126:-.126,.148,.005).applyMatrix4(arm.platform)
+      assert.ok(boot.distanceTo(plate)<.0005,'boot remains in restraint')
+    }
+  }
+  ride.paused=true
+  const aboard=pilot.park()
+  pilot.enter('kibo')
+  pilot.resume(aboard)
+  assert.equal(pilot.ride,ride)
+  assert.equal(pilot.ride?.paused,true)
+  assert.ok(pilot.position.distanceTo(aboard.position)<1e-6)
+  pilot.stop()
+  arm.turnTo(0)
+  arm.pose(articulation(0))
+  pilot.hull.update()
+
+  // Oblique approaches to a cart, the truss and a lab rail. These used
+  // to change the nearest tangent plane and reverse the wrist mid-swing.
+  for(const [x,y,z,qx,qy,qz,qw] of [
+    [2.129773,-1.592598,-8.180506,.293666,-.551505,.780003,.034603],
+    [.350274,-.859488,8.50842,.97867,.039012,-.098117,.17623],
+    [11.924415,-6.957076,-1.943848,.970108,-.195423,.046038,.13631],
+    [-.668205,.227137,24.691229,.902863,.279917,-.042143,-.323588],
+  ])for(const hz of [30,60,120]){
+    pilot.stop()
+    pilot.evaMotion.reset()
+    pilot.position.set(x,y,z)
+    pilot.target.set(qx,qy,qz,qw).normalize()
+    pilot.attitude.copy(pilot.target)
+    body.reset()
+    body.update(pilot,1/hz)
+    assert.ok(pilot.grab())
+    const hold:NonNullable<Pilot['grip']>=pilot.grip!
+    assert.ok(hold.fit)
+    const hands=body.arms.filter(a=>hold.twoHands||a.side===hold.side)
+    const wrist=hands.map(a=>a.glove.root.quaternion.clone())
+    for(let i=0;i<hz;i++){
+      if(i===Math.floor(hz*.6))pilot.stop()
+      last.copy(body.model.quaternion)
+      body.update(pilot,1/hz)
+      assert.ok(last.angleTo(body.model.quaternion)<5.86/hz)
+      for(const [index,a] of hands.entries()){
+        assert.equal(a.glove.aperture.length,60)
+        assert.ok(wrist[index].angleTo(a.glove.root.quaternion)<14.01/hz)
+        wrist[index].copy(a.glove.root.quaternion)
+        if(i>=hz*.5&&pilot.grip){
+          const at=a.glove.contact(p).applyMatrix4(body.model.matrixWorld)
+          assert.ok(at.distanceTo(hold.hand(a.side,q))<.001)
+        }
+      }
+    }
+  }
+  // The long reach to the far cart, opposed thumb on a sideways
+  // approach, cuff at the end of a shaft, and a moving push-off.
+  for(const [x,y,z,qx,qy,qz,qw,hz,launch] of [
+    [1.391652,.11795,-.721813,-.211626,-.254605,.743379,.581187,60,0],
+    [11.307563,-6.614611,2.11888,.780039,.592081,.083481,-.184416,100,0],
+    [-.582054,-.209171,-4.621733,.898705,-.158599,-.159836,.376335,60,0],
+    [2.584363,-.69179,-8.427787,.524061,.412918,.734142,.126072,100,0],
+    [6.380929,-5.998139,-1.708217,.278476,-.466086,-.49543,.678059,30,1],
+  ]){
+    pilot.stop()
+    pilot.evaMotion.reset()
+    pilot.position.set(x,y,z)
+    pilot.target.set(qx,qy,qz,qw).normalize()
+    pilot.attitude.copy(pilot.target)
+    body.reset()
+    body.balance.clock=0
+    body.update(pilot,1/hz)
+    assert.ok(pilot.grab())
+    const held:NonNullable<Pilot['grip']>=pilot.grip!
+    const test=section(held.point)
+    const hands=body.arms.filter(a=>held.twoHands||a.side===held.side)
+    const previous=hands.map(a=>a.glove.contact(new Vector3()).applyMatrix4(body.model.matrixWorld))
+    const drop=Math.round(hz*5/6)
+    pilot.tether.attach(pilot.position,held.point)
+    for(let j=0;j<drop+.47*hz;j++){
+      if(j===drop){
+        if(launch)assert.ok(pilot.pushOff())
+        else pilot.stop()
+      }
+      if(launch&&j>=drop)pilot.move(1/hz)
+      body.update(pilot,1/hz)
+      for(const [index,arm] of hands.entries()){
+        const at=arm.glove.contact(p).applyMatrix4(body.model.matrixWorld)
+        assert.ok(at.distanceTo(previous[index])<7.7/hz,'discontinuous wrist in a reach')
+        previous[index].copy(at)
+        if(j<.55*hz||j>=drop)test(arm.glove.root,false,5)
+        if(j>=.59*hz&&j<drop)assert.ok(at.distanceTo(held.hand(arm.side,q))<.001)
+      }
+    }
+  }
+  pilot.stop()
+}

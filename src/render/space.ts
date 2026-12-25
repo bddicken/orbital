@@ -1,0 +1,186 @@
+import {
+  ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, Matrix3, Mesh, PerspectiveCamera,
+  PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial,
+  TextureLoader, Vector2, Vector3, WebGLRenderer,
+} from 'three'
+import type { OrbitFrame } from '../orbit'
+import {Aurora} from './aurora'
+import {Earthshine} from './earthshine'
+import {SkyCache} from './sky-cache'
+import {stationSun} from './solar'
+import {loadAir} from './air'
+import {raster} from '../raster'
+import {loadRelief} from './relief'
+import reliefSource from './relief.glsl?raw'
+import atmosphereSource from './atmosphere.glsl?raw'
+import {Celestial} from './celestial'
+import {CloudField} from './cloud-field'
+import seaSource from './sea.glsl?raw'
+import airglowSource from './airglow.glsl?raw'
+import cloudSource from './clouds.glsl?raw'
+import {Weather} from '../weather/weather'
+import { Terrain } from './terrain'
+import {Regional} from './regional'
+import {sightPoint} from '../earth'
+import vertex from './background.vert?raw'
+import fragment from './background.frag?raw'
+
+const loadTexture=async (name:string,limited=false) => {
+  const tex=await new TextureLoader().loadAsync('./earth/'+(limited?'small/':'')+name)
+  if(name==='night.jpg')tex.format=RedFormat
+  tex.flipY=false
+  tex.wrapS=RepeatWrapping
+  tex.wrapT=ClampToEdgeWrapping
+  return tex
+}
+async function lightField(limited:boolean){
+  try{
+    const width=limited?3600:7200
+    const bytes=await raster((limited?'small/':'')+'light-field')
+    if(bytes.length!==width*width/2)throw Error('Night light field is incomplete')
+    const map=new DataTexture(bytes,width,width/2,RedFormat)
+    map.wrapS=RepeatWrapping
+    map.generateMipmaps=true
+    map.minFilter=LinearMipmapLinearFilter
+    map.magFilter=LinearFilter
+    map.needsUpdate=true
+    return {map,gain:1}
+  }catch{
+    return {map:await loadTexture('night.jpg',limited),gain:.71}
+  }
+}
+async function turbulence(limited:boolean){
+  const size=limited?512:1024
+  const bytes=await raster((limited?'small/':'')+'turbulence')
+  if(bytes.length!==size*size*4)throw Error('Turbulence field is incomplete')
+  const map=new DataTexture(bytes,size,size)
+  map.wrapS=map.wrapT=RepeatWrapping
+  map.generateMipmaps=true
+  map.minFilter=LinearMipmapLinearFilter
+  map.magFilter=LinearFilter
+  map.needsUpdate=true
+  return map
+}
+
+export class Space {
+  private noGlare=new Vector3()
+  readonly scene=new Scene()
+  readonly terrain:Terrain
+  readonly regional=new Regional()
+  readonly earthshine:Earthshine
+  private readonly screen:Mesh
+  private look=new Vector3()
+  readonly material:ShaderMaterial
+  readonly celestial=new Celestial()
+  private readonly renderer:WebGLRenderer
+  readonly clouds:Weather
+  readonly aurora:Aurora
+  private field:CloudField
+  get weather(){return this.clouds.enabled}
+  set weather(value:boolean){this.clouds.active=value;this.aurora.enabled=value}
+  get cloudTime(){return this.clouds.time}
+  private cameraMatrix=new Matrix3()
+  private angle=new Vector2()
+  private center=new Vector2()
+  private sky:SkyCache
+  gain=1
+  exposure=1
+  detail=true
+  clear=false
+  constructor(renderer:WebGLRenderer,private limited:boolean){
+    this.renderer=renderer
+    this.sky=new SkyCache(renderer,this.cameraMatrix,this.angle)
+    this.terrain=new Terrain(renderer,limited)
+    this.earthshine=new Earthshine(limited)
+    this.clouds=new Weather(limited)
+    this.aurora=new Aurora(renderer,limited)
+    this.field=new CloudField(renderer,limited)
+    this.material=new ShaderMaterial({
+      vertexShader:vertex,fragmentShader:fragment.replace('// ATMOSPHERE',atmosphereSource).replace('// CLOUDS',cloudSource).replace('// SEA',seaSource).replace('// AIRGLOW',airglowSource).replace('// RELIEF',reliefSource),
+      depthWrite:false,depthTest:false,
+      defines:limited?{LOW:1}:{},
+      uniforms:Object.fromEntries(('uCurtain uAurora uAir uCamera uAngle uPosition uSun uMoon uSunRadius uAppSun uBeam uWorldToEarth uWorldToStars uLunarAxes uMap uNight uSky uWind uNoise uLunar uRegion uScenePlace uPages uAtlas uRelief uHeights uSize uMoonRadius uClock uExposure uStarGain uDetailed uMonitor uClear uReflection').split(' ').map(k=>[k,{value:null}])),
+    })
+    this.field.bind(this.material)
+    this.material.uniforms.uShift={value:this.center}
+    this.material.uniforms.uCurtain.value=this.aurora.texture
+    const quad=this.screen=new Mesh(new PlaneGeometry(2,2),this.material)
+    quad.frustumCulled=false
+    quad.renderOrder=-20
+  }
+  async init(){
+    const uniforms=this.material.uniforms
+    const detail=turbulence(this.limited)
+    const [map,night,sky,noise,moon,air,relief]=await Promise.all([
+      loadTexture('day.webp',this.limited),lightField(this.limited),loadTexture('sky.webp',this.limited),
+      detail,loadTexture('moon.webp'),loadAir(),loadRelief(this.limited),this.celestial.init(this.scene),this.clouds.init(),detail.then(t=>this.field.init(t)),
+      detail.then(t=>this.aurora.init(t)),
+    ])
+    uniforms.uAir.value=air
+    uniforms.uHeights.value=this.terrain.heights
+    uniforms.uRelief.value=relief
+    this.field.relief=relief
+    uniforms.uLunarAxes.value=this.celestial.axes
+    uniforms.uMap.value=map
+    uniforms.uNight.value=night.map
+    uniforms.uNightGain={value:night.gain}
+    uniforms.uSky.value=sky
+    uniforms.uNoise.value=noise
+    uniforms.uLunar.value=moon
+    uniforms.uSize.value=this.terrain.size
+    uniforms.uPages.value=this.terrain.table
+    uniforms.uAtlas.value=this.terrain.atlas
+  }
+  render(frame:OrbitFrame,camera:PerspectiveCamera,now:number,monitor=false,view?:'live'|'photo'|'window'){
+    this.clouds.refresh()
+    const a=Math.tan(camera.fov*Math.PI/360)/camera.zoom
+    const u=this.material.uniforms
+    if(this.detail&&!monitor){
+      const focus=sightPoint(frame,camera.getWorldDirection(this.look))
+      this.terrain.update(focus??frame,now,frame.sun.y<.27)
+      this.regional.update(focus,now,a)
+    }
+    u.uRegion.value=this.regional.texture??u.uMap.value
+    u.uScenePlace.value=this.regional.placement
+    u.uCamera.value=this.cameraMatrix.setFromMatrix4(camera.matrixWorld)
+    u.uAngle.value=this.angle.set(a*camera.aspect,a)
+    u.uPosition.value=frame.position
+    u.uSun.value=frame.sun
+    u.uMoon.value=frame.moon
+    u.uMoonRadius.value=frame.moonRadius
+    u.uWorldToEarth.value=frame.worldToEarth
+    u.uWorldToStars.value=frame.worldToStars
+    u.uClock.value=(frame.when*.001)%1000
+    u.uClear.value=this.clear
+    if(!this.clear)this.field.update(frame,this.clouds)
+    u.uWind.value=this.clouds.current.wind
+    u.uDetailed.value=this.detail
+    u.uMonitor.value=monitor
+    const lighting=stationSun(frame)
+    const night=lighting.night
+    u.uSunRadius.value=frame.sunRadius
+    u.uAppSun.value=lighting.direction
+    // The exterior composites glare after the opaque station and suit.
+    u.uBeam.value=view==='live'||view==='photo'?this.noGlare:lighting.color
+    u.uExposure.value=(.94+night*1.65)*this.exposure
+    u.uStarGain.value=(.27+night*2.32)*this.gain
+    this.celestial.update(frame,(.41+night*.82)*this.gain,this.renderer.getPixelRatio())
+    const blend=this.aurora.update(frame,now)
+    const detail=this.detail?this.terrain.table.version+.5*this.regional.placement.z:0
+    if(!monitor)this.earthshine.update(this.renderer,this.screen,camera,frame,now,this.clouds.time,
+      detail,view==='photo')
+    const paint=(lens:PerspectiveCamera,shift=this.center)=>{
+      u.uShift.value=shift
+      u.uAurora.value=this.aurora.render(frame,lens)
+      this.renderer.render(this.screen,lens)
+    }
+    if((view==='live'||view==='window')&&!monitor){
+      // Window samples include glare. Never reuse them for a spacewalk.
+      const key=[view,this.detail,this.clear,this.gain,this.exposure,this.weather,this.cloudTime,
+        this.aurora.forecast.observation,this.regional.texture?.id].join('/')
+      const fade=[this.terrain.table.version,this.regional.placement.z,blend].join('/')
+      this.sky.draw(frame,camera,this.cameraMatrix,this.angle,{key,fade,now},paint)
+    }else paint(camera)
+    this.renderer.render(this.scene,camera)
+  }
+}

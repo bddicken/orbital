@@ -1,0 +1,213 @@
+import {
+  CanvasTexture, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry,
+  Raycaster, Vector3, WebGLRenderTarget,type Group,type WebGLRenderer,
+} from 'three'
+import type {WindowGlints} from '../render/window-glints'
+import type {DisplayGlass} from '../render/display-glass'
+import {recorded,ScreenMeter,type ScreenField} from '../render/screen-meter'
+import {feed as lab,type LabFeed} from './lab-feed'
+import {Furnace} from './furnace'
+import {Viewfinder} from './viewfinder'
+import {Rendezvous} from './rendezvous'
+import {WorkLight} from './work-light'
+import {Ryutai} from './ryutai/monitor'
+import {PlantCamera} from './plant-camera'
+import {BenchCamera} from './bench-camera'
+import {Habitat} from './aquarium/habitat'
+import type {TankAnchor} from './aquarium/tank'
+import {VideoBank,type VideoControl} from './video-bank'
+import { FlightDisplays, displayNames } from './flight-displays'
+import type {Orbit,OrbitFrame} from '../orbit'
+import type {Track} from '../ui/track'
+import type {Space} from '../render/space'
+import type {Exterior} from './exterior'
+import type {Hull} from '../flight/collision'
+import type {RoomId,XYZ} from './layout'
+
+export interface ConsoleLocation {
+  at:XYZ
+  normal:XYZ
+  up:XYZ
+  width:number
+  height:number
+  channel:number
+  monitor?:number
+  work?:{power:number;white:XYZ}
+}
+
+const feedSize=[492,257]
+const coord=new Vector3(),eye=new Vector3()
+const ray=new Raycaster()
+const channels=displayNames.map((_,idx)=>{
+  const g=new PlaneGeometry()
+  const uv=g.getAttribute('uv')
+  for(let i=0;i<uv.count;i++){
+    uv.setXY(i,(idx%2)*.5+(.004+.492*uv.getX(i)),(idx>>1)*.5+.006+.488*(1-uv.getY(i)))
+  }
+  return g
+})
+
+function displayMaterial(map:CanvasTexture,target:WebGLRenderTarget){
+  const material=new MeshBasicMaterial({map})
+  material.color.multiplyScalar(1.07)
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.uCam={value:target.texture}
+    shader.fragmentShader='uniform sampler2D uCam;\n'+shader.fragmentShader.replace('#include <map_fragment>',
+      `#include <map_fragment>
+      vec2 video=(vMapUv*vec2(1024.,640.)-vec2(10.,354.))/vec2(492.,257.);
+      if(min(video.x,video.y)>0.&&max(video.x,video.y)<1.){
+        vec3 cameraColor=texture2D(uCam,vec2(video.x,1.-video.y)).rgb;
+        diffuseColor.rgb=mix(vec3(.009,.017,.026),cameraColor,.90)*diffuse;
+      }`)
+  }
+  return material
+}
+
+export class Workstations {
+  meshes:Mesh[]=[]
+  private meter=new ScreenMeter()
+  private lights=new Map<Mesh,WorkLight>()
+  private feed=new WebGLRenderTarget(...feedSize)
+  private camera=new PerspectiveCamera(58,feedSize[0]/feedSize[1],.15,190)
+  private panels:FlightDisplays
+  private material:MeshBasicMaterial
+  readonly video:VideoBank
+  private viewfinder?:Viewfinder
+  private experiments=new Map<Mesh,LabFeed>()
+  private showing=new Set<Mesh>()
+  private lastTime=-Infinity
+  private lastRefresh=-Infinity
+  constructor(orbit:Orbit,track:Track,private limited:boolean){
+    this.video=new VideoBank(limited)
+    this.feed.samples=limited?0:4
+    this.panels=new FlightDisplays(orbit,track)
+    this.material=displayMaterial(this.panels.texture,this.feed)
+    this.camera.position.set(14.65,6.74,13.7)
+    this.camera.lookAt(1,-3,1)
+    this.camera.updateMatrixWorld()
+  }
+  set brightness(value:number){
+    this.material.color.setScalar(value*1.07)
+    this.video.brightness(value*.95)
+    if(this.viewfinder)this.viewfinder.brightness=value*.91
+    for(const feed of this.experiments.values())feed.monitor.material.color.setScalar(value)
+  }
+  mount(group:Group,positions:ConsoleLocation[],buttons:VideoControl[]=[],tanks:TankAnchor[]=[],field?:ScreenField,glass?:DisplayGlass,sky?:WindowGlints){
+    let index=0
+    for(const site of positions){
+      const {at,width,height,normal,up,channel,monitor}=site
+      if(site.work){
+        if(field){
+          const lamp=new WorkLight(site,field.sources[index++])
+          lamp.face.userData.room=group.name
+          this.lights.set(lamp.face,lamp)
+          group.add(lamp.housing)
+        }
+        continue
+      }
+      const experiment=channel===lab.habitat?new Habitat(group,tanks,this.limited):
+        channel===lab.furnace?new Furnace(this.limited):
+        channel===lab.bench?new BenchCamera(group,this.limited):
+        channel===lab.plant?new PlantCamera(group,this.limited):
+        channel===lab.simvol||channel===lab.klest?new Rendezvous(channel===lab.klest):
+        channel===lab.ryutai?new Ryutai(group,this.limited):undefined
+      const finder=channel===lab.viewfinder?(this.viewfinder??=new Viewfinder(this.limited)):undefined
+      const panel=finder?.screen??experiment?.monitor??(monitor===undefined?new Mesh(channels[channel],this.material):this.video.add(monitor))
+      if(experiment)this.experiments.set(panel,experiment)
+      const vertical=new Vector3(...up),axis=new Vector3(...normal)
+      const horizontal=vertical.clone().cross(axis)
+      panel.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(horizontal,vertical,axis))
+      panel.position.fromArray(at)
+      panel.scale.set(width,height,1)
+      panel.userData={channel,room:group.name,monitor}
+      if(field)this.meter.add(panel,field.sources[index++])
+      if(glass){
+        const display:Mesh=panel
+        display.material=glass.finish(panel.material,sky)
+        display.receiveShadow=true
+      }
+      group.add(panel)
+      this.meshes.push(panel)
+    }
+    if(buttons.length)this.video.keypad(group,buttons)
+  }
+  resolve(pos:Vector3,direction:Vector3,room:RoomId,hull?:Hull){
+    ray.set(pos,direction)
+    ray.far=1.46
+    for(const key of this.video.keys){
+      if(key.userData.room!==room)continue
+      const contact=ray.intersectObject(key,false)[0]
+      if(!contact||hull?.raycast(pos,direction,contact.distance-.012))continue
+      return key
+    }
+    for(const [panel,lamp] of this.lights)if(panel.userData.room===room&&lamp.hit(ray,hull))return panel
+    ray.far=2.12
+    for(const panel of this.meshes){
+      if(panel.userData.room!==room)continue
+      const contact=ray.intersectObject(panel,false)[0]
+      if(!contact)continue
+      if(hull?.raycast(pos,direction,contact.distance-.019))continue
+      return panel
+    }
+  }
+  label(panel:Mesh){
+    if(this.lights.has(panel))return 'Work light'
+    if(panel===this.viewfinder?.screen)return 'Magnify'
+    const experiment=this.experiments.get(panel)
+    if(experiment)return experiment.label
+    const {control,monitor}=panel.userData
+    if(control?.mode==='monitor')return 'Monitor '+(control.key+1)
+    if(control?.mode==='camera')return 'Camera '+control.key
+    if(control?.mode==='zoom')return 'Zoom'
+    return monitor===undefined?'Change display':'Change camera'
+  }
+  next(panel:Mesh){
+    const light=this.lights.get(panel)
+    if(light)return light.toggle()
+    if(this.viewfinder&&panel===this.viewfinder.screen)return this.viewfinder.next()
+    const experiment=this.experiments.get(panel)
+    if(experiment)return experiment.next()
+    if(panel.userData.control||panel.userData.monitor!==undefined)return this.video.act(panel)
+    const id=panel.userData.channel=(panel.userData.channel+1)%channels.length
+    panel.geometry=channels[id]
+    this.meter.changed(panel,id)
+    return displayNames[id]
+  }
+  update(renderer:WebGLRenderer,exterior:Exterior,sky:Space,camera:PerspectiveCamera,frame:OrbitFrame,now:number,fast=false){
+    let active=false,live=false
+    this.showing.clear()
+    for(const lamp of this.lights.values())if(lamp.housing.parent?.visible)lamp.update(now)
+    for(const panel of this.meshes){
+      if(!panel.parent?.visible)continue
+      coord.setFromMatrixPosition(panel.matrixWorld)
+      eye.subVectors(camera.position,coord)
+      if(eye.lengthSq()>44||eye.dot(coord.set(0,0,1).transformDirection(panel.matrixWorld))<0)continue
+      coord.setFromMatrixPosition(panel.matrixWorld).project(camera)
+      if(coord.z< -1||coord.z>1||Math.abs(coord.x)>1.43||Math.abs(coord.y)>1.43)continue
+      this.showing.add(panel)
+      if(panel.userData.monitor!==undefined){this.video.show(panel.userData.monitor);continue}
+      if(this.experiments.has(panel)||panel===this.viewfinder?.screen)continue
+      active=true
+      if(panel.userData.channel===2)live=true
+    }
+    for(const [monitor,feed] of this.experiments){
+      feed.update(renderer,camera.position,this.showing.has(monitor),frame.when,now,fast,frame)
+    }
+    const video=this.video.update(renderer,exterior,sky,frame,now,fast)
+    const captured=video||!!(this.viewfinder&&this.showing.has(this.viewfinder.screen)&&
+      this.viewfinder.update(renderer,exterior,sky,frame,now,fast))
+    if(active)this.panels.update(frame,now)
+    if(!this.limited&&!fast)this.meter.update(renderer,camera.position,now,this.showing)
+    if(!active)return
+    if(captured||!live||now-this.lastRefresh<(this.limited||fast?2100:575)||Math.abs(frame.when-this.lastTime)<480)return
+    this.lastRefresh=now;this.lastTime=frame.when
+    recorded(this.material,frame)
+    const old=renderer.getRenderTarget()
+    renderer.setRenderTarget(this.feed)
+    renderer.clear()
+    exterior.light(frame,now)
+    sky.render(frame,this.camera,now,true)
+    renderer.render(exterior.scene,this.camera)
+    renderer.setRenderTarget(old)
+  }
+}

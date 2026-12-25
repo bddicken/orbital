@@ -1,0 +1,65 @@
+import {Box3,BufferGeometry,DoubleSide,Group,Matrix4,Mesh,MeshLambertMaterial,Vector3,
+  type MeshStandardMaterial,type Object3D} from 'three'
+
+import {instrumentShade} from './instrument-scene'
+
+// Extract the interior faces seen from an instrument lens. Reuse the
+// room's vertices, normals, atlas and light buffers. Only a short list
+// of triangle indices is new. No second copy of the surrounding room.
+export function chamberView(room:Object3D,origin:Matrix4,volume:Box3){
+  const view=new Group(),toLocal=origin.clone().invert()
+  const section=new Box3(),triangle=new Box3(),point=new Vector3()
+  const relative=new Matrix4()
+  room.updateWorldMatrix(true,true)
+  room.traverse(item=>{
+    if(!(item instanceof Mesh)||Array.isArray(item.material))return
+    const g=item.geometry as BufferGeometry,mat=item.material as MeshStandardMaterial
+    if(!g.index||mat.transparent)return
+    const indices=g.index,p=g.getAttribute('position')
+    relative.multiplyMatrices(toLocal,item.matrixWorld)
+    if(!g.boundingBox)g.computeBoundingBox()
+    if(!section.copy(g.boundingBox!).applyMatrix4(relative).intersectsBox(volume))return
+    const subset:number[]=[]
+    const collect=(start:number,end:number)=>{
+      for(let i=start;i<end;i+=3){
+        triangle.makeEmpty()
+        for(let j=0;j<3;j++)triangle.expandByPoint(point.fromBufferAttribute(p,indices.getX(i+j)).applyMatrix4(relative))
+        if(!triangle.intersectsBox(volume))continue
+        subset.push(indices.getX(i),indices.getX(i+1),indices.getX(i+2))
+      }
+    }
+    const parts=g.userData.sections as number[]|undefined
+    if(parts){
+      let first=0
+      for(let i=0;i<parts.length;i+=7){
+        const end=first+parts[i]
+        section.min.fromArray(parts,i+1).multiplyScalar(1/32767)
+        section.max.fromArray(parts,i+4).multiplyScalar(1/32767)
+        section.expandByScalar(2/32767).applyMatrix4(relative)
+        if(section.intersectsBox(volume))collect(first,end)
+        first=end
+      }
+    }else collect(0,indices.count)
+    if(!subset.length)return
+    const geometry=new BufferGeometry()
+    geometry.attributes=g.attributes
+    geometry.setIndex(subset)
+    const material=new MeshLambertMaterial({vertexColors:true,side:DoubleSide,map:mat.map})
+    if(geometry.hasAttribute('_irradiance'))instrumentShade(material)
+    const surface=new Mesh(geometry,material)
+    surface.matrixAutoUpdate=false
+    surface.matrix.copy(item.matrixWorld)
+    surface.matrixWorldNeedsUpdate=true
+    surface.frustumCulled=false
+    view.add(surface)
+    // A room may be evicted while the panel and tray remain resident.
+    // Recreate the index against the next visit's geometry on demand.
+    g.addEventListener('dispose',()=>{
+      geometry.dispose()
+      material.dispose()
+      surface.removeFromParent()
+      if(!view.children.length)view.removeFromParent()
+    })
+  })
+  return view
+}

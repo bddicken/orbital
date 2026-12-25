@@ -1,0 +1,262 @@
+import type {Opening,Room} from '../../src/station/layout'
+import {Build,TAU,outline,palette as p,type XYZ,type Paint,type Finish,Random} from './mesh'
+import {flag,handle,vent} from './equipment'
+import {label,kiboCurtain} from './atlas'
+import {controls} from './fittings/controls'
+
+// ISS040-E-006564 and ISS071-E-547724. The silver sealing lands and
+// gaskets follow circular blends, with flat runs along the four faces.
+const n=80
+const bronze=0x8e8265,gray=0x807e78,dull=0x5d6265
+const blue=0x146e9f,seal=0xb64426,chrome=0xd1cdc3,ivory=0xe1ded5
+const both=[-1,1]
+function curved(r:number,z:number,corner=.283,count=n):XYZ[]{
+  const offset=r-corner
+  return Array.from({length:count},(_,i)=>{
+    const a=TAU*i/count,c=Math.cos(a),s=Math.sin(a)
+    const flat=r/Math.max(Math.abs(c),Math.abs(s))
+    if(flat*Math.min(Math.abs(c),Math.abs(s))<=offset)return [flat*c,flat*s,z]
+    const dot=(Math.abs(c)+Math.abs(s))*offset
+    const t=dot+Math.sqrt(Math.max(0,dot*dot-2*offset*offset+corner*corner))
+    return [c*t,s*t,z]
+  })
+}
+function screw(b:Build,x:number,y:number,z:number,rad=.005){
+  // A flat socket and a bright shoulder are visible on the sealing face.
+  const s=rad*.99
+  b.quad([x-s,y-s,z],[x+s,y-s,z],[x+s,y+s,z],[x-s,y+s,z],gray,'metal')
+  const h=rad*.564
+  b.quad([x-h,y-h,z+.0005],[x+h,y-h,z+.0005],[x+h,y+h,z+.0005],[x-h,y+h,z+.0005],p.black,'metal')
+}
+
+function verticalRail(b:Build,x:number,length:number){
+  const y=length*.5
+  b.rod([x,-y,.108],[x,y,.108],.016,blue,'metal',14)
+  for(const d of both){
+    b.rod([x,y*d,.038],[x,y*d,.108],.017,p.silver,'metal',8)
+    b.rod([x,(y-.024)*d,.108],[x,(y+.012)*d,.108],.0175,p.alum,'metal',10)
+    b.box([x,d*y,.034],[.061,.077,.034],0xa49f92,'metal')
+    b.box([x,d*y,.012],[.068,.124,.027],0xd0ccbe)
+    b.disc([x,d*(y+.047),.027],.007,.006,dull,'metal',8)
+  }
+  b.rod([x,.172,.108],[x,.2,.108],.0164,0xcccbc0,'soft',10)
+}
+
+export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening){
+  const dest=port.destination
+  const r=port.connection.radius-.02
+  const trim=Math.min(Math.min(w,h)-r,cut===1?.094:.164)
+  const paint=room.id==='unity'?0xe2b9a0:room.id==='kibo'?0xd1d8d7:room.id==='harmony'?0xd6d7d3:ivory
+  const bevel=(add:number,z:number)=>curved(r+add,z,(cut===1?.36:.283)+add*.61)
+  b.strip(outline(w,h,0,cut,n),bevel(trim,0),paint)
+  const lands:[number,number,Paint,Finish?][]=[
+    [trim,0,paint],[trim-.014,.019,0xcfcbbf],[trim-.022,.02,0xe4e0d9],
+    [trim-.023,.016,dull],[.074,.016,0x877c60],[.064,.031,bronze],
+    [.058,.034,0x8c846d],[.055,.035,0xd1cdbf],[.053,.033,p.black,'rubber'],
+    [.047,.033,seal,'rubber'],[.046,.036,0xe3ded5],[.034,.036,p.silver],
+    [.033,.034,dull],[.027,.034,0xb43b1d,'rubber'],
+    [.025,.037,chrome],[.017,.037,aluminum],[.015,.033,gray],[.012,.034,p.black,'rubber'],
+    [.007,.029,0x736950],[0,.021,0xabaa98],[0,.0001,0x726f68],
+  ]
+  for(let i=1;i<lands.length;i++){
+    const [rise,d,color,finish]=lands[i]
+    b.strip(bevel(lands[i-1][0],lands[i-1][1]),bevel(rise,d),color,finish??'metal')
+  }
+  for(const [i,point] of bevel(.04,.0367).entries())if(i%2===1)screw(b,...point,.0043)
+  for(let j=0;j<4;j++)b.at([0,0,0],()=>{
+    b.box([0,r+.041,.036],[.134,.032,.005],p.alum,'metal')
+    b.box([0,r+.041,.039],[.066,.014,.005],chrome,'metal')
+    for(const s of both){
+      screw(b,s*.052,r+.041,.04,.005)
+      b.box([s*.201,r+.098,.022],[.076,.022,.009],0xa39d8e,'metal')
+      b.box([s*.201,r+.098,.028],[.058,.018,.009],0xe3e0d6)
+      screw(b,s*.288,r+.083,.0177,.007)
+    }
+  },[0,0,TAU*j/4])
+  for(const s of both){
+    const x=s*Math.min(w-.06,r+.199)
+    verticalRail(b,x,cut===1?.436:Math.min(1.18,1.82*r))
+    // Flush latch slots, push plates, seal inspection labels and hinge blocks.
+    const side=s>0?1:-1
+    if(w>r+.229&&cut!==1){
+      const tx=side*(r+.128)
+      b.box([tx,-.266,.024],[.046,.385,.018],0xc0bcb0,'metal')
+      b.box([tx,-.263,.034],[.029,.23,.004],0x343331,'rubber')
+      b.box([tx,-.291,.04],[.017,.154,.014],chrome,'metal')
+      for(const dy of [-.428,-.093])screw(b,tx,dy,.035,.006)
+      b.at([tx,.17,.028],()=>{
+        b.decal([0,0,0],.21,.032,label('KEEP SEAL CLEAR','#e7e3d6','#ab321d',154,25))
+      },[0,0,Math.PI/2])
+    }
+    const y=r+.083
+    b.box([s*.343,y,.025],[.118,.091,.053],aluminum,'metal')
+    b.rod([s*.268,y,.058],[s*.416,y,.058],.021,gray,'metal',10)
+    for(const t of both)b.box([s*.343+.042*t,y,.052],[.027,.054,.055],0xb7b5ac,'metal')
+    if(w>r+.386){
+      const x=(r+.218+w)*.5*s
+      b.box([x,.011,.014],[w-r-.25,1.446,.026],paint)
+      controls(b,[x,-.356,.029],.213,.334,s===1?7:2)
+      b.decal([x,.372,.029],.229,.059,label(s===1?'HATCH VIEW':'CBM POWER', '#e0ddd3','#2d3438',160,35))
+      for(let j=0;j<4;j++){
+        b.box([x-.048,.168-.049*j,.032],[.101,.029,.009],0xada38b,'soft')
+        b.box([x+.053,.168-.049*j,.032],[.057,.03,.014],p.alum,'metal')
+        b.disc([x+.053,.168-.049*j,.042],.013,.013,j===1?p.gold:p.black,'metal',8)
+      }
+    }
+  }
+  // Keep signs inside the corner harness, including on the lower
+  // side ports where the harness runs just above the horizontal seal.
+  const side=port.face!=='start'&&port.face!=='end'
+  const plaque=side?Math.min(h-.141,r+.166):Math.min(h-.075,r+.247)
+  const raised=side?.079:.035
+  b.box([0,plaque,raised*.5],[.591,.096,raised],gray,'metal')
+  b.box([0,plaque,raised+.009],[.612,.106,.03],p.dark,'rubber',.007)
+  b.decal([0,plaque,raised+.025],.6,.097,label(dest.name.toUpperCase(),'#15405b','#f7f6f1',392,68))
+  flag(b,.401,plaque,raised+.017,dest.mark,.119)
+  if(h>r+.327){
+    b.decal([0,-r-.228,.017],.436,.061,label('NO STEP  /  KEEP CLEAR','#efc142','#2c2621'))
+    handle(b,0,-r-.137,.034,.553,blue)
+    b.box([-.65,.77,.025],[.20,.136,.04],p.alum,'metal')
+    controls(b,[-.65,.77,.046],.193,.128,3)
+    vent(b,0,h-.106,.012,.626,.151,9)
+    for(let i=0;i<2;i++)b.cable([[-w+.091+.036*i,-h*.52,.064],[-w+.134+.021*i,.033,.091],
+      [-w+.112+.028*i,h*.613,.121],[-w+.337,h*.827+i*.038,.063],
+      [-.206,h-.235+i*.037,.038],[.559,h-.255+i*.034,.053],[w-.193,h-.312,.074]],i?.009:.014,i?0xc0b69c:0x333431,'rubber',29)
+  }
+}
+const aluminum=0xbdbab1
+
+
+// A padded white closeout covers the mechanical and electrical jumpers
+// between each pair of CBMs. The underlying middle section is octagonal.
+// The cloth is stretched at fasteners, draping into the open corners.
+// NASA, Operating an Outpost, chapter 3, figs. 8 and 9.
+function cuff(b:Build,outer:XYZ[],inner:XYZ[],start:boolean,phase:number){
+  const rows:XYZ[][]=[]
+  const at=(a:XYZ,j:number,t:number,lift=0):XYZ=>{
+    const [x,y,z]=a,[X,Y,Z]=inner[j%n]
+    const angle=TAU*j/n
+    const seam=Math.pow(Math.abs(Math.sin(4*angle)),15)
+    const u=Math.sin(Math.PI*t)
+    const fold=.012*Math.cos(11*angle+phase+.63*Math.sin(t*10))+
+      .005*Math.cos(23*angle+t*7)+.004*Math.sin(49*angle+phase-t*11)
+    const pressure=1+lift-u*(.019+fold+.025*seam)-.003*Math.sin(9*Math.PI*t)
+    return [(x*(1-t)+X*t)*pressure,(y*(1-t)+Y*t)*pressure,
+      z*(1-t)+Z*t+u*(.008*Math.sin(15*angle+phase)+.012*Math.cos(4*angle))]
+  }
+  for(let j=0;j<=10;j++){
+    const t=j/10
+    rows.push(outer.map((p,k)=>at(p,k,t)))
+  }
+  b.loft(start?rows:rows.reverse(),(i,j)=>{
+    if(j%10===5)return 0xcac7bb
+    return i===0||i===9?0xcfcabe:i===3||i===7?0xede8dd:0xe4e0d6
+  })
+  // Retaining snaps, stitched tapes and Velcro patches on the curved hem.
+  for(let i=0;i<8;i++){
+    const k=(i*10+5)%n
+    const path=Array.from({length:9},(_,j)=>at(outer[k],k,j/8,-.004))
+    b.cable(path,.0041,0xede9de,'soft',9,4)
+    const [x,y,z]=path[2]
+    b.at([x,y,z],()=>{
+      b.box([0,0,0],[.006,.034,.062],0x9b998d,'soft')
+      b.rod([-.005,0,0],[.002,0,0],.0075,0xaaa99f,'metal',8)
+    },[0,0,Math.atan2(y,x)])
+  }
+}
+
+function coupler(b:Build,r:number,length:number,side:number){
+  // Inset access panels across the flat sides of the vestibule.
+  const y=r-.009
+  const width=1.13*r
+  if(length<.131)return
+  b.box([0,y,0],[width,.017,length-.022],side===2?0x8a8d8f:0xa8a69f,'metal')
+  b.box([0,y-.012,0],[width-.034,.008,length-.044],side===0?0xc8c6bd:0xb5b4ac)
+  for(const s of both){
+    b.box([s*(width*.5-.041),y-.017,0],[.031,.003,length-.054],0xd5d0c3,'soft')
+    for(const t of both)b.rod([s*(width/2-.066),y-.02,t*(length/2-.047)],
+      [s*(width/2-.066),y-.014,t*(length/2-.047)],.006,dull,'metal',7)
+    b.box([s*.17,y-.017,0],[.142,.003,.047],s===1?0xb3a992:0x84817a,'soft')
+  }
+  if(side%2===1){
+    const span=length>.258?.46:.361
+    for(const s of both){
+      b.box([s*span*.5,y-.043,0],[.028,.048,.067],chrome,'metal')
+      b.box([s*span*.5,y-.034,0],[.05,.022,.073],dull,'metal')
+      b.rod([s*span*.5,y-.066,0],[s*(span*.5+.015),y-.066,0],.022,chrome,'metal',10)
+    }
+    b.rod([-span*.5,y-.066,0],[span*.5,y-.066,0],.014,blue,'metal',12)
+  }else if(length>.22){
+    b.at([0,y-.022,0],()=>{
+      b.decal([0,0,0],.177,.046,label(side===2?'NO STEP':'KEEP CLEAR','#e1ded0','#87291e',142,36))
+    },[Math.PI/2,0,0])
+    b.box([.243,y-.023,.032],[.109,.013,.074],dull,'rubber')
+    for(let j=0;j<4;j++)b.box([.209+.021*j,y-.031,.031],[.012,.005,.045],0x98968d,'metal')
+  }
+}
+
+function blueCurtain(b:Build,r:number,z:number){
+  // Blue noren at the entrance to the Japanese laboratory, seen in
+  // ISS073-E-0424048. Its three suspended panels hang unevenly.
+  const banner=kiboCurtain()
+  const width=.914,h=.158,base=r+.009
+  const sh=1/3
+  b.rod([-.47,base+.017,z],[.47,base+.017,z],.008,gray,'metal',10)
+  for(let i=0;i<3;i++){
+    const wave=(u:number,v:number):XYZ=>{
+      const t=(u+i)*sh
+      return [width*(t-.5)+.005*(.5-u)+.003*Math.sin(3.2*v+2*i),base+(v-1)*h+
+        .007*(1-v)*Math.sin(5*t+6.33)+.004*v*Math.cos(27*t),z-.008+
+        (.018-.009*v)*Math.sin(22*t-1.6*v)+.004*Math.sin(59*t+v)+.007*Math.sin(7*t+4*v)+.021*(1-v)*Math.cos(9*t)]
+    }
+    const m=14,k=6
+    for(let u=0;u<m;u++)for(let v=0;v<k;v++){
+      b.quad(wave(u/m,v/k),wave((u+1)/m,v/k),wave((u+1)/m,(v+1)/k),wave(u/m,(v+1)/k),0xffffff,'print',[
+        banner[0]+banner[2]*(i+u/m)*sh,banner[1]+banner[3]*(k-1-v)/k,banner[2]*sh/m,banner[3]/k])
+    }
+    for(const u of [.068,.946]){
+      const [x,y,d]=wave(u,1)
+      b.box([x,y+.011,d],[.027,.043,.006],0x22405d,'soft')
+    }
+  }
+}
+
+export function vestibule(b:Build,port:Opening){
+  const {length:l,radius,from,to}=port.connection
+  const r=radius-.02
+  const phase=from.length+to.length*.5
+  const dome=to.id==='cupola'
+  const mouth=curved(r,0)
+  const exit=dome?outline(.713,.713,-l,1,n):curved(r,-l)
+  const mid=l*Math.min(.51,.318/l)
+  const shell=r-.032
+  const a=(mid-l)*.5,c=a-mid
+  const solid=(z:number,k=0)=>outline(shell+k,shell+k,z,.29,n)
+  cuff(b,mouth,solid(a),true,phase)
+  cuff(b,exit,solid(c),false,phase+1.91)
+  const lip=0x737574
+  b.strip(solid(a),solid(a-.012,-.007),aluminum,'metal')
+  b.strip(solid(a-.012,-.007),solid(a-.022),lip,'rubber')
+  b.strip(solid(a-.022),solid(c+.022),0x918e86,'metal')
+  b.strip(solid(c+.022),solid(c+.012,-.007),lip,'rubber')
+  b.strip(solid(c+.012,-.007),solid(c),aluminum,'metal')
+  for(let j=0;j<4;j++){
+    b.at([0,0,-l*.5],()=>coupler(b,shell,mid-.033,j),[0,0,TAU*j/4])
+  }
+  for(let i=0;i<8;i++){
+    const [x,y]=solid(a,-.016)[5+i*10]
+    // Short visible leads and lacing along the folded corners.
+    const rng=new Random(91231+i)
+    const t=Math.atan2(y,x)
+    b.at([x,y,-l*.5],()=>{
+      b.box([.008,0,0],[.021,.077,mid-.037],0xb7b3a8)
+      const s=i%2?1:-1
+      b.cable([[.016,.009,mid*.5+.067],[-.016,.016,mid*.5-.019],[-.019,.03*s,rng.range(-.018,.018)],
+        [-.015,.022,-mid*.5+.039],[.014,-.004,-mid*.5-.038]],.006,i===1||i===6?0x313235:0xded9ce,'rubber',10,5)
+      b.box([-.013,.019*s,.009],[.029,.061,.018],i===3?0xc39853:0x77766a,'soft')
+      b.rod([-.009,-.012,-.028],[.028,-.012,-.028],.008,aluminum,'metal',8)
+    },[0,0,t])
+  }
+  if(to.id==='kibo')blueCurtain(b,r,-.034)
+}
+

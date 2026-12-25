@@ -1,0 +1,409 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {inflateSync} from 'node:zlib'
+import {Box3,BoxGeometry,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Scene,Vector2,Vector3,type WebGLRenderer} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {castSections,ExteriorLevels,meshKey,type Manifest} from '../src/render/levels'
+import {Radiators} from '../src/station/thermal'
+import {InstanceView} from '../src/render/instances'
+import {mastView} from '../src/render/mast'
+
+test('the mast transition follows pixel size and always casts the physical lattice',async()=>{
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const data=await readFile('public/models/truss.glb')
+  const {scene:source}=await loader.parseAsync(new Uint8Array(data).buffer,'')
+  const world=new Scene(),base=new Group()
+  const display=mastView(source,new Vector3(0,0,1),{receive(){}})
+  const lattice=source.children.find(o=>o.userData.part==='FAST mast')
+  assert.ok(lattice)
+  const solids:Mesh[]=[]
+  lattice.traverse(o=>{if(o instanceof Mesh)solids.push(o)})
+  world.add(base)
+  base.add(lattice)
+  display(base,lattice)
+  const strips=base.getObjectByName('Distant mast') as Mesh
+  assert.ok(strips&&!strips.castShadow&&strips.receiveShadow)
+  assert.equal(solids.length,2)
+  assert.ok(strips.geometry.index!.count<solids.reduce((n,s)=>n+s.geometry.index!.count,0)*.25)
+  const camera=new PerspectiveCamera(40,1.8,.01,200)
+  const depth=new MeshDepthMaterial()
+  const buffer=new Vector2(960,540)
+  let target:{height:number}|undefined
+  const renderer={getRenderTarget:()=>target,getDrawingBufferSize:()=>buffer} as unknown as WebGLRenderer
+  const weight=(mesh:Mesh,shadow=false)=>{
+    const g=mesh.geometry,mat=shadow?depth:mesh.material
+    assert.ok(!Array.isArray(mat))
+    const count=g.drawRange.count
+    const args=[renderer,world,camera,g,mat,base] as const
+    mesh.onBeforeRender(...args)
+    const w=g.drawRange.count===0?0:mat.opacity
+    mesh.onAfterRender(...args)
+    assert.equal(g.drawRange.count,count)
+    return w
+  }
+  for(const height of [384,1080,2160]){
+    target=height===384?undefined:{height}
+    base.rotation.y=height*.001
+    world.updateMatrixWorld()
+    let previous=0
+    for(let i=0;i<=100;i++){
+      const d=.52+(target?.height??buffer.y)*.00032*i
+      camera.position.set(17,0,d).applyMatrix4(base.matrixWorld)
+      camera.updateMatrixWorld()
+      const far=weight(strips)
+      assert.ok(far>=previous&&far-previous<.065)
+      if(!i)assert.equal(far,0)
+      previous=far
+      assert.equal(weight(strips,true),0)
+      for(const bar of solids){
+        assert.ok(Math.abs(far+weight(bar)-1)<.0002)
+        assert.equal(weight(bar,true),1)
+      }
+    }
+    assert.equal(previous,1)
+  }
+})
+
+test('all exterior index sets match their source and restore full geometry after drawing',async()=>{
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  loader.register(parser=>{
+    parser.json.materials=parser.json.materials.map((m:{name:string})=>({name:m.name}))
+    return {name:'geometryOnly'}
+  })
+  const compressed=await readFile('public/models/exterior-levels.bin')
+  const pack=new Uint8Array(inflateSync(compressed))
+  assert.ok(compressed.length<pack.length*.6)
+  const levels=new ExteriorLevels()
+  await MeshoptDecoder.ready
+  levels.read(pack.buffer)
+  const length=new DataView(pack.buffer).getUint32(0,true)
+  const manifest:Manifest=JSON.parse(new TextDecoder().decode(pack.subarray(4,4+length)))
+  const pending=new Set(Object.keys(manifest))
+  const renderer={getRenderTarget:()=>null,getDrawingBufferSize:(size:Vector2)=>size.set(1440,874)} as WebGLRenderer
+  const camera=new PerspectiveCamera(60,1.64,.05,500)
+  camera.position.set(0,0,300)
+  camera.updateMatrixWorld()
+  const world=new Scene(),group=new Group()
+  const sunlight=new OrthographicCamera(-68,68,68,-68,20,205)
+  sunlight.layers.enable(castSections)
+  const batches=new Map<Mesh,Mesh[]>()
+  let full=0,far=0
+  let sample:Mesh|undefined
+  for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove']){
+    const buffer=new Uint8Array(await readFile('public/models/'+file+'.glb'))
+    const {scene}=await loader.parseAsync(buffer.buffer,'')
+    const sources:Mesh[]=[]
+    scene.traverse(o=>{if(o instanceof Mesh&&o.geometry.index&&pending.has(meshKey(o.geometry)))sources.push(o)})
+    for(const mesh of sources)mesh.castShadow=true
+    levels.install(scene)
+    scene.updateMatrixWorld(true)
+    for(const mesh of sources){
+      const source=mesh.geometry
+      const key=meshKey(source),sections=manifest[key]
+      pending.delete(key)
+      if(mesh.userData.sourceElement!==undefined){
+        assert.equal(sections.length,1)
+        assert.equal(mesh.layers.mask,0)
+        // Shared index buffers are submitted by their instances below.
+        continue
+      }
+      const list=sections.length===1?[mesh]:mesh.children.filter(o=>o instanceof Mesh)
+      assert.equal(list.length,sections.length)
+      assert.equal(mesh.layers.mask===0,list.length>1)
+      const all=source.index!
+      full+=all.count
+      let high=0
+      const occupied=new Uint8Array(all.count/3)
+      for(const [part,node] of list.entries()){
+        const g=node.geometry,index=g.index!
+        assert.equal(g.attributes.position,source.attributes.position)
+        high+=index.count
+        const {runs,levels:sets}=sections[part]
+        let offset=0
+        for(let r=0;r<runs.length;r+=2){
+          const first=runs[r],end=first+runs[r+1]
+          for(let k=first;k<end;k+=3)occupied[k/3]++
+          for(let k=first;k<end;k++)assert.equal(index.getX(offset++),all.getX(k))
+        }
+        for(const {bytes,offset,count} of sets){
+          const reduced=new Uint32Array(count)
+          const start=4+length+offset
+          MeshoptDecoder.decodeIndexBuffer(new Uint8Array(reduced.buffer),count,4,pack.subarray(start,start+bytes))
+          assert.ok(reduced.every(i=>i<source.attributes.position.count))
+          assert.ok(count<index.count)
+        }
+        const args=[renderer,world,camera,g,node.material,scene] as const
+        node.onBeforeRender(...args)
+        far+=g.index!.count
+        if(sets.length)assert.ok(g.index!.count<index.count)
+        node.onAfterRender(...args)
+        assert.equal(g.index,index)
+      }
+      if(list.length>1){
+        assert.ok(occupied.every(t=>t===1))
+        batches.set(mesh,list as Mesh[])
+      }
+      assert.equal(high,all.count)
+      assert.equal(source.index,all)
+      sample??=mesh
+    }
+  }
+  assert.equal(pending.size,0)
+  assert.ok(full>3e6&&far<full*.58)
+  // A distant colour pass is the concatenation of the same triangles.
+  // The directional light always sees the sections, never a second copy.
+  assert.ok(batches.size>0)
+  levels.view(renderer,camera,false)
+  for(const [mesh,list] of batches){
+    assert.ok(camera.layers.test(mesh.layers)&&!mesh.castShadow)
+    const source=mesh.geometry,original=source.index
+    assert.ok(!Array.isArray(mesh.material))
+    const args=[renderer,world,camera,source,mesh.material,group] as const
+    mesh.onBeforeRender(...args)
+    const low=source.index!
+    let offset=0
+    for(const section of list){
+      assert.ok(!camera.layers.test(section.layers))
+      assert.ok(sunlight.layers.test(section.layers)&&section.castShadow)
+      const g=section.geometry
+      assert.ok(!Array.isArray(section.material))
+      const draw=[renderer,world,camera,g,section.material,group] as const
+      section.onBeforeRender(...draw)
+      const count=g.index!.count
+      assert.deepEqual(low.array.subarray(offset,offset+count),g.index!.array)
+      section.onAfterRender(...draw)
+      offset+=count
+    }
+    assert.equal(offset,low.count)
+    mesh.onAfterRender(...args)
+    assert.equal(source.index,original)
+  }
+  for(const depth of [true,false]){
+    if(!depth){
+      camera.zoom=100
+      camera.updateProjectionMatrix()
+    }
+    levels.view(renderer,camera,depth)
+    for(const [mesh,list] of batches){
+      assert.equal(mesh.layers.mask,0)
+      assert.ok(list.every(part=>sunlight.layers.test(part.layers)))
+    }
+  }
+  const fallback=new ExteriorLevels()
+  fallback.read(pack.buffer.slice(0,-7))
+  const mesh=new Mesh(sample!.geometry,sample!.material)
+  fallback.install(mesh)
+  assert.equal(mesh.layers.mask,1)
+  assert.equal(mesh.children.length,0)
+  assert.equal(mesh.onBeforeRender,Mesh.prototype.onBeforeRender)
+})
+
+// Compare the actual submitted index ranges, including mixed detail,
+// with isolated section draws at the same resolution and projection.
+test('grouping fittings preserves every visible triangle and off-camera solar casters',async()=>{
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const data=await readFile('public/models/worksites.glb')
+  loader.register(parser=>{
+    parser.json.materials=parser.json.materials.map((m:{name:string})=>({name:m.name}))
+    return {name:'geometryOnly'}
+  })
+  const {scene}=await loader.parseAsync(new Uint8Array(data).buffer,'')
+  scene.updateMatrixWorld(true)
+  const compressed=await readFile('public/models/exterior-levels.bin')
+  const pack=new Uint8Array(inflateSync(compressed))
+  const levels=new ExteriorLevels(),control=new ExteriorLevels()
+  levels.read(pack.buffer)
+  control.read(pack.buffer)
+  const copy=scene.clone()
+  levels.install(scene)
+  control.install(copy)
+  const assemblies:Mesh[]=[]
+  scene.traverse(o=>{
+    if(o instanceof Mesh&&o.userData.layer==='solid'&&o.children.length>2)assemblies.push(o)
+  })
+  assert.ok(assemblies.length>0)
+  const station=new Scene(),group=new Group()
+  const size=new Vector2(1440,874)
+  const renderer={getRenderTarget:()=>null,getDrawingBufferSize:()=>size} as unknown as WebGLRenderer
+  const camera=new PerspectiveCamera(54,1.64,.018,250)
+  const sun=new OrthographicCamera(-68,68,68,-68,20,205)
+  sun.layers.enable(castSections)
+  const depth=new MeshDepthMaterial()
+  const frustum=new Frustum(),clip=new Matrix4(),box=new Box3()
+  let merged=0,culled=0,lit=0
+  function draw(node:Mesh,indices:number[],shadow=false){
+    const g=node.geometry,full=g.index!,range=g.drawRange
+    assert.ok(!Array.isArray(node.material))
+    const args=[renderer,station,camera,g,node.material,group] as const
+    const cast=[renderer,station,camera,sun,g,depth,group] as const
+    if(shadow)node.onBeforeShadow(...cast)
+    else node.onBeforeRender(...args)
+    const start=g.drawRange.start,end=Math.min(g.index!.count,start+g.drawRange.count)
+    for(let j=start;j<end;j++)indices.push(g.index!.getX(j))
+    if(shadow)node.onAfterShadow(...cast)
+    else node.onAfterRender(...args)
+    assert.equal(g.index,full)
+    assert.equal(g.drawRange,range)
+  }
+  for(const [i,d] of [.75,2,6,12,22,38,54,30,12,4,2].entries()){
+    const part=assemblies[i%assemblies.length]
+    const center=part.geometry.boundingBox!.getCenter(new Vector3()).applyMatrix4(part.matrixWorld)
+    camera.position.set(Math.cos(i*.9),.3,Math.sin(i*.9)).normalize().multiplyScalar(d).add(center)
+    camera.lookAt(center)
+    camera.zoom=i%3===0?1.39:1
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    scene.updateMatrixWorld()
+    copy.updateMatrixWorld()
+    size.set(1440,874).multiplyScalar(i%2?.72:1)
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    levels.view(renderer,camera,false)
+    for(const mesh of assemblies){
+      assert.ok(!camera.layers.test(mesh.layers))
+      const other=copy.getObjectByName(mesh.name) as Mesh
+      const actual:number[]=[],expected:number[]=[]
+      for(const [j,child] of mesh.children.entries()){
+        const node=child as Mesh,ref=other.children[j] as Mesh
+        assert.ok(sun.layers.test(node.layers))
+        if(!i){
+          const a:number[]=[],b:number[]=[]
+          draw(node,a,true)
+          draw(ref,b,true)
+          assert.deepEqual(a,b)
+          if(!camera.layers.test(node.layers))lit+=a.length
+        }
+        box.copy(ref.geometry.boundingBox!).applyMatrix4(ref.matrixWorld)
+        if(!frustum.intersectsBox(box)||!frustum.intersectsObject(ref))culled++
+        else{
+          draw(ref,expected)
+          if(!camera.layers.test(node.layers))merged++
+        }
+        if(camera.layers.test(node.layers))draw(node,actual)
+      }
+      assert.equal(actual.length,expected.length,mesh.name+' from '+d+' m')
+      assert.deepEqual(actual,expected)
+    }
+  }
+  assert.ok(merged>4&&culled>10&&lit>0)
+})
+
+test('close instances use the visible prefix only for the colour draw',()=>{
+  const instances=new InstanceView()
+  const g=new BoxGeometry(.025,.025,.035),mat=new MeshStandardMaterial()
+  const pins=new InstancedMesh(g,mat,8)
+  const eye=new PerspectiveCamera(55,1.2,.02,100)
+  const pose=new Matrix4(),p=new Vector3()
+  const world=new Scene(),group=new Group(),renderer={} as WebGLRenderer
+  pins.rotation.y=.3
+  for(let i=0;i<8;i++)pins.setMatrixAt(i,pose.makeTranslation(i%2-.5,i*.01,i%2?2:-2))
+  world.add(pins)
+  world.updateMatrixWorld(true)
+  instances.add(pins)
+  for(const side of [1,1,-1,-1,1]){
+    eye.lookAt(0,0,side)
+    eye.updateMatrixWorld()
+    for(const depth of [false,true]){
+      instances.view(eye,depth)
+      const before=pins.instanceMatrix.version
+      instances.view(eye,depth)
+      assert.equal(pins.instanceMatrix.version,before)
+      assert.equal(pins.count,8)
+      const args=[renderer,world,eye,g,mat,group] as const
+      const draw=pins as Mesh
+      draw.onBeforeRender(...args)
+      assert.equal(pins.count,depth?8:4)
+      for(let j=0;j<4;j++){
+        pins.getMatrixAt(j,pose)
+        assert.equal(p.setFromMatrixPosition(pose).z,side*2)
+      }
+      draw.onAfterRender(...args)
+      assert.equal(pins.count,8)
+      const ys=[]
+      for(let j=0;j<8;j++){
+        pins.getMatrixAt(j,pose)
+        ys.push(Math.round(p.setFromMatrixPosition(pose).y*100))
+      }
+      assert.deepEqual(ys.sort(),[0,1,2,3,4,5,6,7])
+    }
+  }
+})
+
+
+test('each grapple uses one visible level and a fixed Sun batch on its own joint',async()=>{
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  loader.register(parser=>{
+    parser.json.materials=parser.json.materials.map((m:{name:string})=>({name:m.name}))
+    return {name:'geometryOnly'}
+  })
+  const {scene}=await loader.parseAsync(new Uint8Array(await readFile('public/models/worksites.glb')).buffer,'')
+  const levels=new ExteriorLevels()
+  const data=new Uint8Array(inflateSync(await readFile('public/models/exterior-levels.bin')))
+  await MeshoptDecoder.ready
+  levels.read(data.buffer)
+  const mounts=scene.children.filter((o):o is Mesh=>o instanceof Mesh&&o.userData.sourceElement!==undefined)
+  for(const m of mounts)m.castShadow=true
+  const world=new Group(),radiators=new Radiators(world)
+  world.add(scene)
+  for(const name of ['PORT','STBD']){
+    const pivot=new Group()
+    pivot.name=name+'_TRRJ_GAMMA_ROT'
+    pivot.position.z=name==='PORT'?-14.7:14.7
+    radiators.pivots.push(pivot)
+    world.add(pivot)
+  }
+  radiators.attachFittings(scene)
+  levels.install(world)
+  const groups:InstancedMesh[]=[]
+  world.traverse(o=>{if(o instanceof InstancedMesh)groups.push(o)})
+  const sunlight=groups.filter(m=>m.castShadow)
+  assert.equal(sunlight.length,4)
+  assert.equal(sunlight.reduce((s,m)=>s+m.count,0),46)
+  assert.ok(sunlight.every(m=>m.layers.mask===1<<castSections))
+  const camera=new PerspectiveCamera(49,1.62,.025,350)
+  const size=new Vector2(1440,874)
+  const renderer={getRenderTarget:()=>null,getDrawingBufferSize:()=>size} as unknown as WebGLRenderer
+  const frustum=new Frustum(),pose=new Matrix4(),clip=new Matrix4()
+  function frame(near?:Mesh){
+    world.updateMatrixWorld(true)
+    const target=new Vector3()
+    if(near)target.setFromMatrixPosition(near.matrixWorld)
+    camera.position.set(.16,.11,near ? .88 : 175).add(target)
+    camera.lookAt(target)
+    camera.updateMatrixWorld()
+    levels.view(renderer,camera,false)
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    const pending=new Set(mounts.filter(m=>frustum.intersectsObject(m)))
+    const draws=groups.filter(m=>!m.castShadow&&m.visible)
+    if(!near){
+      assert.equal(draws.length,4)
+      assert.equal(pending.size,46)
+      assert.ok(draws.reduce((n,m)=>n+m.count*m.geometry.index!.count/3,0)<15500)
+    }
+    for(const batch of draws){
+      assert.ok(batch.count>0)
+      const g=batch.geometry
+      assert.ok(g.index!.array.every(i=>i<g.attributes.position.count))
+      for(let i=0;i<batch.count;i++){
+        batch.getMatrixAt(i,pose)
+        pose.premultiply(batch.matrixWorld)
+        const m=[...pending].find(mount=>pose.elements.every((q,j)=>Math.abs(q-mount.matrixWorld.elements[j])<.00001))
+        assert.ok(m,'unexpected or duplicate grapple')
+        assert.equal(m.geometry.attributes.position,g.attributes.position)
+        if(near===m)assert.equal(g.index,m.geometry.index)
+        pending.delete(m)
+      }
+    }
+    assert.equal(pending.size,0)
+    assert.equal(sunlight.reduce((s,m)=>s+m.count,0),46)
+  }
+  frame()
+  const swivel=mounts.find(m=>m.userData.sourceElement===498)!
+  for(const angle of [-1.79,.25,1.79,0]){
+    radiators.pivots[0].rotation.x=angle
+    frame(swivel)
+    frame()
+  }
+  for(const item of mounts.filter(m=>m.userData.sourceElement===319))frame(item)
+})

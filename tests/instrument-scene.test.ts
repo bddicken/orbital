@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {
+  Box3,BoxGeometry,Group,Matrix4,Mesh,MeshStandardMaterial,Vector3,
+} from 'three'
+import {cabinSections} from '../src/render/cabin-sections'
+import {chamberView} from '../src/station/chamber-view'
+import {instrumentCopy} from '../src/station/instrument-scene'
+
+test('a chamber lens sees the physical rails, omits distant geometry and releases its index on eviction',()=>{
+  const room=new Group()
+  room.position.set(2.62,1,-9.45)
+  room.rotation.y=.79
+  const panel=new Mesh(new BoxGeometry(.54,.017,.511),new MeshStandardMaterial())
+  const other=new Mesh(new BoxGeometry(.42,.56,.53),new MeshStandardMaterial())
+  const shell=new Mesh(new BoxGeometry(.47,.481,.01),new MeshStandardMaterial({transparent:true}))
+  panel.position.set(.34,.02,-1.36)
+  shell.position.copy(panel.position).add(new Vector3(0,0,.18))
+  other.position.copy(panel.position).add(new Vector3(0,.9,0))
+  room.add(panel,shell,other)
+  room.updateMatrixWorld(true)
+  const center=panel.matrixWorld.clone()
+  const view=chamberView(room,center,new Box3(new Vector3(-.29,-.017,-.266),new Vector3(.29,.462,.257)))
+  const scene=new Group()
+  scene.add(view)
+  assert.equal(view.children.length,1)
+  const visible=view.children[0] as Mesh
+  assert.equal(visible.geometry.attributes,panel.geometry.attributes)
+  assert.equal(visible.geometry.index!.count,panel.geometry.index!.count)
+  assert.notEqual(visible.geometry.index,panel.geometry.index)
+  assert.ok(new Matrix4().copy(visible.matrix).equals(panel.matrixWorld))
+  let releases=0
+  visible.geometry.addEventListener('dispose',()=>releases++)
+  other.geometry.dispose()
+  assert.equal(view.parent,scene)
+  panel.geometry.dispose()
+  assert.equal(releases,1)
+  assert.equal(view.parent,null)
+  assert.equal(view.children.length,0)
+})
+
+test('a feed copies one full mesh per part independently of the pilot’s draw ranges',()=>{
+  const source=new Group(),box=new BoxGeometry(1,1,1)
+  const mesh=new Mesh(box,new MeshStandardMaterial())
+  box.userData.sections=[18,-16384,-16384,-16384,16384,16384,16384,
+    18,-16384,-16384,-16384,16384,16384,16384]
+  source.add(mesh)
+  mesh.name='Test panel'
+  mesh.position.set(.11,.42,-.67)
+  cabinSections(source)
+  assert.equal(mesh.children.length,1)
+  const feed=instrumentCopy(source),panel=feed.getObjectByName(mesh.name) as Mesh
+  assert.equal(panel.children.length,0)
+  assert.equal(panel.geometry,box)
+  assert.notEqual(panel,mesh)
+  assert.ok(panel.position.equals(mesh.position))
+  assert.notEqual(panel.intersectsFrustum,mesh.intersectsFrustum)
+})

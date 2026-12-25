@@ -1,0 +1,117 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {Mesh,Raycaster,Vector3,type Material} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {identify} from '../src/station/components'
+import {Hull,requiresSupport} from '../src/flight/collision'
+import {visiting} from '../src/station/visitors'
+
+const vehicles=readFile('public/models/visitors.glb').then(async file=>{
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const {scene}=await loader.parseAsync(new Uint8Array(file).buffer,'')
+  scene.updateMatrixWorld(true)
+  return scene
+})
+
+test('each docked ship retains its own bounds, pick target and complete surface data',async()=>{
+  const scene=await vehicles
+  assert.deepEqual(scene.children.map(o=>o.userData.craft).sort(),visiting.map(s=>s.id).sort())
+  for(const ship of visiting){
+    const model=scene.children.find(o=>o.userData.craft===ship.id)!
+    const origin=new Vector3(...ship.origin),axis=new Vector3(...ship.axis)
+    const point=new Vector3(),offset=new Vector3()
+    let first=Infinity,last=-Infinity,radius=0
+    model.traverse(mesh=>{
+      if(!(mesh instanceof Mesh))return
+      const {position,normal,uv}=mesh.geometry.attributes
+      assert.equal(normal.count,position.count)
+      if(/^craft-(cells|fan|print)$/.test(mesh.material.name))assert.equal(uv.count,position.count)
+      for(let i=0;i<position.count;i++){
+        point.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld)
+        const z=offset.subVectors(point,origin).dot(axis)
+        const lateral=offset.addScaledVector(axis,-z).length()
+        if(lateral<1)first=Math.min(first,z)
+        last=Math.max(last,z)
+        radius=Math.max(radius,lateral)
+      }
+      assert.equal(identify({mesh,point,normal:axis}).ship,ship)
+    })
+    assert.ok(first<.1&&first>-.08,ship.id+' docking ring')
+    assert.ok(last>7&&last<9.8,ship.id+' engine or trunk')
+    assert.ok(radius>1.81&&radius<5.9,ship.id+' individual bounds')
+  }
+})
+
+test('the open Dragon nose cap projects outboard of the docking tunnel',async()=>{
+  const model=(await vehicles).getObjectByName('dragon')!
+  const origin=new Vector3(...visiting.find(s=>s.id==='dragon')!.origin)
+  const p=new Vector3()
+  let rim=0
+  model.traverse(mesh=>{
+    if(!(mesh instanceof Mesh))return
+    const attr=mesh.geometry.attributes.position
+    for(let i=0;i<attr.count;i++){
+      p.fromBufferAttribute(attr,i).applyMatrix4(mesh.matrixWorld).sub(origin)
+      if(p.y<-.07){
+        assert.ok(p.x>1.15,'open cap intrudes into the adapter')
+        if(p.y< -1.47)rim++
+      }
+    }
+  })
+  assert.ok(rim>50,'missing far edge of the deployed cover')
+})
+
+test('Cygnus wing faces share a single shadow surface with separate front and reverse tiles',async()=>{
+  const model=(await vehicles).getObjectByName('cygnus')!
+  const mesh=model.children.find(m=>m instanceof Mesh&&m.material.name==='craft-fan') as Mesh
+  const {normal,uv}=mesh.geometry.attributes
+  const [dx,dy]=(mesh.material as Material).userData.reverseUV
+  assert.ok(Math.abs(dx)>.4)
+  for(let i=0;i<uv.count;i++){
+    assert.ok(new Vector3().fromBufferAttribute(normal,i).transformDirection(mesh.matrixWorld).y<-.98)
+    for(const t of [0,1]){
+      const x=uv.getX(i)+dx*t,y=uv.getY(i)+dy*t
+      assert.ok(x>0&&x<1&&y>0&&y<1)
+    }
+  }
+  // One interior ray per gore. Avoid the hub and the radial frame.
+  for(const s of [-1,1])for(let j=0;j<10;j++){
+    const angle=(j+.3)*Math.PI/5
+    const eye=new Vector3(-4.447+s*3.16+Math.cos(angle),-19,-Math.sin(angle))
+    const hits=new Raycaster(eye,new Vector3(0,1,0)).intersectObject(mesh,false)
+    assert.equal(hits.length,1)
+  }
+})
+
+test('a pick on a visiting solar array clips to the frame of the same spacecraft',async()=>{
+  const scene=await vehicles,hull=new Hull()
+  const meshes:Mesh[]=[]
+  scene.traverse(m=>{if(m instanceof Mesh)meshes.push(m)})
+  await hull.prepare(meshes)
+  for(const s of [-1,1])for(const side of [-1,1]){
+    const eye=new Vector3(-4.447+s*3.58,-15.392+side*3,.827)
+    const hit=hull.contact(eye,new Vector3(0,-side,0))!
+    assert.ok(requiresSupport(hit.mesh))
+    const anchor=hull.support(eye,hit)
+    assert.ok(anchor&&!requiresSupport(anchor.mesh))
+    assert.equal(anchor.mesh.parent,hit.mesh.parent)
+  }
+})
+
+test('the Soyuz flag, name strip and cover are separately visible on both sides',async()=>{
+  const model=(await vehicles).getObjectByName('soyuz')!
+  const origin=new Vector3(...visiting.find(s=>s.id==='soyuz')!.origin)
+  for(const side of [-1,1]){
+    const at=(z:number,lateral=0)=>{
+      const eye=origin.clone().add(new Vector3(side*3,-z,lateral))
+      const ray=new Raycaster(eye,new Vector3(-side,0,0))
+      const hit=ray.intersectObject(model,true)[0]
+      return ((hit.object as Mesh).material as Material).name
+    }
+    for(const d of [-.15,.15])assert.equal(at(1.137,d),'craft-print')
+    assert.equal(at(1.414),'craft-print')
+    assert.equal(at(1.91),'craft-soft')
+  }
+})

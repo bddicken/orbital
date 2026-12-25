@@ -1,0 +1,232 @@
+import {Box3,DoubleSide,Line3,Matrix3,Matrix4,Mesh,Ray,Triangle,Vector3} from 'three'
+import {MeshBVH} from 'three-mesh-bvh'
+
+export const evaClearance=.345
+
+export function flexible(mesh:Mesh){
+  return !Array.isArray(mesh.material)&&(mesh.material.name.endsWith(' blanket')||mesh.material.name==='exterior-service')
+}
+
+const protectedSurfaces=new Set(['exterior-glazing','craft-cells','craft-fan','craft-visor'])
+// A pick on a blanket, window or moving shutter can frame a visit.
+// A safety hook needs a separate point on nearby fixed structure.
+export function requiresSupport(mesh:Mesh){
+  return flexible(mesh)||!!mesh.userData.shutterCover||
+    (!Array.isArray(mesh.material)&&protectedSurfaces.has(mesh.material.name))
+}
+
+export interface Contact {
+  point:Vector3
+  normal:Vector3
+  element?:number
+  mesh:Mesh
+}
+interface Surface {
+  mesh:Mesh
+  tree:MeshBVH
+  inverse:Matrix4
+  pose:Matrix4
+  bounds:Box3
+  scale:number
+}
+const p=new Vector3(), q=new Vector3(),normal=new Vector3()
+const testBox=new Box3()
+const ray=new Ray(),localRay=new Ray(),bounds=new Box3(),segment=new Line3(),intercept=new Vector3()
+const toWorld=new Matrix3(),sweep=new Triangle()
+const hit={point:new Vector3(),distance:0,faceIndex:-1}
+export class Hull {
+  surfaces:Surface[]=[]
+  private initialization?:Promise<void>
+  prepare(meshes:Mesh[]){
+    this.initialization??=this.index(meshes)
+    return this.initialization
+  }
+  private async index(meshes:Mesh[]){
+    let start=performance.now()
+    const trees=new Map<Mesh['geometry'],MeshBVH>()
+    for(const mesh of meshes){
+      let tree=trees.get(mesh.geometry)
+      if(!tree){
+        mesh.geometry.computeBoundingBox()
+        tree=new MeshBVH(mesh.geometry,{indirect:true,targetLeafSize:14,verbose:false})
+        trees.set(mesh.geometry,tree)
+      }
+      const pose=mesh.matrixWorld.clone()
+      const bounds=mesh.geometry.boundingBox!.clone().applyMatrix4(pose)
+      this.surfaces.push({mesh,tree,pose,bounds,inverse:pose.clone().invert(),scale:pose.getMaxScaleOnAxis()})
+      if(performance.now()-start>13){
+        await new Promise(resolve=>setTimeout(resolve,1))
+        start=performance.now()
+      }
+    }
+    this.update()
+  }
+  update(){
+    for(const s of this.surfaces) {
+      if(s.pose.equals(s.mesh.matrixWorld))continue
+      s.pose.copy(s.mesh.matrixWorld)
+      s.inverse.copy(s.pose).invert()
+      s.scale=s.pose.getMaxScaleOnAxis()
+      s.bounds.copy(s.mesh.geometry.boundingBox!).applyMatrix4(s.pose)
+    }
+  }
+  raycast(origin:Vector3,direction:Vector3,range=Infinity,minDistance=.02){
+    return this.contact(origin,direction,range,minDistance)?.point
+  }
+  // Test the broad phase in world space. For the Sun any opaque hit
+  // suffices, so skip the contact normal and nearest-hit bookkeeping.
+  blocksLight(origin:Vector3,direction:Vector3){
+    ray.set(origin,direction)
+    for(const s of this.surfaces){
+      if(!ray.intersectsBox(s.bounds))continue
+      ray.origin.applyMatrix4(s.inverse)
+      ray.direction.transformDirection(s.inverse)
+      if(s.tree.raycastFirst(ray,DoubleSide,.02/s.scale))return true
+      ray.set(origin,direction)
+    }
+    return false
+  }
+  contact(origin:Vector3,direction:Vector3,range=Infinity,minDistance=.02){
+    let target:Contact|undefined
+    ray.set(origin,direction)
+    // Cull short glove, camera and tether rays before transforming to
+    // the local space of every individual station part.
+    const finite=Number.isFinite(range)
+    if(finite){
+      ray.direction.normalize()
+      ray.at(range,intercept)
+      testBox.min.copy(origin).min(intercept)
+      testBox.max.copy(origin).max(intercept)
+    }
+    for(const s of this.surfaces){
+      if(finite&&!s.bounds.intersectsBox(testBox))continue
+      if(!ray.intersectsBox(s.bounds))continue
+      localRay.copy(ray).applyMatrix4(s.inverse)
+      if(!localRay.intersectsBox(s.mesh.geometry.boundingBox!))continue
+      const result=s.tree.raycastFirst(localRay,DoubleSide,minDistance/s.scale,range/s.scale)
+      if(result&&result.distance*s.scale<range){
+        const n=result.face?.normal.clone().applyMatrix3(toWorld.getNormalMatrix(s.mesh.matrixWorld)).normalize()??direction.clone()
+        if(n.dot(direction)>0)n.negate()
+        const element=s.mesh.geometry.attributes._element?.getX(result.face!.a)
+        target={mesh:s.mesh,element:element?element-1:s.mesh.userData.sourceElement,normal:n,
+          point:result.point.applyMatrix4(s.mesh.matrixWorld)}
+        range=result.distance*s.scale
+      }
+    }
+    return target
+  }
+  // Find an exposed solid on the same assembly. Testing from the eye
+  // rejects supports behind the panel or neighbouring hardware.
+  support(eye:Vector3,membrane:Contact,max=24.9){
+    const near:Vector3[]=[]
+    const bank=membrane.mesh.parent?.parent
+    const ship=membrane.mesh.parent?.userData.craft
+    if(!bank)return
+    for(const s of this.surfaces){
+      if(ship){
+        if(s.mesh.parent!==membrane.mesh.parent)continue
+      }else if(membrane.mesh.userData.shutterCover||membrane.mesh.userData.fixedDome){
+        if(!s.mesh.userData.fixedDome)continue
+      }else if(s.mesh.parent?.parent!==bank&&s.mesh.parent?.parent?.parent!==bank)continue
+      if(requiresSupport(s.mesh))continue
+      for(const at of [eye,membrane.point]){
+        p.copy(at).applyMatrix4(s.inverse)
+        if(s.mesh.geometry.boundingBox!.distanceToPoint(p)>max/s.scale)continue
+        const contact=s.tree.closestPointToPoint(p,hit,0,max/s.scale)
+        if(!contact)continue
+        const target=contact.point.clone().applyMatrix4(s.mesh.matrixWorld)
+        if(eye.distanceToSquared(target)<max*max)near.push(target)
+      }
+    }
+    near.sort((a,b)=>a.distanceToSquared(eye)-b.distanceToSquared(eye))
+    for(const target of near){
+      const axis=target.clone().sub(eye)
+      const d=axis.length()
+      const hook=this.contact(eye,axis.normalize(),d+.1)
+      if(!hook||requiresSupport(hook.mesh))continue
+      if(ship&&hook.mesh.parent!==membrane.mesh.parent)continue
+      if(!this.obstruction(eye,hook.point.clone().addScaledVector(axis,-.112),.013))return hook
+    }
+  }
+
+  // Capsule test in the BVH's local coordinates. A visual line has a
+  // finite radius, so a tangent or a near miss also counts as contact.
+  obstruction(start:Vector3,end:Vector3,radius=.008){
+    // Most of the 280+ mesh batches are well outside the reach of a
+    // limb, even in the centre of the truss. Reject them in world space.
+    testBox.min.copy(start).min(end).addScalar(-radius)
+    testBox.max.copy(start).max(end).addScalar(radius)
+    for(const s of this.surfaces){
+      if(!s.bounds.intersectsBox(testBox))continue
+      const localRadius=radius/s.scale
+      segment.start.copy(start).applyMatrix4(s.inverse)
+      segment.end.copy(end).applyMatrix4(s.inverse)
+      ray.origin.copy(segment.start)
+      ray.direction.subVectors(segment.end,segment.start)
+      const lengthSq=ray.direction.lengthSq()
+      ray.direction.normalize()
+      const overlaps=(box:Box3)=>{
+        bounds.copy(box).expandByScalar(localRadius)
+        if(bounds.containsPoint(segment.start))return true
+        return !!ray.intersectBox(bounds,intercept)&&segment.start.distanceToSquared(intercept)<=lengthSq
+      }
+      if(!overlaps(s.mesh.geometry.boundingBox!))continue
+      if(s.tree.shapecast({
+        intersectsBounds:overlaps,
+        intersectsTriangle:triangle=>triangle.closestPointToSegment(segment)<localRadius,
+      }))return s.mesh
+    }
+  }
+  // Removing a bend sweeps out a triangle. Test the interior of that
+  // triangle too, or an entire module can disappear through the line.
+  swept(a:Vector3,via:Vector3,b:Vector3){
+    testBox.makeEmpty().expandByPoint(a).expandByPoint(via).expandByPoint(b)
+    for(const s of this.surfaces){
+      if(!s.bounds.intersectsBox(testBox))continue
+      sweep.a.copy(a).applyMatrix4(s.inverse)
+      sweep.b.copy(via).applyMatrix4(s.inverse)
+      sweep.c.copy(b).applyMatrix4(s.inverse)
+      if(!s.mesh.geometry.boundingBox!.intersectsTriangle(sweep))continue
+      if(s.tree.shapecast({
+        intersectsBounds:box=>box.intersectsTriangle(sweep),
+        intersectsTriangle:triangle=>triangle.intersectsTriangle(sweep,null,true),
+      }))return true
+    }
+    return false
+  }
+  near(point:Vector3,max:number) {
+    let closest:Vector3|undefined
+    for(const s of this.surfaces){
+      if(s.bounds.distanceToPoint(point)>max)continue
+      p.copy(point).applyMatrix4(s.inverse)
+      if(s.mesh.geometry.boundingBox!.distanceToPoint(p)>max/s.scale)continue
+      const contact=s.tree.closestPointToPoint(p,hit,0,max/s.scale)
+      if(contact&&contact.distance*s.scale<max){
+        closest=contact.point.clone().applyMatrix4(s.mesh.matrixWorld)
+        max=contact.distance*s.scale
+      }
+    }
+    return closest
+  }
+  resolve(point:Vector3,velocity:Vector3,radius=evaClearance) {
+    for(let pass=0;pass<4;pass++){
+      let hits=0
+      for(const s of this.surfaces){
+        if(s.bounds.distanceToPoint(point)>radius)continue
+        p.copy(point).applyMatrix4(s.inverse)
+        const clearance=radius/s.scale
+        if(s.mesh.geometry.boundingBox!.distanceToPoint(p)>clearance)continue
+        if(!s.tree.closestPointToPoint(p,hit,0,clearance))continue
+        q.copy(hit.point).applyMatrix4(s.mesh.matrixWorld)
+        const d=normal.subVectors(point,q).length()
+        if(d>=radius||d<.000001)continue
+        normal.divideScalar(d)
+        point.addScaledVector(normal,radius-d+.0005)
+        const inward=velocity.dot(normal)
+        if(inward<0)velocity.addScaledVector(normal,-inward)
+        hits++
+      }
+      if(!hits)break
+    }
+  }
+}

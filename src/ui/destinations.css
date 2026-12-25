@@ -1,0 +1,145 @@
+[data-panel=station] .panel{--bar:68px}
+.explore{padding-top:1px}
+.chooser.station-tabs{
+  position:sticky;top:var(--bar);width:100%;gap:12px;background:#101722fc;
+  z-index:3;border:none;border-bottom:1px solid var(--line);border-radius:0;padding:0;
+}
+.station-tabs button{height:42px;background:none;padding:0 14px 9px;border-radius:0;position:relative}
+.station-tabs button:first-child{margin-left:-10px}
+.station-tabs button[aria-pressed=true]{background:none;color:#fff;box-shadow:none;font-weight:600}
+.station-tabs button::after{content:"";position:absolute;inset:auto 9px -1px;height:2px;border-radius:1px}
+.station-tabs button[aria-pressed=true]::after{background:#a7ede4}
+.station-tabs button:hover{background:none;color:white}
+.station-tabs button[aria-pressed=true] .glyph{color:var(--accent)}
+/* One size for every tab. The map fills it and longer lists scroll. */
+[data-panel=station] .panel{height:660px;display:flex;flex-direction:column;scrollbar-gutter:stable}
+[data-panel=station] .panel-header{flex:none}
+.explore{flex:1 0 auto;display:flex;flex-direction:column}
+.explore>*{flex:none}
+#observer{margin-top:16px}
+
+.deck{
+  --hull:#9fb6cf;container-type:size;flex:1 0 300px;margin:14px 0 0;position:relative;isolation:isolate;overflow:hidden;
+  border:1px solid #a9ccf01c;border-radius:15px;
+  background:radial-gradient(ellipse 85% 34% at 50% 111%,#3d8ed95e,#1b4f8c2e 55%,transparent 76%),
+    radial-gradient(circle,#9cc4ee24 .8px,transparent 1.2px) 0 0/22px 22px,
+    radial-gradient(ellipse 80% 90% at 55% 45%,#12263d,#070d17)
+}
+.deck>svg{width:100%;height:100%;position:absolute;inset:0;z-index:-1;fill:none}
+.deck :is(line,path){vector-effect:non-scaling-stroke}
+.structure{stroke:#8fb8e8;stroke-width:1;opacity:.17}
+.tunnel{stroke:#7189a3;stroke-width:13}
+.bore{stroke:#101b2a;stroke-width:9}
+.route{stroke:#8ff5e6;stroke-width:3;stroke-dasharray:3 7;stroke-linecap:round;opacity:0}
+.route.path{opacity:1;animation:route .7s linear infinite}
+@keyframes route{to{stroke-dashoffset:-10}}
+.bow{position:absolute;left:14px;top:12px;display:flex;align-items:center;gap:6px;color:#8ba3bd;font:400 11px/1 var(--mono)}
+
+.deck>button{
+  position:absolute;transform:translate(-50%,-50%);top:var(--y);left:var(--x);width:var(--w);height:var(--h);
+  flex-direction:column;gap:1px;isolation:isolate;color:#fff;
+  font-size:13px;line-height:1.3;letter-spacing:-.012em;font-weight:590;text-shadow:0 1px 3px #000d,0 0 9px #000b
+}
+/* Docking collars show at each end, behind the hull. */
+.deck>button::before{content:"";position:absolute;z-index:-2;inset:22% -5px;border-radius:3px;background:linear-gradient(#cad8e6,#667b92 55%,#36485c)}
+.deck>.upright::before{inset:-4px 28%;background:linear-gradient(90deg,#36485c,#cad8e6 40%,#566b82)}
+.deck>.round{width:min(18cqh,18cqw);height:auto;aspect-ratio:1}
+.deck>.round::before{display:none}
+.hull{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:10px;border:1.5px solid var(--hull);background:#1b2a3c;transition:border-color .18s,box-shadow .18s}
+.round .hull{border-radius:50%}
+[data-room=bishop] .hull{border-radius:44% 44% 9px 9px/62% 62% 9px 9px}
+[data-room=beam] .hull{border-radius:24px/50%}
+.hull img{display:block;width:100%;height:100%;object-fit:cover;filter:brightness(.62) saturate(.8);transition:filter .2s,transform .3s}
+/* Light falls across the cylinder, whichever way it points. */
+.hull::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 62% 44% at 50% 52%,#050b14a8,transparent),linear-gradient(#e8f4ff42,transparent 24%,#04091247 58%,#040912b8)}
+.upright .hull::after{background:radial-gradient(ellipse 62% 40% at 50% 52%,#050b14a8,transparent),linear-gradient(90deg,#040912a8,transparent 30%,#e8f4ff24 44%,transparent 64%,#040912b8)}
+.round .hull::after{background:radial-gradient(ellipse 70% 34% at 50% 52%,#050b14a8,transparent),radial-gradient(circle at 36% 28%,#e8f4ff45,transparent 42%,#040912bd)}
+.deck>button small{font:600 10px/1.3 var(--mono);color:#a5f7ec;letter-spacing:.06em;text-transform:uppercase}
+.deck>button.path .hull{border-color:#8ff5e6}
+.deck>button:is(:hover,:focus-visible){z-index:2;outline:none}
+.deck>button:is(:hover,:focus-visible) .hull{border-color:#d3fff9;box-shadow:0 0 0 2px #8ff5e64d,0 0 22px #5fe3d580}
+.deck>button:is(:hover,:focus-visible) img{filter:brightness(.95);transform:scale(1.07)}
+.deck>button[aria-current=location] .hull{border-color:#a5f7ec;box-shadow:0 0 0 2px #8ff5e640,0 0 20px #5fe3d573;animation:beacon 2.4s ease-in-out infinite}
+@keyframes beacon{50%{box-shadow:0 0 0 5px #8ff5e61f,0 0 30px #5fe3d5a6}}
+.travel-choice{position:absolute;right:10px;bottom:10px;padding:2px;z-index:1;background:#050a12d9}
+.travel-choice button{min-height:30px;padding:5px 13px;font-size:12px}
+
+.room-detail{padding-top:16px;height:104px;display:flex;gap:18px;align-items:center}
+.room-detail img{display:block;width:147px;height:84px;object-fit:cover;border-radius:11px}
+.summary{flex:1}
+.summary>div{display:flex;align-items:baseline;gap:9px}
+.summary b{font-size:15px;font-weight:590;letter-spacing:-.02em}
+.summary span{color:#a7b5c8;font-size:12px}
+.summary small{margin-left:auto;color:#a6e6dc;font-size:12px}
+.summary p{font-size:13px;margin:5px 0 0;line-height:1.56}
+.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px 13px;margin-top:20px}
+.views button{flex-direction:column;align-items:stretch;gap:8px;text-align:left;justify-content:flex-start;letter-spacing:-.013em}
+.views img{width:100%;height:auto;aspect-ratio:2.15;object-fit:cover;transition:filter .24s;border-radius:11px;border:1px solid #f1fcff18}
+.views button>span{padding:0 3px;display:flex;flex-direction:column;gap:2px}
+.views b{font-weight:530;font-size:13px}
+.views button:hover{color:var(--accent)}
+.views button:hover img{filter:brightness(1.2);border-color:#95e6db}
+.ship-list img{aspect-ratio:1.68}
+.ship-list small{font-size:12px;color:#acb9ca}
+
+@media(max-width:780px){
+  .room-detail img{width:119px}
+  .station-tabs button{padding-inline:10px}
+  .chooser.station-tabs{gap:4px}
+  .summary{max-width:100%}
+  .summary p{font-size:12px}
+}
+@media(max-width:700px){
+  [data-panel=station] .panel{--bar:62px}
+  .station-tabs button{flex:auto;padding:0 4px 8px;height:39px;gap:6px;font-size:12px}
+  .station-tabs button:first-child{margin:0}
+  .station-tabs button::after{inset:auto 2px -1px}
+  .deck{margin:11px -8px 0}
+  .deck>button{font-size:clamp(8.5px,2.45vw,12px);letter-spacing:-.03em}
+  .bow{left:9px;top:9px;gap:3px;font-size:9px}
+  .deck>button small{font-size:8px}
+  .tunnel{stroke-width:10}.bore{stroke-width:7}
+  .room-detail{gap:11px}
+  .room-detail img{width:103px;height:73px}
+  .summary span{font-size:11px}
+  .summary small{font-size:11px;white-space:nowrap}
+  .views b{font-size:12px}
+}
+@media(max-width:570px){
+  .station-tabs .glyph{display:none}
+  .chooser.station-tabs{gap:1px}
+  .views{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 10px}
+  .views button{gap:7px}
+  .views img{aspect-ratio:2.04}
+  .ship-list img{aspect-ratio:1.66}
+  .ship-list small{font-size:11px}
+  .room-detail{align-items:flex-start;height:122px;padding-top:12px}
+  .room-detail img{width:88px;height:64px}
+  .summary>div{flex-wrap:wrap;gap:3px}
+  .summary span{display:none}
+}
+@media(max-width:368px){
+  .station-tabs button{font-size:11.5px}
+  .travel-choice{right:6px;bottom:6px}
+  .travel-choice button{padding-inline:9px;font-size:11px}
+  .views b{font-size:11px}
+  .room-detail img{display:none}
+}
+@media(max-height:779px) and (min-width:701px){
+  .views{gap:13px}
+  .views img{aspect-ratio:2.47}
+  .ship-list img{aspect-ratio:1.89}
+}
+@media(max-height:745px){
+  [data-panel=station] .panel{--bar:58px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .station-tabs button{height:34px}
+  .views{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .views img{aspect-ratio:2.5}
+  .views b{font-size:12px}
+}
+@media(max-width:700px) and (orientation:portrait),(max-width:535px){
+  /* Match the sheet's own limit, so no tab can shorten it. */
+  body[data-panel=station] .panel{height:calc(100dvh - var(--top) - env(safe-area-inset-bottom) - 10px)}
+}

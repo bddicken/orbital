@@ -1,0 +1,58 @@
+// The public geostationary mosaic is time-stamped at three-hour intervals.
+// Request each hemisphere by that exact time so a cache rollover can never
+// leave the two sides of the planet on different observations.
+export const interval=3*3600_000
+export const service='https://view.eumetsat.int/geoserver/mumi/ows?service=WMS&version=1.3.0&request='
+export const bundledTime=Date.parse('2026-12-24T09:00:00Z')
+export const nx=1440,ny=720
+export const thermalUrl=(east:boolean,t:number,size:number)=>service+
+  'GetMap&layers=worldcloudmap_ir108&styles=&format=image/jpeg&crs=EPSG:4326&bbox=-90,'+
+  (east?'0,90,180':'-180,90,0')+'&width='+size+'&height='+size+'&time='+new Date(t).toISOString().replace('.000','')
+
+export function observationTime(xml:string,now=Date.now()){
+  const layer=xml.split('</Layer>').find(s=>s.includes('<Name>worldcloudmap_ir108</Name>'))
+  const tag=layer?.match(/<Dimension\b[^>]*name="time"[^>]*>/)?.[0]
+  const time=Date.parse(tag?.match(/\bdefault="([^"]+)"/)?.[1]??'')
+  if(!Number.isFinite(time)||time%interval||time>now+60_000||time<now-48*3600_000)throw Error('Missing recent infrared image')
+  return time
+}
+
+export function runFor(t:number){
+  // Leave a full model cycle for distribution. f006 and f009 are available
+  // as soon as the corresponding satellite images are published.
+  const cycle=2*interval*Math.floor(t/(2*interval)-1)
+  const lead=(t-cycle)/3600_000
+  const d=new Date(cycle).toISOString()
+  const day=d.slice(0,10).replaceAll('-','')
+  const hour=d.slice(11,13)
+  const url=`https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.${day}/${hour}/atmos/gfs.t${hour}z.pgrb2.0p25.f00${lead}`
+  return {cycle,lead,url}
+}
+
+// Paired meteorological data are either both available or neither is used.
+// Longitude 0 is column 0 in GFS, -180 is the left edge of the texture.
+// Average the four surrounding grid points at each quarter-degree texel centre.
+export function pack(fields:Float64Array[]){
+  if(fields.length!==8||fields.some(a=>a.length!==nx*(ny+1)))throw Error('Incomplete weather grid')
+  const pixels=new Uint8Array(nx*ny*8)
+  const toByte=(v:number)=>Math.min(255,Math.max(0,Math.round(v)))
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+    const i=(x+nx/2)%nx
+    const j=y*nx+i,k=y*nx+(i+1)%nx
+    for(let c=0;c<8;c++){
+      const a=fields[c]
+      const value=(a[j]+a[k]+a[j+nx]+a[k+nx])*.25
+      const bad=c<3?value<-.01||value>100.01:c===3?value<140||value>375:c<6?Math.abs(value)>150:
+        c===6?value<0||value>32:value<0||value>1.001
+      if(!Number.isFinite(value)||bad)throw Error('Weather value outside expected range')
+      const index=nx*y+x
+      if(c<4)pixels[4*index+c]=c===3?toByte((value-205)*2):toByte(value*255/100)
+      // RG is 10 m wind in m/s. BA is snow depth (sqrt of metres)
+      // and fractional ice cover. Avoid treating model snow as a mask.
+      else pixels[4*nx*ny+index*4+c-4]=c<6?toByte(128+value*3):
+        c===6?toByte(Math.sqrt(value/1.5)*255):toByte(value*255)
+    }
+  }
+  return pixels
+}
+

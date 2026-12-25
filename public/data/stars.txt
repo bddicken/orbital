@@ -1,0 +1,14 @@
+Orbital's star catalog is adapted from the HYG database v4.1
+by David Nash, Astronexus. The source catalog and the derived stars.bin
+share the Creative Commons Attribution-ShareAlike 4.0 International license.
+
+https://codeberg.org/astronexus/hyg
+https://github.com/astronexus/HYG-Database/blob/main/hyg/CURRENT/hygdata_v41.csv
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The conversion selects stars through apparent magnitude 7.25, excludes the
+Sun, applies catalog proper motions to late 2026 and sorts by brightness.
+Each record consists of five little-endian 32-bit floats. The first three
+form a unit vector in the J2000 equatorial frame. Apparent magnitude and
+B minus V color index follow. Missing colors default to B minus V of 0.41.
+The conversion program is tools/prepare-stars.mjs in the source project.

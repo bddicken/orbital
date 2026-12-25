@@ -1,0 +1,134 @@
+import {Accessor} from '@gltf-transform/core'
+import {compactPrimitive} from '@gltf-transform/functions'
+
+import {components} from './islands.mjs'
+
+const {sign,cos,sin}=Math
+
+// The NASA assembly has the first six IROSAs. For the October and
+// November 2026 additions, use a kit on the same side of the truss with
+// the same boom direction. Carry the hardware into the receiving BGA
+// frame (including its small Y offset), then rebuild the membranes.
+function completeManifest(parts,pivots){
+  for(const [original,newJoint] of [
+    ['PORT_BETA_ROT_4B','PORT_BETA_ROT_2A'],
+    ['STBD_BETA_ROT_1A','STBD_BETA_ROT_3B'],
+  ]){
+    const target=parts.get(newJoint)
+    const shift=pivots.get(newJoint).map((p,i)=>p-pivots.get(original)[i])
+    for(const [key,primitives] of parts.get(original)){
+      if(!key.startsWith('IROSA/'))continue
+      if(target.has(key))throw Error('An updated source model already contains '+newJoint)
+      const copies=primitives.map(p=>{
+        const q=p.clone()
+        for(const name of p.listSemantics()){
+          const a=p.getAttribute(name)
+          const array=a.getArray().slice()
+          if(name==='POSITION')for(let i=0;i<array.length;i++)array[i]+=shift[i%3]
+          q.setAttribute(name,a.clone().setArray(array))
+        }
+        const index=p.getIndices()
+        return q.setIndices(index.clone().setArray(index.getArray().slice()))
+      })
+      target.set(key,copies)
+    }
+  }
+}
+
+function strip(p,pivot,rolled,panels){
+  let lattice=0
+  const keep=[]
+  let changed=false
+  for(const piece of components(p,pivot)){
+    const {lo,hi,vertices}=piece
+    const span=hi[0]-lo[0],width=hi[1]-lo[1],height=hi[2]-lo[2]
+    const cloth=rolled?span>18&&span<18.8&&width>2&&width<2.45:
+      span>31&&height<.035&&width>4&&width<4.8
+    // Everything between the deployment housing and the tip plate
+    // inside this bore belongs to the old support mast. The folding
+    // truss replaces those spars, including the fragments at its ends.
+    const mast=!rolled&&lo[0]>.88&&hi[0]<33.68&&hi[0]>1.4&&
+      lo[1]>-.52&&hi[1]<.52&&lo[2]>-.651&&hi[2]<.36
+    if(mast){
+      changed=true
+      lattice+=vertices.length/3
+    }else if(cloth){
+      changed=true
+      panels.push(piece)
+    }else for(const i of vertices)keep.push(i)
+  }
+  if(lattice&&(lattice<3700||lattice>4400))throw Error('Unexpected mast topology: '+lattice)
+  if(changed){
+    p.setIndices(p.getIndices().clone().setArray(new Uint32Array(keep)))
+    compactPrimitive(p)
+  }
+}
+
+function mesh(doc,material,pivot,sheet,rolled){
+  const {lo,hi}=sheet
+  // The source uses pairs of coincident sheets separated by only a
+  // few mm. Give them one physical double-sided surface instead. Small
+  // folds run across the 82 active accordion panels and their two ends.
+  const rows=rolled?32:84,columns=rolled?6:10
+  const along=sign(pivot[0]),sunward=-sign(pivot[2])
+  const points=[],normals=[],uv=[],faces=[]
+  const tilt=rolled?Math.atan2(hi[2]-lo[2]-.003,hi[0]-lo[0]):0
+  const midZ=(hi[2]+lo[2])*.5
+  const seed=lo[1]*34+lo[0]*152
+  const normal=[-along*sin(tilt),0,sunward*cos(tilt)]
+  for(let i=0;i<=rows;i++){
+    const u=i/rows
+    const alongPanel=rolled?u:i===0?0:i===84?1:.0206+.9588*(i-1)/82
+    for(let j=0;j<=columns;j++){
+      const v=j/columns
+      const slack=sin(Math.PI*u)*(.008+.014*sin(v*Math.PI))
+      const bulge=rolled?.019*sin(v*Math.PI)*cos(i*.23):.009*(i%2?1:-1)
+      const ripple=rolled?.0021*sin(i*3.38+seed+v):.0042*sin(i*.85+seed+v*4)
+      const z=midZ+(alongPanel-.5)*(hi[0]-lo[0])*Math.tan(tilt)-slack+bulge+ripple
+      const edge=j===0||j===columns
+      const tuck=!rolled&&edge?.016*(i%2?1:-1):0
+      const x=lo[0]+(hi[0]-lo[0])*alongPanel
+      const y=lo[1]+(hi[1]-lo[1])*v+tuck
+      points.push(pivot[0]+along*x,pivot[1]+y,pivot[2]+sunward*z)
+      normals.push(...normal)
+      uv.push(u,v)
+      if(i&&j){
+        const d=points.length/3-1,c=d-1,b=d-columns-1,a=b-1
+        if(sunward===along)faces.push(a,c,b, b,c,d)
+        else faces.push(a,b,c, b,d,c)
+      }
+    }
+  }
+  const buffer=doc.getRoot().listBuffers()[0]
+  const attr=(type,array)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(array)
+  return doc.createPrimitive().setMaterial(material)
+    .setIndices(attr(Accessor.Type.SCALAR,new Uint32Array(faces)))
+    .setAttribute('POSITION',attr(Accessor.Type.VEC3,new Float32Array(points)))
+    .setAttribute('NORMAL',attr(Accessor.Type.VEC3,new Float32Array(normals)))
+    .setAttribute('TEXCOORD_0',attr(Accessor.Type.VEC2,new Float32Array(uv)))
+}
+
+export function solarWings(doc,parts,pivots){
+  completeManifest(parts,pivots)
+  const original=doc.createMaterial('Silicon blanket').setDoubleSided(true)
+    .setBaseColorFactor([.028,.036,.079,1]).setRoughnessFactor(.47).setMetallicFactor(.17)
+  const rollout=doc.createMaterial('Roll-out blanket').setDoubleSided(true)
+    .setBaseColorFactor([.018,.024,.05,1]).setRoughnessFactor(.39).setMetallicFactor(.18)
+  let count=0
+  for(const [joint,batches] of parts){
+    if(!joint.includes('BETA_ROT'))continue
+    const pivot=pivots.get(joint)
+    count++
+    for(const [match,mat,rolled] of [['Truss/',original,false],['IROSA/',rollout,true]]){
+      const panels=[]
+      for(const [key,list] of batches){
+        if(!key.startsWith(match))continue
+        for(const p of list)strip(p,pivot,rolled,panels)
+      }
+      if(panels.length!==2)throw Error('Unexpected blanket count at '+joint+' '+match+' '+panels.length)
+      batches.set(mat.getName(),panels.map(sheet=>mesh(doc,mat,pivot,sheet,rolled)))
+    }
+  }
+  if(count!==8)throw Error('Expected eight articulated solar array wings')
+  console.log('Fitted',count,'pairs of original and roll-out blankets')
+}

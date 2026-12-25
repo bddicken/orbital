@@ -1,0 +1,555 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {readFile} from 'node:fs/promises'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {RailProfiles} from '../src/station/rail-profile'
+import {Group,MeshStandardMaterial,Mesh,Vector3,Box3,Matrix4,PerspectiveCamera} from 'three'
+import {inflateSync} from 'node:zlib'
+import {workLamps,workMapSize,restoreDepths} from '../src/render/work-lights'
+import {serviceTargets,isServiceTarget,steppedBearing,type ServiceWing} from '../src/station/service-arrays'
+import {joints,isWing} from '../src/station/angles'
+import {inspectEquipment} from '../src/flight/inspection'
+import {Site} from '../src/flight/site'
+import {flexible,requiresSupport} from '../src/flight/collision'
+import {accessible,modules} from '../src/station/layout'
+import {installCoolers} from '../src/station/pvr'
+import {Shutters,shutterIndices,domeStep,paneNormal,paneVertical,domeGlass} from '../src/station/cupola'
+import {Radiators} from '../src/station/thermal'
+import {ArrayDrive} from '../src/station/arrays'
+import {Canadarm} from '../src/station/canadarm'
+import {Orbit} from '../src/orbit'
+import {Observation,PassFinder} from '../src/flight/observation'
+import landmarks from '../src/flight/landmarks.json'
+import {ArmRide} from '../src/flight/robotics'
+import {Passage} from '../src/flight/airlock'
+import {blanketPivot,questOrigin} from '../src/station/quest'
+import {spacewalk} from './astronaut'
+import {Pilot,sorties,type Sortie} from '../src/flight/pilot'
+
+test('EVA routes wrap and unwind on the actual station and vehicle meshes',async t=>{
+// The GLB coordinates are in the builder's reference pose. Suppress
+// texture loading in Node but keep local transforms and all geometry.
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+loader.register(parser=>{parser.json.materials=parser.json.materials.map((m:{name:string})=>({name:m.name}));return {name:"Untextured"}})
+const pilot=new Pilot(),{hull,tether,position}=pilot,meshes:Mesh[]=[]
+const cover=new Group(),assembly=new Group(),arm=new Canadarm()
+let drive:ArrayDrive|undefined,radiators:Radiators|undefined
+const load=async(path:string)=>{
+ const buffer=await readFile('public/models/'+path+'.glb')
+ return (await loader.parseAsync(new Uint8Array(buffer).buffer,'')).scene
+}
+for(const path of ['station','worksites','visitors','hardware']){
+ const scene=await load(path)
+ if(path==='station'){
+   drive=checkArrayDrive(scene,await load('truss'))
+   drive.service.install(await load('service'),()=>{})
+   drive.coolers=installCoolers(drive.banks,await load('pvr'),()=>{})
+   radiators=new Radiators(scene)
+   const cooling=await load('cooling')
+   for(const o of [...scene.children])if(o.userData.joint)radiators.attach(o,cooling)
+ }
+ if(path==='hardware'){
+   arm.install(scene)
+   const flap=scene.children.find(o=>o.userData.part==='Thermal cover')!
+   cover.position.copy(blanketPivot)
+   flap.position.sub(blanketPivot)
+   cover.add(flap)
+   scene.add(cover)
+ }
+ scene.updateMatrixWorld(true)
+ assembly.add(scene)
+ scene.traverse(o=>{if(o instanceof Mesh&&!o.userData.detail&&(path!=='worksites'||o.userData.layer==='solid'))meshes.push(o)})
+ if(path==='worksites')radiators!.attachFittings(scene)
+}
+const shutters=new Shutters()
+shutters.install(assembly,await load('cupola'),o=>{if(o instanceof Mesh)meshes.push(o)})
+assembly.updateMatrixWorld(true)
+new RailProfiles().install(assembly,new MeshStandardMaterial())
+pilot.handrails.load(assembly)
+await hull.prepare(meshes)
+const depths=restoreDepths(new Uint8Array(inflateSync(await readFile('public/models/work-lights.bin'))))
+for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
+  const cover=hull.contact(origin,forward.clone().negate(),.04,.0001)
+  assert.equal(cover?.element,i===0?298:536,'light is seated on the matching housing')
+  const world=basis.clone().transpose()
+  for(const [k,offset] of samples.entries()){
+    const from=new Vector3(offset.x,offset.y,0).applyMatrix3(world).add(origin)
+    for(const [u,v] of [[0,0],[.22,0],[0,.14],[0,-.31]]){
+      const x=Math.floor((.5+u/3)*workMapSize),y=Math.floor((.5+v/3)*workMapSize)
+      const direction=new Vector3((x+.5)*3/workMapSize-1.5,(y+.5)*3/workMapSize-1.5,1)
+        .applyMatrix3(world).normalize()
+      const point=hull.raycast(from,direction,18,.001)
+      const depth=point?Math.min(16,point.sub(from).dot(forward)):16
+      const row=(i*samples.length+k)*workMapSize+y
+      const sample=depths[row*workMapSize+x]*16/65535
+      assert.ok(Math.abs(sample-depth)<.012,'lamp '+i+' at '+u+','+v+' expected '+depth+' got '+sample)
+    }
+  }
+}
+assert.equal(pilot.handrails.count,2024)
+// S0 rail over a narrow well, the elbow beside a cradle and two
+// previously covered by MLI. Check space behind the grip in the actual
+// collision mesh, including the two banks of replacement fittings.
+const spans=assembly.getObjectByName('habitat')!.userData.spans
+for(const [i,x,y,z] of [[926,.832,-.020,.554],[938,.631,-.775,0],[875,-.648,.762,0],[934,-.636,.772,0]]){
+  const a=new Vector3().fromArray(spans[i]).multiplyScalar(.001)
+  const b=new Vector3().fromArray(spans[i],3).multiplyScalar(.001)
+  const inward=new Vector3(x,y,z).normalize()
+  for(const fraction of [.35,.5,.65]){
+    const grip=a.clone().lerp(b,fraction)
+    assert.ok(pilot.handrails.shaft(grip,.001))
+    const start=grip.clone().addScaledVector(inward,.02)
+    const end=grip.clone().addScaledVector(inward,.049)
+    assert.ok(!hull.obstruction(start,end,.004),'finger clearance on S0 rail '+i)
+  }
+}
+checkRadiators(assembly,pilot,radiators!)
+checkServiceArrays(assembly,pilot,drive!)
+checkCupola(assembly,pilot,shutters)
+checkObservations(pilot)
+const nadir=new Vector3(0,-1,0)
+assert.ok(hull.contact(questOrigin,nadir,1.26))
+// The adjacent equipment tray must stay outside both cabin side walls.
+for(const sign of [-1,1])for(const z of [-.26,0,.481]){
+ const x=questOrigin.clone().add(new Vector3(0,0,z))
+ assert.equal(hull.contact(x,new Vector3(sign,0,0),.85),undefined)
+}
+for(const outward of [true,false]){
+ if(outward)pilot.enter('crewlock')
+ else{
+   pilot.exit('quest')
+   assert.equal(pilot.returnRoom,'crewlock')
+   assert.ok(pilot.anchor.distanceTo(new Vector3(...sorties.quest.clip))<.012)
+ }
+ const pass=new Passage(outward,position,pilot.attitude)
+ for(let i=0;i<=200;i++){
+   pass.sample(pass.duration*i/200)
+   cover.rotation.x=-1.918*pass.cover
+   cover.updateMatrixWorld(true)
+   hull.update()
+   assert.ok(!hull.near(pass.position,.34),'exterior clearance at '+pass.elapsed)
+   if(pass.cover===1)assert.equal(hull.contact(questOrigin,nadir,2.8),undefined)
+ }
+}
+assert.ok(hull.contact(questOrigin,nadir,1.26))
+pilot.exit('rail')
+assert.ok(pilot.grab())
+assert.equal(pilot.grip?.twoHands,true)
+assert.ok(pilot.grip!.point.distanceTo(new Vector3(1.484,-6.192,1.848))<.001)
+assert.ok(pilot.pushOff())
+const v=(x:number,y:number,z:number)=>new Vector3(x,y,z)
+const paths:Record<Sortie|'upperRail',Vector3[]>={
+ rail:[v(2.07,-6.573,3.794),v(3.99,-7.965,4.676),v(4.37,-9.71,-1.37),v(.52,-6.5,-5.45)],
+ upperRail:[v(.89,-3.54,4.16),v(4.02,-3.85,5.224),v(5.4,-8.45,3.69),v(4.37,-9.71,-1.37)],
+ quest:[v(-.77,-7.7,8.94),v(.11,-4.07,10.17),v(-2.8,-2.8,10.03),v(-6.3,-2.6,9.33)],
+ cupola:[v(-9.7,-8.64,-10.03),v(-7.8,-7.25,-11.31),v(-6.44,-5.33,-11.4),v(-3.4,-4.24,-10.7),v(.2,-3.85,-9.79)],
+ truss:[v(5.01,3.82,15.612),v(-4.75,3.11,13.207),v(-6.537,-.514,17.006),v(-3.04,-6.83,20.737)],
+ kibo:[v(19,-4,-17),v(15,-12,-15),v(8,-13,-13),v(6,-8,-12)],
+ arrays:[v(7,9,-25),v(2.22,9,-25),v(-7,10,-23),v(-5,2,-21)],
+ aft:[v(-39,-1,12.5),v(-36,-9,10.7),v(-30,-11,9),v(-24,-12,8.23)],
+ poisk:[v(-21,2,4),v(-26,2,4),v(-28,2,1),v(-28,3,-3)]
+}
+for(const id of Object.keys(paths) as (keyof typeof paths)[]){
+ if(id==='upperRail'){
+   pilot.exit('rail')
+   position.set(.127,-3.089,2.41)
+   pilot.aimSky(v(.339,-3.508,1.848).sub(position),1)
+   pilot.tether.attachNear(position,v(-.805,-3.53,1.85))
+   assert.ok(pilot.grab())
+   assert.ok(pilot.grip!.point.distanceTo(v(.339,-3.508,1.848))<.001)
+   assert.ok(pilot.pushOff())
+ }else pilot.exit(id)
+ const original=position.clone()
+ const path=paths[id]!
+ assert.ok(tether.count>=2,id+' hook attached')
+ let bends=0,travel=0
+ for(const target of [...path,...path.slice(0,-1).reverse(),original]){
+  const n=Math.ceil(target.distanceTo(position)/.05)
+  for(let k=0;k<n;k++){
+   const old=position.clone()
+   pilot.velocity.subVectors(target,position).clampLength(0,.05).multiplyScalar(60)
+   pilot.move(1/60)
+   const d=old.distanceTo(position)
+   assert.ok(d<.064,id+' unexpected jump')
+   travel+=d
+   assert.ok(pilot.distance<=26.00001,id)
+   bends=Math.max(tether.bends,bends)
+   for(let j=1;j<tether.count;j++){
+    const a=tether.guide(j),b=j<tether.count-1?tether.guide(j+1):position
+    const obstacle=hull.obstruction(a,b,.005)
+    assert.ok(!obstacle,id+' blocked span at '+a.toArray())
+   }
+  }
+ }
+ assert.ok(travel>10,id+' moved')
+ assert.ok(bends>0,id+' edge contact')
+ assert.ok(position.distanceTo(original)<.02,id+' returned')
+ assert.equal(tether.bends,0,id+' line straight again')
+}
+await t.test('suit, grips, restraint and follow camera stay aligned in flight',()=>spacewalk(load,pilot,arm))
+checkArm(arm,pilot)
+checkLandings(pilot,meshes,assembly,drive!)
+checkInspections(pilot,assembly,drive!,radiators!)
+})
+
+function checkInspections(pilot:Pilot,station:Group,drive:ArrayDrive,radiators:Radiators){
+ const {hull}=pilot
+ const cam=new PerspectiveCamera()
+ const targets={P1:'Port radiators',S1:'Starboard radiators',port:'P4 truss',starboard:'S4 truss',panel7:'S1-3 · Panel 7',impact:'P4 · Panel 3'}
+ for(let i=0;i<14;i++){
+   const sun=new Vector3(Math.cos(i),Math.sin(i),Math.cos(i*.85)).normalize()
+   drive.point(sun)
+   radiators.auto=i%2===1
+   radiators.point({when:i*3e5,sun,solarElevation:21})
+   station.updateMatrixWorld(true)
+   hull.update()
+   for(const key of [...joints,...serviceTargets,'panel7' as const,'impact' as const]){
+     const view=inspectEquipment(key,hull,drive,radiators,i%3?.49:1.61)
+     assert.ok(view,key+' is visible')
+     const {site,offset,frame,up}=view
+     const expected=isServiceTarget(key)?key.replace('-',' · ')+(key.startsWith('Zarya')?' folded wing':' solar wing'):
+       key==='panel7'||key==='impact'?targets[key]:isWing(key)?key+' solar wing':targets[key]
+     assert.equal(site.component.name,expected)
+     const at=site.position()
+     cam.position.copy(offset).transformDirection(frame.matrixWorld).multiplyScalar(offset.length()).add(at)
+     cam.up.copy(up).transformDirection(frame.matrixWorld)
+     cam.lookAt(at)
+     const aim=hull.raycast(cam.position,cam.getWorldDirection(new Vector3()),100)
+     assert.ok(aim&&aim.distanceTo(at)<.04,key+' unobstructed')
+     const choice=site.from(cam).choose(pilot)
+     assert.ok(choice,key+' safe arrival')
+     site.arrive(pilot,choice)
+     assert.ok(!hull.near(pilot.position,.47))
+     assert.ok(pilot.distance<26&&!flexible(choice.hook.mesh))
+   }
+ }
+}
+
+function checkServiceArrays(station:Group,pilot:Pilot,drive:ArrayDrive){
+ const {hull}=pilot
+ const wings=drive.service.wings
+ const rootNode={Zvezda:586,Nauka:251,Zarya:571}
+ const owners=new Map<Mesh,{name:ServiceWing;side:number}>()
+ assert.equal(wings.size,3)
+ for(const [name,pair] of wings){
+   assert.equal(pair.children.length,2)
+   for(const frame of pair.children){
+     const id={name,side:frame.userData.side}
+     frame.traverse(m=>{if(m instanceof Mesh)owners.set(m,id)})
+   }
+ }
+ const parts=hull.surfaces.map(s=>({...s,box:new Box3(),owner:owners.get(s.mesh)}))
+ assert.equal(parts.filter(s=>s.owner&&flexible(s.mesh)).length,6)
+ const toLocal=new Matrix4(),point=new Vector3()
+ for(let degree=-180;degree<180;degree+=7.5){
+   const a=degree*Math.PI/180
+   drive.service.point(a)
+   assert.ok(Math.abs(wings.get('Nauka')!.rotation.z-a)<1e-8)
+   assert.ok(Math.abs(wings.get('Zvezda')!.rotation.z-steppedBearing(a))<1e-8)
+   assert.ok(Math.abs(wings.get('Zarya')!.rotation.z+67.38*Math.PI/180)<1e-8)
+   station.updateMatrixWorld(true)
+   hull.update()
+   for(const s of parts)s.box.copy(s.mesh.geometry.boundingBox!).applyMatrix4(s.mesh.matrixWorld)
+   for(const a of parts){
+     const owner=a.owner
+     if(!owner||owner.name==='Zarya'&&degree!==-180)continue
+     const pair=wings.get(owner.name)!
+     for(const b of parts){
+       if(b.owner===owner||!a.box.intersectsBox(b.box))continue
+       toLocal.multiplyMatrices(a.inverse,b.mesh.matrixWorld)
+       assert.ok(!a.tree.bvhcast(b.tree,toLocal,{
+         intersectsTriangles:(u,v,_i,j)=>{
+           if(!u.intersectsTriangle(v,undefined,true))return false
+           const g=b.mesh.geometry
+           const id=g.attributes._element?.getX(g.index!.getX(3*j))
+           if(id!==rootNode[owner.name]+1)return true
+           // Only the drive spindle can enter the mounting socket.
+           u.getMidpoint(point).applyMatrix4(a.mesh.matrixWorld).sub(pair.position)
+           return Math.hypot(point.x,point.y)>.225||Math.abs(point.z)>1.83
+         },
+       }),owner.name+' touches '+b.mesh.name+' at '+degree)
+     }
+   }
+ }
+ drive.service.point(0)
+ station.updateMatrixWorld(true)
+ hull.update()
+}
+
+function checkRadiators(station:Group,pilot:Pilot,radiators:Radiators){
+ const {hull}=pilot
+ const bank=new Map<Mesh,Group>(),skins:Mesh[]=[]
+ assert.equal(radiators.pivots.length,2)
+ for(const pivot of radiators.pivots){
+   pivot.traverse(m=>{
+     if(!(m instanceof Mesh))return
+     bank.set(m,pivot)
+     if(/^exterior-(core|peeled)$/.test(m.material.name)){
+       assert.match(pivot.name,/^STBD_/)
+       skins.push(m)
+     }
+   })
+ }
+ assert.equal(skins.length,2)
+ assert.deepEqual([...bank.keys()].map(m=>m.userData.sourceElement)
+   .filter(id=>id!==undefined).sort(),[498,498,518,518])
+ const parts=hull.surfaces.map(s=>({...s,box:new Box3(),pivot:bank.get(s.mesh)}))
+ const toLocal=new Matrix4(),point=new Vector3()
+ for(let gamma=-105;gamma<=105;gamma+=5){
+   for(const pivot of radiators.pivots)pivot.rotation.x=gamma*Math.PI/180
+   station.updateMatrixWorld(true)
+   hull.update()
+   for(const s of parts)s.box.copy(s.mesh.geometry.boundingBox!).applyMatrix4(s.mesh.matrixWorld)
+   for(const a of parts){
+     if(!a.pivot)continue
+     for(const b of parts){
+       if(a.pivot===b.pivot||!a.box.intersectsBox(b.box))continue
+       toLocal.multiplyMatrices(a.inverse,b.mesh.matrixWorld)
+       assert.ok(!a.tree.bvhcast(b.tree,toLocal,{
+         intersectsTriangles:(u,v,_i,j)=>{
+           if(!u.intersectsTriangle(v,undefined,true))return false
+           // Only the rotary bearing is allowed to touch its own truss.
+           const g=b.mesh.geometry
+           const base=a.pivot!.name.startsWith('PORT')?506:528
+           const own=g.attributes._element?.getX(g.index!.getX(3*j))===base+1
+           return !own||u.getMidpoint(point).applyMatrix4(a.mesh.matrixWorld).x<-.21
+         },
+       }),a.mesh.name+' touches '+b.mesh.name+' at gamma '+gamma)
+     }
+   }
+ }
+ for(const pivot of radiators.pivots)pivot.rotation.x=0
+ station.updateMatrixWorld(true)
+ hull.update()
+}
+
+function checkArm(arm:Canadarm,pilot:Pilot){
+ const {hull,tether}=pilot
+ const ride=new ArmRide(arm)
+ const indices=new Map<Mesh,number>()
+ arm.links.forEach((link,i)=>link.traverse(o=>{if(o instanceof Mesh)indices.set(o,i)}))
+ const parts=hull.surfaces.map(s=>({...s,box:new Box3(),index:indices.get(s.mesh)??-1}))
+ const toLocal=new Matrix4()
+ ride.board(pilot)
+ const hook=pilot.anchor.clone().applyMatrix4(arm.platform.clone().invert())
+ for(let k=0;k<=64;k++){
+   ride.elapsed=ride.duration*k/64
+   ride.tick(pilot,0,0,0,0,false)
+   const eye=new Vector3(0,1.582,-.114).applyMatrix4(arm.platform)
+   assert.ok(pilot.position.distanceTo(eye)<1e-5)
+   assert.equal(tether.bends,0)
+   assert.ok(pilot.anchor.distanceTo(hook.clone().applyMatrix4(arm.platform))<.001)
+   for(let h=.42;h<1.8;h+=.12){
+     const sample=new Vector3(0,h,-.03).applyMatrix4(arm.platform)
+     assert.ok(!hull.near(sample,h<.6?.26:.43),'suit clearance')
+   }
+   // Bearing halves touch on adjacent links. Test all other moving
+   // pieces against one another, the vehicles and the static station.
+   for(const a of parts)a.box.copy(a.mesh.geometry.boundingBox!).applyMatrix4(a.mesh.matrixWorld)
+   for(const a of parts){
+     if(a.index<1)continue
+     for(const b of parts){
+       if(a.index-b.index<2||!a.box.intersectsBox(b.box))continue
+       toLocal.multiplyMatrices(a.inverse,b.mesh.matrixWorld)
+       assert.ok(!a.tree.bvhcast(b.tree,toLocal,{
+         intersectsTriangles:(u,v)=>u.intersectsTriangle(v,undefined,true),
+       }),a.mesh.name+' touches '+b.mesh.name+' at sample '+k)
+     }
+   }
+ }
+ pilot.stop()
+ const down=arm.feet.clone().sub(pilot.position).normalize()
+ assert.ok(ride.canBoard(pilot,down))
+ assert.ok(!ride.canBoard(pilot,down.negate()))
+ ride.board(pilot,true)
+ assert.ok(pilot.position.distanceTo(arm.feet)>1.5)
+ // The rebuilt wrist rail is in this link's moving reference frame.
+ pilot.stop()
+ const rail=new Vector3(-.43,0,.691).applyMatrix4(arm.wrist)
+ pilot.position.set(-1.04,0,.69).applyMatrix4(arm.wrist)
+ assert.ok(pilot.grab(rail.clone().sub(pilot.position).normalize()))
+ assert.ok(pilot.grip!.point.distanceTo(rail)<.003)
+}
+
+function checkCupola(assembly:Group,pilot:Pilot,shutters:Shutters){
+  const room=modules.cupola
+  const axis=new Vector3(0,0,1)
+  for(const angle of [0,.2,.8,1]){
+    shutters.all(angle,true)
+    assembly.updateMatrixWorld(true)
+    pilot.hull.update()
+    pilot.exit('cupola')
+    assert.ok(pilot.tether.count>1)
+    for(const i of shutterIndices){
+      const top=i===6
+      const normal=top?axis.clone():paneNormal.clone().applyAxisAngle(axis,i*domeStep)
+      const up=paneVertical.clone().applyAxisAngle(axis,i*domeStep)
+      const eye=normal.clone().multiplyScalar(1.645).addScaledVector(up,top?0:domeGlass.tangent)
+      const ray=normal.negate().applyQuaternion(room.rotation)
+      pilot.position.copy(room.world(...eye.toArray()))
+      const hit=pilot.hull.contact(pilot.position,ray)!
+      const site=new Site(hit,pilot.position)
+      assert.equal(site.component.room,'cupola')
+      assert.equal(!!hit.mesh.userData.shutterCover,angle<.5)
+      assert.ok(requiresSupport(hit.mesh))
+      const visitor=site.choose(pilot)
+      assert.ok(visitor&&!requiresSupport(visitor.hook.mesh))
+      assert.ok(pilot.clip(ray))
+      assert.ok(pilot.tether.anchor.distanceTo(hit.point)>.1)
+      assert.ok(pilot.tether.onRail,'Cupola W'+(i+1)+' at '+angle)
+    }
+  }
+}
+
+function checkObservations(pilot:Pilot){
+  const orbit=new Orbit()
+  const finder=new PassFinder(orbit,pilot.hull)
+  const time=Date.parse('2026-12-24T12:43:00Z')
+  for(const target of landmarks){
+    const passes=finder.find(target,time)
+    assert.ok(passes.length>0,target.name)
+    for(const pass of passes){
+      const watch=new Observation(pass)
+      for(let t=pass.from;t<=pass.until;t+=4000){
+        assert.ok(watch.aim(pilot,orbit.frame(t)))
+        // The exterior model of the Cupola is hidden in this view.
+        // The interior test independently checks the window and its rim.
+        assert.equal(pilot.hull.contact(watch.lens,pilot.forward,70,1.1),undefined,target.name)
+      }
+    }
+  }
+}
+
+function checkArrayDrive(station:Group,truss:Group) {
+  const drive=new ArrayDrive(station)
+  for(const o of [...station.children])if(o.userData.joint)drive.attach(o)
+  assert.equal(drive.betas.length,8)
+  const members:Mesh[]=[]
+  drive.fitMasts(truss,(mesh,solid=true)=>{
+    if(solid)members.push(mesh)
+    else mesh.userData.detail=true
+  })
+  station.updateMatrixWorld(true)
+  assert.equal(members.length,16)
+  assert.equal(new Set(members.map(m=>m.geometry)).size,2)
+  for(const member of members){
+    const bounds=new Box3().setFromObject(member,true).getSize(new Vector3())
+    const count=!Array.isArray(member.material)&&member.material.name==='exterior-paint'?31:32
+    assert.ok(Math.abs(bounds.x-count*40.5*.0254)<.03)
+    assert.ok(bounds.y<.97&&bounds.z<.97)
+  }
+  assert.deepEqual(drive.betas.map(b=>b.group.name.slice(-2)).sort(),
+    ['1A','1B','2A','2B','3A','3B','4A','4B'])
+  const surfaces:{mesh:Mesh;rolled:boolean}[]=[]
+  for(const {group} of drive.betas){
+    const names:string[]=[]
+    group.traverse(o=>{
+      if(!(o instanceof Mesh)||!/blanket$/.test(o.material.name))return
+      const rolled=o.material.name==='Roll-out blanket'
+      names.push(o.material.name)
+      assert.equal(o.geometry.index.count/3,2*2*(rolled?32*6:84*10))
+      surfaces.push({mesh:o,rolled})
+    })
+    assert.deepEqual(names.sort(),['Roll-out blanket','Silicon blanket'])
+  }
+  // Exercise both faces of the truss, the alpha seam and the case of
+  // sunlight exactly along a bearing. Use the decoded glTF normals.
+  for(const xyz of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1],[-1.3,.2,.9],[.61,-.87,-.3]]){
+    const sun=new Vector3(...xyz).normalize()
+    drive.point(sun)
+    station.updateMatrixWorld(true)
+    for(const {mesh,rolled} of surfaces){
+      const {normal,position}=mesh.geometry.attributes
+      const n=new Vector3().fromBufferAttribute(normal,0).transformDirection(mesh.matrixWorld)
+      assert.ok(Math.abs(n.angleTo(sun)-(rolled?Math.PI/18:0))<.003)
+      for(let i=0;i<position.count;i+=9){
+        const p=new Vector3().fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld)
+        assert.ok(p.length()<70)
+      }
+    }
+  }
+  for(const bank of drive.banks.values())bank.rotation.z=0
+  for(const {group} of drive.betas)group.rotation.x=0
+  return drive
+}
+
+
+// Select actual visible pixels, also on the far side of a time change.
+// Cover inaccessible slots, glancing hits and flexible membranes.
+function checkLandings(pilot:Pilot,meshes:Mesh[],station:Group,drive:ArrayDrive){
+  const camera=new PerspectiveCamera(40,1.5,.088,800)
+  const {hull}=pilot
+  const parts=new Set<string>(),rooms=new Set<string>(),wings=new Set<string>()
+  let seed=7803,rails=0
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+  const axis=()=>new Vector3(rand()-.5,rand()-.5,rand()-.5).normalize()
+  const pointArrays=()=>{
+    drive.point(axis())
+    station.updateMatrixWorld(true)
+    hull.update()
+  }
+  for(let i=0;i<1250;i++){
+    const mesh=meshes[Math.floor(rand()*meshes.length)]
+    const p=mesh.geometry.attributes.position
+    const target=new Vector3().fromBufferAttribute(p,Math.floor(p.count*rand()))
+      .applyMatrix4(mesh.matrixWorld).addScaledVector(axis(),.004)
+    const eye=axis().multiplyScalar(176)
+    const hit=hull.contact(eye,target.sub(eye).normalize())
+    if(!hit)continue
+    const site=new Site(hit,eye)
+    const {name,room}=site.component
+    if(room)rooms.add(room)
+    if(flexible(hit.mesh)&&!Array.isArray(hit.mesh.material)&&hit.mesh.material.name==='exterior-service'){
+      assert.match(name,/^((Zvezda|Nauka) · (port|starboard) solar wing|Zarya · (port|starboard) folded wing)$/)
+    }else if(flexible(hit.mesh)){
+      assert.match(name,/^[1-4][AB] (solar wing|roll-out array)$/)
+      wings.add(name.slice(0,2))
+    }
+    parts.add(name)
+    camera.position.copy(eye)
+    camera.lookAt(hit.point)
+    const distance=site.framing(camera)
+    assert.ok(distance>2&&distance<=36)
+    site.from(camera)
+    if(i%7===0)pointArrays()
+    const choice=site.choose(pilot)
+    assert.ok(choice,name+' at '+i)
+    site.arrive(pilot,choice)
+    assert.ok(!accessible(pilot.position,-.18))
+    assert.ok(!hull.near(pilot.position,.47))
+    assert.ok(pilot.distance<26)
+    assert.equal(hull.obstruction(pilot.tether.last,pilot.position,.005),undefined)
+    assert.ok(!flexible(choice.hook.mesh))
+    if(!Array.isArray(choice.hook.mesh.material)&&choice.hook.mesh.material.name==='EVA handrail')rails++
+    const aim=hull.raycast(pilot.position,pilot.forward,26)
+    assert.ok(aim&&aim.distanceTo(site.position())<.052,name+' at '+i)
+  }
+  assert.ok(rooms.size>=15&&parts.size>=67)
+  assert.equal(wings.size,8)
+  assert.ok(rails>350)
+
+  // A gimbal just behind a cross brace on 2A. Its original sightline
+  // closes when the wing turns. Keep the fitting in view at EVA range.
+  const turn=(direction:Vector3)=>{
+    drive.point(direction.normalize())
+    station.updateMatrixWorld(true)
+    hull.update()
+  }
+  turn(new Vector3(.56132245,.00713658,.82756642))
+  const eye=new Vector3(120.488409,11.251711,-127.796488)
+  const target=new Vector3(.72413667,1.79586861,-33.99557857)
+  const hit=hull.contact(eye,target.clone().sub(eye).normalize())!
+  camera.position.copy(eye)
+  camera.lookAt(target)
+  const site=new Site(hit,eye).from(camera)
+  assert.equal(site.component.name,'2A solar wing')
+  turn(new Vector3(-.43086804,-.88752333,.16326378))
+  const arrival=site.choose(pilot)
+  assert.ok(arrival)
+  site.arrive(pilot,arrival)
+  const aim=hull.raycast(pilot.position,pilot.forward,7)
+  assert.ok(aim&&aim.distanceTo(site.position())<.052)
+  assert.equal(hull.obstruction(pilot.tether.last,pilot.position,.005),undefined)
+}
+

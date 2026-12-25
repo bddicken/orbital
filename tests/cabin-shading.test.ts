@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {
+  BufferGeometry,Color,Mesh,RectAreaLight,RedFormat,Scene,Texture,Uint8BufferAttribute,Vector3,
+} from 'three'
+import {CabinPanels,panel} from '../src/render/cabin-panels'
+import {CabinLightmaps,type LightTexture} from '../src/render/cabin-lightmaps'
+import {modules} from '../src/station/layout'
+import {lightCompartment,openingLight} from '../src/station/compartment-light'
+
+test('the extended highlight uses the actual diffuser plane including in a rotated module',async()=>{
+  const lights=new CabinPanels(),scene=new Scene()
+  const room=modules.kibo,at=room.world(.2,.971,.1)
+  // Local X cross local Z points down, into the cabin.
+  const source=panel(at,room,[.05,0,0],[0,0,.275],1.57,[1,.94,.87])
+  const down=new Vector3(0,-1,0).applyQuaternion(room.rotation)
+  assert.ok(source.normal.distanceTo(down)<1e-7)
+  lights.add(source)
+  await lights.initialize(scene)
+  lights.update(at.clone().add(down),new Color(1,1,1),1)
+  const strip=scene.children.find(l=>l instanceof RectAreaLight&&l.intensity>0) as RectAreaLight
+  assert.ok(strip)
+  assert.ok(new Vector3(0,0,-1).applyQuaternion(strip.quaternion).distanceTo(down)<1e-7)
+  assert.ok(strip.position.distanceTo(at)<1e-7)
+  assert.ok(Math.abs(strip.width-.1)<1e-7&&Math.abs(strip.height-.55)<1e-7)
+  const output=strip.intensity
+  lights.update(at.clone().add(down),new Color(1,1,1),.5)
+  assert.ok(Math.abs(strip.intensity-output*.5)<1e-7)
+  lights.update(at.clone().sub(down),new Color(1,1,1),1)
+  assert.equal(strip.intensity,0)
+  lights.enable(false)
+  assert.ok(scene.children.every(l=>!l.visible))
+})
+
+function build(slots=false){
+  const g=new BufferGeometry()
+  const channel=(name:string,value:number[],width=3)=>g.setAttribute(name,new Uint8BufferAttribute(value,width,true))
+  channel('_irradiance',[10,10,10,18,18,18])
+  if(slots)channel('color_1',[60,72,56,1,24,32,29,2],4)
+  else channel('color_1',[60,72,56,24,32,29])
+  channel('_powered',[236,209,173,0,0,0])
+  channel('_powered_1',[12,28,56,0,0,0])
+  return new Mesh(g)
+}
+
+test('a moving lamp carrier restores both solved fields after reversal',()=>{
+  const mesh=build(),update=openingLight(mesh)!
+  const field=(key:string)=>[...mesh.geometry.getAttribute(key).array]
+  const base=field('_irradiance'),power=field('_powered')
+  update(.5)
+  assert.deepEqual(field('_irradiance'),[35,41,33,21,25,24])
+  assert.deepEqual(field('_powered'),[124,119,115,0,0,0])
+  update(1)
+  assert.deepEqual(field('_powered'),[12,28,56,0,0,0])
+  update(.28)
+  update(0)
+  assert.deepEqual(field('_irradiance'),base)
+  assert.deepEqual(field('_powered'),power)
+  assert.ok(!mesh.geometry.hasAttribute('_powered_1'))
+})
+
+test('an illuminated bay can be retired without leaking callbacks or changing its neighbour',()=>{
+  const mesh=build(true),bindings=new Map<number,(fraction:number)=>void>()
+  const covers=[0,1].map(id=>({
+    onLight(callback:(fraction:number)=>void){
+      bindings.set(id,callback)
+      return ()=>bindings.delete(id)
+    },
+  }))
+  lightCompartment(mesh,covers)
+  bindings.get(1)!(1)
+  assert.deepEqual([...mesh.geometry.getAttribute('_irradiance').array],[10,10,10,24,32,29])
+  assert.deepEqual([...mesh.geometry.getAttribute('_powered').array],[236,209,173,0,0,0])
+  bindings.get(0)!(1)
+  assert.deepEqual([...mesh.geometry.getAttribute('_powered').array],[12,28,56,0,0,0])
+  mesh.geometry.dispose()
+  assert.equal(bindings.size,0)
+})
+
+test('mapped panels and their fixed surrounds switch texture halves only for the right door',()=>{
+  function make(fixed:boolean){
+    const mesh=build(fixed)
+    mesh.geometry.setAttribute('_irradiance',new Uint8BufferAttribute([10,10,10,255,18,18,18,255],4,true))
+    return mesh
+  }
+  const door=make(false),wall=make(true)
+  const weight=(m:Mesh)=>{
+    const a=m.geometry.getAttribute('_irradiance')
+    return [a.getW(0),a.getW(1)].map(v=>Math.round(v*255))
+  }
+  const move=openingLight(door)!
+  const bindings=new Map<number,(t:number)=>void>()
+  lightCompartment(wall,[0,1].map(id=>({
+    onLight(callback:(t:number)=>void){
+      bindings.set(id,callback)
+      return ()=>bindings.delete(id)
+    },
+  })))
+  const closed=[255,255]
+  for(const m of [door,wall])assert.deepEqual(weight(m),closed)
+  move(.5)
+  bindings.get(1)!(.5)
+  assert.deepEqual(weight(door),[128,128])
+  assert.deepEqual(weight(wall),[255,128])
+  move(1)
+  bindings.get(1)!(1)
+  bindings.get(0)!(.2)
+  assert.deepEqual(weight(door),[0,0])
+  assert.deepEqual(weight(wall),[204,0])
+  move(0)
+  for(const update of bindings.values())update(0)
+  for(const m of [door,wall])assert.deepEqual(weight(m),closed)
+})
+
+const map=()=>{
+  const t:LightTexture=new Texture<{width:number;height:number}>()
+  t.image={width:192,height:128}
+  return t
+}
+const next=()=>new Promise(resolve=>setImmediate(resolve))
+
+test('the cabin light atlas has a bounded LRU and releases texture memory on Fast',async()=>{
+  const maps=new CabinLightmaps(2*32768,async()=>map())
+  const kibo=maps.register('kibo'),unity=maps.register('unity'),harmony=maps.register('harmony')
+  const now=performance.now()
+  maps.update('kibo',now)
+  await next()
+  assert.equal(kibo.bytes,32768)
+  assert.equal(kibo.sampler.value.format,RedFormat)
+  maps.update('unity',now+20)
+  await next()
+  maps.update('kibo',now+500)
+  assert.equal(kibo.size.value.z,1)
+  maps.update('harmony',now+540)
+  await next()
+  assert.equal(unity.bytes,0)
+  assert.equal(kibo.bytes,harmony.bytes)
+  assert.ok(kibo.bytes>0)
+  let disposed=0
+  kibo.sampler.value.addEventListener('dispose',()=>disposed++)
+  maps.update('harmony',now+889,false)
+  assert.equal(disposed,1)
+  assert.equal(kibo.bytes+harmony.bytes,0)
+  assert.equal(kibo.size.value.z,0)
+  maps.update('kibo',now+1420,true)
+  await next()
+  assert.equal(kibo.bytes,32768)
+})
+
+test('a late transfer cannot restore a map after leaving the room or lowering quality',async()=>{
+  let finish!:(texture:LightTexture)=>void
+  for(const leave of [false,true]){
+    const maps=new CabinLightmaps(32768,()=>new Promise(resolve=>finish=resolve))
+    const slot=maps.register('unity')
+    const t=map()
+    let disposed=0
+    t.addEventListener('dispose',()=>disposed++)
+    maps.update('unity',performance.now())
+    if(leave)maps.release('unity')
+    else maps.update('unity',performance.now(),false)
+    finish(t)
+    await next()
+    assert.equal(disposed,1)
+    assert.equal(slot.bytes,0)
+  }
+})
+
+test('indicator maps share the room budget and lifetime and degrade independently',async()=>{
+  let fail=false
+  const main=map(),spots=map()
+  const maps=new CabinLightmaps(160000,async()=>main,true,async(id,compact)=>{
+    assert.equal(id,'kibo')
+    assert.equal(compact,true)
+    if(fail)throw Error('Offline')
+    return spots
+  })
+  const room=maps.register('kibo',true)
+  maps.update('kibo',performance.now())
+  await next()
+  assert.equal(room.sampler.value,main)
+  assert.equal(room.indicators?.value,spots)
+  assert.equal(room.bytes,32768+4*192*128)
+  assert.equal(spots.flipY,false)
+  assert.equal(spots.generateMipmaps,false)
+  let disposed=0
+  spots.addEventListener('dispose',()=>disposed++)
+  maps.release('kibo')
+  assert.equal(disposed,1)
+  assert.notEqual(room.indicators?.value,spots)
+  fail=true
+  maps.update('kibo',performance.now())
+  await next()
+  assert.equal(room.sampler.value,main)
+  assert.equal(room.bytes,32768)
+})
+
+test('indicator and overhead maps both release after a cancelled transfer',async()=>{
+  let finish!:(texture:LightTexture)=>void
+  const main=map(),spots=map()
+  let released=0
+  for(const t of [main,spots])t.addEventListener('dispose',()=>released++)
+  const maps=new CabinLightmaps(160000,async()=>main,false,()=>new Promise(resolve=>finish=resolve))
+  const room=maps.register('destiny',true)
+  maps.update('destiny',performance.now())
+  maps.release('destiny')
+  finish(spots)
+  await next()
+  assert.equal(released,2)
+  assert.equal(room.bytes,0)
+})

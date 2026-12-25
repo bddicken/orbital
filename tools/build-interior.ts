@@ -1,0 +1,294 @@
+import {daylight,lightBores,transmitted,screenTransfer} from './interior/window-light'
+import {volumeGrid} from './interior/volume'
+import {receivesSun} from '../src/station/window-layout'
+import {pressureDoor,inboardHatch,doggingHandle} from './interior/crewlock'
+import {quarterLeaf} from './interior/quarters'
+import {prepareSuit} from './interior/emu'
+import {Document,NodeIO,type Primitive} from '@gltf-transform/core'
+import {ALL_EXTENSIONS} from '@gltf-transform/extensions'
+import {meshopt,prune,weldPrimitive} from '@gltf-transform/functions'
+import {MeshoptEncoder,MeshoptSimplifier} from 'meshoptimizer'
+import {distantModel} from './interior/distant'
+import {copyIllumination,illumination} from './interior/surface-pages'
+import {sections} from './interior/sections'
+import fs from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import {cabins,modules,type RoomId} from '../src/station/layout'
+import {Build} from './interior/mesh'
+import type {Motion} from '../src/station/mechanisms'
+import {cabin} from './interior/racks'
+import {tunnel} from './interior/bulkheads'
+import {cupola,shutterWheel} from './interior/cupola'
+import {saveAtlas,mapLabels} from './interior/atlas'
+
+const fast=process.argv.includes('--fast'),rebake=process.argv.includes('--rebake')
+const selected=process.argv.find(s=>s.startsWith('--rooms='))?.slice(8).split(',')
+if(selected?.some(id=>!cabins.some(room=>id===room.id)))throw Error('Unknown room')
+// The panes renderer sees the Cupola through Tranquility's open hatch,
+// even when previewing one cabin in isolation.
+if(selected?.some(id=>id==='cupola'||id==='tranquility')){
+  for(const id of ['cupola','tranquility'])if(!selected.includes(id))selected.push(id)
+}
+const folder='.work/interior/'
+const output=selected?folder+'sample/':process.argv.includes('--stage')?folder+'stage/':'public/interior/'
+for(const dir of [folder,folder+'bays/',output,output+'detail/',output+'light/',output+'rooms/'])fs.mkdirSync(dir,{recursive:true})
+await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready])
+await prepareSuit()
+const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
+const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate']
+const selfLit=(key:string)=>key==='lamp'||key==='growLight'||key==='screen'
+const transparent=(key:string)=>key==='window'||key==='instrumentGlass'||key==='optical'||key==='film'||key==='oil'
+function bundle(title:string){
+  const doc=new Document(),scene=doc.createScene(title)
+  const buffer=doc.createBuffer()
+  const materials=finishes.map(k=>doc.createMaterial(k).setDoubleSided(true).setMetallicFactor(0).setRoughnessFactor(.72))
+  function emit(b:Build,nodeName:string,extras:Record<string,unknown>){
+    const mesh=doc.createMesh(nodeName)
+    scene.addChild(doc.createNode(nodeName).setMesh(mesh).setExtras(extras))
+    const prims:Primitive[]=[]
+    for(const [key,batch] of b.batches){
+      const attr=(type:'VEC2'|'VEC3',values:number[])=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(new Float32Array(values))
+      if(!materials[finishes.indexOf(key)])throw Error('Unknown finish '+key)
+      const p=doc.createPrimitive().setMaterial(materials[finishes.indexOf(key)])
+        .setAttribute('POSITION',attr('VEC3',batch.positions)).setAttribute('NORMAL',attr('VEC3',batch.normals))
+        .setAttribute('COLOR_0',attr('VEC3',batch.colors))
+        .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(new Uint32Array(batch.indices)))
+      if(key==='print'||key==='laminate'||key==='screen'||key==='braid'||key==='tracer'||key==='leaf'||key==='fruit'||key==='machined'||key==='lamp')p.setAttribute('TEXCOORD_0',attr('VEC2',batch.uv))
+      const cloth=key==='soft'?batch.weave():undefined
+      if(cloth)p.setAttribute('_SEWN',doc.createAccessor().setBuffer(buffer)
+        .setType('VEC4').setArray(cloth).setNormalized(true))
+      weldPrimitive(p)
+      mesh.addPrimitive(p)
+      prims.push(p)
+    }
+    b.batches.clear()
+    return prims
+  }
+  return {doc,emit}
+}
+async function save(doc:Document,out:string){
+  await doc.transform(prune({keepAttributes:true}),meshopt({encoder:MeshoptEncoder,level:'medium',
+    quantizePosition:16,quantizeTexcoord:16,quantizeNormal:8,quantizeColor:8}))
+  if(!out.endsWith('cabins.glb'))sections(doc)
+  await io.write(out,doc)
+}
+const distant=bundle('Through the hatches')
+const prepared=new Map<RoomId,{base:Primitive[];hasDetail:boolean;doc:Document}>()
+const leafParts:Primitive[]=[]
+const movable=new Map<Primitive,Motion>()
+const taskLights=new Set<string>()
+const signals=new Set<RoomId>()
+const portables=new Set<RoomId>()
+const glazing:RoomId[]=[]
+const consoles=new Set<RoomId>()
+const triangles=(list:Primitive[])=>list.reduce((n,p)=>n+p.getIndices()!.getCount()/3,0)
+const lights=(stream:number,colors:number,prims:Primitive[])=>{
+  for(const p of prims){
+    const key=p.getMaterial()!.getName()
+    if(transparent(key))continue
+    const albedo=p.getAttribute('COLOR_0')!.getArray()!
+    fs.writeSync(colors,new Int32Array([albedo.length,selfLit(key)?1:key==='print'||key==='laminate'?2:['metal','machined','braid'].includes(key)?3:0]))
+    fs.writeSync(colors,new Float32Array(albedo))
+    const pos=p.getAttribute('POSITION')!,norm=p.getAttribute('NORMAL')!
+    fs.writeSync(stream,new Int32Array([pos.getCount(),p.getIndices()!.getCount()]))
+    fs.writeSync(stream,pos.getArray()!)
+    fs.writeSync(stream,norm.getArray()!)
+    fs.writeSync(stream,new Uint32Array(p.getIndices()!.getArray()!))
+  }
+}
+
+for(const room of cabins){
+  if(selected&&!selected.includes(room.id))continue
+  const {doc,emit}=bundle(room.name)
+  const b=new Build()
+  if(room.kind==='dome'){
+    cupola(b)
+    tunnel(b,room,room.openings[0])
+  }else cabin(b,room)
+  const hasDetail=b.bays.size>0
+  const shutters=b.moving.filter(p=>!p.motion.behind&&!p.motion.travel).map(p=>p.motion.name)
+  if(shutters.length>254||shutters.length!==new Set(shutters).size)throw Error('Ambiguous covers in '+room.id)
+  if(b.lamps.some(l=>l.independent||l.rgb[1]<.24))taskLights.add(room.id)
+  if(!fast&&b.signals.length){
+    signals.add(room.id)
+    fs.writeFileSync(folder+room.id+'.signals',JSON.stringify(b.signals))
+  }
+  const base=emit(b,room.id,{id:room.id,signals:signals.has(room.id),lamps:b.lamps,displays:b.displays,work:b.work,buttons:b.buttons,tanks:b.tanks,shutters,hasDetail,assemblies:b.assemblies.length,probe:!fast})
+  for(const {mesh,motion} of b.moving){
+    const group=emit(mesh,motion.name,{owner:room.id,motion})
+    for(const primitive of group)movable.set(primitive,motion)
+    base.push(...group)
+  }
+  if(room.id==='crewlock'){
+    const pressure=new Build()
+    pressureDoor(pressure,room)
+    base.push(...emit(pressure,'Quest pressure hatch',{pressure:true}))
+    const lever=new Build(),plug=new Build()
+    doggingHandle(lever)
+    inboardHatch(plug,room)
+    base.push(...emit(lever,'Quest lever',{handle:true}))
+    leafParts.push(...emit(plug,'Inboard hatch',{plug:true}))
+  }
+  if(room.id==='cupola'){
+    const wheel=new Build()
+    shutterWheel(wheel)
+    leafParts.push(...emit(wheel,'Shutter knob',{wheel:true}))
+  }
+  if(room.id==='harmony')for(const leaf of [0,1]){
+    const part=new Build()
+    quarterLeaf(part,leaf)
+    leafParts.push(...emit(part,'CQ door '+leaf,{leaf}))
+  }
+  fs.writeFileSync(folder+'bays/'+room.id+'.json',JSON.stringify(b.assemblies))
+  const detailed=bundle(room.name+' fittings')
+  const micro:Primitive[]=[]
+  for(const [bay,group] of b.bays)micro.push(...detailed.emit(group,'Rack '+bay,{bay}))
+  console.log(room.id,triangles(base),'triangles +',triangles(micro),'close up,',b.assemblies.length,'assemblies')
+  prepared.set(room.id,{base,hasDetail,doc})
+  if(!fast){
+    const stream=fs.openSync(folder+room.id+'.bin','w')
+    const colors=fs.openSync(folder+room.id+'.rgb','w')
+    lights(stream,colors,base)
+    lights(stream,colors,micro)
+    fs.closeSync(stream)
+    fs.closeSync(colors)
+    fs.writeFileSync(folder+room.id+'.json',JSON.stringify(b.lamps))
+    const parts=[]
+    let first=0
+    for(const p of base){
+      if(transparent(p.getMaterial()!.getName()))continue
+      const n=p.getAttribute('POSITION')!.getCount(),spec=movable.get(p)
+      if(spec)parts.push({first,n,pivot:spec.pivot,axis:spec.axis,angle:spec.angle,shift:spec.shift,inside:!!(spec.behind||spec.travel),cover:shutters.indexOf(spec.name)+1})
+      first+=n
+    }
+    fs.writeFileSync(folder+room.id+'.parts',JSON.stringify(parts))
+    const adjacent=room.id==='cupola'?[modules.tranquility]:[]
+    fs.writeFileSync(folder+room.id+'.adjacent',JSON.stringify(adjacent.map(other=>({
+      id:other.id,matrix:room.inverse.clone().multiply(other.transform).toArray(),
+    }))))
+  }
+  // Each work lamp shares the transport used by the rectangular LCDs,
+  // but its light is set directly by its own switch and battery.
+  const areas=[...b.displays,...b.work]
+  if(!fast&&b.work.length)portables.add(room.id)
+  if(areas.length>16)throw Error('Too many area sources in '+room.id)
+  if(!fast&&areas.length){
+    consoles.add(room.id)
+    fs.writeFileSync(folder+room.id+'.displays',JSON.stringify(areas))
+  }
+  const panes=daylight(room.id)
+  if(!fast)volumeGrid(folder,room,areas.length,panes.length)
+  if(!fast&&panes.length){
+    glazing.push(room.id)
+    fs.writeFileSync(folder+room.id+'.panes',JSON.stringify(panes))
+    fs.writeFileSync(folder+room.id+'.apertures',JSON.stringify(lightBores(room.id)))
+  }
+  // Only keep one cabin's close-up mesh in memory. The light bake and
+  // atlas packer need the complete set of fittings before export.
+  if(hasDetail)await io.write(folder+'bays/'+room.id+'.glb',detailed.doc)
+}
+await saveAtlas([...Array.from(prepared.values(),entry=>entry.base).flat(),...leafParts],output)
+if(process.argv.includes('--prepare'))process.exit(0)
+if(!fast&&!process.argv.includes('--reuse-light')){
+  execFileSync(process.env.PYTHON||'.work/venv/bin/python',['tools/interior/lighting.py',
+    ...(rebake?['--rebake']:[]),...prepared.keys()],{stdio:'inherit'})
+}
+if(signals.size)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
+  ['tools/interior/signal_light.py',...(rebake?['--rebake']:[]),...signals],{stdio:'inherit'})
+if(consoles.size)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
+  ['tools/interior/screen_light.py',...(rebake?['--rebake']:[]),...consoles],{stdio:'inherit'})
+if(portables.size)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
+  ['tools/interior/work_light.py',...(rebake?['--rebake']:[]),...portables],{stdio:'inherit'})
+if(glazing.length)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
+  ['tools/interior/sky.py',...(rebake?['--rebake']:[]),...glazing],{stdio:'inherit'})
+if(!fast)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
+  ['tools/interior/probe_volume.py',...(rebake?['--rebake']:[]),...prepared.keys()],{stdio:'inherit'})
+const sunrooms=glazing.filter(receivesSun)
+if(sunrooms.length)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
+  ['tools/interior/occupant_sun.py',...(rebake?['--rebake']:[]),...sunrooms],{stdio:'inherit'})
+for(const [room,{base,hasDetail,doc}] of prepared){
+  const fine=hasDetail?await io.read(folder+'bays/'+room+'.glb'):undefined
+  const micro=fine?.getRoot().listMeshes().flatMap(mesh=>mesh.listPrimitives())??[]
+  mapLabels(micro)
+  if(!fast){
+    const height=await copyIllumination(folder,output+'light/',room,portables.has(room))
+    if(signals.has(room))for(const suffix of ['.signals.webp','.signals-small.webp']){
+      fs.copyFileSync(folder+room+suffix,output+'light/'+room+suffix)
+    }
+    fs.copyFileSync(folder+room+'.volume',output+'light/'+room+'.volume')
+    if(receivesSun(room))fs.copyFileSync(folder+room+'.fill',output+'light/'+room+'.fill')
+    const pages=illumination(folder,room,height)
+    const bytes=fs.readFileSync(folder+room+'.ao')
+    const through=transmitted(folder,room,bytes.length/3,output)
+    const screens=consoles.has(room)?screenTransfer(folder,room,bytes.length/3):undefined
+    const open=base.some(p=>movable.has(p))?fs.readFileSync(folder+room+'.open'):undefined
+    const exposed=open?fs.readFileSync(folder+room+'.exposed'):undefined
+    const powered=taskLights.has(room)?fs.readFileSync(folder+room+'.powered'):undefined
+    const litOpen=powered&&open?fs.readFileSync(folder+room+'.powered-open'):undefined
+    if(powered&&powered.byteLength!==bytes.byteLength||litOpen&&litOpen.byteLength!==bytes.byteLength)
+      throw Error('Independent light field size mismatch '+room)
+    const primitives=new Set(base)
+    let offset=0,extended=0
+    for(const p of [...base,...micro]){
+      const name=p.getMaterial()!.getName()
+      if(transparent(name))continue
+      const colors=p.getAttribute('COLOR_0')!.getArray()!
+      if(movable.has(p)&&open){
+        if(!selfLit(name)){
+          const values=new Uint8Array(colors.length)
+          values.set(open.subarray(extended,extended+colors.length))
+          p.setAttribute('COLOR_1',doc.createAccessor().setBuffer(doc.getRoot().listBuffers()[0])
+            .setType('VEC3').setArray(values).setNormalized(true))
+        }
+        extended+=colors.length
+      }else if(exposed&&!selfLit(name)){
+        // Only fixed surfaces inside a moving cover have a second
+        // light sample. Alpha indexes the cover within this cabin.
+        const count=colors.length/3
+        let changed:Uint8Array<ArrayBuffer>|undefined
+        for(let i=0;i<count;i++){
+          const src=(offset/3+i)*4,owner=exposed[src+3]
+          if(!owner)continue
+          changed??=new Uint8Array(count*4)
+          changed[4*i+3]=owner
+          for(let k=0;k<3;k++)changed[4*i+k]=exposed[src+k]
+        }
+        if(changed){
+          const output=primitives.has(p)?doc:fine!
+          p.setAttribute('COLOR_1',output.createAccessor().setBuffer(output.getRoot().listBuffers()[0])
+            .setType('VEC4').setArray(changed).setNormalized(true))
+        }
+      }
+      // Retain the surface's true reflectance in COLOR_0. This field
+      // holds the light striking it and can change with the cover pose.
+      if(!selfLit(name)){
+        const target=primitives.has(p)?doc:fine!
+        through?.(target,p,offset/3,colors.length/3)
+        screens?.(target,p,offset/3,colors.length/3)
+        const values=new Uint8Array(bytes.subarray(offset,offset+colors.length))
+        p.setAttribute('_IRRADIANCE',target.createAccessor().setBuffer(target.getRoot().listBuffers()[0])
+          .setType('VEC3').setArray(values).setNormalized(true))
+        if(powered){
+          const atRest=powered.subarray(offset,offset+colors.length)
+          const active=p.getAttribute('COLOR_1')&&litOpen?litOpen.subarray(offset,offset+colors.length):null
+          const put=(name:string,src:Uint8Array)=>p.setAttribute(name,
+            target.createAccessor().setBuffer(target.getRoot().listBuffers()[0])
+              .setType('VEC3').setArray(new Uint8Array(src)).setNormalized(true))
+          if(atRest.some(v=>v>0)||active?.some(v=>v>0)){
+            put('_POWERED',atRest)
+            if(active)put('_POWERED_1',active)
+          }
+        }
+      }
+      pages.apply(primitives.has(p)?doc:fine!,p)
+      offset+=colors.length
+    }
+    pages.check()
+    if(offset!==bytes.length||open&&open.length!==extended)throw Error('Lighting data mismatch '+room)
+  }
+  const model=distantModel(base.filter(p=>(!movable.get(p)?.behind||movable.get(p)?.glazed)&&!movable.get(p)?.travel))
+  distant.emit(model,room,{id:room})
+  if(fine)await save(fine,output+'detail/'+room+'.glb')
+  await save(doc,output+'rooms/'+room+'.glb')
+}
+await save(distant.doc,output+'cabins.glb')

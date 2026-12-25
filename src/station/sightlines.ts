@@ -1,0 +1,133 @@
+import {Matrix4,Vector3,Vector4,type Camera} from 'three'
+import {deckWindows,modules,poiskPorts,transitAt,tunnelOwner,type Room, type RoomId} from './layout'
+
+interface Bounds {left:number;right:number;bottom:number;top:number}
+type WindowRoom='cupola'|'poisk'|'kibo'|'destiny'|'zvezda'|'nauka'
+const full:Bounds={left:-1.02,right:1.02,bottom:-1.02,top:1.02}
+// The two bores in Kibo's outboard bulkhead, in the plane of the end wall.
+const {kibo}=modules
+const ports=[-1,1].map(s=>kibo.world(s*kibo.radius/2,.756,kibo.length/2))
+const decks=(['destiny','zvezda','nauka'] as const).map(id=>{
+  const room=modules[id],deck=deckWindows[id]!,height=deck.height??room.radius
+  return {id,normal:room.up,radius:deck.radius,mouth:room.world(0,-height,deck.offset),
+    glass:room.world(0,-height-deck.depth,deck.offset)}
+})
+const side=new Vector3(),up=new Vector3()
+// A plane clips a convex polygon into at most one extra vertex.
+// Two buffers allow every hatch to reuse the same scratch space.
+const polygon=()=>Array.from({length:10},()=>new Vector4())
+const one=polygon(),two=polygon()
+function clip(src:Vector4[],dst:Vector4[],count:number,ax:number,ay:number,aw:number,offset=0){
+  if(!count)return 0
+  let out=0,a=src[count-1],fa=a.x*ax+a.y*ay+a.w*aw-offset
+  for(let i=0;i<count;i++){
+    const b=src[i],fb=b.x*ax+b.y*ay+b.w*aw-offset
+    if((fa<0)!==(fb<0))dst[out++].lerpVectors(a,b,fa/(fa-fb))
+    if(fb>=0)dst[out++].copy(b)
+    a=b
+    fa=fb
+  }
+  return out
+}
+
+// Successive hatches must overlap on the screen. Clip before dividing
+// by depth so that a door crossing the eye plane cannot accidentally
+// admit the entire corridor when looking sideways at a rack.
+export class Sightlines {
+  private projection=new Matrix4()
+  private through(bounds:Bounds,center:Vector3,normal:Vector3,radius:number){
+    if(Math.abs(normal.y)<.95)up.set(0,1,0)
+    else up.set(0,0,1)
+    side.crossVectors(up,normal).normalize()
+    up.crossVectors(normal,side)
+    const r=radius+.045
+    for(let i=0;i<4;i++){
+      const s=i===1||i===2?r:-r,t=i<2?-r:r
+      one[i].set(center.x+side.x*s+up.x*t,center.y+side.y*s+up.y*t,center.z+side.z*s+up.z*t,1)
+        .applyMatrix4(this.projection)
+    }
+    let n=clip(one,two,4,0,0,1,.0001)
+    n=clip(two,one,n,1,0,.01-bounds.left)
+    n=clip(one,two,n,-1,0,bounds.right+.01)
+    n=clip(two,one,n,0,1,.01-bounds.bottom)
+    n=clip(one,two,n,0,-1,bounds.top+.01)
+    if(!n)return null
+    let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity
+    for(let i=0;i<n;i++){
+      const point=two[i],x=point.x/point.w,y=point.y/point.w
+      left=Math.min(left,x);right=Math.max(right,x)
+      top=Math.max(top,y);bottom=Math.min(bottom,y)
+    }
+    left=Math.max(left-.01,bounds.left)
+    right=Math.min(right+.01,bounds.right)
+    top=Math.min(top+.01,bounds.top)
+    bottom=Math.max(bottom-.01,bounds.bottom)
+    return left<right&&bottom<top?{left,right,bottom,top}:null
+  }
+  readonly visible=new Set<RoomId>()
+  private areas=new Map<RoomId,Bounds>()
+  private aperture?:Bounds & {id:WindowRoom}
+  private walk(room:Room,previous:Room|undefined,area:Bounds){
+    this.visible.add(room.id)
+    this.areas.set(room.id,area)
+    for(const opening of room.openings){
+      const {destination,connection,center,normal}=opening
+      if(destination===previous)continue
+      const a=this.through(area,center,normal,connection.radius)
+      if(!a)continue
+      // Show the near cuff even if the far bulkhead is out of frame.
+      this.visible.add(tunnelOwner(connection).id)
+      const far=connection.from===room?connection.b:connection.a
+      const b=this.through(a,far,normal,connection.radius)
+      if(b)this.walk(destination,room,b)
+    }
+  }
+  update(room:Room,camera:Camera){
+    this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    this.visible.clear()
+    this.areas.clear()
+    const tube=transitAt(camera.position)
+    if(tube){
+      this.walk(tube.from,tube.to,full)
+      this.walk(tube.to,tube.from,full)
+    }else this.walk(room,undefined,full)
+    this.aperture=undefined
+    this.include('cupola',this.areas.get('cupola'))
+    const airlock=this.areas.get('poisk')
+    if(airlock)for(const p of poiskPorts)this.include('poisk',this.through(airlock,p.center,p.normal,.212))
+    const lab=this.areas.get('kibo')
+    if(lab)for(const p of ports)this.include('kibo',this.through(lab,p,kibo.axis,.25))
+    for(const {id,normal,mouth,glass,radius} of decks){
+      const area=this.areas.get(id)
+      if(!area)continue
+      const near=this.through(area,mouth,normal,.44)
+      if(near)this.include(id,this.through(near,glass,normal,radius))
+    }
+    return this.visible
+  }
+  // Keep the existing hull cut priority, but include every visible aperture
+  // in the scissor. Never extend the parent room's bounds in place.
+  private include(id:WindowRoom,b?:Bounds|null){
+    if(!b)return
+    const a=this.aperture
+    if(!a){this.aperture={id,...b};return}
+    a.left=Math.min(a.left,b.left)
+    a.right=Math.max(a.right,b.right)
+    a.bottom=Math.min(a.bottom,b.bottom)
+    a.top=Math.max(a.top,b.top)
+  }
+  get window(){return this.aperture?.id}
+  // WebGLRenderer scales logical pixels by the current (fractional) DPR.
+  // Round outwards and leave a margin for antialiased edges and derivatives.
+  windowRect(width:number,height:number,rect:Vector4){
+    const a=this.aperture
+    if(!a||width<=0||height<=0)return 0
+    const x=Math.max(0,Math.floor((1+a.left)*width*.5)-3)
+    const y=Math.max(0,Math.floor((1+a.bottom)*height*.5)-3)
+    const w=Math.min(width,Math.ceil((1+a.right)*width*.5)+3)-x
+    const h=Math.min(height,Math.ceil((1+a.top)*height*.5)+3)-y
+    if(w<=0||h<=0)return 0
+    rect.set(x,y,w,h)
+    return w*h/(width*height)
+  }
+}

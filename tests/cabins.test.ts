@@ -1,0 +1,1143 @@
+import { readFile } from 'node:fs/promises'
+import { before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import {Box3,Matrix4,Mesh,PerspectiveCamera,Raycaster,Texture,Vector2,Vector3,Quaternion} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import type {Mechanism} from '../src/station/mechanisms'
+import {Interior} from '../src/station/interior'
+import {feed} from '../src/station/lab-feed'
+import {alignViewfinder,verticalAngle} from '../src/station/viewfinder'
+import {windowsOf} from '../src/station/window-layout'
+import {keyPitch,keys as lightKeys} from '../src/station/ssla'
+import {Shutters,shutterIndices} from '../src/station/cupola'
+import {spindles} from '../src/station/shutter-controls'
+import {questOffset} from '../src/station/quest'
+import {cabins, modules, bodyRadius,labPitch,accessible,poiskPorts,poiskHatchZ} from '../src/station/layout'
+import {windowIds,windows} from '../src/station/viewpoints'
+import {hatchX,hatchY} from '../src/station/berths'
+import {Hull} from '../src/flight/collision'
+import {Passage} from '../src/flight/airlock'
+import {cabinTravel} from './astronaut'
+import {cabinAssets} from './cabin-assets'
+import {Pilot} from '../src/flight/pilot'
+import {Orbit} from '../src/orbit'
+import {Observation,PassFinder} from '../src/flight/observation'
+import landmarks from '../src/flight/landmarks.json'
+import type {VideoControl} from '../src/station/video-bank'
+import type {ConsoleLocation} from '../src/station/workstations'
+import type {Controls} from '../src/flight/controls'
+
+const pilot=new Pilot()
+const interior=new Interior(new Texture())
+const controls=(code='')=>({
+  key:(...codes:string[])=>codes.includes(code)?1:0,
+  look:new Vector2(),stick:new Vector2(),zoom:0,sensitivity:1,
+}) as Controls
+const idle=controls()
+const go=controls('KeyW')
+const forward=new Vector3(0,0,-1)
+before(async()=>{
+  const scene=await cabinAssets(new URL('../public/interior/',import.meta.url)).all()
+  interior.install(scene,new Texture())
+  pilot.quarters=interior.quarters
+  for(const room of cabins){
+    const model=new Hull()
+    await interior.indexCabin(room.id,model)
+    pilot.fixtures.set(room.id,model)
+  }
+})
+
+test('SSLA stations have four reachable buttons clear of mounting rails and cables',()=>{
+  const expected={destiny:12,kibo:16,columbus:8,unity:8,harmony:14,tranquility:10,
+    logistics:4,leonardo:8,quest:4} as const
+  const failures:string[]=[]
+  for(const room of cabins){
+    const count=expected[room.id as keyof typeof expected]
+    if(!count)continue
+    const l=interior.lighting
+    const heads=l.inRoom(room.id)
+    assert.equal(heads.length,count,room.id)
+    const hull=pilot.fixtures.get(room.id)!
+    for(const [i,head] of heads.entries()){
+      // A clear click ray alone is insufficient if the observer would
+      // overlap a stowage bag. Find a real float position for every key.
+      const eyes:Vector3[]=[]
+      for(const d of [.42,.651,.84,1.05,1.149]){
+        for(const offset of [0,.138,-.128,.266,-.244]){
+          const eye=head.at.clone().addScaledVector(head.normal,d).addScaledVector(head.right,offset)
+          if(accessible(eye)&&!hull.near(eye,bodyRadius))eyes.push(eye)
+        }
+      }
+      for(const [k,name] of lightKeys.entries()){
+        const reachable=eyes.some(eye=>{
+          const ray=head.at.clone().addScaledVector(head.up,(1.5-k)*keyPitch).sub(eye).normalize()
+          return l.resolve(room.id,eye,ray,hull)===name
+        })
+        if(!reachable)failures.push(room.id+' '+i+' '+name)
+      }
+    }
+  }
+  assert.deepEqual(failures,[])
+})
+
+test('the loaded 3D cabin model has a clear spawn in every room',()=>{
+  assert.equal(interior.cabins.size,cabins.length)
+  for(const room of cabins){
+    pilot.enter(room.id)
+    const models=pilot.fixtures.get(room.id)!
+    assert.ok(models.surfaces.length>2)
+    assert.equal(models.near(pilot.position,bodyRadius),undefined,room.name)
+  }
+})
+
+test('a push toward a real science rack stops short of the glovebox',()=>{
+  const room=modules.destiny
+  pilot.enter(room.id)
+  pilot.position.copy(room.world(0,0,1.5*labPitch))
+  const wall=room.across.clone().negate()
+  const model=pilot.fixtures.get(room.id)!
+  const start=pilot.position.clone()
+  const front=model.raycast(start,wall,room.radius)
+  assert.ok(front)
+  pilot.target.setFromUnitVectors(forward,wall)
+  pilot.attitude.copy(pilot.target)
+  for(let i=0;i<85;i++)pilot.tick(go,1/60)
+  const travelled=start.distanceTo(pilot.position)
+  assert.ok(travelled>.2)
+  assert.ok(travelled<room.radius-bodyRadius-.18)
+  assert.ok(!model.near(pilot.position,bodyRadius-.002))
+  assert.ok(travelled+bodyRadius<=start.distanceTo(front)+.04)
+})
+
+test('the loaded rack and airlock geometry keeps all guided destinations reachable',()=>{
+  const fail:string[]=[]
+  for(const from of cabins)for(const to of cabins){
+    if(from===to)continue
+    pilot.enter(from.id)
+    pilot.glide(to.id)
+    for(let i=0;i<1800&&pilot.traveling;i++){
+      pilot.tick(idle,.0625)
+      assert.ok(accessible(pilot.position))
+    }
+    if(pilot.traveling||pilot.room!==to)fail.push(from.name+' / '+to.name+' in '+pilot.room.name)
+  }
+  assert.deepEqual(fail,[])
+})
+
+test('flying through either face of every hatch keeps both passage ends visible',()=>{
+  const view=new PerspectiveCamera(73,1.59,.02,200)
+  const expected=new Quaternion()
+  for(const room of cabins)for(const door of room.openings){
+    pilot.enter(room.id)
+    pilot.position.copy(door.center).addScaledVector(door.normal,-.515)
+    expected.setFromUnitVectors(forward,door.normal)
+    pilot.attitude.copy(expected)
+    pilot.target.copy(expected)
+    const id=room.name+' to '+door.destination.name
+    for(let i=0;i<(door.connection.length+1.18)*40;i++){
+      pilot.tick(go,1/40)
+      view.position.copy(pilot.position)
+      view.quaternion.copy(pilot.attitude)
+      view.updateMatrixWorld()
+      interior.visibleFrom(pilot.room,view)
+      assert.ok(interior.cabins.get(pilot.room.id)!.visible,id)
+      assert.ok(interior.cabins.get(door.destination.id)!.visible,id)
+    }
+    assert.equal(pilot.room,door.destination,id)
+  }
+})
+
+test('a hatch visible down the aisle can be selected and reached simply by holding forward',()=>{
+  const seen:string[]=[]
+  for(const room of cabins)for(const port of room.openings){
+    pilot.enter(room.id)
+    const look=port.center.clone().sub(pilot.position)
+    const range=look.length()
+    look.normalize()
+    if(pilot.fixtures.get(room.id)!.raycast(pilot.position,look,Math.max(.001,range-.1)))continue
+    const pair=room.id+' to '+port.destination.id
+    seen.push(pair)
+    pilot.attitude.copy(pilot.target.setFromUnitVectors(forward,look))
+    assert.equal(pilot.opening?.destination.id,port.destination.id,pair)
+    const far=port.destination.openings.find(d=>d.connection===port.connection)!
+    for(let i=0;i<(range+port.connection.length+2)*40;i++){
+      pilot.tick(go,1/40)
+      if(pilot.position.clone().sub(far.center).dot(port.normal)>.16)break
+    }
+    assert.equal(pilot.room.id,port.destination.id,pair)
+    assert.ok(port.destination.distance(pilot.position)<0,pair)
+    assert.ok(pilot.forward.angleTo(look)<1e-6,pair)
+  }
+  for(const pair of ['destiny to harmony','kibo to logistics','nauka to prichal','zarya to zvezda']){
+    assert.ok(seen.includes(pair),pair)
+  }
+})
+
+test('off-centre keyboard and touch approaches work in both directions with the real hatch geometry',()=>{
+  let visits=0
+  for(const room of cabins)for(const port of room.openings)for(const sign of [-1,1]){
+    pilot.enter(room.id)
+    const across=room.up.clone().cross(port.normal)
+    if(across.lengthSq()<.1)across.copy(room.across)
+    const shift=across.multiplyScalar(sign)
+    const eye=port.center.clone().addScaledVector(port.normal,-.591).addScaledVector(shift,.246)
+    assert.ok(accessible(eye))
+    assert.ok(!pilot.fixtures.get(room.id)!.near(eye,bodyRadius))
+    pilot.position.copy(eye)
+    const aim=port.center.clone().addScaledVector(shift,-.11).sub(eye).normalize()
+    pilot.attitude.copy(pilot.target.setFromUnitVectors(forward,aim))
+    const input=sign>0?go:controls()
+    if(sign<0)input.stick.set(.036,-.7)
+    const time=port.connection.length+1.63
+    for(let i=0;i<time*40&&port.destination.distance(pilot.position)>-.117;i++){
+      pilot.tick(input,1/30)
+      assert.ok(accessible(pilot.position))
+      assert.equal(pilot.traveling,undefined)
+    }
+    const pair=room.id+' to '+port.destination.id
+    assert.equal(pilot.room.id,port.destination.id,pair)
+    assert.ok(port.destination.distance(pilot.position)<-.06,pair)
+    visits++
+  }
+  assert.equal(visits,4*(cabins.length-1))
+})
+
+test('sightlines cull walls while preserving adjoining corridors and observation ports',()=>{
+  const camera=new PerspectiveCamera(70,1.5,.02,200)
+  for(const room of cabins){
+    pilot.enter(room.id)
+    camera.position.copy(pilot.position)
+    camera.quaternion.copy(pilot.attitude)
+    camera.updateMatrixWorld()
+    const window=interior.visibleFrom(room,camera)
+    if(['cupola','kibo'].includes(room.id))assert.equal(window,room.id)
+    if(room.id==='destiny'){
+      assert.ok(interior.cabins.get('harmony')!.visible)
+      assert.ok(!interior.cabins.get('zvezda')!.visible)
+      assert.ok(!interior.cabins.get('quest')!.visible)
+    }
+  }
+})
+
+test('both Poisk hatches look outside and start a spacewalk on the selected side',()=>{
+  const room=modules.poisk
+  const view=new PerspectiveCamera(73,1.59,.02,200)
+  for(const port of poiskPorts){
+    pilot.enter('poisk')
+    const point=room.world(port.side*.441,0,poiskHatchZ)
+    pilot.position.copy(point)
+    assert.equal(pilot.poiskExit(port.normal),port.side)
+    assert.equal(pilot.poiskExit(room.axis),undefined)
+    view.position.copy(point)
+    view.up.copy(room.up)
+    view.lookAt(port.center)
+    view.updateMatrixWorld()
+    assert.equal(interior.visibleFrom(room,view),'poisk')
+    // The first hard surface down the centre must be the glass at the
+    // back of the viewing tube, beyond the internal pressure cover.
+    const hit=pilot.fixtures.get('poisk')!.raycast(point,port.normal,1)
+    assert.ok(hit&&hit.distanceTo(port.outside)<.05)
+    pilot.exit('poisk',port.side)
+    assert.ok(port.normal.dot(pilot.position.clone().sub(port.outside))>1)
+    assert.equal(pilot.returnRoom,'poisk')
+    assert.ok(pilot.distance<7)
+  }
+})
+
+test('each observation preset is clear of equipment and looks through a real pane',()=>{
+  const camera=new PerspectiveCamera(76,1.6,.021,800)
+  const ray=new Raycaster()
+  for(const id of windowIds){
+    const view=windows[id]
+    pilot.observe(view)
+    const room=pilot.room
+    assert.equal(room.id,view.room,id)
+    assert.ok(accessible(pilot.position),id)
+    const hull=pilot.fixtures.get(room.id)!
+    assert.equal(hull.near(pilot.position,bodyRadius),undefined,id)
+    camera.position.copy(pilot.position)
+    camera.quaternion.copy(pilot.attitude)
+    camera.zoom=pilot.zoom
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    assert.equal(interior.visibleFrom(room,camera),room.id,id)
+    ray.set(pilot.position,pilot.forward)
+    const hit=ray.intersectObject(interior.cabins.get(room.id)!)[0]
+    assert.ok(hit&&hit.object instanceof Mesh&&hit.object.material.transparent,id)
+  }
+})
+
+test('open, enter, close and leave each of the four crew quarters in Harmony',()=>{
+  const q=interior.quarters,room=modules.harmony,hull=pilot.fixtures.get('harmony')!
+  assert.equal(q.doors.length,4)
+  const settle=()=>{
+    for(let i=0;i<600&&(pilot.traveling||q.doors.some(leaf=>leaf.moving));i++){
+      pilot.tick(idle,1/45)
+      assert.ok(accessible(pilot.position))
+      assert.equal(hull.near(pilot.position,bodyRadius-.002),undefined)
+    }
+    assert.ok(!pilot.traveling)
+  }
+  for(const door of q.doors){
+    const {berth}=door
+    const center=berth.world(room)
+    const point=berth.world(room,hatchX,hatchY,.665)
+    const aim=(to=center)=>to.clone().sub(pilot.position).normalize()
+    const action=(to=center)=>q.resolve(pilot.position,aim(to),hull)
+    pilot.enter('harmony')
+    pilot.position.copy(point)
+    if(!door.open){
+      assert.equal(action()?.door,door)
+      assert.equal(action()?.kind,'switch')
+      const panel=hull.raycast(pilot.position,aim(),1)
+      assert.ok(panel&&panel.distanceTo(center)<.1)
+      assert.ok(door.toggle(pilot.position))
+      settle()
+    }
+    assert.equal(action()?.kind,'enter',berth.name)
+    assert.ok(!hull.raycast(pilot.position,aim(),1.12))
+    assert.ok(!door.toggle(center))
+    pilot.useBerth(door,true)
+    settle()
+    assert.equal(pilot.berth,door)
+    assert.ok(berth.local(room,pilot.position).z<-.62)
+    assert.equal(action()?.kind,'leave')
+    assert.equal(action(berth.world(room,hatchX+.36,hatchY,0))?.kind,'switch')
+    for(const side of [-1,1])assert.equal(action(berth.world(room,hatchX+side*.347,hatchY,-.327))?.kind,'switch')
+    assert.ok(door.toggle(pilot.position))
+    settle()
+    assert.equal(action()?.kind,'switch')
+    assert.ok(!door.open)
+    pilot.glide('columbus')
+    settle()
+    assert.ok(door.clear)
+    assert.equal(pilot.room.id,'columbus')
+    pilot.enter('harmony')
+    pilot.position.copy(point)
+    pilot.useBerth(door,true)
+    settle()
+    pilot.useBerth(door,false)
+    settle()
+    assert.equal(pilot.berth,undefined)
+    assert.ok(pilot.position.distanceTo(point)<.04)
+    if(berth.name!=='Port'){
+      assert.ok(door.toggle(pilot.position))
+      settle()
+    }
+  }
+})
+
+
+test('the cabin model leaves all laptop display faces and work lamps unobstructed',()=>{
+  let count=0
+  for(const room of cabins){
+    const hull=pilot.fixtures.get(room.id)!
+    const model=interior.cabins.get(room.id)!.children[0]
+    const screens=model.userData.displays as ConsoleLocation[]
+    const work=(model.userData.work??[]) as ConsoleLocation[]
+    assert.ok(work.length<=1)
+    for(const info of [...screens,...work]){
+      const c=room.world(...info.at)
+      const n=new Vector3(...info.normal).applyQuaternion(room.rotation)
+      const y=new Vector3(...info.up).applyQuaternion(room.rotation)
+      const x=y.clone().cross(n)
+      // Sample rays alone can miss the tip of a support bracket or
+      // a narrow lead. Check the entire readout and 58 mm of clearance.
+      const pose=new Matrix4().makeBasis(x,y,n).setPosition(c)
+      const clear=new Box3(new Vector3(-.47*info.width,-.47*info.height,.00035),
+        new Vector3(.47*info.width,.47*info.height,.058))
+      for(const surface of hull.surfaces){
+        const toModel=surface.inverse.clone().multiply(pose)
+        assert.ok(!surface.tree.intersectsBox(clear,toModel),room.name+' obstruction at '+info.at.join('/'))
+      }
+      const toward=n.clone().negate()
+      for(const u of [-.45,-.25,0,.25,.45])for(const v of [-.44,0,.44]){
+        const pt=c.clone().addScaledVector(x,u*info.width).addScaledVector(y,v*info.height)
+        const eye=pt.clone().addScaledVector(n,.063)
+        assert.equal(hull.raycast(eye,toward,.062,.001),undefined,room.name+' at '+info.at.join('/'))
+      }
+      count++
+    }
+  }
+  assert.ok(count>=20)
+})
+
+test('only a ray through the D-shaped EVA hatch can leave Quest by touch',()=>{
+  pilot.enter('crewlock')
+  const room=modules.crewlock
+  const toward=(x:number,y:number)=>room.world(x,-.631,questOffset-y).sub(pilot.position).normalize()
+  assert.ok(pilot.questExit(pilot.forward))
+  assert.ok(pilot.questExit(toward(.3,.3)))
+  assert.ok(!pilot.questExit(toward(0,-.49)))
+  assert.ok(!pilot.questExit(toward(.421,.392)))
+  assert.ok(!pilot.questExit(room.up))
+  assert.ok(!pilot.questExit(room.axis))
+  pilot.enter('quest')
+  assert.ok(!pilot.questExit(room.up.clone().negate()))
+  pilot.exit('quest')
+  assert.equal(pilot.returnRoom,'crewlock')
+})
+
+
+test('the Quest passage stays clear of the actual pressure leaf, lever and frame',()=>{
+  const lock=pilot.fixtures.get('crewlock')!
+  try{
+    for(const outward of [true,false]){
+      if(outward)pilot.enter('crewlock')
+      else pilot.exit('quest')
+      const route=new Passage(outward,pilot.position,pilot.attitude)
+      const eye=pilot.position.clone(),rotation=pilot.attitude.clone()
+      let crossings=0,inside=!route.outside
+      for(let i=0;i<=320;i++){
+        route.sample(route.duration*i/320)
+        if(route.outside===inside){
+          assert.equal(route.pressure,1)
+          assert.equal(route.cover,1)
+          crossings++
+          inside=!route.outside
+        }
+        interior.isolate(route.pressure,route.cover,route.lever,true)
+        interior.cabins.get('crewlock')!.updateMatrixWorld(true)
+        lock.update()
+        assert.ok(interior.inboard.visible)
+        assert.ok(!lock.near(route.position,bodyRadius),'pressure leaf at '+route.elapsed)
+        assert.ok(route.position.distanceTo(eye)<.087,'smooth position at '+route.elapsed)
+        assert.ok(rotation.angleTo(route.attitude)<.063,'smooth turn at '+route.elapsed)
+        eye.copy(route.position)
+        rotation.copy(route.attitude)
+      }
+      assert.equal(crossings,1)
+      assert.equal(route.outside,outward)
+      assert.equal(route.lever,0)
+      assert.equal(route.pressure,0)
+      assert.equal(route.cover,0)
+      if(!outward){
+        pilot.enter('crewlock')
+        assert.ok(pilot.position.distanceTo(eye)<1e-6)
+        assert.ok(rotation.angleTo(pilot.attitude)<1e-6)
+      }
+    }
+  }finally{
+    interior.isolate(0,0,0,false)
+    interior.cabins.get('crewlock')!.updateMatrixWorld(true)
+    lock.update()
+  }
+  assert.ok(!interior.inboard.visible)
+})
+
+
+test('both TORU screens and their corners are visible from the service module aisle',()=>{
+  const room=modules.zvezda
+  const screens=interior.cabins.get(room.id)!.children[0].userData.displays as ConsoleLocation[]
+  const hull=pilot.fixtures.get(room.id)!
+  for(const channel of [feed.simvol,feed.klest]){
+    const screen=screens.find(d=>d.channel===channel)
+    assert.ok(screen)
+    const n=new Vector3(...screen.normal).applyQuaternion(room.rotation)
+    const up=new Vector3(...screen.up).applyQuaternion(room.rotation)
+    const east=up.clone().cross(n)
+    const center=room.world(...screen.at)
+    const eye=center.clone().addScaledVector(n,.721)
+    assert.ok(accessible(eye))
+    assert.equal(hull.near(eye,bodyRadius),undefined)
+    for(const x of [-.47,0,.47])for(const y of [-.47,0,.47]){
+      const ray=center.clone().addScaledVector(east,x*screen.width).addScaledVector(up,y*screen.height).sub(eye)
+      const distance=ray.length()
+      assert.equal(hull.raycast(eye,ray.normalize(),distance-.003),undefined,'Channel '+channel+' at '+x+' '+y)
+    }
+  }
+})
+
+test('the mounted camera can be reached and its optical axis clears both edges of window 5',()=>{
+  const room=modules.cupola
+  const shell=interior.cabins.get(room.id)!.children[0]
+  const screens=shell.userData.displays as ConsoleLocation[]
+  const screen=screens.find(d=>d.channel===feed.viewfinder)
+  assert.ok(screen)
+  const n=new Vector3(...screen.normal).applyQuaternion(room.rotation)
+  const up=new Vector3(...screen.up).applyQuaternion(room.rotation)
+  const panel=new Mesh()
+  panel.position.copy(room.world(...screen.at))
+  panel.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(up.clone().cross(n),up,n))
+  panel.scale.set(screen.width,screen.height,1)
+  const camera=new PerspectiveCamera(verticalAngle,1.5,.009,187)
+  alignViewfinder(camera,panel)
+  const hull=pilot.fixtures.get(room.id)!
+  const eye=panel.position.clone().addScaledVector(n,.264)
+  assert.equal(hull.near(eye,bodyRadius),undefined)
+  const aim=camera.getWorldDirection(new Vector3())
+  assert.equal(hull.raycast(eye,aim,.258),undefined)
+  const pane=windowsOf(room.id)[4]
+  const start=camera.position.clone().applyMatrix4(room.inverse)
+  const direction=aim.transformDirection(room.inverse)
+  const side=pane.up.clone().cross(pane.outward)
+  for(const depth of [0,pane.depth]){
+    const target=pane.center.clone().addScaledVector(pane.outward,-depth)
+    const d=target.clone().sub(start).dot(pane.outward)/direction.dot(pane.outward)
+    assert.ok(d>.022)
+    const offset=start.clone().addScaledVector(direction,d).sub(target)
+    const v=.5+offset.dot(pane.up)/pane.height
+    const halfWidth=.5*(pane.bottom+(pane.top-pane.bottom)*v)
+    assert.ok(v>.05&&v<.95)
+    assert.ok(Math.abs(side.dot(offset))<halfWidth-.012)
+  }
+})
+
+test('cupola hardware leaves room to lean under the central pane in every direction',()=>{
+  const hull=pilot.fixtures.get('cupola')!
+  for(const r of [0,.125,.215])for(let i=0;i<60;i++){
+    const a=Math.PI*i/30
+    const eye=modules.cupola.world(r*Math.cos(a),r*Math.sin(a),.169)
+    assert.equal(hull.near(eye,bodyRadius),undefined,'direction '+i+' radius '+r)
+  }
+})
+
+test('the seven physical knobs can be operated from the Cupola hatch',()=>{
+  pilot.enter('cupola')
+  const controls=interior.shutterControls,shutters=new Shutters()
+  const hull=pilot.fixtures.get('cupola')!
+  assert.equal(controls.wheels.length,7)
+  for(const angle of [1,.8,.2,0,1]){
+    shutters.all(angle,true)
+    assert.ok(controls.update(shutters))
+    assert.ok(!controls.update(shutters))
+    hull.update()
+    for(const i of shutterIndices){
+      const face=spindles[i].face
+      const wheel=controls.wheels[i]
+      assert.ok(wheel.localToWorld(new Vector3(0,0,.031)).distanceTo(face)<1e-6)
+      const dir=face.clone().sub(pilot.position).normalize()
+      const hit=hull.raycast(pilot.position,dir)
+      assert.ok(hit&&hit.distanceTo(face)<.012,'visible knob '+(i+1))
+      assert.equal(controls.resolve(pilot.position,dir,hull),i)
+    }
+    assert.equal(controls.resolve(pilot.position,pilot.forward,hull),undefined)
+  }
+})
+
+test('tracking clears the Cupola retaining ring and stays behind the actual glazing',()=>{
+  const dome=interior.cabins.get('cupola')!
+  const hull=pilot.fixtures.get('cupola')!
+  const orbit=new Orbit()
+  const search=new PassFinder(orbit)
+  const time=Date.parse('2026-12-24T12:43:00Z')
+  const ray=new Raycaster()
+  for(const target of landmarks.slice(0,10)){
+    for(const pass of search.find(target,time)){
+      const observation=new Observation(pass)
+      for(const t of [pass.from,pass.when,pass.until]){
+        assert.ok(observation.aim(pilot,orbit.frame(t)))
+        assert.equal(hull.near(pilot.position,bodyRadius),undefined,target.name)
+        assert.ok(!hull.obstruction(pilot.position,observation.lens,.038),target.name+' lens clearance')
+        ray.set(observation.lens,pilot.forward)
+        const hit=ray.intersectObject(dome)[0]
+        assert.ok(hit&&hit.object instanceof Mesh&&hit.object.material.transparent,target.name)
+      }
+    }
+  }
+})
+
+for(const [hz,aspect] of [[30,1.644],[23,.475],[16,.545],[40,.482]]){
+  test('third-person hatch clearance at '+hz+' Hz, aspect '+aspect,async()=>{
+    const bytes=await readFile(new URL('../public/models/crew/flight.glb',import.meta.url))
+    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    loader.register(parser=>{
+      parser.json.materials=parser.json.materials.map(({name}:{name:string})=>({name}))
+      return {name:'Untextured'}
+    })
+    const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
+    cabinTravel(scene,pilot,idle,hz,aspect)
+  })
+}
+test('the combustion chamber can be inspected and its cover stops before contact',()=>{
+  const {destiny}=modules
+  const hull=pilot.fixtures.get('destiny')!,actuators=interior.mechanisms
+  const lid=actuators.rooms.get('destiny')!.find(o=>o.motion.name==='CIR chamber')!
+  const eye=destiny.world(0,0,labPitch*.5)
+  const blocked=destiny.world(-.498,-.028,labPitch*.5)
+  const direction=destiny.across.clone().negate()
+  const pick=(eye:Vector3,ray:Vector3)=>actuators.resolve('destiny',eye,ray,hull)
+  const tick=(p:Vector3)=>actuators.update('destiny',1/25,p,hull)
+  const depth=()=>hull.raycast(eye,direction,1.5)!.distanceTo(eye)
+  const shut=depth()
+  assert.equal(pick(eye,direction),lid)
+  assert.equal(lid.label,'Open chamber')
+  assert.equal(pick(eye,destiny.up),undefined)
+  assert.equal(lid.toggle(blocked),false)
+  assert.equal(lid.toggle(eye),true)
+  for(let i=0;i<8;i++)tick(eye)
+  for(let i=0;i<70&&lid.moving;i++){
+    tick(blocked)
+    assert.equal(hull.near(blocked,bodyRadius),undefined)
+  }
+  assert.ok(lid.fraction>0&&lid.fraction<1&&!lid.moving)
+  assert.ok(lid.toggle(eye))
+  for(let i=0;i<70&&lid.moving;i++)tick(eye)
+  assert.equal(lid.fraction,0)
+  assert.ok(lid.toggle(eye))
+  const moving=hull.surfaces.filter(a=>lid.mount.getObjectById(a.mesh.id))
+  const fixed=hull.surfaces.filter(a=>!lid.mount.getObjectById(a.mesh.id))
+  assert.ok(moving.length&&fixed.length)
+  for(let i=0;i<70&&lid.moving;i++){
+    tick(eye)
+    for(const a of moving)for(const b of fixed){
+      if(!a.bounds.intersectsBox(b.bounds))continue
+      const transform=a.inverse.clone().multiply(b.pose)
+      assert.ok(!a.tree.bvhcast(b.tree,transform,{
+        intersectsTriangles:(u,v)=>u.intersectsTriangle(v),
+      }),'door touches frame at '+lid.fraction)
+    }
+  }
+  assert.equal(lid.fraction,1)
+  assert.ok(depth()-shut>.128)
+  assert.equal(pick(eye,direction),undefined)
+  const center=lid.bounds.getCenter(new Vector3()).applyMatrix4(lid.mount.matrixWorld)
+  assert.equal(pick(eye,center.sub(eye).normalize())?.label,'Close chamber')
+  assert.ok(lid.toggle(eye))
+  for(let i=0;i<70&&lid.moving;i++)tick(eye)
+  assert.equal(lid.fraction,0)
+  assert.ok(Math.abs(depth()-shut)<.0001)
+})
+
+
+function advance(part:Mechanism,eye:Vector3,check=true){
+  const {id}=part,mechanisms=interior.mechanisms,hull=pilot.fixtures.get(id)!
+  const owners=new Map<Mesh,Mechanism>()
+  for(const item of [part,...part.followers])item.mount.traverse(o=>{
+    if(o instanceof Mesh)owners.set(o,item)
+  })
+  const active=hull.surfaces.filter(f=>owners.has(f.mesh))
+  const others=hull.surfaces.filter(f=>!owners.has(f.mesh))
+  const xf=new Matrix4()
+  assert.ok(part.toggle(eye),part.motion.name)
+  for(let i=0;i<=Math.ceil(part.motion.seconds/.046)&&part.moving;i++){
+    mechanisms.update(id,.046,eye,hull)
+    if(!check)continue
+    for(const [index,own] of active.entries()){
+      const member=owners.get(own.mesh)!
+      assert.equal(member.fraction,part.fraction)
+      const checkWith=part.followers.length?[...others,...active.slice(0,index)]:others
+      for(const other of checkWith){
+        if(owners.get(other.mesh)===member||!own.bounds.intersectsBox(other.bounds))continue
+        xf.copy(own.inverse).multiply(other.pose)
+        const hit=own.tree.bvhcast(other.tree,xf,{intersectsTriangles:(a,b)=>a.intersectsTriangle(b)})
+        assert.ok(!hit,id+' '+member.motion.name+' hits '+
+          (owners.get(other.mesh)?.motion.name??other.mesh.name)+' at '+part.fraction)
+      }
+    }
+  }
+  assert.equal(part.fraction,Number(part.open))
+}
+
+test('all three MELFI racks have four functioning lids and sixteen independently sliding trays apiece',()=>{
+  for(const id of ['destiny','kibo'] as const){
+    const cabin=modules[id],hull=pilot.fixtures.get(id)!
+    const mechanisms=interior.mechanisms
+    const parts=mechanisms.rooms.get(id)!
+    const lids=parts.filter(p=>p.motion.name.startsWith('MELFI dewar ')&&!p.motion.behind)
+    assert.equal(lids.length,id==='destiny'?4:8)
+    for(const lid of lids){
+      const trays=parts.filter(p=>p.motion.behind===lid.motion.name)
+      assert.equal(trays.length,4)
+      const toward=trays[0].shift.clone().normalize().negate()
+      const aim=toward.clone().applyQuaternion(cabin.rotation)
+      const across=lid.axis.clone().applyQuaternion(cabin.rotation)
+      const up=across.clone().cross(aim)
+      const c=trays[0].origin.clone()
+      const eye=c.addScaledVector(toward,-c.dot(toward)).applyMatrix4(cabin.transform)
+      const near=(d:number)=>eye.clone().addScaledVector(aim,cabin.radius-d)
+      assert.ok(trays.every(t=>!t.mount.visible&&!t.canMove(eye)))
+      assert.equal(mechanisms.resolve(id,eye,aim,hull),lid)
+      assert.equal(lid.label,'Open freezer')
+      assert.ok(!lid.canMove(near(.522)))
+      advance(lid,eye)
+      assert.equal(lid.label,'Close freezer')
+      for(const tray of trays){
+        const slot=tray.motion.name.at(-1)!
+        const origin=eye.clone().addScaledVector(up,'AB'.includes(slot)?.076:-.076)
+          .addScaledVector(across,'BD'.includes(slot)?.075:-.075)
+        assert.ok(tray.mount.visible)
+        assert.equal(mechanisms.resolve(id,origin,aim,hull)?.motion.name,tray.motion.name)
+        assert.equal(tray.label,'Pull tray')
+        assert.ok(!tray.canMove(near(.606)))
+        const stowed=hull.raycast(origin,aim,2)!.distanceTo(origin)
+        advance(tray,origin)
+        assert.equal(lid.blocker,'Stow tray')
+        assert.ok(!lid.toggle(eye))
+        assert.equal(tray.label,'Stow tray')
+        const pulled=hull.raycast(origin,aim,2)!.distanceTo(origin)
+        assert.ok(Math.abs(stowed-pulled-.518)<.001)
+        assert.equal(mechanisms.resolve(id,origin,aim,hull)?.motion.name,tray.motion.name)
+        advance(tray,origin,false)
+      }
+      assert.ok(lid.canMove(eye))
+      const handle=lid.bounds.getCenter(new Vector3()).applyMatrix4(lid.mount.matrixWorld)
+      assert.equal(mechanisms.resolve(id,eye,handle.sub(eye).normalize(),hull),lid)
+      advance(lid,eye,false)
+      assert.ok(trays.every(t=>!t.mount.visible))
+    }
+  }
+})
+
+test('the Polar basket and both SABL trays can be extended together without crossing a door or jumper',()=>{
+  const id='destiny',room=modules.destiny,hull=pilot.fixtures.get(id)!
+  const mechanisms=interior.mechanisms,parts=mechanisms.rooms.get(id)!
+  const ops=['Polar','SABL 1','SABL 2'].map(name=>{
+    const cover=parts.find(item=>item.motion.name===name)!
+    const tray=parts.find(item=>item.motion.behind===name)!
+    const eye=room.world(.045,tray.origin.y,tray.origin.z)
+    const toward=room.across
+    const hit=()=>mechanisms.resolve(id,eye,toward,hull)?.motion.name
+    assert.ok(!tray.accessible&&!tray.canMove(eye))
+    assert.equal(hit(),name)
+    advance(cover,eye)
+    assert.equal(hit(),tray.motion.name)
+    assert.ok(tray.mount.visible)
+    const before=hull.raycast(eye,toward,2)!.distanceTo(eye)
+    advance(tray,eye)
+    const depth=hull.raycast(eye,toward,2)!.distanceTo(eye)
+    assert.ok(Math.abs(before-depth-tray.shift.length())<.001)
+    assert.equal(hit(),tray.motion.name)
+    assert.equal(cover.blocker,tray.label)
+    assert.ok(!cover.canMove(eye))
+    return {cover,tray,eye}
+  })
+  for(const {cover,tray,eye} of ops){
+    advance(tray,eye)
+    assert.ok(cover.canMove(eye))
+    const target=cover.bounds.getCenter(new Vector3()).applyMatrix4(cover.mount.matrixWorld)
+    const picked=mechanisms.resolve(id,eye,target.sub(eye).normalize(),hull)
+    assert.equal(picked?.motion.name,cover.motion.name)
+    advance(cover,eye)
+    assert.ok(!tray.mount.visible)
+  }
+})
+
+for(const id of ['destiny','cupola'] as const)
+test('all three robotics monitors and fourteen routed keys can be reached in '+id,()=>{
+  const room=modules[id]
+  const hull=pilot.fixtures.get(id)!
+  const node=interior.cabins.get(id)!.children[0]
+  const buttons=node.userData.buttons as VideoControl[]
+  const monitors=(node.userData.displays as ConsoleLocation[]).filter(d=>d.monitor!==undefined)
+  assert.deepEqual(monitors.map(m=>m.monitor),[0,1,2])
+  assert.equal(buttons.filter(b=>b.mode==='monitor').length,3)
+  assert.equal(buttons.filter(b=>b.mode==='zoom').length,1)
+  assert.deepEqual(buttons.filter(b=>b.mode==='camera').map(b=>b.key),[0,1,2,3,4,5,6,7,8,9])
+  const eyes=id==='cupola'?[room.world(-.106,-.107,-.116),room.world(-.187,.021,-.137)]:
+    [room.world(.19,.217,-1.5*labPitch+.077),room.world(-.155,.158,-1.5*labPitch-.064)]
+  for(const eye of eyes){
+    assert.ok(!hull.near(eye,bodyRadius))
+    for(const object of [...monitors,...buttons]){
+      const dir=room.world(...object.at).sub(eye)
+      const distance=dir.length()
+      assert.ok(distance<1.46)
+      assert.ok(!hull.raycast(eye,dir.normalize(),distance-.012),object.at.join(' / '))
+    }
+  }
+})
+
+test('the desk, pump cover and tool bin clear their hinges and neighbouring racks',()=>{
+  const id='destiny',room=modules[id],mechanisms=interior.mechanisms
+  for(const name of ['Pump access','LSR toolkit','Work surface']){
+    const lid=mechanisms.rooms.get(id)!.find(item=>item.motion.name===name)!
+    assert.ok(lid,name)
+    const aim=()=>lid.bounds.getCenter(new Vector3()).applyMatrix4(lid.mount.matrixWorld).sub(eye).normalize()
+    const eye=room.world(0,name==='LSR toolkit'?.62:name==='Work surface'?-.15:.08,lid.origin.z)
+    const toward=aim()
+    const pick=(dir:Vector3)=>mechanisms.resolve(id,eye,dir,pilot.fixtures.get(id))
+    assert.equal(pick(toward),lid)
+    advance(lid,eye)
+    assert.notEqual(pick(toward),lid)
+    assert.equal(pick(aim()),lid)
+    advance(lid,eye)
+    assert.equal(pick(toward),lid)
+  }
+})
+
+test('the water rack guides, lower covers and distillation cradle keep clear of the neighbouring fixtures',()=>{
+  const id='tranquility',room=modules[id],mechanisms=interior.mechanisms
+  const parts=mechanisms.rooms.get(id)!
+  const drum=parts.find(part=>part.motion.name==='Distillation drum')!
+  const one=parts.find(part=>part.motion.name==='WRS 1 cover')!
+  const two=parts.find(part=>part.motion.name==='WRS 2 cover')!
+  const eye=room.world(-.245,0,one.origin.z-.311)
+  const hit=(p:Mechanism,dz=0)=>{
+    const center=p.bounds.getCenter(new Vector3()).applyMatrix4(p.mount.matrixWorld)
+    return mechanisms.resolve(id,eye,center.addScaledVector(room.axis,dz).sub(eye).normalize(),pilot.fixtures.get(id))
+  }
+  assert.equal(hit(one,-.295),one)
+  advance(one,eye)
+  assert.equal(hit(one),one)
+  assert.ok(!drum.canMove(eye))
+  eye.copy(room.world(-.15,0,two.origin.z-.217))
+  assert.equal(hit(two),two)
+  advance(two,eye)
+  assert.equal(hit(drum),drum)
+  advance(drum,eye)
+  assert.equal(hit(drum),drum)
+  assert.equal(two.blocker,'Retract drum')
+  assert.equal(two.toggle(eye),false)
+  assert.ok(drum.shift.length()>.22)
+  assert.ok(drum.shift.y>.22)
+  advance(drum,eye)
+  assert.equal(hit(two),two)
+  advance(two,eye)
+  assert.ok(!drum.mount.visible)
+  eye.copy(room.world(-.245,0,one.origin.z-.311))
+  advance(one,eye)
+})
+
+test('lifting each cover relights fixed hardware in that compartment and restores the dark state on close',()=>{
+  const id='tranquility'
+  const room=modules[id],group=interior.cabins.get(id)!
+  const parts=interior.mechanisms.rooms.get(id)!
+  const fixed:Mesh[]=[]
+  group.traverse(o=>{
+    if(!(o instanceof Mesh)||parts.some(p=>p.mount.getObjectById(o.id)))return
+    const color=o.geometry.getAttribute('_irradiance')??o.geometry.getAttribute('color')
+    if(color&&color.normalized&&color.itemSize>=3)fixed.push(o)
+  })
+  const colors=()=>fixed.map(o=>{
+    const a=o.geometry.getAttribute('_irradiance')??o.geometry.getAttribute('color')
+    const values=new Uint8Array(a.count)
+    for(let i=0;i<values.length;i++)values[i]=Math.round(255*a.getY(i))
+    return values
+  })
+  const shut=colors()
+  const seen=new Set<number>()
+  for(const cover of parts.filter(p=>p.motion.name.endsWith('cover'))){
+    const eye=room.world(0,0,cover.origin.z)
+    advance(cover,eye,false)
+    const raised=colors()
+    let count=0
+    for(const [i,array] of raised.entries()){
+      for(let k=0;k<array.length;k++){
+        const gain=array[k]-shut[i][k]
+        assert.ok(gain>=-1)
+        if(gain>2){
+          const key=i*1e7+k
+          assert.ok(!seen.has(key),'a neighbouring cover changed the same vertex')
+          seen.add(key)
+          count++
+        }
+      }
+    }
+    assert.ok(count>100,cover.motion.name+' changed '+count+' fixed vertices')
+    advance(cover,eye,false)
+    assert.deepEqual(colors(),shut)
+  }
+  assert.ok(seen.size>200)
+})
+
+test('Kibo’s aquatic habitat has opposed views, a working lid, a separate bench and a clear display',()=>{
+  const id='kibo',room=modules[id],mechanisms=interior.mechanisms
+  const model=interior.cabins.get(id)!.children[0]
+  const tanks=model.userData.tanks
+  const monitor=(model.userData.displays as ConsoleLocation[]).filter(info=>info.channel===feed.habitat)
+  assert.equal(monitor.length,1)
+  assert.equal(tanks.length,2)
+  const a=new Vector3().fromArray(tanks[0].normal),b=new Vector3().fromArray(tanks[1].normal)
+  assert.ok(a.dot(b)<-.999)
+  const d=new Vector3().fromArray(tanks[0].at).sub(new Vector3().fromArray(tanks[1].at))
+  assert.ok(Math.abs(d.length()-.134)<.0001)
+  assert.ok(d.normalize().dot(a)>.999)
+  const parts=mechanisms.rooms.get(id)!
+  const lid=parts.find(p=>p.motion.name==='Habitat lid')!
+  const bench=parts.find(p=>p.motion.name==='MSPR 1 bench')!
+  const hull=pilot.fixtures.get(id)!
+  const eye=room.world(0,.072,lid.origin.z)
+  const hit=(part:typeof lid)=>{
+    const c=part.bounds.getCenter(new Vector3()).applyMatrix4(part.mount.matrixWorld)
+    assert.equal(mechanisms.resolve(id,eye,c.sub(eye).normalize(),hull)?.motion.name,part.motion.name)
+    advance(part,eye)
+  }
+  hit(lid)
+  hit(bench)
+  const toScreen=room.world(...monitor[0].at).sub(eye.copy(room.world(.205,-.168,lid.origin.z)))
+  assert.ok(!hull.raycast(eye,toScreen.clone().normalize(),toScreen.length()-.002))
+  eye.copy(room.world(0,.072,lid.origin.z))
+  hit(lid)
+  hit(bench)
+})
+
+test('the furnace cartridge travels through its bearing, clears all jumpers and holds the lid open',()=>{
+  const id='kibo',room=modules[id],mechanisms=interior.mechanisms
+  const parts=mechanisms.rooms.get(id)!
+  const lid=parts.find(p=>p.motion.name==='Furnace lid')!
+  const carrier=parts.find(p=>p.motion.name==='ELF cartridge')!
+  const bench=parts.find(p=>p.motion.name==='MSPR 2 bench')!
+  const eye=room.world(-.129,.354,lid.origin.z-.033)
+  const hit=(p:Mechanism)=>{
+    const center=p.bounds.getCenter(new Vector3()).applyMatrix4(p.mount.matrixWorld)
+    return mechanisms.resolve(id,eye,center.sub(eye).normalize(),pilot.fixtures.get(id))?.motion.name
+  }
+  assert.equal(hit(lid),'Furnace lid')
+  assert.equal(carrier.toggle(eye),false)
+  assert.equal(bench.label,'Extend bench')
+  advance(bench,eye)
+  advance(lid,eye)
+  assert.equal(hit(carrier),'ELF cartridge')
+  assert.ok(carrier.mount.visible)
+  advance(carrier,eye)
+  assert.ok(carrier.shift.x>.47)
+  assert.equal(lid.blocker,'Stow cartridge')
+  assert.equal(lid.toggle(eye),false)
+  assert.equal(hit(carrier),'ELF cartridge')
+  advance(carrier,eye)
+  assert.equal(hit(lid),'Furnace lid')
+  advance(lid,eye)
+  advance(bench,eye)
+  assert.ok(!carrier.mount.visible)
+  const displays=interior.cabins.get(id)!.children[0].userData.displays as ConsoleLocation[]
+  assert.equal(displays.filter(p=>p.channel===feed.furnace).length,1)
+})
+
+test('Saibo doors frame six independently reachable trays and the rotor on its cable carrier',()=>{
+  const id='kibo',room=modules.kibo,mechanisms=interior.mechanisms
+  const parts=mechanisms.rooms.get(id)!
+  const stack=parts.find(p=>p.motion.name==='Saibo stack')!
+  const bench=parts.find(p=>p.motion.name==='Clean bench')!
+  const lower=parts.find(p=>p.motion.name==='Saibo centrifuge')!
+  const trays=parts.filter(p=>p.motion.behind===stack.motion.name)
+  assert.equal(trays.length,6)
+  const rotor=parts.find(p=>p.motion.behind===lower.motion.name)!
+  const chain=interior.cabins.get(id)!.getObjectByName('CBEF turntable cable carrier')!
+  assert.ok(chain&&!chain.visible)
+  const eye=room.world(.113,.31,stack.origin.z+.222)
+  const aim=(part:Mechanism)=>{
+    const center=part.bounds.getCenter(new Vector3()).applyMatrix4(part.mount.matrixWorld)
+    // Line up with an individual handle from the central aisle.
+    const from=center.clone().applyMatrix4(room.inverse)
+    const origin=room.world(.113,from.y,from.z)
+    assert.equal(mechanisms.resolve(id,origin,center.sub(origin).normalize(),
+      pilot.fixtures.get(id))?.motion.name,part.motion.name)
+  }
+  assert.ok(!rotor.toggle(eye))
+  aim(bench)
+  advance(bench,eye)
+  aim(stack)
+  advance(stack,eye)
+  aim(lower)
+  advance(lower,eye)
+  assert.ok(chain.visible)
+  for(const item of [...trays,rotor]){
+    assert.ok(item.mount.visible)
+    aim(item)
+    advance(item,eye)
+  }
+  assert.equal(stack.blocker,'Stow tray')
+  assert.equal(lower.blocker,'Stow rotor')
+  assert.ok(!stack.toggle(eye)&&!lower.toggle(eye))
+  for(const item of [rotor,...trays].reverse()){
+    aim(item)
+    advance(item,eye)
+  }
+  advance(bench,eye)
+  advance(stack,eye)
+  advance(lower,eye)
+  assert.equal(bench.fraction,0)
+  assert.ok(!chain.visible&&!rotor.mount.visible)
+  assert.ok(trays.every(tray=>!tray.mount.visible))
+})
+
+test('Ryutai has two reachable doors, a sliding fluid cell and a two-position optical stage',()=>{
+  const id='kibo',room=modules[id],mechanisms=interior.mechanisms
+  const parts=mechanisms.rooms.get(id)!
+  const hull=pilot.fixtures.get(id)!
+  const displays=interior.cabins.get(id)!.children[0].userData.displays as ConsoleLocation[]
+  assert.equal(displays.filter(p=>p.channel===feed.ryutai).length,1)
+  const aim=new Vector3(1,0,0).applyQuaternion(room.rotation)
+  for(const title of ['Ryutai cell','SCOF optics']){
+    const cover=parts.find(p=>p.motion.name===title)!
+    const inner=parts.find(p=>p.motion.behind===title)!
+    const eye=room.world(.083,inner.origin.y-(title==='SCOF optics'?.035:.142),inner.origin.z)
+    const hit=()=>mechanisms.resolve(id,eye,aim,hull)?.motion.name
+    assert.equal(hit(),title)
+    assert.ok(!inner.mount.visible&&!inner.canMove(eye))
+    advance(cover,eye)
+    assert.equal(hit(),inner.motion.name)
+    advance(inner,eye)
+    assert.equal(hit(),inner.motion.name)
+    if(title==='SCOF optics'){
+      assert.equal(cover.blocker,undefined)
+      advance(cover,eye)
+      assert.ok(!inner.mount.visible&&!inner.canMove(eye))
+      advance(cover,eye)
+      assert.equal(inner.fraction,1)
+      assert.equal(hit(),inner.motion.name)
+      assert.ok(inner.toggle(eye))
+      assert.equal(cover.blocker,'Stage moving')
+      assert.ok(inner.toggle(eye))
+    }else{
+      assert.equal(cover.blocker,'Stow cell')
+      assert.ok(!cover.canMove(eye))
+    }
+    advance(inner,eye)
+    advance(cover,eye)
+    assert.equal(hit(),title)
+  }
+})
+
+test('Kobairo transfers its cartridge through the clamp, reverses mid-stroke and updates its lights',()=>{
+  const id='kibo',room=modules[id],mechanisms=interior.mechanisms,hull=pilot.fixtures.get(id)!
+  const parts=mechanisms.rooms.get(id)!
+  const arm=parts.find(p=>p.motion.name==='Kobairo exchange')!
+  const magazine=parts.find(p=>p.motion.name==='Kobairo magazine')!
+  const chamber=parts.find(p=>p.motion.name==='Kobairo chamber')!
+  const bank=arm.followers.find(p=>p.motion.name==='Kobairo sequencer')!
+  assert.equal(arm.followers.length,12)
+  const eye=room.world(-.268,.191,arm.origin.z-.305)
+  const select=(target:Vector3)=>mechanisms.resolve(id,eye,target.sub(eye).normalize(),hull)
+  const aim=(part:Mechanism)=>select(part.bounds.getCenter(new Vector3()).applyMatrix4(part.mount.matrixWorld))
+  const button=arm.followers.find(p=>p.motion.name==='Kobairo key 2')!
+  const lit=()=>{
+    let count=0
+    bank.mount.traverse(o=>{
+      if(!(o instanceof Mesh)||o.material.name!=='lamp')return
+      const c=o.geometry.getAttribute('color')
+      for(let i=0;i<c.count;i++)if(c.getY(i)>.18)count++
+    })
+    return count
+  }
+  const position=()=>arm.mount.position.clone().sub(arm.origin)
+  assert.equal(aim(arm)?.motion.name,magazine.motion.name)
+  assert.equal(aim(button)?.motion.name,arm.motion.name)
+  assert.equal(lit(),0)
+  advance(magazine,eye)
+  const sample=arm.bounds.getCenter(new Vector3()).applyMatrix4(arm.mount.matrixWorld)
+  assert.equal(select(sample)?.motion.name,arm.motion.name)
+  assert.ok(arm.toggle(eye))
+  while(arm.moving&&arm.fraction<.696)mechanisms.update(id,.046,eye,hull)
+  assert.ok(arm.moving)
+  const progress=position()
+  assert.ok(Math.abs(progress.z-.112)<1e-6&&progress.y<-.15&&progress.y>-.42)
+  assert.ok(lit()>0)
+  advance(arm,eye)
+  assert.equal(arm.fraction,0)
+  assert.ok(position().length()<1e-7)
+  assert.equal(lit(),0)
+  advance(arm,eye)
+  assert.ok(position().distanceTo(new Vector3(0,-.59,.112))<1e-6)
+  assert.ok(lit()>0)
+  assert.equal(aim(button)?.motion.name,arm.motion.name)
+  advance(chamber,eye)
+  advance(magazine,eye)
+  advance(arm,eye)
+  assert.equal(lit(),0)
+  advance(chamber,eye)
+  assert.equal(aim(arm)?.motion.name,magazine.motion.name)
+})
+
+
+test('the PH-04 window shows a locked tray, then the open door clears the full crop',()=>{
+  const id='kibo',room=modules[id],mechanisms=interior.mechanisms
+  const hull=pilot.fixtures.get(id)!,parts=mechanisms.rooms.get(id)!
+  const hatch=parts.find(p=>p.motion.name==='APH door')!
+  const tray=parts.find(p=>p.motion.behind===hatch.motion.name)!
+  const displays=interior.cabins.get(id)!.children[0].userData.displays as ConsoleLocation[]
+  assert.equal(displays.filter(p=>p.channel===feed.plant).length,1)
+  const eye=room.world(-.227,tray.origin.y-.019,tray.origin.z)
+  const ray=room.across.clone().negate()
+  const pick=()=>mechanisms.resolve(id,eye,ray,hull)?.motion.name
+  const reach=()=>hull.raycast(eye,ray,1.5)!.distanceTo(eye)
+  assert.ok(tray.motion.glazed&&tray.mount.visible)
+  assert.equal(tray.canMove(eye),false)
+  assert.equal(pick(),hatch.motion.name)
+  assert.equal(tray.blocker,'Open habitat')
+  advance(hatch,eye)
+  assert.equal(pick(),tray.motion.name)
+  const closed=reach()
+  advance(tray,eye)
+  assert.equal(pick(),tray.motion.name)
+  assert.ok(Math.abs(closed-reach()-.27)<.0002)
+  assert.equal(hatch.blocker,'Stow tray')
+  assert.ok(!hatch.toggle(eye))
+  advance(tray,eye)
+  advance(hatch,eye)
+  assert.equal(pick(),hatch.motion.name)
+  assert.equal(tray.mount.visible,true)
+})
+
+test('both MERLIN shelves stay on their own guides and lock their own doors until retracted',()=>{
+  const id='kibo',room=modules[id],mechanisms=interior.mechanisms
+  const hull=pilot.fixtures.get(id)!,parts=mechanisms.rooms.get(id)!
+  const ray=room.across.clone().negate()
+  const lockers=[3,5].map(k=>{
+    const name='MERLIN '+k
+    const hatch=parts.find(p=>p.motion.name===name)!
+    const shelf=parts.find(p=>p.motion.behind===name)!
+    const eye=room.world(-.278,shelf.origin.y,shelf.origin.z)
+    const pick=()=>mechanisms.resolve(id,eye,ray,hull)?.motion.name
+    const reach=()=>hull.raycast(eye,ray,1.5)!.distanceTo(eye)
+    return {name,hatch,shelf,eye,pick,reach}
+  })
+  for(const {name,hatch,shelf,eye,pick,reach} of lockers){
+    assert.equal(pick(),name)
+    assert.equal(shelf.mount.visible,false)
+    assert.equal(shelf.blocker,'Open locker')
+    advance(hatch,eye)
+    assert.equal(pick(),shelf.motion.name)
+    const initial=reach()
+    advance(shelf,eye)
+    assert.equal(pick(),shelf.motion.name)
+    assert.ok(Math.abs(initial-reach()-.233)<.0003)
+    assert.equal(hatch.blocker,'Stow shelf')
+    assert.ok(!hatch.toggle(eye))
+  }
+  for(const {name,hatch,shelf,eye,pick} of lockers){
+    advance(shelf,eye)
+    advance(hatch,eye)
+    assert.equal(pick(),name)
+    assert.equal(shelf.mount.visible,false)
+  }
+})
+
+test('the Unity galley allows both cold lockers and both warmers to open together',()=>{
+  const id='unity',room=modules[id],mechanisms=interior.mechanisms,hull=pilot.fixtures.get(id)!
+  const parts=mechanisms.rooms.get(id)!
+  const doors=['FRIDGE 1','FRIDGE 2','Food warmer 1','Food warmer 2']
+    .map(name=>parts.find(it=>it.motion.name===name)!)
+  for(const part of doors){
+    const eye=room.world(.23,part.origin.y+.129,part.origin.z)
+    const center=part.bounds.getCenter(new Vector3()).applyMatrix4(part.mount.matrixWorld)
+    assert.equal(mechanisms.resolve(id,eye,center.sub(eye).normalize(),hull)?.motion.name,part.motion.name)
+    advance(part,eye)
+    assert.equal(part.label,part.motion.name.startsWith('FRIDGE')?'Close fridge':'Close warmer')
+  }
+  for(const part of doors.reverse()){
+    const eye=room.world(.23,part.origin.y+.109,part.origin.z)
+    const target=part.bounds.getCenter(new Vector3()).applyMatrix4(part.mount.matrixWorld)
+    assert.equal(mechanisms.resolve(id,eye,target.sub(eye).normalize(),hull)?.motion.name,part.motion.name)
+    advance(part,eye)
+    assert.equal(part.fraction,0)
+  }
+})
+
+test('Columbus covers and slides can be reached, opened together and stowed without contacting surrounding equipment',()=>{
+  const id='columbus',room=modules[id],mechanisms=interior.mechanisms,hull=pilot.fixtures.get(id)!
+  const parts=mechanisms.rooms.get(id)!
+  const cases=[
+    ['HRF rotor cover',-.402,.199,-1.579],
+    ['SLAMMD arm',.203,.138,-1.405],
+    ['Biolab hatch',-.508,-.116,.88],
+    ['EDR drawer',.26,.358,1.112],
+  ] as const
+  const items=cases.map(([name,x,y,z])=>{
+    const part=parts.find(p=>p.motion.name===name)
+    assert.ok(part,name)
+    const eye=room.world(x,y,z)
+    assert.ok(accessible(eye)&&!hull.near(eye,bodyRadius),name+' observer position')
+    return {part,eye}
+  })
+  for(const {part,eye} of [...items,...items.toReversed()]){
+    const name=part.motion.name
+    const center=part.bounds.getCenter(new Vector3()).applyMatrix4(part.mount.matrixWorld)
+    const direction=center.sub(eye).normalize()
+    assert.equal(mechanisms.resolve(id,eye,direction,hull)?.motion.name,name,name+' selection')
+    const old=part.fraction
+    advance(part,eye)
+    assert.equal(part.fraction,1-old)
+  }
+})

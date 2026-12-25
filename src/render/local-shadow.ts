@@ -1,0 +1,269 @@
+import {
+  BoxGeometry, CapsuleGeometry, DoubleSide, Group, MathUtils, Matrix4, Mesh, MeshDepthMaterial,
+  MeshStandardMaterial, PerspectiveCamera, Quaternion, ShaderChunk, SphereGeometry, Vector3, type Camera,
+  type DirectionalLight, type Material, type Object3D, type Scene, type SpotLight, type Texture, type WebGLRenderer,
+} from 'three'
+import {comparisonTarget,ShadowPose,ShadowView,toShadow} from './shadow-view'
+import {StationLight,gridOrigin,gridScale} from './station-light'
+import {WorkLights,workSamples} from './work-lights'
+import workLight from './work-light.glsl?raw'
+import fragment from './shadows.glsl?raw'
+import earthLight from './earth-light.glsl?raw'
+
+// Leave the built-in light evaluation and BRDF intact. Ground the bias
+// on the receiver's actual triangle, including double-sided blankets.
+const receivers=ShaderChunk.lights_fragment_begin.replace(
+  /getShadow\( directionalShadowMap\[ i \][^;]*?vDirectionalShadowCoord\[ i \] \)/,
+  'stationVisibility(directionalShadowMap[ i ], vDirectionalShadowCoord[ i ].xyz, directionalLightShadow.shadowMapSize)',
+).replace('getSpotLightInfo( spotLight, geometryPosition, directLight );',`
+  getSpotLightInfo( spotLight, geometryPosition, directLight );
+  // Limit illuminance in the close work area without dimming the far
+  // end of the beam. Keep a soft edge even at fingertip distances.
+  vec3 toLamp=spotLight.position-geometryPosition;
+  float range2=dot(toLamp,toLamp);
+  directLight.color*=range2/(range2+10.);
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    directLight.color*=lampVisibility();
+  #endif
+`)
+const forward=new Vector3(),pivot=new Vector3()
+// An older or unavailable articulated suit falls back to independent
+// gloves. Only that fallback needs a simplified shadow around the eyes.
+function silhouette(mat:Material){
+  const body=new Group()
+  const add=(mesh:Mesh,x:number,y:number,z:number)=>{
+    mesh.position.set(x,y,z)
+    body.add(mesh)
+    return mesh
+  }
+  const helmet=add(new Mesh(new SphereGeometry(.19,32,16),mat),0,-.032,.062)
+  helmet.scale.set(1.02,1.11,1.066)
+  add(new Mesh(new BoxGeometry(.32,.095,.23),mat),0,.123,.105)
+  add(new Mesh(new CapsuleGeometry(.208,.305,6,18),mat),0,-.42,.093).scale.x=1.152
+  add(new Mesh(new BoxGeometry(.3,.188,.183),mat),0,-.32,-.134)
+  add(new Mesh(new BoxGeometry(.51,.704,.28),mat),0,-.41,.357)
+  for(const side of [-1,1]){
+    add(new Mesh(new CapsuleGeometry(.123,.234,5,14),mat),side*.283,-.362,.081).rotation.z=side*.41
+    add(new Mesh(new CapsuleGeometry(.122,.58,6,16),mat),side*.149,-1.08,.086).rotation.z=side*.065
+    add(new Mesh(new CapsuleGeometry(.12,.175,6,16),mat),side*.18,-1.419,-.004).rotation.x=Math.PI*.5
+  }
+  body.visible=false
+  return body
+}
+
+export class LocalShadow {
+  readonly crew=new Group()
+  readonly posture=new Quaternion()
+  readonly earthGain={value:1}
+  readonly bounced=new StationLight()
+  readonly work=new WorkLights()
+  private depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
+  private body=silhouette(this.depth)
+  private station:ShadowView
+  private walker:ShadowView
+  private beam=comparisonTarget()
+  private lampLens:PerspectiveCamera
+  private lampWorld=new Matrix4()
+  private lampEye={value:new Matrix4()}
+  private lampShadow={value:false}
+  private slope={value:new Vector3()}
+  private amount={value:0}
+  private walkerAmount={value:0}
+  private custom:{mesh:Mesh;original:Material|Material[]}[]=[]
+  private prepared=new WeakSet<Material>()
+  private moving:ShadowPose[]=[]
+
+  constructor(private renderer:WebGLRenderer,private scene:Scene,private assembly:Group,
+    private lamp:SpotLight,private limited:boolean,private lighting:Texture) {
+    this.station=new ShadowView(3.28,limited?1024:2048)
+    this.walker=new ShadowView(1.66,limited?768:1536)
+    this.walker.lens.layers.enable(1)
+    this.lampLens=new PerspectiveCamera(MathUtils.radToDeg(lamp.angle)*2,1,.067,26)
+    // Convert a shadow texel into normalized depth for each projection.
+    const sunLens=this.walker.lens,{near,far}=this.lampLens
+    this.slope.value.set((sunLens.right-sunLens.left)/(sunLens.far-sunLens.near),
+      2*Math.tan(lamp.angle),far/(far-near))
+    const targets=[this.station.target,this.walker.target,this.beam]
+    const initialize=()=>{for(const target of targets)renderer.initRenderTarget(target)}
+    initialize()
+    // These depth textures are bound even before their first shadow pass.
+    // Unregister the old framebuffer while its context is lost, then bind
+    // the placeholder at its real size before any shader can sample it.
+    renderer.domElement.addEventListener('webglcontextlost',()=>{
+      for(const target of targets)target.dispose()
+    })
+    renderer.domElement.addEventListener('webglcontextrestored',initialize)
+    this.crew.add(this.body)
+    scene.add(this.crew)
+  }
+  cast(mesh:Mesh,depth:MeshDepthMaterial){
+    depth.allowOverride=false
+    mesh.customDepthMaterial=depth
+    this.custom.push({mesh,original:mesh.material})
+  }
+  // Materials are shared by many wings and sometimes by fixed hardware
+  // as well. Give each rigid section its own transform uniforms while
+  // sharing the shader programs, textures and geometry.
+  follow(joints:Object3D[]){
+    const roots=new Set(joints)
+    for(const joint of joints){
+      const pose=new ShadowPose(joint)
+      const materials=new Map<MeshStandardMaterial,MeshStandardMaterial>()
+      const attach=(o:Object3D)=>{
+        if(o!==joint&&roots.has(o))return
+        if(o instanceof Mesh&&o.receiveShadow&&this.prepared.has(o.material)){
+          const source:MeshStandardMaterial=o.material
+          let copy=materials.get(source)
+          if(!copy){
+            copy=source.clone()
+            const key=source.customProgramCacheKey()+' moving caster'
+            copy.customProgramCacheKey=()=>key
+            copy.onBeforeCompile=(shader,renderer)=>{
+              source.onBeforeCompile(shader,renderer)
+              shader.uniforms.uToCast=pose.toCast
+              shader.uniforms.uLocalFromEye=pose.localFromEye
+              shader.vertexShader='uniform mat4 uToCast;\n'+shader.vertexShader.replace(
+                '#include <shadowmap_vertex>',`
+                  #include <shadowmap_vertex>
+                  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+                    vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*(uToCast*worldPosition);
+                  #endif
+                `)
+            }
+            materials.set(source,copy)
+          }
+          o.material=copy
+        }
+        for(const child of o.children)attach(child)
+      }
+      attach(joint)
+      if(materials.size)this.moving.push(pose)
+    }
+  }
+  track(camera:Camera,casting:boolean){
+    for(const pose of this.moving)pose.view(camera,casting,this.amount.value>0)
+  }
+  receive(m:MeshStandardMaterial,layer:'station'|'suit'='station') {
+    if(this.prepared.has(m))return
+    this.prepared.add(m)
+    const prepare=m.onBeforeCompile
+    const key=m.customProgramCacheKey()
+    m.customProgramCacheKey=()=>key+' exterior shadow '+layer
+    m.onBeforeCompile=(shader,renderer)=>{
+      prepare.call(m,shader,renderer)
+      if(layer==='suit')shader.defines!.EVA_RECEIVER=1
+      shader.defines!.WORK_SAMPLES=workSamples
+      Object.assign(shader.uniforms,{
+        uEarthGain:this.earthGain,uEarthLight:{value:this.lighting},
+        uStationLight:this.bounced.map,uProbeOrigin:{value:gridOrigin},uProbeScale:{value:gridScale},
+        uWorkPower:this.work.power,uWorkDepth:this.work.depth,uWorkOrigin:this.work.origins,uWorkBasis:this.work.bases,
+        uWorkDiscs:this.work.discs,uWorkCenter:this.work.center,uWorkParts:this.work.parts,uWorkCount:this.work.count,
+        uLocalAmount:this.amount,uLocalFromEye:this.station.fromEye,
+        uLocalDepth:{value:this.station.target.depthTexture},
+        uWalkerAmount:this.walkerAmount,uWalkerFromEye:this.walker.fromEye,
+        uSuitSlope:this.slope,
+        uWalkerDepth:{value:this.walker.target.depthTexture},
+        uLampFromEye:this.lampEye,uLampShadow:this.lampShadow,uLampDepth:{value:this.beam.depthTexture},
+      })
+      // Windows and array glass already resolve the full-resolution disc.
+      const mirror=shader.uniforms.uEarthshine||shader.uniforms.uOrbitalDisc
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n'+fragment+earthLight+workLight)
+        .replace('#include <lights_fragment_begin>',receivers+`
+          if(uWorkPower>0.&&workLight(geometryPosition,geometryNormal,directLight)){
+            RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+          }
+        `)
+        .replace('#include <lights_fragment_maps>',`
+          // Replace the generic environment with the actual Earth and
+          // the light reflected from fixed modules at this position.
+          vec3 toEarth=transformDirectionByInverseViewMatrix(geometryNormal,viewMatrix);
+          vec3 pStation=cameraPosition+geometryPosition*mat3(viewMatrix);
+          StationLight sampleLight=nearbyLight(pStation,toEarth);
+          irradiance+=sampleLight.reflected+groundIrradiance(toEarth)*sampleLight.sky;
+          ${mirror?'':`
+            vec3 planetRay=reflect(-geometryViewDir,geometryNormal);
+            planetRay=normalize(mix(planetRay,geometryNormal,material.roughness*material.roughness));
+            radiance+=groundRadiance(transformDirectionByInverseViewMatrix(planetRay,viewMatrix),material.roughness)
+              *sampleLight.sky+sampleLight.reflected*RECIPROCAL_PI;
+          `}
+        `)
+    }
+  }
+  reset(){
+    this.amount.value=this.walkerAmount.value=0
+    this.lampShadow.value=false
+    this.station.reset()
+  }
+  private draw(lens:Camera,target:ShadowView['target']){
+    this.renderer.setRenderTarget(target)
+    this.renderer.clear(false,true,false)
+    this.renderer.render(this.scene,lens)
+  }
+  update(camera:Camera,sun:DirectionalLight,active:boolean,avatar:boolean,riding=false,focus?:Vector3){
+    if(!active){this.reset();return}
+    const {renderer,scene,station,walker,assembly,crew,lamp}=this
+    const center=focus??camera.position
+    forward.copy(sun.position).normalize()
+    this.amount.value=MathUtils.smoothstep(sun.intensity,.018,.107)
+    this.walkerAmount.value=avatar||focus?this.amount.value:0
+    this.lampShadow.value=lamp.intensity>0
+    const refresh=this.amount.value>0&&(sun.shadow.needsUpdate||station.moved(center,forward))
+    if(refresh||this.walkerAmount.value||this.lampShadow.value){
+      const oldTarget=renderer.getRenderTarget(),oldOverride=scene.overrideMaterial
+      const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel()
+      const shadow=renderer.shadowMap.enabled,visible=assembly.visible
+      try{
+        renderer.shadowMap.enabled=false
+        scene.overrideMaterial=this.depth
+        for(const {mesh} of this.custom)mesh.material=mesh.customDepthMaterial!
+        if(refresh){
+          crew.visible=false
+          station.project(center,forward)
+          for(const pose of this.moving)pose.captureLocal(station)
+          this.draw(station.lens,station.target)
+          crew.visible=true
+        }
+        if(this.walkerAmount.value){
+          assembly.visible=false
+          this.body.visible=avatar
+          this.body.children.forEach((part,i)=>part.visible=i<5||!riding)
+          this.body.position.copy(center)
+          this.body.quaternion.copy(this.posture)
+          if(focus)pivot.copy(focus)
+          else pivot.set(0,-.61,.083).applyQuaternion(this.posture).add(center)
+          walker.project(pivot,forward)
+          this.draw(walker.lens,walker.target)
+          assembly.visible=visible
+          this.body.visible=false
+        }
+        if(this.lampShadow.value){
+          const lens=this.lampLens,size=this.limited?512:1024
+          if(this.beam.width!==size)this.beam.setSize(size,size)
+          lens.position.copy(lamp.position)
+          // The sampling grid is mounted on the helmet. Orbiting the
+          // chase camera around a resting pilot must not rotate it.
+          lens.up.copy(lamp.up)
+          lens.lookAt(lamp.target.position)
+          lens.updateMatrixWorld()
+          toShadow(lens,this.lampWorld)
+          this.draw(lens,this.beam)
+        }
+      }finally{
+        renderer.setRenderTarget(oldTarget,face,level)
+        renderer.shadowMap.enabled=shadow
+        this.body.visible=false
+        assembly.visible=visible
+        crew.visible=true
+        for(const {mesh,original} of this.custom)mesh.material=original
+        scene.overrideMaterial=oldOverride
+      }
+    }
+    this.view(camera)
+  }
+  view(camera:Camera){
+    this.station.view(camera)
+    this.walker.view(camera)
+    this.lampEye.value.multiplyMatrices(this.lampWorld,camera.matrixWorld)
+  }
+}
