@@ -180,7 +180,7 @@ function sideBox(b:Build,p:XYZ){
 function kneeBoard(b:Build,x:number,y:number,z:number){
   b.at([x,y,z],()=>{
     b.box([0,0,0],[.173,.233,.006],m.tape,'soft')
-    b.decal([0,0,.00376],.166,.227,listCard(3))
+    b.decal([0,0,.00376],.166,.227,listCard('video'))
     pad(b,[0,.108,.004],.061,.013,m.tape)
     pad(b,[-.071,-.074,.004],.018,.029,m.tape)
   },[-.071,-.023,-.102])

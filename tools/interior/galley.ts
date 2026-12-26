@@ -1,6 +1,8 @@
+import {crewPatch} from './fittings/crew-patches'
+import {clipboard} from './fittings/crew-notes'
 import {nameplate} from './fittings/nameplate'
 import {Build,Random,palette as p,type XYZ} from './mesh'
-import {label,listCard,patch} from './atlas'
+import {label,listCard} from './atlas'
 import {controls} from './fittings/controls'
 import {bag,handle,laptop,vent} from './equipment'
 import {distribution,loom,terminal} from './harness'
@@ -81,7 +83,7 @@ function dining(b:Build,r:Random,w:number,h:number){
   }))
   b.at([-.352,.453,.128],()=>{
     b.box([0,0,0],[.212,.318,.114],0xe8e0d2,'paint',.012)
-    b.decal([0,0,.059],.193,.302,listCard(1))
+    clipboard(b,[0,0,.057],.193,.283,listCard('galley'))
   },[0,.079,-.061])
   b.box([-.35,.111,.131],[.197,.168,.119],p.white,'paint',.012)
   vent(b,-.35,.132,.191,.131,.083,6)
@@ -120,24 +122,18 @@ function appliances(b:Build,r:Random,w:number,h:number){
   distribution(b,r,-.609,h,.169)
 }
 
-function insignia(b:Build,r:Random,x:number,y:number,z:number,i:number,d:number){
-  b.at([x,y,z],()=>{
-    b.box([0,0,0],[d+.006,d+.006,.006],0x162839,'soft',.002)
-    b.decal([0,0,.0034],d,d,patch(i%17))
-  },[0,0,r.range(-.104,.098)])
-}
-
 function forwardRacks(b:Build,r:Random,w:number,h:number,side:number){
   brackets(b,w,h)
   const tier=side>0
   if(tier){
     b.box([0,.164,.116],[w-.193,1.431,.097],p.white,'paint',.021)
-    let id=0
+    let expedition=38
     for(let i=-3;i<=3;i++)for(let j=0;j<7;j++){
       if(Math.abs(i)<=1&&j>=1&&j<=4)continue
       if(Math.abs(i)===3&&j===0)continue
       const y=.771-j*.18
-      insignia(b,r,.145*i,y,.172,id++,r.range(.097,.128))
+      const radius=r.range(.097,.128)*.5
+      crewPatch(b,[.145*i,y,.1645],radius,expedition++,r.range(-.104,.098))
     }
     laptop(b,[-.017,.26,.364],[-.068,-.093,.013],0,1.1)
     b.rod([0,.157,.171],[.024,.171,.371],.027,p.alum)
@@ -198,11 +194,11 @@ export function unityPanel(b:Build,r:Random,w:number,h:number,up:boolean,section
             b.box([x0+sx*a*.376,y+sy*q*.344,.112],[.052,.048,.016],0xa9a697,'soft')
           }
           b.decal([x0,y,.1063],.137,.046,label('N1  O'+(i+1),'#e7e3da','#303838',104,34))
-          if(r.chance(.264))b.decal([x0,y+.123,.113],a*.567,.139,listCard(i%3))
+          if(r.chance(.264))clipboard(b,[x0,y+.123,.1055],a*.526,.139,listCard(i%2?'stowage':'galley'))
         }else{
           b.box([x0,y,.109],[.27,.211,.012],r.chance(.8)?0xbc863a:0xb7bcad,'soft')
           b.at([x0+r.range(-.025,.025),y+r.range(-.012,.015),.117],()=>{
-            b.decal([0,0,0],.103,.142,listCard(i+j))
+            b.decal([0,0,0],.103,.142,listCard((i+j)%2?'stowage':'supplies'))
           },[0,0,r.range(-.119,.072)])
           for(const sx of [-1,1]){
             const x=x0+sx*a*.414

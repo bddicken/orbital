@@ -130,7 +130,7 @@ function ceiling(b:Build,r:Random,room:Room,w:number,n:number){
     }
     b.at([r.range(.095,.313),-.079,.134],()=>{
       b.box([0,0,0],[.251,.308,.011],p.padded,'soft')
-      b.decal([0,0,.006],.224,.297,listCard(6+n%2))
+      b.decal([0,0,.006],.224,.297,listCard(n%2?'lab':'stowage'))
       for(const s of [-1,1])b.box([s*.097,.139,.012],[.056,.022,.006],0xd7c4a1,'soft')
     },[0,.024,-.026])
   }

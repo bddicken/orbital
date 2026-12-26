@@ -1,3 +1,4 @@
+import {clipboard} from './fittings/crew-notes'
 import {nameplate} from './fittings/nameplate'
 import {Matrix4} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
@@ -184,7 +185,7 @@ function storageBay(b:Build,r:Random,w:number,h:number,i:number,side:number){
     b.box([w*.216,.052,.129],[w*.37,.412,.106],0x666856,'metal',.013)
     controls(b,[w*.216,.052,.184],w*.346,.344,2,true)
     coiled(b,r,[-.233,.084,.163],.126,p.black)
-    b.decal([-.189,h*.26,.101],.183,.241,listCard(3))
+    b.decal([-.189,h*.26,.101],.183,.241,listCard('samples'))
   }
 }
 function electrolysis(b:Build,r:Random,w:number,h:number){
@@ -231,7 +232,7 @@ export function labSide(b:Build,r:Random,w:number,h:number,s:number,i:number){
     b.box([0,.006,.162],[inner*.95,h*.859,.113],0xc7bd98,'paint',.026)
     handle(b,inner*.279,.023,.216,.31,0x353934,true)
     b.decal([-.033,.297,.221],.322,.064,label('КАЮТА  /  МЛМ','#d4cdab','#343321'))
-    b.decal([-.18,.053,.226],.148,.211,listCard(0))
+    clipboard(b,[-.18,.053,.2185],.148,.211,listCard('personal'))
     for(const t of [-1,1])vent(b,0,t*h*.33,.219,inner*.411,.139,9)
   }else if(i===6&&s===-1){
     for(const t of [-1,1]){

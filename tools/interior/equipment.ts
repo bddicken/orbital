@@ -1,5 +1,5 @@
-import {Build, Random, type XYZ, type Paint, palette as p, TAU} from './mesh'
-import {label,patch} from './atlas'
+import {Build, type XYZ, type Paint, palette as p, TAU} from './mesh'
+import {label} from './atlas'
 import {keyboard} from './fittings/keys'
 
 export function handle(b:Build,x:number,y:number,z:number,length:number,c:Paint=p.blue,vertical=false,r=.014) {
@@ -79,15 +79,5 @@ export function flag(b:Build,x:number,y:number,z:number,agency:string,w=.13){
       if(agency==='IT')b.box([x+(i-1)*w/3,y,z+.006],[w/3,h,.004],[0x257044,white,red][i])
       else b.box([x,y+(1-i)*h/3,z+.006],[w,h/3,.004],[white,blue,red][i])
     }
-  }
-}
-export function missionWall(b:Build,r:Random,width:number){
-  b.box([0,0,.046],[width,.62,.06],0x354651,'soft',.018)
-  for(let i=0;i<5;i++)for(let j=0;j<5;j++){
-    const x=width*.188*(j-2)
-    b.at([x,(i-2)*.119,.079],()=>{
-      const w=Math.min(.104,width*.16)
-      b.decal([0,0,0],w,w,patch((i*5+j)%17))
-    },[0,0,r.range(-.098,.098)])
   }
 }

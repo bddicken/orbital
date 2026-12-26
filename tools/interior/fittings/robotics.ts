@@ -177,7 +177,7 @@ function cueSheets(b:Build){
   for(const [i,a] of [-.078,.052].entries()){
     b.at([i?.192:-.276,-.363,.528],()=>{
       const h=.223,w=.183
-      const u=listCard(i+3)
+      const u=listCard(i?'lab':'video')
       // Two separate sheets folded over the edge of the control box.
       for(let k=0;k<9;k++){
         const edge=(j:number,s:number):XYZ=>{

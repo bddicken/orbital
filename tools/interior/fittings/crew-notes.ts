@@ -1,22 +1,7 @@
-import {CircleGeometry,Matrix4} from 'three'
-import {Build,type XYZ} from '../mesh'
-import {patch,tile} from '../atlas'
+import {Build,type Rect,type XYZ} from '../mesh'
+import {tile} from '../atlas'
 import {sheet} from './flexible'
 import {metal as m} from './mechanical'
-
-// A round patch has its own bound edge, even when the wall behind it is
-// a different colour. Only the embroidered design uses the print sheet.
-export function crewPatch(b:Build,at:XYZ,r:number,index:number){
-  b.at(at,()=>{
-    const shape=new CircleGeometry(r*.966,32)
-    b.disc([0,0,.002],r,.006,0x242c39,'soft',32)
-    const [x,y,w,h]=patch(index)
-    b.piece(shape,new Matrix4().makeTranslation(0,0,.0058),0xffffff,'print',
-      [x+.041*w,y+.041*h,.918*w,.918*h])
-    b.hoop([0,0,.0048],r*.969,.0026,0x363744,'soft',32)
-    shape.dispose()
-  })
-}
 
 // Illustrative personal timetable and inventory. The clip, sheet edges
 // and curling lower corners cast shadows separately from the printing.
@@ -61,19 +46,23 @@ function notes(inventory:boolean){
 }
 
 export function clippedNotes(b:Build,p:XYZ,w:number,h:number,inventory=false){
+  clipboard(b,p,w,h,notes(inventory),inventory?-.021:.066,inventory?0x768985:0xcaa45c)
+}
+
+export function clipboard(b:Build,p:XYZ,w:number,h:number,ink:Rect,angle=0,clip=0x768985){
   b.at(p,()=>{
     b.box([0,0,.001],[w+.004,h+.005,.004],0xe5e1d9,'paint')
     const curl=(u:number,v:number):XYZ=>[w*(u-.5),h*(v-.5),
       .0039+.0015*u*(1-v)+.012*(1-v)**3*(.27+.73*u**3)]
-    sheet(b,7,8,curl,0xffffff,'print',notes(inventory))
+    sheet(b,7,8,curl,0xffffff,'print',ink)
     const y=h*.5
     b.box([0,y,.002],[w*.35,.025,.009],m.iron,'metal')
     b.rod([-w*.166,y+.006,.008],[w*.166,y+.006,.008],.0058,m.aluminum,'metal',9)
     b.at([0,y,.011],()=>{
-      b.box([0,0,0],[w*.279,.034,.004],inventory?0x768985:0xcaa45c,'metal')
+      b.box([0,0,0],[w*.279,.034,.004],clip,'metal')
       b.box([0,-.016,-.001],[w*.278,.004,.006],m.seal,'rubber')
       for(const s of [-1,1])b.rod([s*w*.104,.006,.002],[s*w*.104,.026,.006],.00134,m.nickel,'metal',6)
       b.rod([-w*.104,.026,.006],[w*.104,.026,.006],.00134,m.nickel,'metal',6)
     },[.19,0,0])
-  },[0,0,inventory?-.021:.066])
+  },[0,0,angle])
 }

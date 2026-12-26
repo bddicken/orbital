@@ -42,7 +42,7 @@ export function aftBulkhead(b:Build,r:Random,w:number,h:number){
     terminal(b,[side*.768,-.804,.014],.019,p.gray)
     b.cable([[side*1.19,-.39,.138],[side*.944,-.545,.159],[side*.833,-.731,.052],[side*.768,-.804,.055]],.006,p.black)
     b.box([side*.925,.898,.039],[.163,.196,.071],p.cream,'paint',.009)
-    b.decal([side*.925,.898,.078],.143,.184,listCard(0))
+    b.decal([side*.925,.898,.078],.143,.184,listCard('stowage'))
   }
   // Stowed hatch leaf and geared opener above the entrance.
   b.box([0,.883,.083],[1.253,.439,.162],0x939599,'metal',.077)
@@ -55,7 +55,7 @@ export function aftBulkhead(b:Build,r:Random,w:number,h:number){
   b.hoop([.396,.897,.231],.046,.006,p.bolt)
   for(const x of [-.421,-.171,.055,.248])b.disc([x,.771,.184],.027,.009,0xd4c483,'soft',12)
   b.decal([0,1.027,.182],.112,.061,label('EXIT','#f7f3ed','#a12c24',112,54))
-  b.decal([-.42,.946,.181],.139,.121,listCard(1))
+  b.decal([-.42,.946,.181],.139,.121,listCard('lab'))
   b.box([0,-.852,.026],[.885,.038,.052],p.gray,'metal')
   handle(b,0,-.856,.053,.69,rail)
   b.decal([0,-.97,.003],.361,.078,label('To FGB','#e8e5d8','#1a1d22',289,62))

@@ -52,7 +52,7 @@ function locker(b:Build,r:Random,w:number,h:number,col:number,face:number){
         if(j===0&&count===4)vent(b,0,0,.129,.486,.181,14)
         else{
           for(const k of [-1,1])b.box([k*.284,0,.136],[.051,.046,.011],0x898b88,'soft')
-          b.decal([.048,-.012,.132],.136,.171,listCard((id+j)%3))
+          b.decal([.048,-.012,.132],.136,.171,listCard((id+j)%2?'lab':'stowage'))
           b.decal([-.264,height*.265,.132],.137,.035,label('STW '+(10*id+j+1),'#e9ecde','#192c30',128,32))
         }
         bolts(b,a*.464,height*.415,.132)

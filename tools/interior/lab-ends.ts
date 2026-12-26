@@ -1,3 +1,4 @@
+import {clipboard} from './fittings/crew-notes'
 import {nameplate} from './fittings/nameplate'
 import {Build,Random,TAU,outline,palette as p} from './mesh'
 import {handle,fan,laptop,vent} from './equipment'
@@ -92,7 +93,7 @@ function workbench(b:Build,r:Random){
   }
   b.at([-.134,-.232,.548],()=>{
     b.box([0,0,0],[.268,.331,.012],p.white,'soft')
-    b.decal([0,0,.007],.253,.314,listCard(7))
+    b.decal([0,0,.007],.253,.314,listCard('lab'))
     b.box([0,.151,.014],[.121,.026,.013],p.bolt,'metal')
   },[-Math.PI/2,.059,.134])
   b.box([-.366,-.205,.341],[.136,.071,.204],p.silver,'metal',.012)
@@ -129,7 +130,7 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
         b.cable([[.261,.494,.157],[.292,.506,.24],[.307,.757,.242],[.039,.877,.246],[-.265,.89,.187],[-.367,.828,.117]],.009,0xe2e0d6)
       }else{
         b.box([0,.457,.117],[.797,.739,.047],p.cream,'paint',.015)
-        b.decal([-.207,.594,.146],.283,.381,listCard(7))
+        clipboard(b,[-.207,.594,.1405],.283,.381,listCard('lab'),-.036)
         controls(b,[.148,.622,.142],.343,.301,4)
         handle(b,.052,.235,.147,.493,0x999994)
       }
@@ -240,7 +241,7 @@ export function kiboEnd(b:Build,r:Random,rad:number){
       b.box([.56,t*.223,1.356],[.127,.062,.078],p.alum,'metal',.007)
       b.rod([.592,t*.223-.05,1.39],[.592,t*.223+.05,1.39],.017,p.gray)
     }
-    b.decal([-.337,-.075,1.352],.164,.212,listCard(7))
+    b.decal([-.337,-.075,1.352],.164,.212,listCard('lab'))
     b.decal([.238,.001,1.351],.206,.033,label('EXPERIMENT   LOCK','#efeee9','#373c3e',165,27))
     b.decal([0,-.341,1.355],.117,.04,label('JEM','#dbddda','#393d3e',70,22))
     b.cable([[.551,-.131,1.371],[.508,-.204,1.399],[.379,-.19,1.428],[.247,-.116,1.411],[.094,-.089,1.427],[.013,-.172,1.441],[-.152,-.226,1.391],[-.201,-.187,1.354]],.004,0x252729,'rubber',29)

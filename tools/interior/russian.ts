@@ -1,3 +1,4 @@
+import {clipboard} from './fittings/crew-notes'
 import {Matrix4,Vector3} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
 import {fan,handle,vent,laptop,bag} from './equipment'
@@ -158,17 +159,17 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
   }
 }
 
-function notes(b:Build,r:Random,at:XYZ,num:number,us=false){
-  for(let j=0;j<num;j++){
-    b.at([at[0]+j*.047,at[1]+j*.026,at[2]+j*.004],()=>{
-      const bend=r.range(.008,.035)
-      const tex=listCard(us?r.pick([6,7]):Math.floor(r.f()*6))
-      for(let i=0;i<5;i++){
-        const point=(s:number,row:number):XYZ=>[s*.099,(.5-row/5)*.282,.003+bend*(row/5)**2+Math.sin(row*1.4)*.003]
-        b.quad(point(-1,i+1),point(1,i+1),point(1,i),point(-1,i),0xffffff,'print',[tex[0],tex[1]+tex[3]*i/5,tex[2],tex[3]/5])
-      }
-      b.box([-.032,.133,.011],[.101,.026,.012],r.pick([p.padded,p.gray,0xcfc8af]),'soft')
-    },[0,r.range(-.043,.043),r.range(-.207,.207)])
+function notes(b:Build,r:Random,[x,y,z]:XYZ,num:number){
+  // Hang each page from its own spring clip. Separate backing boards
+  // keep the lower curls clear of one another and of the locker face.
+  const width=num===1?.183:.138
+  const pages:Parameters<typeof listCard>[0][]=['personal','samples','photo','station']
+  for(let i=0;i<num;i++){
+    const u=x+(i-(num-1)*.5)*(width+.018),v=y+r.range(-.003,.003)
+    const angle=r.range(-.031,.031),height=width*r.range(1.32,1.385)
+    const [page]=pages.splice(Math.floor(r.f()*pages.length),1)
+    const list=listCard(page)
+    clipboard(b,[u,v,z],width,height,list,angle,r.pick([p.gray,ochre,0x58645f]))
   }
 }
 function cupboard(b:Build,r:Random,w:number,h:number,side:number,i:number,paint:number){
@@ -219,12 +220,12 @@ function cargoWall(b:Build,r:Random,w:number,h:number,side:number,i:number){
       b.box([0,.313,.146],[w*.7,.469,.175],0x8c999a,'metal',.017)
       controls(b,[0,.302,.235],w*.641,.417,3,'top')
       laptop(b,[.071,-.011,.343],[.033,-.061,-.074],1,1.053)
-      notes(b,r,[-.165,-.342,.125],2)
+      notes(b,r,[0,-h/3,.0905],2)
     }else if(m%3===0){
       b.box([0,.061,.138],[w*.714,h*.306,.123],0x938e7d,'metal',.016)
       controls(b,[0,.05,.204],w*.702,h*.286,i%6,true)
       coiled(b,r,[-.344,-.289,.174],.108,p.black,4)
-    }else if(i%2===0)notes(b,r,[.014,.118,.094],2)
+    }else if(i%2===0)notes(b,r,[0,.041,.0905],2)
     if(i%2===1){
       bag(b,r,[.017,-h*.334,.113],w*.771,.443,.281,.068)
       coiled(b,r,[.249,.435,.176],.127,p.padded,4)
@@ -265,9 +266,11 @@ function section(b:Build,r:Random,part:Segment){
         else if(design==='hab'||design==='console'){
           serviceWall(b,r,step,flatY,side,i,design==='hab')
           fittings(b,r,side,i,design==='hab',flatY)
-          if(design==='console'&&i===2)notes(b,r,[side<0?.225:-.29,side<0?.518:.59,side<0?.156:.071],2)
-          if(design==='hab'&&i===1&&side>0)notes(b,r,[-.211,.437,.237],2)
-          if(design==='hab'&&i===3)notes(b,r,[.036,-.269,.171],1)
+          if(design==='console'&&i===2)notes(b,r,[side<0?.225:-.237,flatY*.5-.132,.0615],2)
+          if(design==='hab'&&i===3){
+            if(side>0)notes(b,r,[0,.434,.163],2)
+            notes(b,r,[.036,-.269,.163],1)
+          }
         }else cupboard(b,r,step,flatY,side,i,ivory)
       })
     }

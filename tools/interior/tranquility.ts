@@ -1,5 +1,7 @@
+import {crewPatch} from './fittings/crew-patches'
+import {clipboard} from './fittings/crew-notes'
 import {Build,Random,palette as p,TAU,Y,Z,type XYZ} from './mesh'
-import {label,listCard,patch} from './atlas'
+import {label,listCard} from './atlas'
 import {controls} from './fittings/controls'
 import {bag,bolts,fan,handle,laptop,vent} from './equipment'
 import {coiled,distribution,loom,serviceLoop,terminal} from './harness'
@@ -65,7 +67,8 @@ function treadmill(b:Build,r:Random,w:number,h:number){
   b.rod([-.191,-.594,.746],[.191,-.594,.746],.025,0x444546,'rubber')
   b.box([-.33,-.794,.287],[.181,.12,.053],p.cream,'paint',.008)
   controls(b,[-.33,-.794,.316],.17,.11,5)
-  b.decal([.362,.745,.264],.101,.101,patch(7))
+  b.box([.39,.742,.27],[.119,.119,.022],0x6a726c,'soft',.009)
+  crewPatch(b,[.39,.742,.281],.049,63)
   b.box([.081,.798,.269],[.289,.057,.014],p.white)
   b.decal([.081,.798,.278],.282,.049,label('T2   •   TREADMILL','#e6e5df','#192a35',224,40))
   b.cable([[.557,-.699,.178],[.411,-.764,.43],[.273,-.676,.55],[0,-.654,.727]],.008,p.black)
@@ -107,7 +110,7 @@ function hygiene(b:Build,r:Random,w:number,h:number){
   b.box([-.419,.339,.109],[.153,.217,.094],p.white,'paint',.016)
   fan(b,-.414,.364,.165,.051)
   duct(b,[[.436,-.806,.316],[.451,-.237,.257],[.427,.054,.236],[.541,.271,.173]],.023,p.gray,.014)
-  b.decal([.045,.445,.101],.261,.365,listCard(3))
+  clipboard(b,[.045,.445,.0975],.261,.365,listCard('supplies'))
   b.box([.026,.756,.221],[.551,.054,.114],p.white,'paint',.016)
   b.box([.026,.734,.253],[.462,.024,.097],0xf9f2de,'lamp')
   b.light([.013,.484,.526],.452,[.995,.951,.854])
@@ -185,7 +188,7 @@ export function resistance(b:Build,r:Random,w:number,h:number){
     b.rod([s*.54,-.319,.846],[s*.411,-.319,.846],.032,p.gray,'metal',16)
     b.at([s*.521,.154,.457],()=>{
       b.box([0,0,0],[.108,.156,.071],0x175177,'metal',.014)
-      b.decal([0,.008,.037],.088,.119,listCard(2))
+      b.decal([0,.008,.037],.088,.119,listCard('exercise'))
     },[-.15,0,.042])
   }
   b.box([0,.476,.345],[.514,.246,.096],0x143e62,'metal',.02)
@@ -242,7 +245,7 @@ function air(b:Build,r:Random,w:number,h:number,first:boolean){
     coiled(b,r,[-.408,-.006,.276],.099,0xe4dece,4)
     b.at([.28,.248,.229],()=>{
       b.box([0,0,0],[.239,.36,.061],0xe4ddc7,'soft',.011)
-      b.decal([0,0,.034],.222,.335,listCard(1))
+      clipboard(b,[0,0,.0305],.218,.309,listCard('stowage'))
     },[.091,.02,.081])
     bag(b,r,[.073,-.436,.219],.553,.311,.194)
   }else{
@@ -299,4 +302,3 @@ export function nodeThreeSlab(b:Build,r:Random,span:number,length:number,section
     }
   },[0,0,up?-Math.PI/2:Math.PI/2])
 }
-

@@ -1,5 +1,6 @@
 import {quarterCloseouts} from './fittings/quarter-closeouts'
-import {clippedNotes,crewPatch} from './fittings/crew-notes'
+import {crewPatch} from './fittings/crew-patches'
+import {clippedNotes} from './fittings/crew-notes'
 import {paddle,tieRing,utilityWall,ventilationPanel} from './fittings/crew-quarters'
 import {aisleHalf,berths,hatchX,hatchY,leaves,quarterWidth,type Berth} from '../../src/station/berths'
 import {Build,Random,TAU,X,Y,palette as p,type Paint,type XYZ} from './mesh'
@@ -121,7 +122,7 @@ function backWall(b:Build,r:Random,n:number){
     b.box([x,.328+s*.105,-1.107],[.049,.046,.005],0xd6d8ca,'soft')
   }
   clippedNotes(b,[-.051,.314,-1.108],.204,.276)
-  crewPatch(b,[.151,.433,-1.104],.057,n+2)
+  crewPatch(b,[.151,.433,-1.104],.057,n+58)
   b.cable([[-.43,.056,-1.212],[-.243,.04,-1.127],[.012,.025,-1.089],
     [.243,.042,-1.121],[.43,.056,-1.212]],.005,p.black,'rubber',17,7)
   b.face([-.494,0,-.671],X,Y,()=>utilityWall(b,n))

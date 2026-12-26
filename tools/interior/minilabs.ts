@@ -264,7 +264,7 @@ export function rassvet(b:Build,room:Room,r:Random){
       if(s<0){
         b.box([-.34,-.47,.082],[.216,.279,.058],0x777665,'soft',.013)
         b.at([-.34,-.473,.115],()=>{
-          b.decal([0,0,.002],.206,.268,listCard(1))
+          b.decal([0,0,.002],.206,.268,listCard('station'))
           b.box([0,.112,.01],[.083,.046,.016],p.bolt,'metal')
         },[0,.026,-.104])
         coiled(b,r,[.771,.235,.092],.122,p.black,5)

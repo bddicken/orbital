@@ -88,55 +88,58 @@ export function storage(i:number){
     barcode(c,8,87,240,65)
   })
 }
-export function patch(i:number){
-  return tile('patch'+i,128,128,c=>{
-    c.fillStyle='#1d2433';c.fillRect(0,0,128,128)
-    const hue=rand.pick(['#d49434','#548abb','#b44638','#ecead1','#82a68a'])
-    c.lineWidth=6;c.strokeStyle=hue;c.beginPath();c.arc(64,64,56,0,6.29);c.stroke()
-    c.fillStyle='#a9cfe7'
-    for(let j=0;j<26;j++)c.fillRect(rand.range(20,107),rand.range(26,87),1.5,1.5)
-    c.strokeStyle='#e3e6e8';c.lineWidth=2;c.beginPath();c.ellipse(64,67,49,16,i*.23,0,6.29);c.stroke()
-    c.fillStyle=hue;c.beginPath();c.moveTo(31,83);c.lineTo(95,40);c.lineTo(80,65);c.fill()
-    print(c,''+(56+i),38,89,54,66,'#f6f6e9')
-    print(c,'EXPEDITION',30,32,11,76,'#ffffff')
-  })
-}
 export async function saveAtlas(primitives:Primitive[],out='public/interior/'){
   pack(primitives)
   await sharp(atlas.toBuffer('image/png')).webp({quality:94,smartSubsample:true,effort:5}).toFile(out+'equipment.webp')
   await sharp(out+'equipment.webp').resize(2048).webp({quality:93}).toFile(out+'equipment-small.webp')
 }
 
-export function listCard(id:number){
-  return tile('listcard'+id,188,260,c=>{
-    const r=new Random(1239+id)
-    const title=['СХЕМА  СИСТЕМЫ','ЭКИПАЖ • СМ','СВЯЗЬ / СЕАНС','ЭКСПЕРИМЕНТ','ОРБИТА • МКС','ПРИБОРЫ','STOWAGE','FLIGHT NOTES'][id]
-    c.fillStyle=['#f7f2e3','#e9ece7','#e8dfce','#fbf9ee'][id%4]
-    c.fillRect(0,0,188,260)
-    print(c,title,13,21,13,163)
-    c.strokeStyle='#5b6164';c.lineWidth=2;c.beginPath();c.moveTo(12,28);c.lineTo(176,28);c.stroke()
-    const tint=r.pick(['#4c7666','#365775','#6e4b44'])
-    c.strokeStyle='#747774';c.lineWidth=.7
-    for(let i=0;i<16;i++){
-      const y=37+i*13
-      if(i%5===0){
-        c.fillStyle=tint;c.fillRect(13,y,7,6)
-        print(c,(18+i)+'.'+(11+id),24,y+6,8,26,tint)
+// Representative inventory sheets. Only the ink is baked into the tile.
+// Bindings, edges, straps and the curl of a loose page are cabin geometry.
+const lists={
+  stowage:['CREW STOWAGE','Clothing kit','Towel set','Headset','Sleep restraint','Reading light','Log book','Personal kit','Cargo straps','Spare pouches'],
+  galley:['GALLEY STORES','Beverage bags','Meal trays','Cutlery','Condiment kit','Coffee','Tortillas','Fruit','Towels','Storage clips'],
+  lab:['LAB EQUIPMENT','Specimen trays','Camera body','Power lead','Lens case','Glove kit','Labels','Sample bags','Tool pouch','Notebook'],
+  exercise:['EXERCISE KIT','Tethers','Harness','Shoulder pads','Hand straps','Waist belt','Foot restraints','Cable kit','Headset','Log book'],
+  video:['VIDEO EQUIPMENT','Camera head','Monitor','Hand controller','Lens assembly','Video cable','Power supply','Light fixture','Mounting kit','Headset'],
+  supplies:['CREW SUPPLIES','Towels','Wipes','Wash kit','Storage bags','Gloves','Spare filters','Fittings','Fasteners','Clips'],
+  station:['ОБОРУДОВАНИЕ','Планшет','Кабель питания','Наушники','Зажимы','Набор ключей','Разъёмы','Крепления','Фонарь','Бортовой журнал'],
+  photo:['ФОТОТЕХНИКА','Фотоаппарат','Объектив','Фильтры','Карты памяти','Аккумуляторы','Переходник','Штатив','Кронштейн','Футляр'],
+  personal:['ВЕЩИ ЭКИПАЖА','Одежда','Полотенца','Гарнитура','Спальный мешок','Светильник','Блокнот','Ручки','Книги','Фотографии'],
+  samples:['ЛАБОРАТОРИЯ','Контейнеры','Перчатки','Пакеты','Этикетки','Пинцет','Фиксаторы','Камера','Кабели','Журнал'],
+}
+export function listCard(key:keyof typeof lists){
+  const [title,...items]=lists[key],ru=/[А-Я]/.test(title)
+  const n=Object.keys(lists).indexOf(key)
+  return tile('inventory '+key,244,336,c=>{
+    const tint=['#304e64','#466459','#73473e'][n%3]
+    c.fillStyle=['#f9f7ed','#f6f3e5','#f0f1e8'][n%3]
+    c.fillRect(0,0,244,336)
+    c.fillStyle=tint
+    c.fillRect(12,21,220,30)
+    print(c,title,20,42,15,203,'#f9f9f6')
+    print(c,ru?'№      НАИМЕНОВАНИЕ':'NO.     DESCRIPTION',17,69,11,175,tint)
+    c.strokeStyle='#757771'
+    for(const [i,name] of items.entries()){
+      const y=75+i*23
+      c.fillStyle=i===(n+3)%8?'#f0e4a0':i%2?'#e8e8df':'#fcfaf1'
+      c.fillRect(12,y,220,23)
+      c.fillStyle='#9d9f9d';c.fillRect(12,y,220,1)
+      print(c,'0'+(i+1),17,y+16,11,17,tint)
+      c.font='13px Helvetica, sans-serif';c.fillStyle='#212427'
+      c.fillText(name,45,y+16,151)
+      c.strokeRect(209,y+6,11,11)
+      if(i<2+n%6){
+        c.strokeStyle='#294574';c.lineWidth=1.8
+        c.beginPath();c.moveTo(208,y+9);c.lineTo(214,y+16);c.lineTo(224,y+3);c.stroke()
+        c.strokeStyle='#757771';c.lineWidth=1
       }
-      const start=i%5===0?54:24
-      for(let col=start;col<168;){
-        const width=r.range(3,14)
-        c.fillStyle=r.pick(['#4e5459','#656767','#676964'])
-        c.fillRect(col,y+1,Math.min(172-col,width),r.range(2.3,4))
-        col+=width+r.range(1.5,4)
-      }
-      if(i%5===4){c.beginPath();c.moveTo(12,y+9);c.lineTo(175,y+9);c.stroke()}
     }
-    print(c,(id<6?'МКС':'ISS')+'     '+(22+id)+'  /  41',112,255,8,62)
-    c.strokeStyle='#793b2c'
-    for(let j=0;j<3;j++){
-      c.beginPath();c.ellipse(r.range(39,154),43+Math.floor(r.range(0,14))*13,17,6,-.11,0,Math.PI*2);c.stroke()
-    }
+    c.fillStyle=tint;c.fillRect(12,282,220,1)
+    print(c,ru?'ПРИМЕЧАНИЯ':'NOTES',14,298,10,94,tint)
+    c.fillRect(109,298,123,1);c.fillRect(12,310,220,1)
+    print(c,ru?'МКС    /    ВЕДОМОСТЬ':'ISS    /    INVENTORY',14,326,10,168,tint)
+    print(c,String(n+1).padStart(2,'0')+' / 10',195,326,10,37,tint)
   })
 }
 
