@@ -48,7 +48,6 @@ export function pockets(b:Build,w:number,h:number,z:number,seed:number,calm?:[nu
       b.cable(edge,.0017,0xb7ad95,'soft',8,4)
       b.cable(Array.from({length:9},(_,q)=>skin(0,crowd(q/8),.0008)),.0017,0xb7ad95,'soft',8,4)
       b.disc([x-dx*.5,y-dy*.5,z-.001],.0066,.006,m.nickel,'metal',12)
-      for(const s of pair)sheet(b,2,1,(u,v)=>{const q=lay(spread(.5+s*.31+(u-.5)*.17),spread(.13+(v-.5)*.12));return [q[0],q[1],q[2]+.0022]},0xd8d2c1,'canvas')
     })
     if(!quiet&&r.chance(.75)){
       // Pocket and card bend with the cloth they are sewn to.
