@@ -23,12 +23,11 @@ export const felt=0xb3ae9f,tan=0xb89d73,extrusion=0xc3c7c6,sides=[-1,1]
 export function catchPlate(b:Build,x:number,y:number,z:number,angle=0){
   b.at([x,y,z],()=>{
     cover(b,[0,0,.003],.05,.034,.003,m.gun,'metal',.004)
-    b.detail(()=>{
-      b.box([-.004,0,.0034],[.029,.022,.001],m.black,'rubber')
-      b.cable([[-.015,-.007,.004],[.004,-.0085,.007],[.009,0,.008],[.004,.0085,.007],[-.015,.007,.004]],
-        .0018,m.silver,'metal',6,3)
-      for(const s of sides)dot(b,.019,s*.01,.0034,.0034,m.nickel,'metal',7)
-    })
+    dot(b,.019,.01,.0034,.0034,m.nickel,'metal',6)
+    dot(b,.019,-.01,.0034,.0034,m.nickel,'metal',6)
+    b.quad([-.0185,-.011,.0034],[.0105,-.011,.0034],[.0105,.011,.0034],[-.0185,.011,.0034],m.black,'rubber')
+    b.cable([[-.015,-.007,.004],[.004,-.0085,.007],[.009,0,.008],[.004,.0085,.007],[-.015,.007,.004]],
+      .0018,m.silver,'metal',6,3)
   },[0,0,angle])
 }
 export function dataPlate(b:Build,x:number,y:number,z:number,lines:string[],w=.062){
@@ -80,8 +79,8 @@ export function rail(b:Build,x:number,y0:number,y1:number,z=.1,marks:number[]=[]
       b.box([0,y,z-.0205],[.039,.031,.074],0x211f20,'polymer',.005)
       b.box([0,y+s*.004,.041],[.058,.045,.012],0x211f20,'polymer',.003)
       b.detail(()=>{
-        for(const t of sides)head(b,t*.021,y+s*.004,.047,.0044)
-        head(b,0,y,z+.0165,.005)
+        for(const t of sides)dot(b,t*.021,y+s*.004,.0472,.0046,m.nickel,'metal',7)
+        dot(b,0,y,z+.0167,.0055,m.nickel,'metal',7)
       })
     }
     for(const t of marks)b.box([0,length*(t-.5),z],[.0285,.022,.0285],0xe5c53b,'soft')
@@ -178,7 +177,7 @@ export function parcel(b:Build,p:XYZ,w:number,h:number,d:number,tint:Paint,seria
         const k=1/Math.pow(Math.abs(x)**6+Math.abs(y)**6,1/6)
         const fold=.009*Math.sin(5*t+a+z*3)+.011*Math.sin(11*t+c-z*4)+.008*Math.sin(17*t+e+z*6)
         return [x*k*w*.5*scale*(1+fold*scale),y*k*h*.5*scale*(1+fold*scale),
-          d*z*(1+.05*Math.sin(3*t+c)*scale)+(z>.6?(.004*Math.sin(7*t+a)+.0035*Math.sin(13*t+e))*scale*scale:0)]
+          d*z*(1+.04*Math.sin(3*t+c)*scale**3)+(z>.6?(.004*Math.sin(7*t+a)+.0035*Math.sin(13*t+e))*scale*scale:0)]
       }))
     }
     b.loft(rows,tint,'soft')
@@ -186,8 +185,8 @@ export function parcel(b:Build,p:XYZ,w:number,h:number,d:number,tint:Paint,seria
     b.detail(()=>b.cable([...rows[4],rows[4][0]],.0021,tint,'soft',n,4))
     if(note){
       const width=Math.min(.12,w*.55)
-      b.box([0,0,d+.0002],[width+.006,width*.5+.006,.003],m.tape,'soft')
-      inscription(b,[0,0,d+.0022],width,width*.5,note,0xeeeade)
+      b.box([0,0,d+.0025],[width+.006,width*.5+.006,.005],m.tape,'soft')
+      inscription(b,[0,0,d+.0056],width,width*.5,note,0xeeeade)
     }
   },[0,0,angle])
 }

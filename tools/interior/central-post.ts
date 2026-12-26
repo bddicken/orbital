@@ -1,15 +1,14 @@
 import {Build,type Random,palette as p,type XYZ} from './mesh'
 import {laptop} from './equipment'
 import {arm,toru} from './toru'
-import {coiled} from './harness'
 import {label} from './atlas'
 import {telephoto} from './observatory'
 import {timePanel} from './fittings/service-clock'
 import {files} from './fittings/procedures'
 import {toolBoard,pouchCase} from './fittings/tool-board'
 import {catchPlate,crossRail,fabricWall,rail,run,skein,strap,tan,type Pane} from './fittings/service-wall'
-import {extinguisher,gasAnalyser,gauges,hatchPanel,headsetStation,warningPanel} from './fittings/service-post'
-import {cameraCradle,chargers,hardCase,lensHood,photoAccessories,photoCable,stowedLens} from './fittings/service-photo'
+import {dosimeter,extinguisher,gasAnalyser,gauges,hatchPanel,headsetStation,warningPanel} from './fittings/service-post'
+import {cameraCradle,chargers,clampArm,hardCase,lensHood,photoAccessories,photoCable,stowedLens} from './fittings/service-photo'
 import {amateurStation} from './fittings/service-comms'
 import {electronics} from './fittings/service-rack'
 import {feltDesk,purifier,sleeve,ventilator} from './fittings/service-air'
@@ -103,7 +102,7 @@ function radioWall(b:Build,w:number,h:number){
   penPouch(b,[.45,.63,wall],7,-.05)
   run(b,[[.24,.41,.1],[.24,.5,.09],[.245,.68,.084],[.24,.87,.095],[.24,.99,.05]],.0072,0x1d1f21,'АФУ  УКВ')
   run(b,[[.27,.41,.1],[.272,.5,.09],[.274,.68,.084],[.27,.87,.095],[.27,.99,.05]],.0064,0xdedbcf,'АФУ  КВ')
-  penPouch(b,[.02,.62,wall],3,.06)
+  dosimeter(b,[-.012,.62,wall])
   kitCase(b,[-.01,-.655,wall],.8,.41,.185,0xb9a585,['*СВЕТИЛЬНИК','*ПЕРЕНОСНОЙ'],4,.02)
   rail(b,.531,-.86,.87,.135,[.24,.7])
 }
@@ -128,7 +127,7 @@ function photoWall(b:Build,w:number,h:number){
   photoAccessories(b,[-.2,-.385,wall])
   chargers(b,[.35,-.24,wall],1)
   photoCable(b,[.2,-.39,wall])
-  penPouch(b,[.36,.16,wall],9,.03)
+  clampArm(b,[.35,.15,wall],-.9)
   kitCase(b,[-.27,-.7,wall],.5,.34,.17,0x3f4347,['*ОБЪЕКТИВЫ'],9,-.02)
   hardCase(b,[.27,-.705,wall],.42,.31,.15,['*ВИДЕО','КОМПЛЕКТ № 2'],.015)
   rail(b,.531,-.5,.87,.135,[.3,.66])
@@ -142,7 +141,7 @@ function dockingWall(b:Build,r:Random,w:number){
 
 // Tool board with the station clock. Loose tools live in a wrap and
 // the procedure files stand in a rack at reading height.
-function portableGear(b:Build,r:Random,w:number,h:number){
+function portableGear(b:Build,w:number,h:number){
   fabricWall(b,w,h,panes.tools,46)
   b.box([-.01,.328,.099],[1.0,.834,.08],0xc5c6bf,'soft',.012)
   b.fitting('Board binding',[-.01,.328,.139],1,.834,()=>{
@@ -168,7 +167,8 @@ function portableGear(b:Build,r:Random,w:number,h:number){
   telephoto(b,[.122,-.635,.338],[.091,2.21,.061],.281)
   b.box([.132,-.714,.33],[.139,.016,.084],p.black,'metal',.008)
   b.cable([[.18,-.633,.321],[.211,-.733,.258],[.278,-.79,.22],[.319,-.74,.1],[.32,-.74,.062]],.004,p.rubber)
-  coiled(b,r,[.425,.097,.145],.06,p.black,6)
+  skein(b,[.43,.09,.139],.05,.045,.0038,6,0x1b1c1e,77,.3)
+  b.box([.43,.13,.15],[.016,.03,.026],0x24272a,'polymer',.003)
   b.decal([.206,.712,.1405],.249,.036,label('ИНСТРУМЕНТЫ','#e6e2d9','#242223'))
 }
 
@@ -176,5 +176,5 @@ function portableGear(b:Build,r:Random,w:number,h:number){
 // hatch (bay 0) to the step up to the living quarters (bay 3).
 export function centralPost(b:Build,r:Random,w:number,h:number,side:number,i:number){
   if(side<0)[()=>pressureWall(b,w,h),()=>dockingWall(b,r,w),()=>purifierWall(b,w,h),()=>photoWall(b,w,h)][i]()
-  else [()=>warningWall(b,w,h),()=>portableGear(b,r,w,h),()=>radioWall(b,w,h),()=>electronics(b,w,h)][i]()
+  else [()=>warningWall(b,w,h),()=>portableGear(b,w,h),()=>radioWall(b,w,h),()=>electronics(b,w,h)][i]()
 }

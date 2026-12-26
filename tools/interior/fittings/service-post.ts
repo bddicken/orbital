@@ -7,6 +7,7 @@ import {annulus,turned} from './rings'
 import {hole,polygon,stamp} from './punch'
 import {port,selector,toggle} from './ports'
 import {headset} from './headset'
+import {digits} from './digits'
 import {assetTag,sides,strap,tan} from './service-wall'
 
 const plate=0xa9b8be,rim=0x7f8f97,red=0xb7281d,amber=0xe0a52b,steel=0xb9bab5
@@ -299,5 +300,38 @@ export function headsetStation(b:Build,at:XYZ){
     b.rod([0,-.0585,.02],[0,-.0585,.092],.0085,m.gun,'polymer',16)
     b.disc([0,-.0575,.095],.0145,.007,m.gun,'polymer',18)
     headset(b,[0,-.182,.066],[-.12,.05,.05],0x9aa3a4,false)
+  })
+}
+
+// Thermoluminescent dosimeter reader with its row of sensor pens.
+export function dosimeter(b:Build,at:XYZ){
+  const face=0xc9c6ba
+  b.fitting('Dosimeter reader',at,.19,.25,()=>{
+    b.box([0,.04,.035],[.17,.125,.07],0x8d918f,'metal',.007)
+    cover(b,[0,.04,.074],.166,.12,.006,face,'paint',.005)
+    studs(b,[0,.04,.074],.15,.104,false,.0034)
+    b.at([0,.04,.074],()=>{
+      digits(b,[-.028,.02,.0005],.074,.024,'4.186',0x7fd24a)
+      inscription(b,[-.022,.046,.0007],.09,.01,['*ПИЛЛЕ-МКС'],face)
+      b.disc([.052,.012,.004],.017,.009,m.gun,'metal',24)
+      b.disc([.052,.012,.009],.0105,.003,m.black,'rubber',18)
+      b.rod([.052,.012,.008],[.052,.012,.052],.0098,0x3a6a93,'anodized',18)
+      b.disc([.052,.012,.054],.0115,.006,m.nickel,'metal',18)
+      inscription(b,[.052,-.018,.0007],.04,.008,['ДАТЧИК'],face)
+      for(let i=0;i<3;i++){
+        cover(b,[-.056+i*.028,-.03,.006],.022,.014,.006,i?m.bone:0x86aa6c,'polymer',.0015)
+        b.detail(()=>inscription(b,[-.056+i*.028,-.03,.0066],.018,.0085,[['ВКЛ','ВВОД','ТЕСТ'][i]],i?m.bone:0xb6cda4))
+      }
+      inscription(b,[.052,.043,.0007],.03,.008,['мкГр'],face)
+    })
+    b.box([0,-.077,.014],[.17,.044,.028],0x2c2f31,'polymer',.004)
+    for(let i=0;i<5;i++){
+      if(i===3)continue
+      const x=-.064+i*.032
+      b.rod([x,-.105,.031],[x,-.048,.031],.0088,0x3a6a93,'anodized',14)
+      b.rod([x,-.048,.031],[x,-.041,.031],.0104,m.nickel,'metal',14)
+      b.detail(()=>b.box([x,-.082,.0398],[.007,.018,.001],m.tape,'soft'))
+    }
+    b.cable([[-.09,-.078,.034],[0,-.076,.0405],[.09,-.078,.034]],.003,0x1d1f20,'soft',12,6)
   })
 }

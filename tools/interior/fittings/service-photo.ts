@@ -32,8 +32,8 @@ const optics:Record<string,Optic>={
     rubber:[[.052,.032,.0412],[.132,.044,.0437]],trim:[[.093,.0418,0xb8984e]],front:.0425,tag:'70–200',mark:0.19},
   wide:{length:.128,profile:[[.031,0],[.033,.012],[.039,.02],[.04,.06],[.0425,.07],[.045,.128]],
     rubber:[[.044,.02,.0411],[.087,.022,.0445]],trim:[[.066,.0422,0xb8984e]],front:.041,tag:'24–70',mark:0.114},
-  prime:{length:.082,profile:[[.031,0],[.033,.01],[.036,.016],[.0365,.06],[.034,.082]],
-    rubber:[[.038,.026,.0378]],trim:[[.018,.0368,0xc9c9c2]],front:.028,tag:'50 / 1,4',mark:0.0715},
+  prime:{length:.082,profile:[[.031,0],[.033,.01],[.036,.016],[.0365,.073],[.034,.082]],
+    rubber:[[.038,.026,.0378]],trim:[[.018,.0368,0xc9c9c2]],front:.028,tag:'50 / 1,4',mark:0.0665},
   macro:{length:.15,profile:[[.031,0],[.033,.012],[.038,.02],[.0385,.08],[.041,.092],[.041,.15]],
     rubber:[[.055,.044,.0396]],trim:[[.088,.0405,0x9a9c99],[.118,.0414,m.gun]],front:.034,tag:'105 МАКРО',mark:0.135},
 }
@@ -43,7 +43,7 @@ export function optic(b:Build,kind:keyof typeof optics,capped=false){
   const {length:l,profile,rubber,trim,front,foot}=optics[kind]
   turned(b,[0,0,0],[...profile,[front+.0025,l],[front,l-.012],[front*.96,l-.03],[.0001,l-.03]],body,'polymer',30)
   b.disc([0,0,-.004],.0345,.011,ink,'polymer',30)
-  for(const [z,h,r] of rubber)knurl(b,[0,0,z],r,h,Math.round(r*620))
+  for(const [z,h,r] of rubber)knurl(b,[0,0,z],r,h,Math.round(r*520))
   for(const [z,r,tint] of trim)annulus(b,[0,0,z],r+.0012,r-.002,.0026,tint,'metal',26)
   if(capped){
     b.disc([0,0,l-.002],front,.007,ink,'polymer',34)
@@ -74,15 +74,15 @@ export function stowedLens(b:Build,p:XYZ,kind:keyof typeof optics,angle:number,s
       const i=Math.max(1,profile.findIndex(([,v])=>v>=h)),[r0,z0]=profile[i-1],[r1,z1]=profile[i]
       return r0+(r1-r0)*Math.min(1,(h-z0)/Math.max(1e-6,z1-z0))
     }
-    const spots=l>.16?[-.17*l,.3*l]:[.08*l]
+    const spots=l>.16?[-.17*l,.3*l]:[l>.1?.08*l:-.1*l]
     for(const [i,y] of spots.entries()){
       const r=sectionAt(y)+.0042
-      const path:XYZ[]=[[-widest-.034,y,.003]]
+      const path:XYZ[]=[[-widest-.026,y,.003]]
       for(let k=0;k<=8;k++){
         const a=Math.PI*(1.06-k*1.12/8)
         path.push([r*Math.cos(a),y,z+r*Math.sin(a)])
       }
-      path.push([widest+.034,y,.003])
+      path.push([widest+.026,y,.003])
       strap(b,path,l>.3?.025:.02,i%2?0x2c2d2e:tan,false,i===0?.44:0)
     }
     const {mark,tag}=optics[kind],r=sectionAt(mark-l*.5)+.0007,half=.021/r
@@ -247,8 +247,8 @@ export function hardCase(b:Build,at:XYZ,w:number,h:number,d:number,lines:string[
     for(const s of [-1,0,1])for(const t of sides)b.box([s*w*.31,t*(h*.5+.001),d*.5],[.05,.012,d*.82],0x747a76,'polymer',.004)
     b.box([0,0,d*.62],[w+.007,h+.007,.012],0x3a3e3d,'rubber',.003)
     b.box([0,.012,d],[w*.84,h*.64,.014],0x878d89,'polymer',.006)
-    cover(b,[-.0,.03,d+.0082],w*.46,.074,.002,m.tape,'polymer',.004)
-    inscription(b,[0,.03,d+.0088],w*.43,.062,lines,0xe4e1d3)
+    cover(b,[0,-h*.225,d+.0082],w*.4,.05,.002,m.tape,'polymer',.004)
+    inscription(b,[0,-h*.225,d+.0088],w*.37,.042,lines,0xe4e1d3)
     for(const s of sides){
       b.box([s*w*.31,h*.5+.004,d*.62],[.042,.02,.05],0x2a2d2e,'polymer',.004)
       b.box([s*w*.31,h*.5-.004,d+.004],[.034,.03,.012],0x2a2d2e,'polymer',.003)
@@ -258,5 +258,30 @@ export function hardCase(b:Build,at:XYZ,w:number,h:number,d:number,lines:string[
     // Crossed straps hold it to the wall.
     for(const s of sides)strap(b,[[-w*.5-.022,-s*h*.32,.004],[-w*.5-.004,-s*h*.31,d*.7],[-w*.44,-s*h*.27,d+.013],[w*.44,s*h*.27,d+.0135+s*.002],[w*.5+.004,s*h*.31,d*.7],[w*.5+.022,s*h*.32,.004]],.024,0xd3c8ad,false,s>0?.3:0)
     b.detail(()=>{for(const s of sides)for(const t of sides)b.disc([s*w*.44,t*h*.42,d+.0005],.007,.003,0x2a2d2e,'polymer',10)})
+  },[0,0,angle]))
+}
+
+// Friction arm with a super clamp at one end and a camera stud at the
+// other. One knob locks all three joints.
+export function clampArm(b:Build,at:XYZ,angle=0){
+  const black=0x1b1c1e
+  b.fitting('Clamp arm',at,.14,.32,()=>b.at([0,0,.03],()=>{
+    for(const s of sides){
+      b.rod([0,0,0],[s*.022,s*.115,0],.0095,black,'anodized',16)
+      b.disc([s*.022,s*.115,0],.0135,.026,black,'polymer',18)
+    }
+    b.disc([0,0,0],.018,.03,black,'polymer',22)
+    b.disc([0,0,.019],.0155,.014,0x2b2d30,'rubber',12)
+    b.disc([0,0,.0265],.0085,.003,m.nickel,'metal',16)
+    b.rod([.022,.115,0],[.03,.146,0],.006,m.nickel,'metal',12)
+    b.disc([.03,.147,0],.016,.012,black,'polymer',18)
+    b.at([-.024,-.13,0],()=>{
+      b.box([0,-.018,0],[.036,.05,.03],black,'metal',.004)
+      b.box([.014,-.052,0],[.012,.03,.03],black,'metal',.003)
+      b.box([-.018,-.046,0],[.01,.024,.03],black,'metal',.003)
+      b.rod([-.028,-.046,0],[-.05,-.046,0],.005,m.nickel,'metal',12)
+      b.box([-.052,-.046,0],[.008,.044,.012],m.gun,'metal',.003)
+    })
+    strap(b,[[-.05,.045,-.027],[-.02,.045,.004],[.008,.045,.0115],[.034,.045,.004],[.062,.045,-.027]],.018,tan,false)
   },[0,0,angle]))
 }

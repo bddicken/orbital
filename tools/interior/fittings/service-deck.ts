@@ -194,3 +194,23 @@ export function integratedPanel(b:Build,at:XYZ){
     })
   }),[-Math.atan2(.12,.24),0,0])
 }
+
+// Feed-through beside the console, wired to it and to the deck conduit.
+export function junctionBox(b:Build,at:XYZ,side:number){
+  const tint=0x9aa39a
+  b.fitting('Junction box',at,.2,.2,()=>{
+    b.box([0,.02,.03],[.17,.13,.06],0x6f7871,'metal',.006)
+    cover(b,[0,.02,.0655],.176,.136,.007,tint,'paint',.007)
+    studs(b,[0,.02,.0655],.154,.114,false,.0044)
+    inscription(b,[0,.068,.0662],.09,.012,['*КРОСС  К-'+(side>0?2:1)],tint)
+    for(let i=0;i<3;i++){
+      const x=-.05+i*.05
+      port(b,[x,.028,.0655],.0125,i===1?'signal':'plug',i%2?1:-1)
+      b.detail(()=>inscription(b,[x,.0485,.0662],.026,.0085,['Ш'+(i+1)],tint))
+    }
+    const inward=-side
+    b.cable([[inward*.05,.028,.1],[inward*.054,.012,.122],[inward*.085,-.018,.108],[inward*.13,-.03,.08],[inward*.18,-.03,.055]],.0062,0x25272a,'rubber',24,9)
+    b.cable([[side*.05,.028,.1],[side*.054,.005,.124],[side*.062,-.05,.112],[side*.07,-.11,.07],[side*.074,-.16,.03]],.0062,0xdedbcf,'rubber',24,9)
+    b.box([side*.064,-.06,.055],[.022,.014,.11],m.gun,'polymer',.003)
+  })
+}

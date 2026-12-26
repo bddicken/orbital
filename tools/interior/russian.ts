@@ -9,7 +9,7 @@ import {tunnel} from './bulkheads'
 import {adapter,labSide,labDeck} from './nauka'
 import {serviceWall,mealTable,wardrobe,fittings} from './service'
 import {viewingPort} from './observatory'
-import {ceilingPanel,ceilingWing,deckPanel,integratedPanel,lampSurround} from './fittings/service-deck'
+import {ceilingPanel,ceilingWing,deckPanel,integratedPanel,junctionBox,lampSurround} from './fittings/service-deck'
 import {ratchet} from './textiles'
 import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
 
@@ -338,6 +338,7 @@ export function zvezda(b:Build,room:Room,r:Random){
   b.face([0,0,a],Z,Y,()=>{
     flange(b,r,f,h,'ЗАРЯ',true,0x595d39)
     integratedPanel(b,[0,-.9,0])
+    for(const s of [-1,1])junctionBox(b,[s*.635,-.905,.003],s)
   })
   section(b,r,{a,b:split,width:f,height:h,count:4,design:'console',room})
   // The living quarters keep their own sequence of variations, whatever

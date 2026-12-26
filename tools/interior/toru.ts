@@ -91,8 +91,8 @@ function controller(b:Build,s:number){
         }
       },[0,-Math.PI/2,0])
     })
-    b.cable([[s*.05,-.061,.043],[s*.101,-.11,-.014],[s*.121,-.022,-.087],
-      [s*.095,.044,-.103],[s*.043,.043,-.183]],.006,p.padded,'braid',22)
+    b.cable([[s*.05,-.061,.043],[s*.084,-.098,.006],[s*.113,-.084,-.05],[s*.116,-.026,-.097],
+      [s*.092,.022,-.137],[s*.043,.043,-.183]],.006,p.padded,'braid',30,9)
   })
 }
 // Bronze column that carries each armrest: a polished stem, a clamp

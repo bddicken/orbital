@@ -1,3 +1,4 @@
+import {Color} from 'three'
 import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {cover,metal as m} from './mechanical'
 import {inscription} from './markings'
@@ -22,9 +23,9 @@ export function nettedStowage(b:Build,at:XYZ,w:number,h:number,loads:Load[],seri
       let z=.016
       for(const {at:[px,py],size:[pw,ph,d]} of loads){
         // Look a little inside the outline, so the cord bridges the hem.
-        const u=.93*((Math.abs(x-px)/(pw*.5))**6+(Math.abs(y-py)/(ph*.5))**6)**(1/6)
+        const u=.9*((Math.abs(x-px)/(pw*.5))**6+(Math.abs(y-py)/(ph*.5))**6)**(1/6)
         const rise=u<.7?1:u<.96?1-.14*((u-.7)/.26)**2:u<1.25?.86*(1-((u-.96)/.29)**1.5):0
-        z=Math.max(z,d*rise*1.05+.004)
+        z=Math.max(z,d*rise*1.05+.013*rise)
       }
       const edge=Math.min(1,Math.min(w*.5-Math.abs(x),h*.5-Math.abs(y))/.03)
       return .012+(z-.012)*Math.sqrt(Math.max(0,edge))
@@ -134,7 +135,10 @@ export function kitCase(b:Build,at:XYZ,w:number,h:number,d:number,tint:Paint,lin
       strap(b,[[s*w*.3,-h*.5,d*.4],[s*w*.3,-h*.49,d*.93],[s*w*.3,-h*.36,d+.02],[s*w*.3,h*.36,d+.02],[s*w*.3,h*.49,d*.93],[s*w*.3,h*.5,d*.4]],.026,0x4a443b,true,s>0?.62:0)
     }
     b.cable([[-.07,h*.35,d+.012],[-.06,h*.36,d+.045],[0,h*.365,d+.053],[.06,h*.36,d+.045],[.07,h*.35,d+.012]],.009,0x3a362f,'soft',18,9)
-    inscription(b,[0,.02,d+.0225],Math.min(.24,w*.45),lines.length*.021,lines,tint)
+    // Dark cloth carries its stencil on a white patch.
+    const pale=new Color(tint).getHSL({h:0,s:0,l:0}).l>.38,wide=Math.min(.24,w*.45),tall=lines.length*.021
+    if(!pale)b.box([0,.02,d+.0205],[wide+.012,tall+.01,.002],0xd9d5c8,'soft')
+    inscription(b,[0,.02,d+.0225],wide,tall,lines,pale?tint:0xe6e2d5)
     cover(b,[-w*.02,-h*.24,d+.0205],.085,.04,.002,m.tape,'soft',.003)
     inscription(b,[-w*.02,-h*.24,d+.0212],.076,.033,['ИНВ. № 00'+(41230+serial*17),'СМ  '+(420+serial)],0xe4e1d3)
   },[0,0,angle]))
