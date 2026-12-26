@@ -52,9 +52,10 @@ function bundle(title:string){
       const attr=(type:'VEC2'|'VEC3',values:ArrayLike<number>)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(new Float32Array(values))
       if(!materials[finishes.indexOf(key)])throw Error('Unknown finish '+key)
       const p=doc.createPrimitive().setMaterial(materials[finishes.indexOf(key)])
-        .setAttribute('POSITION',attr('VEC3',batch.positions)).setAttribute('NORMAL',attr('VEC3',batch.normals))
+        .setAttribute('POSITION',attr('VEC3',batch.positions))
         .setAttribute('COLOR_0',attr('VEC3',batch.colors))
         .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(new Uint32Array(batch.indices)))
+      if(batch.normals.length)p.setAttribute('NORMAL',attr('VEC3',batch.normals))
       if(key==='print'||key==='laminate'||key==='screen'||key==='braid'||key==='tracer'||key==='leaf'||key==='fruit'||key==='machined'||key==='lamp')p.setAttribute('TEXCOORD_0',attr('VEC2',batch.uv))
       const cloth=key==='soft'?batch.weave():undefined
       if(cloth)p.setAttribute('_SEWN',doc.createAccessor().setBuffer(buffer)
@@ -234,6 +235,7 @@ for(const [room,{base,hasDetail,doc}] of prepared){
   const fine=hasDetail?await io.read(folder+'bays/'+room+'.glb'):undefined
   const micro=fine?.getRoot().listMeshes().flatMap(mesh=>mesh.listPrimitives())??[]
   mapLabels(micro)
+  let pages:ReturnType<typeof illumination>|undefined
   if(!fast){
     const height=await copyIllumination(folder,output+'light/',room,portables.has(room))
     if(signals.has(room))for(const suffix of ['.signals.webp','.signals-small.webp']){
@@ -241,7 +243,7 @@ for(const [room,{base,hasDetail,doc}] of prepared){
     }
     fs.copyFileSync(folder+room+'.volume',output+'light/'+room+'.volume')
     if(receivesSun(room))fs.copyFileSync(folder+room+'.fill',output+'light/'+room+'.fill')
-    const pages=illumination(folder,room,height)
+    pages=illumination(folder,room,height)
     const bytes=fs.readFileSync(folder+room+'.ao')
     const through=transmitted(folder,room,bytes.length/3,output)
     const screens=consoles.has(room)?screenTransfer(folder,room,bytes.length/3):undefined
@@ -304,14 +306,19 @@ for(const [room,{base,hasDetail,doc}] of prepared){
           }
         }
       }
-      pages.apply(primitives.has(p)?doc:fine!,p)
       offset+=colors.length
     }
-    pages.check()
     if(offset!==bytes.length||open&&open.length!==extended)throw Error('Lighting data mismatch '+room)
   }
-  const model=distantModel(base.filter(p=>(!movable.get(p)?.behind||movable.get(p)?.glazed)&&!movable.get(p)?.travel))
-  distant.emit(model,room,{id:room})
+  // Split the vertices for lightmap charts only after reducing the
+  // through-hatch view. Those chart seams are not physical edges.
+  const visible=base.filter(p=>(!movable.get(p)?.behind||movable.get(p)?.glazed)&&!movable.get(p)?.travel)
+  distant.emit(distantModel(visible,modules[room]),room,{id:room})
+  if(pages){
+    for(const p of base)if(!transparent(p.getMaterial()!.getName()))pages.apply(doc,p)
+    for(const p of micro)if(!transparent(p.getMaterial()!.getName()))pages.apply(fine!,p)
+    pages.check()
+  }
   if(fine)await save(fine,output+'detail/'+room+'.glb')
   await save(doc,output+'rooms/'+room+'.glb')
 }

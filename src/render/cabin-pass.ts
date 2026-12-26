@@ -14,6 +14,9 @@ export class CabinPass {
   private lamp:ShaderMaterial
   private sky={value:Array.from({length:7},()=>new Vector3())}
   constructor(atlas:Texture,private lighting:CabinLighting){
+    // The distant mesh already stores lit colour. With no irradiance
+    // buffer its default gives unit flux before the live cabin tint.
+    const neutral=Math.sqrt((1-.024)/7.43)
     const material=(print:boolean,gain:number)=>{
       const m=new ShaderMaterial({
         name:'CabinPass',side:DoubleSide,
@@ -55,13 +58,16 @@ export class CabinPass {
           }
         `,
       })
-      Object.assign(m.defaultAttributeValues,{_irradiance:[.33,.33,.33],_powered:[0,0,0],_sky:[0,0,0,0],_sky_1:[0,0,0]})
+      Object.assign(m.defaultAttributeValues,{_irradiance:[neutral,neutral,neutral],_powered:[0,0,0],_sky:[0,0,0,0],_sky_1:[0,0,0]})
       return m
     }
     this.plain=material(false,0)
     this.marked=material(true,0)
     this.panel=material(true,1.09)
     this.lamp=material(false,2.3)
+  }
+  distant(key:string){
+    return key==='print'?this.marked:this.plain
   }
   sample(){
     // The scene compiler also visits hidden meshes. Match the real

@@ -229,8 +229,8 @@ export class Interior {
       group.add(node)
       group.traverse(o=>{
         if(!(o instanceof Mesh))return
-        o.material=this.finish(o.material.name)
-        o.receiveShadow=!this.limited
+        const key=o.material.name
+        o.material=key==='lamp'?this.finish(key):this.pass.distant(key)
       })
       this.distance.set(id,group)
       this.scene.add(group)
