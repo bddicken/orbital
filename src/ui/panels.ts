@@ -1,12 +1,14 @@
 import {icon,tool,keys,type Glyph} from './icons'
 import type {Simulation} from '../simulation'
 
-export function head(title:string){
+export function head(title:string,note=''){
   return `<div class="panel-header"><div class="panel-name">
     <button data-action="back" class="tool" title="Back" aria-label="Back" hidden>${icon('ChevronLeft',20)}</button>
-    <h2 id="panel-title">${title}</h2></div>${tool('close','X','Close (Esc)')}</div>`
+    <h2 id="panel-title">${title}</h2>${note}</div>${tool('close','X','Close (Esc)')}</div>`
 }
 
+export const section=(label:string,glyph:Glyph,body:string,open=false)=>
+  `<details${open?' open':''}><summary>${icon(glyph,18)}${label}${icon('ChevronDown',16)}</summary><div>${body}</div></details>`
 const toggle=(name:string,caption:string,checked:boolean)=>
   `<label class="setting switch"><span>${caption}</span><input type="checkbox" role="switch" data-pref="${name}" ${checked?'checked':''}><i aria-hidden="true"></i></label>`
 const range=(name:string,caption:string,value:number,min:number,max:number)=>
@@ -44,38 +46,34 @@ export function menu(sim:Simulation){
 }
 
 const binding=(name:string,button:string)=>`<div class="binding"><span>${name}</span><span>${keys(button)}</span></div>`
-export function help(sim:Simulation){
+export function help(){
   const touch=matchMedia('(pointer:coarse)').matches
   const point=touch?'Tap':'Click'
-  const orbit=`Drag to orbit and ${touch?'pinch':'scroll'} to zoom.${touch?' Move two fingers to pan.':''} ${point} any part of the station to look closer. From there you can start a spacewalk or go inside a module.`
-  const base=touch?'Use the stick to float and push past its edge to go faster. Drag anywhere else to turn, and twist two fingers to roll. The arrows rise and descend, and the button between them levels you out.':'Float with W A S D. Drag to turn. Press Space to rise, C to descend and X to brake.'
-  const camera=touch?'Use the camera button to switch to third person. Drag two fingers to look around your astronaut and pinch to zoom.':
-    'Press 4 for third person. Right-drag or hold Alt and drag to look around your astronaut. Scroll to zoom.'
-  const task=sim.mode==='inside'?point+' an open hatch to float through. You can also fly through under your own control.':point+' a nearby handrail to hold on, and again to push off.'
+  const orbit=`Drag to orbit. ${touch?'Pinch':'Scroll'} to zoom. ${point} a part to look closer.`
+  const base=touch?'Use the stick to float. Push past its edge to go faster. Drag to turn and twist two fingers to roll.':
+    'Float with W A S D and drag to turn. Space rises, C descends and X brakes.'
+  const camera=touch?'Drag two fingers to look around your astronaut. Pinch to zoom.':
+    'Press 4 for third person, then right-drag to look around. Scroll to zoom.'
   const note=(label:string,value:string)=>`<p><b>${label}</b> ${value}</p>`
-  const section=(label:string,glyph:Glyph,body:string,open=false)=>
-    `<details${open?' open':''}><summary>${icon(glyph,18)}${label}${icon('ChevronDown',16)}</summary><div>${body}</div></details>`
   return head('Controls')+`<div class="panel-inner manual">
-    <p class="intro">${sim.mode==='orbit'?orbit:base+' '+task}</p>
     ${section('Movement','Move',`
-      ${sim.mode==='orbit'?note('Movement',base):note('Orbit',orbit)}
+      ${note('Orbit',orbit)}
+      ${note('Float',base)}
       ${note('Camera',camera)}
-      ${note('Free drift','Turn off movement assist in the menu to keep floating when you let go.'+(touch?' A brake button replaces Level.':''))}`,touch)}
-    ${section('Discoveries','BookOpen',`
-      ${note('Info',touch?'Tap an object to read about it. The info button names whatever is in the middle of the view.':
-        'Point at an object. If a label appears, press I or click to read about it. Press I in an empty spot to read about the module.')}
-      ${note('Guide','Open it from the menu to see what you have found and jump to anything on the list.')}
-      ${note('Easter eggs','A few odd things are hidden on board and outside. Every one has a true story behind it.')}`)}
+      ${note('Free drift','Turn off movement assist in the menu to keep floating when you let go.')}`,touch)}
     ${section('Inside','Box',`
-      ${note('Hatches',point+' an opening to glide through it. In the station map, select Glide to follow a route through several modules.')}
-      ${note('Harmony',point+' a crew door to open it, the opening to float inside, or the frame to close it.')}
-      ${note('Shutters',point+' a black knob in the Cupola to turn it. The aperture button opens a diagram. Select a window to toggle its shutter, or set an angle for all seven.')}
-      ${note('Laptops',point+' a screen to switch its display.')}
-      ${note('Airlocks','Use the hatch in the Quest crew lock or a round side hatch in Poisk.')}`)}
+      ${note('Hatches',point+' an opening to float through. On the map, Glide follows a route across several modules.')}
+      ${note('Harmony',point+' a crew door to open it, then the opening to go in.')}
+      ${note('Cupola',point+' a black knob to turn its shutter.')}
+      ${note('Laptops',point+' a screen to change it.')}`)}
     ${section('Spacewalk','Helmet',`
-      ${note('Handrails',point+' a nearby rail to hold on. Select it again to push off.')}
-      ${note('Safety line','Center a surface within 25 m and use the cable button to move your tether. On a solar blanket, the hook seeks a nearby support.')}
-      ${note('Canadarm2','Use the pause button next to the lamp to stop the arm. Release your boots to float free. Aim at the foot restraint to get back on.')}`)}
+      ${note('Handrails',point+' one to hold on, and again to push off.')}
+      ${note('Safety line','Center a surface within 25 m and use the cable button to move your tether.')}
+      ${note('Canadarm2','Pause the arm or release your boots at any time. Aim at the foot restraint to get back on.')}
+      ${note('Airlocks','Go out through the Quest crew lock or a side hatch in Poisk.')}`)}
+    ${section('Discoveries','BookOpen',`
+      ${note('Info',touch?'The info button describes what is in the middle of the view.':'Point at an object and press I to read about it.')}
+      ${note('Guide','Lists what you have found, with hints for the Easter eggs.')}`)}
     ${section('Shortcuts','Keyboard',`<div class="binding-table">
       <div>
         ${binding('Orbit','1')}

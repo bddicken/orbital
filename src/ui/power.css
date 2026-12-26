@@ -1,7 +1,7 @@
 [data-panel="power"] .panel{width:min(692px,100vw - 16px)}
-.power .equipment-top,.system-row,.inspect-caption{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.equipment-top strong{font-size:14px;font-weight:520}
-#system-time{font:12px var(--mono);color:var(--faint)}
+.system-row,.inspect-caption{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#angle-mode{font-size:12px;color:var(--faint)}
+#system-telemetry{margin-left:auto;font-size:12px;color:var(--faint)}
 #systems-map,#module-map{
   container-type:inline-size;position:relative;margin-top:12px;border-radius:14px;isolation:isolate;
   background-color:#07101d;background-image:linear-gradient(90deg,#32445b24 1px,transparent 1px),linear-gradient(#32445b24 1px,transparent 1px),radial-gradient(ellipse at 50% 48%,#182941 0%,transparent 70%);
@@ -44,20 +44,13 @@
 #systems-map .cooling.starboard{right:26%}
 #systems-map .cooling>i{width:61%;gap:2px}
 #systems-map .cooling i i{width:29%;background:repeating-linear-gradient(0deg,#9ac0d2 0 10.7%,#476076 10.7% 12.5%)}
-.diagram-key{position:absolute;top:12%;width:14%;text-align:center;font-size:11px;color:#aebbd2}
-.diagram-key i{display:block;width:19px;height:3px;margin:0 auto 6px;border-radius:9px}
-.diagram-key.port{left:25%}
-.diagram-key.starboard{right:25%}
-.diagram-key.port i{background:#eba968}
-.diagram-key.starboard i{background:#9ac0d2}
 .inspect-caption{font-size:12px;color:#b9c6d8;line-height:1.5;margin:9px 0}
 .inspect-caption button{flex-shrink:0}
-.system-control{margin-top:12px;border-top:1px solid var(--line);padding-top:13px}
+.system-control{border-top:1px solid var(--line);padding-block:9px}
+.system-control:last-child{padding-bottom:0}
 .power .system-row h3{margin:0}
-.power .system-control .caption{margin:6px 0 0}
 .power .chooser{width:auto}
 .power .chooser button{white-space:nowrap;font-size:12px;padding:6px 13px}
-.power .panel-actions{margin-top:18px;padding-top:14px}
 .power .link{color:#b3e8ea;font-size:13px}
 .power .link:hover{color:#fff}
 @container (max-width:505px){
@@ -70,8 +63,6 @@
   #systems-map .wing{width:12%}
   #systems-map .wafers{gap:3px;width:65%}
   #systems-map .cooling>i{width:72%}
-  #systems-map .diagram-key{font-size:10px}
-  #systems-map .diagram-key.starboard{right:25.7%}
 }
 @container (max-width:402px){
   #systems-map .truss-angle{flex-direction:column;gap:0;height:15%;top:42.5%;border-radius:8px;width:25%}
@@ -79,15 +70,11 @@
   #systems-map .truss-angle.port{left:1%}
   #systems-map .truss-angle.starboard{right:1%}
   #systems-map .cooling{width:14.6%}
-  #systems-map .diagram-key{font-size:9px;width:16%;line-height:1.25}
-  #systems-map .diagram-key.starboard{right:25%}
 }
 @media(max-width:600px){
   #systems-map,#module-map{margin-inline:-9px;height:clamp(240px,37dvh,310px)}
   .power .chooser button{font-size:11.5px;padding:6px 9px}
   .power .link{font-size:12px;gap:5px}
-  .power .equipment-top strong{font-size:12px}
-  .power #system-time{font-size:11px}
   .power .inspect-caption{font-size:11.5px}
   .system-row h3{font-size:14px}
 }

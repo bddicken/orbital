@@ -1,24 +1,9 @@
 import {icon,tool,type Glyph} from './icons'
-import type {Quality} from '../simulation'
 
 const mode=(id:string,name:string,glyph:Glyph,num:number)=>
   `<button type="button" data-action="mode-${id}" aria-pressed="${num===1}" aria-keyshortcuts="${num}"
    title="${name} (${num})">${icon(glyph,17)}<span>${name}</span></button>`
-// Automatic resolution is the middle step. It already reaches the old fixed
-// High scale on a fast device, and backs off on a slow one.
-function graphics(id:Quality,name:string,columns:2|3|4|5){
-  // Two pixels of space between cells keep the finer grids legible at 1×.
-  const cell=columns===2?7:columns===3?4:columns===4?3:2
-  const step=cell+2,size=columns*step-2
-  const pixels=Array.from({length:columns*columns},(_,i)=>
-    `<rect x="${i%columns*step}" y="${Math.floor(i/columns)*step}" width="${cell}" height="${cell}" rx="${cell*.18}"/>`).join('')
-  return `<button type="button" data-quality="${id}" title="${name} graphics" aria-label="${name} graphics">
-    <svg class="glyph" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="currentColor">${pixels}</svg>
-  </button>`
-}
-
-/** `finest` adds Ultra, for devices that can draw it. */
-export function layout(finest=false){
+export function layout(){
   return `<div id="hud">
     <div class="rim"></div>
     <header>
@@ -32,23 +17,16 @@ export function layout(finest=false){
         ${mode('inside','Inside','Box',2)}
         ${mode('eva','Spacewalk','Helmet',3)}
       </nav>
-      <div class="corner">
-        <div class="quality glass" role="group" aria-label="Graphics">
-          ${graphics('fast','Low',2)}
-          ${graphics('auto','Medium',3)}
-          ${graphics('ultra','High',4)}
-          ${finest?graphics('max','Ultra',5):''}
-          <button type="button" data-action="graphics" title="Graphics settings" aria-label="Graphics settings"
-            aria-haspopup="dialog" aria-expanded="false" aria-controls="panel">${icon('SlidersHorizontal',18)}</button>
-        </div>
-        <div class="tools glass">${tool('menu','Menu','Menu')}</div>
+      <div class="tools glass">
+        <button class="tool" data-action="graphics" title="Graphics" aria-label="Graphics"
+          aria-haspopup="dialog" aria-expanded="false" aria-controls="panel"></button>
+        ${tool('menu','Menu','Menu')}
       </div>
     </header>
     <div id="reticle"></div>
     <div id="focus-mark" hidden></div>
     <svg id="sight-frame" aria-hidden="true"><path/></svg>
     <div id="sight" hidden><i></i><span></span><kbd>I</kbd></div>
-    <button id="focus-label" data-action="reset" title="Overview" hidden><span></span>${icon('X',15)}</button>
     <div class="touch-walk glass">
       <button data-hold="Space" aria-label="Rise">${icon('ArrowUp',22)}</button>
       <button data-action="level" aria-label="Level">${icon('Level',22)}</button>
@@ -56,17 +34,15 @@ export function layout(finest=false){
       <button data-hold="KeyC" aria-label="Descend">${icon('ArrowDown',22)}</button>
     </div>
     <div id="action-box">
+      <button id="leave-focus" class="round" data-action="reset" title="Overview" aria-label="Overview" hidden>${icon('X',18)}</button>
       <button id="context" data-action="interact" hidden></button>
-      <button id="read-more" data-action="inspect" hidden>${icon('Info',17)}<span></span></button>
+      <button id="read-more" class="round" data-action="inspect" hidden>${icon('Info',19)}</button>
       <button id="step-inside" data-action="enter-focus" hidden>${icon('DoorOpen',17)} Inside</button>
     </div>
     <div class="footer">
       <button class="ground" data-action="track" title="Track (G)" aria-label="Ground track">
         <canvas id="minimap" width="528" height="264"></canvas>
-        <span class="readout">
-          <span class="where"><span id="place">Earth</span>${icon('ChevronRight',15)}</span>
-          <span class="measurements"><span><b id="altitude"></b> km</span><span><b id="speed"></b> km/h</span></span>
-        </span>
+        <span class="where"><span id="place">Earth</span>${icon('ChevronRight',15)}</span>
       </button>
       <div class="flight">
         <div class="readout">
@@ -75,7 +51,6 @@ export function layout(finest=false){
         </div>
         <div class="flight-tools glass">
           <button data-action="perspective" aria-keyshortcuts="4" class="tool" id="perspective"></button>
-          <div class="divider"></div>
           <div id="cabin-tools" hidden>
             ${tool('cabin-light','Lightbulb','Lights (L)')}
             <button class="tool" data-action="shutters" aria-label="Shutters" aria-keyshortcuts="Y" title="Shutters (Y)" aria-haspopup="dialog" hidden>${icon('Aperture',19)}</button>
@@ -90,12 +65,10 @@ export function layout(finest=false){
       <div class="time-widget glass">
         <button data-action="time" id="clock" title="Time (O)" aria-label="Time">
           <span id="phase"></span>
-          <span id="utc"></span><span class="unit">UTC</span>
+          <span id="utc"></span>
           <span id="signal"><i></i><span>Live</span></span>
-          ${icon('ChevronUp',14)}
         </button>
-        <div class="divider"></div>
-        <button class="tool" data-action="pause" id="play" aria-label="Pause" title="Pause (K)">${icon('Pause',16)}</button>
+        <button class="tool" data-action="pause" id="play" aria-label="Pause" title="Pause (K)" hidden>${icon('Pause',16)}</button>
       </div>
     </div>
   </div>
