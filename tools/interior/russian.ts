@@ -197,7 +197,7 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
     if(d==='console')return consoleCeiling(b,h,i)
     b.box([0,0,.054],[.526,h*.876,.049],0xc7c5ac,'paint',.004)
     // Meters, breakers, warning lights and sockets take turns overhead.
-    return controls(b,[0,.117,.082],.472,.357,[5,3,4,2][((i>>1)+(d==='console'?0:2))%4])
+    return controls(b,[0,.117,.082],.472,.357,[5,3,4,2][((i>>1)+2)%4])
   }
   const sw=Math.min(.547,w*.344)
   b.box([0,0,.051],[sw+.09,h*.395,.086],0x767563,'metal',.012)

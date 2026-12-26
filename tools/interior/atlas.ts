@@ -105,14 +105,106 @@ function barcode(c:SKRSContext2D,x:number,y:number,w:number,h:number){
   }
   print(c,'S/N  '+Math.floor(rand.range(1000000,9999999)),x+4,y+h-3,h*.22,w-8)
 }
-export function storage(i:number){
-  return tile('storage'+i,256,160,c=>{
-    c.fillStyle='#f4f3ea';c.fillRect(0,0,256,160)
-    c.fillStyle=['#376c97','#dfaa36','#477958','#a83e30'][i%4];c.fillRect(0,0,256,35)
-    print(c,'CARGO TRANSFER BAG',13,25,17,227,'#ffffff')
-    print(c,'CTB  '+(i+11)+'   /   '+['SPARES','FOOD','CREW','SCIENCE'][i%4],13,61,19,228)
-    print(c,'RETURN  •  STOWAGE',13,79,12,210)
-    barcode(c,8,87,240,65)
+// Documents on a cargo transfer bag. Every bag draws from the same small
+// set. The large number on the cloth is written by hand and is geometry.
+function bars(c:SKRSContext2D,x:number,y:number,w:number,h:number,seed:number){
+  const r=new Random(seed*7919+31)
+  c.fillStyle='#f9f9f6';c.fillRect(x-3,y-2,w+6,h+4)
+  c.fillStyle='#101215'
+  for(let i=0;i<w-3;){
+    const s=r.pick([1,1,2,2,3])
+    c.fillRect(x+i,y,s,h)
+    i+=s+r.pick([1,2,2,3])
+  }
+}
+const contents=[
+  ['CREW PROVISIONS','HYGIENE  KIT  B',['WIPES, WET            40','WIPES, DRY            60','TOWEL, SMALL          12']],
+  ['ECLSS  SPARES','FILTER  ASSEMBLY',['FILTER, HEPA           4','O-RING, 2.5 IN        10','SEAL, V-BAND           2']],
+  ['SCIENCE  RETURN','SAMPLE  KIT  04',['TUBE RACK, EMPTY       3','BAG, ZIP LOCK         25','LABEL, BARCODE        50']],
+  ['OFFICE  SUPPLIES','PRINTER  PAPER',['PAPER, REAM            2','INK CARTRIDGE          3','TAPE, KAPTON           6']],
+  ['CLOTHING','CREW  T-SHIRTS',['T-SHIRT, COTTON       18','SOCKS, PAIR           24','SHORTS                12']],
+  ['CAMERA  EQUIPMENT','LENS  AND  CABLE',['CABLE, HDMI 3 M        4','BATTERY, D5            8','LENS CLOTH            20']],
+  ['EXERCISE  GEAR','ARED  SPARES',['CABLE, WIRE ROPE       2','STRAP, WRIST           4','GREASE, BRAYCOTE       1']],
+  ['WASTE  SYSTEM','WHC  CONSUMABLES',['KTO LINER             20','HOSE, URINE            2','GLOVE, NITRILE       100']],
+  ['FOOD','MENU  BOB  7',['VEGETABLES, SOUP      14','MEAT, FISH            16','BEVERAGE              40']],
+] as const
+// Bags of the Russian segment are marked in Russian. Zarya is the
+// exception: it is owned by NASA and full of American bags.
+const russian=[
+  ['СРЕДСТВА  ГИГИЕНЫ','УКЛАДКА  САЛФЕТОК',['САЛФЕТКИ ВЛАЖНЫЕ      40','САЛФЕТКИ СУХИЕ        60','ПОЛОТЕНЦА             12']],
+  ['ЗИП  СОЖ','СМЕННЫЕ  ФИЛЬТРЫ',['ФИЛЬТР ПЫЛЕВОЙ         4','КОЛЬЦО УПЛОТНИТ.      10','ХОМУТ                  2']],
+  ['РАЦИОН  ПИТАНИЯ','КОНТЕЙНЕР  7',['КОНСЕРВЫ МЯСНЫЕ       14','ТВОРОГ С ОРЕХАМИ      16','СОК ФРУКТОВЫЙ         24']],
+  ['ОДЕЖДА','БЕЛЬЁ  КОСМОНАВТА',['ФУТБОЛКА              18','НОСКИ, ПАРА           24','ШОРТЫ                 12']],
+] as const
+let cyrillic=false
+export const cargoLanguage=(ru?:boolean)=>cyrillic=ru??cyrillic
+/** Inventory card behind the clear pocket: blue for crew items, white for the rest. */
+export function cargoCard(i:number){
+  const ru=cyrillic,id=i%(ru?russian:contents).length,[head,name,lines]=(ru?russian:contents)[id],blue=id%2===0
+  return tile('cargo card '+(ru?'ru ':'')+id,212,136,c=>{
+    c.fillStyle=blue?'#22458c':'#f6f5ee';c.fillRect(0,0,212,136)
+    const ink=blue?'#f4f4ee':'#1b2027'
+    if(!blue){c.fillStyle='#d9a72c';c.fillRect(0,0,212,27)}
+    print(c,head,9,20,16,194,blue?'#ffffff':'#1b1c20')
+    c.fillStyle=ink;c.fillRect(9,29,194,1.4)
+    print(c,name,9,44,12,120,ink)
+    print(c,(ru?'УКЛ  ':'CTB  ')+(1041+id*7),203-58,44,12,58,ink)
+    for(let k=0;k<3;k++){
+      c.fillStyle=ink;c.font='10px Helvetica, sans-serif'
+      const [item,count]=lines[k].split(/  +(?=\d+$)/)
+      c.fillText(item,9,60+k*13,150);c.textAlign='right';c.fillText(count,203,60+k*13);c.textAlign='left'
+    }
+    bars(c,12,97,130,22,id+3)
+    c.fillStyle='#f9f9f6';c.fillRect(9,118,136,13)
+    print(c,(ru?'00':'CTB')+(1041+id*7)+'  '+(3310274+id*1187),13,129,10,126)
+    print(c,ru?'МЕСТО':'LOC',152,107,9,50,ink);print(c,ru?['СМ П.214','ФГБ П.306','СМ П.421','МЛМ П.112'][id]:['PMM1 O2','JLP1 A3','NOD1 D4','PMM1 F1','COL1 O1','LAB1 P6','NOD3 F5','NOD3 A4','PMM1 A2'][id],152,123,12,54,ink)
+  })
+}
+export function cargoTag(i:number){
+  const ru=cyrillic,id=i%(ru?2:5)
+  return tile('cargo tag '+(ru?'ru ':'')+id,128,56,c=>{
+    c.fillStyle='#f6f6f0';c.fillRect(0,0,128,56)
+    bars(c,8,5,112,28,id+17)
+    print(c,ru?['УКЛ','ИУС'][id]+'  '+(1022+id*13):['CTBE','CTBH','M-01','CTBD','KIT'][id]+'  '+(1022+id*13),8,48,15,112)
+  })
+}
+/** 0: handle tape, 1 and 2: yellow and white handling notices. */
+export function cargoNotice(i:number){
+  const ru=cyrillic
+  if(!i)return tile('cargo handle'+(ru?' ru':''),150,20,c=>{
+    c.fillStyle='#f4f3ec';c.fillRect(0,0,150,20)
+    print(c,ru?'ТЯНУТЬ  ЗДЕСЬ':'ZERO  G  ONLY',14,15.5,15,122,'#17181c')
+  })
+  const say=(en:string,text:string)=>ru?text:en
+  return tile('cargo notice '+(ru?'ru ':'')+i,144,90,c=>{
+    c.fillStyle=i===1?'#f0c832':'#f3f2ea';c.fillRect(0,0,144,90)
+    c.textAlign='center'
+    if(i===1){
+      print(c,say('RETURN  TO  EARTH','ВОЗВРАТ  НА  ЗЕМЛЮ'),72,20,15,134,'#17181b')
+      c.fillStyle='#17181b';c.fillRect(8,27,128,1.5)
+      print(c,say('DO NOT USE AS TRASH','НЕ УДАЛЯТЬ С ОТХОДАМИ'),72,43,11,130,'#17181b')
+      print(c,say('CONTACT  HOUSTON  ISO','ПЕРЕД  ПЕРЕНОСОМ'),72,57,10,130,'#17181b')
+      print(c,say('BEFORE  RELOCATION','СВЯЗАТЬСЯ  С  ЦУП'),72,69,10,130,'#17181b')
+      print(c,say('SpX  /  DOWN','СОЮЗ  /  СПУСК'),72,84,11,130,'#17181b')
+    }else{
+      c.fillStyle='#ac3226';c.fillRect(0,0,144,24)
+      print(c,say('FRAGILE','ХРУПКОЕ'),72,19,19,134,'#ffffff')
+      print(c,say('HANDLE WITH CARE','ОСТОРОЖНО'),72,43,13,134,'#a32b20')
+      print(c,say('DO  NOT  STACK','НЕ СТАВИТЬ СВЕРХУ'),72,59,12,134)
+      print(c,say('FOAM  LINED   4.2 KG','МАССА   4,2  КГ'),72,78,11,134)
+    }
+  })
+}
+/** White barcode panel on the blue and grey hardware bags. */
+export function cargoStencil(i:number){
+  const ru=cyrillic,id=i%(ru?2:3)
+  return tile('cargo stencil '+(ru?'ru ':'')+id,200,128,c=>{
+    c.fillStyle='#f5f5ef';c.fillRect(0,0,200,128)
+    print(c,ru?['НАУЧНАЯ  АППАРАТУРА','УКЛАДКА  ВКД'][id]:['ISS  HARDWARE','EVA  SUPPORT','PAYLOAD  KIT'][id],10,23,19,180)
+    c.fillStyle='#17191d';c.fillRect(10,30,180,2)
+    bars(c,14,40,172,42,id+41)
+    print(c,(ru?'ИУС  ':'JM')+['0211063','0214187','0208530'][id],14,105,20,172)
+    print(c,ru?'ЧЕРТ.  11Ф732.'+(4215+id*66)+'-0'+(id+1):'P/N  SEG3310'+(4215+id*66)+'-30'+(id+1),14,120,11,172)
   })
 }
 export function patch(i:number){
@@ -184,13 +276,13 @@ const forms:Record<'ru'|'en',Form[]>={
       ['10','Verify airflow at grille',''],['11','Report to Houston',''],['','',''],['','',''],['','','']],note:'Screen was clean'},
   ],
 }
-let cyrillic=true
+let native=true
 /** Chooses the language of the papers in the room being built. */
-export function paperwork(russian:boolean){cyrillic=russian}
+export function paperwork(russian:boolean){native=russian}
 export function listCard(id:number){
-  const set=forms[cyrillic?'ru':'en'],n=Math.abs(id)%set.length,f=set[n]
+  const set=forms[native?'ru':'en'],n=Math.abs(id)%set.length,f=set[n]
   return tile('Form '+f.title,232,320,c=>{
-    const r=new Random(1239+n*31+(cyrillic?0:7)),ink='#24262a',pen=n%2?'#1f3f8f':'#2a2f6b'
+    const r=new Random(1239+n*31+(native?0:7)),ink='#24262a',pen=n%2?'#1f3f8f':'#2a2f6b'
     c.fillStyle=['#f7f5ec','#f1f1ea','#f6f1e2','#f9f8f1'][n];c.fillRect(0,0,232,320)
     c.textBaseline='alphabetic'
     print(c,f.title,12,22,14,206,ink)
@@ -215,7 +307,7 @@ export function listCard(id:number){
       }
     }
     c.strokeStyle=pen;c.lineWidth=1.3
-    if(n!==2&&cyrillic||n===0){
+    if(n!==2&&native||n===0){
       for(const j of [1,2,4])if(!(n===1&&j===4)){
         const y=66+j*16;c.beginPath();c.moveTo(3,y);c.lineTo(6,y+3);c.lineTo(11,y-6);c.stroke()
       }

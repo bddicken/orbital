@@ -20,15 +20,32 @@ import {viewingPort} from './observatory'
 import { Build, type XYZ, palette as p, Random, X,Y,Z } from './mesh'
 import { ends, hatch } from './bulkheads'
 import { bag, bolts, handle, laptop, vent } from './equipment'
-import {label} from './atlas'
+import {cargoLanguage,label} from './atlas'
 import {controls} from './fittings/controls'
+import {batteryRack,bulkheadItems,deckPanel,doorItems,overhead,toolRack} from './fittings/suit-room'
 
 const wireColors=[0x303234,0x20242b,0x50555b,0xb4b8ba,0xe5e0d5,0x515a61,0x354967,0x1e5790,0xc6c3af,0xcda53b]
 const rackNames=['EXPRESS','HRF','LIFE SCIENCES','RACK POWER','ECLSS','COOLING','PAYLOAD','AVIONICS','EXPERIMENT','FLUIDS']
 const russian=['ПИТАНИЕ','СИСТЕМА','ОБМЕН','СВЯЗЬ','ПРИБОРЫ','ВОЗДУХ','ХРАНЕНИЕ']
 const hatchSpan=.914
 
-function scienceRack(b:Build,r:Random,w:number,h:number,n:number,room:Room){
+// The two aft racks of the equipment lock hold batteries and tools. The
+// draws of the general rack are kept, since they also place the laptop.
+function airlockRack(b:Build,r:Random,w:number,h:number,n:number,room:Room,side:number){
+  const plan=new Build()
+  let screen:[XYZ,XYZ]|undefined
+  scienceRack(plan,r,w,h,n,room,(at,angle)=>{screen=[at,angle]})
+  b.box([0,0,.008],[w-.01,h,.025],0x353a3f)
+  for(const s of [-1,1]){
+    b.box([s*(w*.5-.022),0,.049],[.04,h-.014,.093],p.gray,'metal')
+    b.box([s*(w*.5-.022),0,.098],[.013,h-.036,.005],p.silver,'metal')
+    for(let j=0;j<10;j++)b.disc([s*(w*.5-.022),(.09*j-.406)*h,.102],.005,.012,p.bolt,'metal',6)
+  }
+  if(side>0)batteryRack(b,w,h)
+  else toolRack(b,w,h)
+  if(screen)laptop(b,...screen,n,1.04)
+}
+function scienceRack(b:Build,r:Random,w:number,h:number,n:number,room:Room,screen?:(at:XYZ,angle:XYZ)=>void){
   const russianModule=room.isRussian,trim=russianModule?0x5f8780:room.id==='kibo'?0x146191:p.gray
   const frameColor=russianModule?r.pick([0xd1cdbb,0xbcbdae,0xa4b4ae]):r.pick([0xc4cdd2,0xd9dad5,0xb6bfc2,0xe0e2df])
   b.box([0,0,.008],[w-.01,h,.025],0x353a3f)
@@ -60,12 +77,17 @@ function scienceRack(b:Build,r:Random,w:number,h:number,n:number,room:Room){
       })
     }
   }
-  if(lappy)laptop(b,[w*.083,r.range(.138,.384),.29],[.05,.033,r.range(-.07,.07)],n,1.04)
+  if(lappy){
+    const at:XYZ=[w*.083,r.range(.138,.384),.29],angle:XYZ=[.05,.033,r.range(-.07,.07)]
+    if(screen)screen(at,angle)
+    else laptop(b,at,angle,n,1.04)
+  }
   if(r.chance(.36))bag(b,r,[r.range(-.12,.12)*w,-h*.301,.123],Math.min(.55,w*.76),.328,.14,r.range(-.06,.06))
   if(w>.48&&r.chance(.6))handle(b,-w*.385,0,.128,.467,room.isRussian?p.green:p.blue,true)
 }
 function slab(b:Build,r:Random,w:number,h:number,kind:'deck'|'ceiling',section:number,room:Room) {
   if(room.id==='tranquility')return nodeThreeSlab(b,r,w,h,section,kind==='ceiling')
+  if(room.id==='quest'&&kind==='deck')return deckPanel(b,w,h,section)
   if(room.id==='unity')return unityPanel(b,r,w,h,kind==='ceiling',section)
   const rus=room.isRussian
   const color=rus?(kind==='deck'?0x69877d:0xd8d5c2):kind==='deck'?0xc8cccb:0xdeddd5
@@ -90,7 +112,9 @@ function slab(b:Build,r:Random,w:number,h:number,kind:'deck'|'ceiling',section:n
     if(full){
       bag(b,r,[0,0,.05],w*.61,Math.min(h*.858,.612),.145)
     }else {
-      controls(b,[0,0,.05],w*.522,h*.768,r.pick([3,4,5,8,11,15]))
+      const panel=r.pick([3,4,5,8,11,15])
+      if(room.id==='quest')b.at([0,0,.047],()=>overhead(b,w*.522,h*.86,section))
+      else controls(b,[0,0,.05],w*.522,h*.768,panel)
       vent(b,w*.35,0,.057,.193,h*.61,14)
     }
     for(const s of [-1,1]){
@@ -121,10 +145,12 @@ function wallRack(b:Build,r:Random,w:number,h:number,section:number,side:number,
     coiled(b,r,[-side*.377,-.606,.203],.124,0xaeac9f,6)
     loom(b,r,[[.214,.585,.195],[.412,.53,.252],[.55,.294,.189],[.547,-.043,.25],[.574,-.455,.227],[.362,-.642,.154]],.037,3,p.padded)
     suit(b,0,-.06,.085,-side*.085)
+    for(const s of [-1,1])doorItems(b,s*(w*.5-.113),s,s*side>0?1:2)
     return
   }
   if(room.id==='tranquility')return nodeThreeRack(b,r,w,h,section,side)
   if(room.id==='unity')return galleyWall(b,r,w,h,section,side)
+  if(room.id==='quest')return airlockRack(b,r,w,h,n,room,side)
   scienceRack(b,r,w,h,n,room)
 }
 function wall(b:Build,r:Random,room:Room,side:number,vertical:boolean){
@@ -243,11 +269,15 @@ function corners(b:Build,r:Random,room:Room){
 export function cabin(b:Build,room:Room){
   const seed=room.id.split('').reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,337)
   const r=new Random(seed)
+  cargoLanguage(room.isRussian&&room.id!=='zarya')
   if(room.id==='leonardo'||room.id==='logistics')return cargoModule(b,room,r)
   if(room.kind==='lab')return laboratory(b,room,r)
   if(room.id==='crewlock')return crewLock(b,room,r)
-  if(room.id==='quest')ventilation(b)
-  if(room.id==='bishop')return bishop(b,room,r)
+  if(room.id==='quest'){
+    ventilation(b)
+    bulkheadItems(b,room.length/2)
+  }
+  if(room.id==='bishop')return bishop(b,room)
   if(room.id==='beam')return beam(b,room,r)
   if(room.id==='prichal')return prichal(b,room,r)
   if(room.id==='rassvet')return rassvet(b,room,r)

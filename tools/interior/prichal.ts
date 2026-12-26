@@ -189,7 +189,7 @@ export function prichal(b:Build,room:Room,r:Random){
     }
     // Soft bag lashed to the rib below each side port.
     seat(b,[s,-1,0],Z,()=>{
-      bag(b,new Random(s>0?4021:777),[0,0,.03],.44,.31,.15,0,s>0?cargoTag('УПЛОТНЕНИЯ','Стыковочные узлы, 8 шт.','0083-012','#a33b2c'):cargoTag('ВОЗДУХОВОДЫ','УМ, комплект 2','0083-026','#2c5f8f'))
+      bag(b,new Random(s>0?4021:777),[0,0,.03],.44,.31,.15,0,{card:s>0?cargoTag('УПЛОТНЕНИЯ','Стыковочные узлы, 8 шт.','0083-012','#a33b2c'):cargoTag('ВОЗДУХОВОДЫ','УМ, комплект 2','0083-026','#2c5f8f')})
       for(const x of [-.13,.13]){
         const n=12,at=(i:number,u:number):XYZ=>{const t=i/n*2-1;return [x+u,.19*t,.02+.178*Math.sqrt(Math.max(0,1-Math.abs(t)**5))]}
         for(let i=0;i<n;i++)b.quad(at(i,-.015),at(i,.015),at(i+1,.015),at(i+1,-.015),0x676951,'soft')

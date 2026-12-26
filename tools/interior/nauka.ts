@@ -246,8 +246,8 @@ function bags(b:Build,r:Random,w:number,h:number,side:number,i:number){
   })
   if(i===5){
     // Mixed load: a bag of spares, a padded case and a rolled blanket.
-    bag(b,r,[0,-h*.27,.12],w*.8,h*.32,.25,.03,cargoTag('ЗИП  СРВ-У','МЛМ   панель 313','0062-118','#2c5f8f'))
-    bag(b,r,[-w*.215,h*.29,.1],w*.5,h*.29,.22,-.05,cargoTag('БЕЛЬЁ','Комплект 4, чистое','0071-204','#4a7d57'))
+    bag(b,r,[0,-h*.27,.12],w*.8,h*.32,.25,.03,{card:cargoTag('ЗИП  СРВ-У','МЛМ   панель 313','0062-118','#2c5f8f')})
+    bag(b,r,[-w*.215,h*.29,.1],w*.5,h*.29,.22,-.05,{card:cargoTag('БЕЛЬЁ','Комплект 4, чистое','0071-204','#4a7d57')})
     b.fitting('Nauka mixed stowage',[0,0,0],w,h,()=>{
       softCase(b,w*.26,h*.28,.094,w*.38,h*.25,.17,0x1f2b46,['УКЛАДКА  КИНО','Штатив, 2 опоры','Крепление ВЧК','Инв. 0094417'],.03)
       b.at([0,.05,.24],()=>{
@@ -273,11 +273,11 @@ function bags(b:Build,r:Random,w:number,h:number,side:number,i:number){
   // One wall carries two full bags, the other a full bag below two halves.
   const [low,high]=side>0?[cargoTag('РАЦИОН  ПИТАНИЯ','Контейнеры 14 – 20','0058-331','#c08a24'),cargoTag('ОДЕЖДА','Экипаж, комплект 2','0058-347','#4a7d57')]:
     [cargoTag('ОБОРУДОВАНИЕ  НЭ','Эксперимент «Каскад»','0066-015','#a33b2c'),cargoTag('ФИЛЬТРЫ  ВОЗДУХА','СОА, 6 шт.','0066-027','#2c5f8f')]
-  bag(b,r,[0,-h*.17,.176],w*.84,h*.298,.28,-.061,low)
-  if(side>0)bag(b,r,[0,h*.17,.176],w*.84,h*.298,.28,.061,high)
+  bag(b,r,[0,-h*.17,.176],w*.84,h*.298,.28,-.061,{card:low})
+  if(side>0)bag(b,r,[0,h*.17,.176],w*.84,h*.298,.28,.061,{card:high})
   else{
-    bag(b,r,[-w*.222,h*.175,.18],w*.43,h*.31,.26,.03,high)
-    bag(b,new Random(5113),[w*.222,h*.165,.18],w*.42,h*.285,.27,-.04,cargoTag('САЛФЕТКИ','Гигиена, 12 уп.','0066-040','#c08a24'))
+    bag(b,r,[-w*.222,h*.175,.18],w*.43,h*.31,.26,.03,{card:high})
+    bag(b,new Random(5113),[w*.222,h*.165,.18],w*.42,h*.285,.27,-.04,{card:cargoTag('САЛФЕТКИ','Гигиена, 12 уп.','0066-040','#c08a24')})
   }
   const k=side>0?1:1.3
   for(const s of [-1,1])ratchet(b,[[s*k*.31,-h*.389,.071],[s*k*.254,-h*.27,.458],[s*k*.272,.134,.459],[s*k*.313,h*.271,.452],[s*k*.321,h*.409,.075]],.034,0x676951)

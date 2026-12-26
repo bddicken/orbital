@@ -1,11 +1,11 @@
 import type {Room} from '../../src/station/layout'
-import {Build,outline,Random,TAU,Y,Z,palette as p,type XYZ} from './mesh'
+import {Build,outline,TAU,X,Y,Z,palette as p,type XYZ} from './mesh'
 import {label} from './atlas'
-import {controls} from './fittings/controls'
-import {bolts,handle} from './equipment'
-import {loom,terminal} from './harness'
+import {legend} from './fittings/markings'
+import {avionics,basePlate,cornerLiner,rimLight,seatTrack,star,wiring,type Unit} from './fittings/bishop-bay'
+import {handle} from './equipment'
 
-const shell=0x929298,seal=0x463b40,alum=0xa9aaad
+const shell=0xb9b2aa,seal=0x463b40,alum=0xaba7a0
 const radial=(a:number,r:number,z:number):XYZ=>[Math.cos(a)*r,Math.sin(a)*r,z]
 const ring=(r:number,z:number)=>outline(r,r,z,1,96)
 function fasteners(b:Build,r:number,z:number,count:number,size=.008){
@@ -16,61 +16,7 @@ function fasteners(b:Build,r:number,z:number,count:number,size=.008){
   }
 }
 
-// Central fixture and the surrounding access plate on the domed end.
-function plate(b:Build,z:number){
-  b.disc([0,0,z],.331,.018,0x7f7e7b,'metal',64)
-  b.hoop([0,0,z-.008],.316,.006,p.silver,'metal',64)
-  b.disc([0,0,z-.014],.262,.014,0x5d5a58,'metal',48)
-  b.disc([0,0,z-.023],.178,.019,0xbdb9a4,'metal',32)
-  for(let i=0;i<8;i++){
-    const a=i*TAU/8+TAU/16
-    b.at(radial(a,.217,z-.03),()=>{
-      b.box([0,0,0],[.174,.046,.014],0xb3ae9a,'metal',.006)
-      for(const x of [.068,.031,-.065])b.disc([x,0,-.009],.009,.007,p.bolt,'metal',8)
-    },[0,0,a])
-    b.at(radial(a+TAU/16,.259,z-.034),()=>b.decal([0,0,0],.082,.023,label('PL '+(i+1),'#e6e2d9','#2c2729',82,23)),[0,Math.PI,a])
-  }
-  for(const x of [-.066,.066])for(const y of [-.065,.065]){
-    b.disc([x,y,z-.038],.027,.029,p.silver,'metal',10)
-    b.disc([x,y,z-.055],.014,.008,p.dark,'rubber',8)
-    for(let j=0;j<4;j++)b.disc([x+.026*Math.cos(j*TAU/4),y+.026*Math.sin(j*TAU/4),z-.049],.005,.012,p.bolt,'metal',6)
-  }
-  b.box([0,0,z-.048],[.048,.05,.034],p.bolt,'metal')
-  b.disc([0,0,z-.066],.012,.013,p.black)
-  b.at([0,-.126,z-.042],()=>b.decal([0,0,0],.122,.033,label('NANORACKS','#ddd9ca','#3e3e3d',144,34)),[0,Math.PI,0])
-}
-function payloadShelf(b:Build,r:Random,index:number){
-  b.box([0,0,.024],[.397,.729,.078],0x484849,'metal',.011)
-  b.box([0,0,.068],[.381,.702,.054],p.silver,'metal',.009)
-  for(const s of [-1,1]){
-    b.box([s*.18,0,.088],[.018,.677,.05],p.gray,'metal')
-    for(let j=-5;j<=5;j++)b.disc([s*.18,.062*j,.117],.006,.006,p.dark,'metal',6)
-  }
-  b.box([0,-.004,.131],[.332,.603,.107],0x909294,'metal',.008)
-  if(!index){
-    // The low power/data connector block, two blue guards and a gold
-    // dust cover are visible just inside the lower edge of the hatch.
-    b.box([0,-.066,.19],[.258,.206,.027],0x222831,'rubber')
-    for(let j=-1;j<=1;j++){
-      const color=j===0?0xba7626:0x155980
-      b.box([j*.084,-.062,.239],[.074,.175,.101],color,'metal',.005)
-      b.box([j*.084,-.062,.29],[.051,.146,.005],j===0?0xd29036:0x081a2d,'rubber')
-      for(const s of [-1,1])b.disc([j*.084,-.061+s*.065,.295],.005,.007,p.gray,'metal',8)
-    }
-    for(const x of [-.11,.11])terminal(b,[x,.251,.187],.019)
-  }else{
-    const y=r.range(-.114,.105)
-    controls(b,[0,y,.187],.288,.229,index*2)
-    for(const s of [-1,1]){
-      terminal(b,[s*.089,-.238,.186],.024)
-      terminal(b,[s*.081,.23,.186],.022)
-    }
-    b.cable([[.089,-.238,.239],[.134,-.131,.256],[.133,.155,.251],[.081,.23,.237]],.006,p.rubber)
-  }
-  b.at([0,0,.188],()=>bolts(b,.151,.282,.001))
-}
-
-export function bishop(b:Build,room:Room,r:Random){
+export function bishop(b:Build,room:Room){
   const end=room.length*.5,start=-end
   // The far end of the common berthing mechanism is also the open end
   // of Bishop. There is no independent outer EVA door on the payload bell.
@@ -99,7 +45,7 @@ export function bishop(b:Build,room:Room,r:Random){
   }
   fasteners(b,.919,.267,64)
   fasteners(b,.565,.614,56,.0081)
-  plate(b,end-.038)
+  b.face([0,0,end-.03],Z.clone().negate(),Y,()=>star(b))
   for(let j=0;j<4;j++){
     // Padded grab rails surround all four sides of the entrance.
     b.at([0,0,0],()=>{
@@ -107,38 +53,51 @@ export function bishop(b:Build,room:Room,r:Random){
       for(let i=-3;i<=3;i++)b.box([.685,i*.074,start+.092],[.048,.014,.202],p.alum,'metal')
       b.rod([.659,-.263,start+.173],[.659,.263,start+.173],.03,p.padded,'soft')
       b.box([.652,0,start+.181],[.057,.533,.081],p.white,'soft',.026)
-      for(const s of [-1,1])b.box([.677,s*.261,start+.14],[.079,.031,.132],p.gray,'metal',.006)
+      for(const s of [-1,1])b.box([.677,s*.261,start+.14],[.079,.031,.132],0x24272a,'polymer',.006)
+      b.face([.6235,0,start+.181],X.clone().negate(),Z,()=>b.fitting('Hatch rim pad',[0,0,0],.53,.08,()=>b.detail(()=>{
+        // Stitched cloth over foam, closed underneath with snap straps.
+        for(const x of [-.2,-.068,.068,.2])b.box([x,0,.0003],[.003,.066,.0016],0xbdb9ac,'soft')
+        for(const y of [-.03,.03])b.box([0,y,-.0015],[.5,.0024,.002],0xbdb9ac,'soft')
+        legend(b,[0,0,.0012],.15,.034,['AFT','OVHD','FWD','DECK'][j],'blue')
+        for(const x of [-.225,.225]){
+          b.box([x,0,.001],[.03,.079,.004],0xcfcabb,'soft',.001)
+          b.disc([x,-.02,.004],.006,.003,p.silver,'metal',10)
+        }
+      })))
     },[0,0,TAU*j/4])
   }
-  for(const [i,a] of [-.5*Math.PI,-2.374,-2.759,2.317,.877].entries()){
-    const inward=Z.clone().set(-Math.cos(a),-Math.sin(a),0)
-    b.face(radial(a,.912,-.075),inward,Z,()=>payloadShelf(b,r,i))
+  const around=(size:number,z:number)=>throat(size,z)
+  const rim=(a:number,size:number,z:number):XYZ=>{
+    const ring=around(size,z),t=((a/TAU)%1+1)%1*96,i=Math.floor(t),f=t-i
+    const u=ring[i%96],v=ring[(i+1)%96]
+    return [u[0]+(v[0]-u[0])*f,u[1]+(v[1]-u[1])*f,z]
   }
-  for(const a of [-.267,.311,1.302,1.703,Math.PI-.093]){
-    const normal=Z.clone().set(-Math.cos(a),-Math.sin(a),0)
-    b.face(radial(a,.933,-.081),normal,Z,()=>{
-      b.box([0,0,.015],[.031,.707,.027],p.bolt,'metal')
-      for(let j=-6;j<=6;j++)b.disc([0,.05*j,.03],.006,.007,p.dark,'metal',7)
-      if(a<.4)handle(b,0,0,.031,.419,p.gray,true,.01)
-    })
+  // Cast pockets of the berthing ring, open towards the dome.
+  b.strip(ring(.838,start+.118),ring(.852,start+.118),0x77736c,'metal')
+  for(let i=0;i<48;i++){
+    const a=(i+.5)*TAU/48,[x,y]=rim(a,.71,0),r=Math.hypot(x,y)+.012
+    if(r<.88)b.at([0,0,0],()=>b.box([(r+.918)/2,0,start+.12],[.918-r,.011,.062],0x77736c,'metal'),[0,0,a])
   }
-  const run:XYZ[]=Array.from({length:16},(_,i)=>radial(2.081+i*.111,.874,.187+.016*Math.sin(i*.827)))
-  loom(b,r,run,.051,3,0xcfcfc5)
-  for(let i=0;i<16;i+=3){
-    const a=2.081+i*.111
-    b.rod(radial(a,.942,.188),radial(a,.871,.187),.024,p.silver)
-  }
-  for(const side of [-1,1]){
-    const x=side*.587
-    b.cable([[x,.439,-.093],[side*.591,.537,.127],[side*.412,.678,.172],
-        [side*.173,.855,.153],[side*.123,.882,-.184]],.008,p.black,'rubber',33)
-  }
-  b.cable([[.518,.501,-.053],[.676,.376,.129],[.717,-.039,.202],[.639,-.537,.135],
-    [.423,-.729,.039],[.054,-.838,.144]],.006,p.padded,'rubber',41)
-  for(let i=0;i<3;i++)b.hoop([.271+i*.019,.639-i*.013,.286],.146-i*.008,.009,p.padded,'rubber',29)
+  for(let i=0;i<4;i++)cornerLiner(b,rim,start,i)
+  const on=(a:number,z:number,draw:()=>void,r=.936)=>b.face(radial(a,r,z),Z.clone().set(-Math.cos(a),-Math.sin(a),0),Z,draw)
+  on(-.5*Math.PI,-.1,()=>basePlate(b))
+  const units:[number,Unit][]=[
+    [-2.34,{w:.37,l:.42,d:.15,name:'Payload controller',serial:2,face:['signal','plug','blank','power'],switches:true}],
+    [-2.86,{w:.35,l:.4,d:.142,name:'Video interface',serial:3,face:['plug','signal','signal','blank']}],
+    [2.68,{w:.33,l:.38,d:.135,name:'Data unit',serial:4,face:['blank','plug','signal']}],
+    [2.15,{w:.38,l:.43,d:.15,name:'Power converter',serial:5,face:['plug','power','blank','plug','blank'],switches:true}],
+    [.88,{w:.42,l:.44,d:.155,name:'Payload power',serial:6,face:['power','plug','blank','signal'],switches:true,silver:true}],
+  ]
+  for(const [a,u] of units)on(a,-.09,()=>avionics(b,u))
+  wiring(b,units.map(([a,u])=>({a,y:-.09+u.l/2,x:0})))
+  for(const [i,a] of [-.267,.311,1.25,1.78,Math.PI-.22,-.62,-1.02].entries())
+    on(a,-.1,()=>seatTrack(b,i===3?.52:.6,'TRACK  '+'MLKJHNC'[i]),.94)
+  on(-.267,-.1,()=>handle(b,0,.02,.012,.3,p.gray,true,.01),.94)
+  on(.311,-.1,()=>handle(b,0,-.02,.012,.3,p.gray,true,.01),.94)
   b.face([.934,.02,-.071],Z.clone().set(-1,0,0),Y,()=>{
-    b.decal([0,0,.008],.126,.05,label('AFT','#d9d4c9','#201d1c',128,46))
+    b.decal([0,0,.0025],.15,.06,label('AFT','#d9d4c9','#201d1c',128,46))
   })
-  b.light([.117,.343,-.391],.695,[.972,.957,.973])
-  b.light([-.393,-.337,.054],.277,[.93,.951,1])
+  b.face([.44,.52,start+.2],Z.clone().set(-.55,-.65,.52).normalize(),Z,()=>rimLight(b))
+  b.light([.117,.343,-.391],.86,[.972,.957,.973])
+  b.light([-.393,-.337,.054],.36,[.93,.951,1])
 }
