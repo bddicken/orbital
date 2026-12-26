@@ -8,7 +8,7 @@ import {toggle} from './ports'
 import {hole,sheet as plate,stamp} from './punch'
 import {annulus,turned} from './rings'
 import {rim} from './shell'
-import {band,beige,buckle,front,pin,stencil,web} from './zarya-panel'
+import {band,beige,buckle,figures,front,pin,stencil,web} from './zarya-panel'
 
 const railClamp=0x9aa9b2,sides=[-1,1],skyBlue=0x7fa9c2,enamel=0xdfe3df
 
@@ -188,7 +188,8 @@ export function warningPanel(b:Build,x:number,y:number){
   })
 }
 
-const arrows=()=>tile('FGB route sign',96,250,g=>{
+const arrows=()=>tile('FGB route sign',67,175,g=>{
+  g.scale(.7,.7)
   g.fillStyle='#efebe0';g.fillRect(0,0,96,250)
   g.fillStyle='#bd2f24'
   for(let i=-1;i<13;i++)for(const x of [0,87]){g.beginPath();g.moveTo(x,i*21+9);g.lineTo(x+9,i*21);g.lineTo(x+9,i*21+10);g.lineTo(x,i*21+19);g.fill()}
@@ -212,14 +213,16 @@ export function routeSign(b:Build,x:number,y:number,w=.076){
 export function noStowage(b:Build,x:number,y:number,n:number,turn=0){
   b.at([x,y,front],()=>{
     b.box([0,0,.0005],[.104,.132,.001],0xe9e6db,'polymer')
-    b.decal([0,0,.0012],.103,.131,tile('Keep clear '+n,150,190,g=>{
-      g.fillStyle='#eeebe1';g.fillRect(0,0,150,190)
+    b.decal([0,0,.0012],.103,.131,tile('FGB keep clear',113,143,g=>{
+      g.scale(.75,.75)
+      g.fillStyle='#eeebe1';g.fillRect(0,0,151,191)
       g.fillStyle='#1b1d1f';g.textAlign='center';g.font='bold 18px Helvetica'
       g.fillText('НЕ ЗАГРО-',75,56);g.fillText('МОЖДАТЬ',75,78);g.fillText('STOWAGE',75,100)
       g.strokeStyle='#c32a22';g.lineWidth=8;g.beginPath();g.arc(75,74,62,0,TAU);g.stroke()
       g.lineWidth=6;g.beginPath();g.moveTo(31,30);g.lineTo(119,118);g.stroke()
-      g.font='bold 24px Helvetica';g.fillText('ФГБ '+n,75,172)
+      g.font='bold 24px Helvetica';g.fillText('ФГБ',50,172)
     }))
+    figures(b,[.0195,-.0478,.0016],n,.0165,true)
   },[0,0,turn])
 }
 
@@ -352,7 +355,8 @@ export function radio(b:Build,at:XYZ){
 
 // Loose crew procedures on two rings. Written for this station model.
 export function document(b:Build,at:XYZ,turn=0){
-  const page=tile('FGB crew procedure',200,280,g=>{
+  const page=tile('FGB crew procedure',168,235,g=>{
+    g.scale(.84,.84)
     g.fillStyle='#f3f1e7';g.fillRect(0,0,200,280)
     g.fillStyle='#1c1e20';g.font='bold 13px Helvetica';g.textAlign='center'
     g.fillText('ФГБ.  ТЕХНИЧЕСКОЕ',100,25);g.fillText('ОБСЛУЖИВАНИЕ',100,41)

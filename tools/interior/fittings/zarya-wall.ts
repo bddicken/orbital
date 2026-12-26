@@ -102,13 +102,13 @@ const starboard:((k:Bay)=>void)[]=[
     tie(-w/2+.03,-.06,w/2-.03,-.06,beige)
   },
   // 407-409. Yellow lid over the unit bay; pocket and power outlet below.
-  ({b,w,h,n})=>{
+  ({b,w,h,n,tie})=>{
     split(b,w,n,[h/2,-.27,-h/2],{hidden:[0],plates:[[.4,-.2],[-.04,-.86]],keys:[[-.41,-.36],[.41,-.88]],rings:[[-.12,-.33],[.43,-.42]]})
     lid(b,.055,.36,.84,1.15)
     rail(b,[-.445,.36,front],.54,true)
-    strap(b,.055,.53,.8,beige,.012,.028,front+.047)
     for(const [x,y] of [[-.2,.78],[.32,.74],[-.22,.14],[.3,.1],[.12,-.09]])b.detail(()=>b.box([x,y,front+.0325],[.034,.034,.003],white,'soft'))
-    document(b,[.17,.52,front+.05],.045)
+    document(b,[.17,.52,front+.047],.045)
+    tie(-.397,.545,.497,.555,beige)
     pocket(b,[.24,-.37,front],.33,.45,3)
     outlet(b,-.33,-.52,'РБС-1')
     line(b,[[-.358,-.508,front+.047],[-.36,-.52,front+.09],[-.3,-.66,front+.075],[-.18,-.73,front+.05],[-.05,-.66,front+.035],[.08,-.42,front+.05],[.13,-.36,front+.052],[.17,-.42,front+.05]],.0052,{color:m.gun,tags:[[.5,'28 В']],ties:[.3,.75]})

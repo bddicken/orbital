@@ -108,12 +108,12 @@ export function lettering(lines:string[],bg:string,ink:string,w=150,h=84,frame=f
     g.strokeStyle=ink;g.lineWidth=2
     // An unframed name sits on a sewn patch.
     if(!frame){g.globalAlpha=.45;g.lineWidth=1;g.setLineDash([4,3])}
-    g.strokeRect(4,4,w-8,h-8);g.globalAlpha=1
+    g.strokeRect(3,3,w-6,h-6);g.globalAlpha=1
     g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle'
-    const row=(h-14)/lines.length
+    const pad=Math.min(7,h*.1),row=(h-2*pad)/lines.length
     for(const [i,t] of lines.entries()){
-      g.font='bold '+Math.floor(Math.min(row*.8,h*.4))+'px Helvetica, sans-serif'
-      g.fillText(t,w/2,7+row*(i+.54),w*.88)
+      g.font='bold '+Math.floor(Math.min(row*.84,h*.52))+'px Helvetica, sans-serif'
+      g.fillText(t,w/2,pad+row*(i+.54),w*.88)
     }
   })
 }
@@ -129,8 +129,8 @@ export function pack(b:Build,at:XYZ,size:XYZ,o:Pack,turn=0){
     const skin=cloth(b,{size,plan:o.plan??.36,rows:box,tint:o.tint,seed:o.seed})
     if(o.straps!==undefined)for(const s of sides)sewn(b,skin,h,s*w*.31,.02*h,.98*h,.03,o.straps,12)
     if(o.text){
-      const tw=Math.min(w*(o.straps!==undefined?.5:.7),.24),th=Math.min(h*.5,tw*.56)
-      patch(b,skin,h,0,h*.52,tw,th,lettering(o.text,o.tag??css(o.tint),o.ink??'#f1efe4',Math.round(tw*760),Math.round(th*760),!!o.tag))
+      const tw=Math.min(w*(o.straps!==undefined?.5:.7),.24),th=Math.min(h*.5,tw*(o.text.length>1?.52:.3))
+      patch(b,skin,h,0,h*.52,tw,th,lettering(o.text,o.tag??css(o.tint),o.ink??'#f1efe4',Math.round(tw*580),Math.round(th*580),!!o.tag))
     }
     if(o.zip!==false){
       const y=.93*h,path=Array.from({length:15},(_,i)=>skin((i/7-1)*w*.45,y/h,.003))
@@ -154,7 +154,10 @@ export function sack(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,text?:string
     const skin=cloth(b,{size,plan:.62,seed,tint,folds:1.5,columns:30,
       rows:[[0,.62,.6],[.02,.83,.8],[.07,.97,.96],[.2,1.03,1.03],[.42,1.02,1.05],[.6,.98,1],[.72,.86,.88],[.8,.6,.66],[.855,.3,.36],[.88,.2,.27],[.905,.26,.33],[.94,.38,.44],[1,.46,.5]],
       pleats:t=>t<.6?0:t<.88?.009*(t-.6)/.28:.012,hem:t=>t>.9?neck:undefined})
-    if(text)patch(b,skin,h,0,h*.42,w*.62,h*.25,lettering(text,css(tint),ink,Math.round(w*500),Math.round(h*210)))
+    if(text){
+      const tw=w*.62,th=Math.min(h*.25,tw*(text.length>1?.6:.34)),k=Math.min(600,130/tw)
+      patch(b,skin,h,0,h*.42,tw,th,lettering(text,css(tint),ink,Math.round(tw*k),Math.round(th*k)))
+    }
     const y=h*.88,z=size[2]*.5
     b.cable(Array.from({length:9},(_,i):XYZ=>[w*.115*Math.cos(TAU*i/8),y+.002*Math.sin(i*2),z+size[2]*.15*Math.sin(TAU*i/8)]),.0033,0xdedacb,'soft',16,5)
     b.cable([[.01,y,z+size[2]*.15],[.02,y+.03,z+size[2]*.17],[0,h*1.02,.045],[-.012,h*1.045,.02],[-.02,h*1.0,.04],[-.035,h*.95,z+size[2]*.2],[-.03,h*.89,z+size[2]*.24]],.0027,0xdedacb,'soft',20,5)
@@ -189,7 +192,7 @@ export function edv(b:Build,at:XYZ,rot:XYZ=[0,0,0],seed=1,tint:Paint=0x24539b,no
     const skin=cloth(b,{size:[2*r,h,2*r],plan:1,tint,seed,folds:.75,columns:28,
       rows:[[0,.9,.9],[.02,.97,.97],[.07,1,1],[.25,1,1],[.27,1.025,1.025],[.31,1.025,1.025],[.33,1,1],[.52,.995,.995],[.7,1,1],[.72,1.025,1.025],[.76,1.025,1.025],[.78,1,1],[.93,1,1],[.985,.97,.97],[1,.92,.92]],
       hem:t=>t>.265&&t<.315||t>.715&&t<.765?0x1a3d76:undefined})
-    patch(b,skin,h,0,h*.515,.15,.056,lettering(['ЭДВ   № '+no],'#ecebe2','#1c2126',150,56,true))
+    patch(b,skin,h,0,h*.515,.15,.056,lettering(['ЭДВ   № '+no],'#ecebe2','#1c2126',116,43,true))
     b.at([0,h,r],()=>{
       turned(b,[0,0,0],[[r*.93,-.004],[r*.93,.012],[r*.88,.017],[r*.55,.019],[r*.5,.013],[0,.013],[0,-.004]],0xb9bbb6,'metal',28)
       turned(b,[r*.34,0,.013],[[.024,0],[.024,.014],[.019,.017],[.019,.034],[.016,.037],[.009,.037],[.009,.02],[0,.02],[0,0]],0xd0cec5,'machined',20)
