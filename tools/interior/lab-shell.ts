@@ -2,7 +2,7 @@ import {luminaire} from './luminaire'
 import {deckWindows,labPitch as pitch,type Room} from '../../src/station/layout'
 import {Build,Random,V,X,Y,Z,palette as p,type XYZ} from './mesh'
 import {controls} from './fittings/controls'
-import {handle,vent} from './equipment'
+import {vent} from './equipment'
 import {frame,labRack} from './labs'
 import {freezer} from './fittings/freezer'
 import {plate} from './instruments'
@@ -15,7 +15,8 @@ import {overheadRack} from './fittings/overhead'
 import {standoffSlab,standoffWall} from './fittings/standoff'
 import {utilityCover} from './fittings/kibo-tray'
 import {handrail} from './fittings/handrail'
-import {seatTrack} from './fittings/closeout'
+import {fasteners,seatTrack,stowageCard} from './fittings/closeout'
+import {cover,grab,screw} from './fittings/mechanical'
 
 const names={
   destiny:['DDCU 2','RSR','EXPRESS 6','MSRR 1','EXPRESS 1','EXPRESS 2'],
@@ -36,15 +37,30 @@ function deck(b:Build,r:Random,room:Room,w:number,n:number){
     freezer(b,pitch-.149,w-.191,1)
   },[0,0,Math.PI*.5])
   deckRack(b,room,w,h,n)
-  if(us&&n===1){
-    b.at([.581,.089,.056],()=>{
-      b.box([0,0,.107],[.431,.704,.211],0x5c6563,'metal',.023)
-      b.box([0,0,.212],[.407,.666,.043],p.white,'paint',.021)
-      controls(b,[0,.092,.234],.375,.419,7)
-      handle(b,0,-.203,.235,.28,p.gray)
-      coiled(b,r,[.176,.093,.293],.087,p.black,4)
-    },[0,-.089,.036])
-  }
+  if(us&&n===1)b.at([.581,.089,.056],()=>b.fitting('Foot platform',[0,0,0],.44,.71,()=>{
+    // Avionics case used as a step at the payload station. Its lid is held
+    // by draw latches, and the front lip is taped for grip.
+    b.box([0,0,.107],[.431,.704,.211],0x5c6563,'metal',.023)
+    b.box([0,0,.212],[.407,.666,.043],p.white,'paint',.021)
+    controls(b,[0,.092,.234],.375,.419,7)
+    grab(b,[0,-.203,.2335],.26,.05,.011,p.silver)
+    fasteners(b,.4,.655,.2336,.1,.014,.0045)
+    for(const s of [-1,1]){
+      b.box([s*.13,-.29,.2345],[.115,.035,.003],0x2b2f33,'rubber')
+      stowageCard(b,[s*.155,-.225,.2336],s>0?14:27,s*.03,.07)
+      b.at([s*.2155,0,.1],()=>{
+        for(const y of [-.24,0,.24])b.at([0,y,.045],()=>{
+          cover(b,[0,0,.006],.05,.062,.008,p.gray,'metal',.006)
+          b.box([0,.004,.0105],[.032,.04,.009],p.silver,'metal',.003)
+          b.rod([-.02,.027,.009],[.02,.027,.009],.0052,p.alum,'metal',12)
+          b.detail(()=>{for(const t of [-1,1])screw(b,t*.018,-.023,.006,.0032)})
+        })
+        for(const y of [-.12,.12])vent(b,0,y,.004,.1,.12,6)
+        seatTrack(b,[0,0,-.052],.6,true,.024)
+      },[0,s*Math.PI/2,0])
+    }
+    coiled(b,r,[.176,.093,.293],.087,p.black,4)
+  }),[0,-.089,.036])
 }
 function ceiling(b:Build,room:Room,w:number,n:number){
   overheadRack(b,room,w,pitch,n,names[room.id as keyof typeof names][n])

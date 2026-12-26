@@ -112,8 +112,11 @@ function workbench(b:Build,r:Random){
   b.box([.284,-.226,.638],[.169,.033,.084],p.rubber,'rubber',.007)
   for(let i=0;i<6;i++){
     const x=.22+.026*i,y=r.range(-.118,-.071)
-    b.rod([x,-.211,.641],[x+.009,y,.634],.008,[0x2b66be,p.red,p.gold,p.white,0x115681,p.black][i])
-    b.rod([x+.008,y-.015,.635],[x+.009,y,.634],.008,p.silver)
+    b.rod([x,-.211,.641],[x+.009,y,.634],.008,[0x2b66be,p.red,p.gold,p.white,0x115681,p.black][i],'paint',20)
+    // A snug cap with its pocket clip.
+    b.rod([x+.0068,y-.031,.6353],[x+.0092,y+.003,.6339],.0091,[0x2b66be,p.red,p.gold,0x3b4046,0x115681,p.black][i],'polymer',20)
+    b.sphere([x+.0092,y+.003,.6339],[.0091,.0032,.0091],[0x2b66be,p.red,p.gold,0x3b4046,0x115681,p.black][i],'polymer')
+    b.box([x+.008,y-.012,.6451],[.0034,.026,.0016],p.silver,'metal',.0006)
   }
   // Notes held flat by two elastic bands, with a pen tucked under one.
   b.at([-.134,-.2405,.548],()=>{
@@ -143,7 +146,7 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
       }else if(!near){
         plain(.925,.16,0,{cards:1,pads:2,flags:false});plain(-.13,.32,1,{track:[-.3,0,.18]});plain(-.44,.29,2,{port:[.26,0]})
       }else{
-        plain(.735,.54,0,{cards:1,pads:3,hinge:1});plain(.2,.52,1,{track:[-.25,-.02,-.26],cards:3,pads:4});plain(-.33,.53,2,{port:[.27,.04],cards:3,pads:5,hinge:1})
+        plain(.735,.54,0,{cards:1,pads:3,hinge:1});plain(.2,.52,1,{track:[-.25,-.02,-.26],cards:side<0?1:3,pads:side<0?2:4});plain(-.33,.53,2,{port:[.27,.04],cards:3,pads:5,hinge:1})
       }
     })
   })

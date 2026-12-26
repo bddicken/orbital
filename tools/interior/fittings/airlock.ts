@@ -230,7 +230,7 @@ export function jemAirlock(b:Build){
     legend(b,[-.024,-.372,front+.0008],.135,.0155,'EQUALIZATION VALVE')
     legend(b,[0,-.105,front+.0008],.082,.0145,'LATCH HANDLE')
     legend(b,[.25,.062,front+.0008],.112,.0135,'MANUAL BACKUP ONLY')
-    legend(b,[-.318,.45,front+.0008],.082,.0125,'LOCK RELEASE')
+    legend(b,[-.458,.205,front+.0008],.082,.0125,'LOCK RELEASE')
     page(b,[-.413,-.01,front+.0066],'hatch',{w:.118,hold:'none',spare:0,curl:0})
     warning(b,[.292,.262,front+.0008],.078,'lift')
     // The link that swings the hatch clear folds over the band.

@@ -211,7 +211,8 @@ function cloth(b:Build,at:XYZ,w:number,h:number,seed:number,port:boolean){
     const z=(u:number,v:number)=>{
       const x=2*u-1,y=2*v-1,s=Math.max(0,(1-x**6)*(1-y**6))
       const quilt=Math.min(1,Math.abs(Math.sin(1.5*Math.PI*u))*3)*Math.min(1,Math.abs(Math.sin(1.5*Math.PI*v))*3)
-      return .004+.009*s*quilt+.0042*s*Math.sin(7*x+4*y+seed)+.0026*Math.sin(15*y-6*x+seed*2)*(.35+.65*(1-s))+.0024*s*Math.cos(19*x+5*y)
+      // The cloth rests on the door where it is quilted, never inside it.
+      return Math.max(.0034+.001*s,.005+.009*s*quilt+.0042*s*Math.sin(7*x+4*y+seed)+.0026*Math.sin(15*y-6*x+seed*2)*(.35+.65*(1-s))+.0024*s*Math.cos(19*x+5*y))
     }
     sheet(b,18,18,(u,v)=>[(u-.5)*w,(v-.5)*h,z(u,v)],tint,'canvas')
     // Two pull tabs, a card and a line of marker on every cover.
@@ -221,11 +222,11 @@ function cloth(b:Build,at:XYZ,w:number,h:number,seed:number,port:boolean){
       b.at([x,y,.013],()=>b.loft([[-.03,.002],[-.018,.014],[0,.019],[.018,.014],[.03,.002]].map(([a,q]):XYZ[]=>
         [[a,-.011,q],[a,.011,q],[a,.011,q+.002],[a,-.011,q+.002]]),0xc9ab6d,'soft'),[0,0,r.range(-.1,.1)])
     }
-    b.box([-w*.17,h*.19,.0152],[.104,.075,.0014],0xd9d5bd,'soft')
-    stowageCard(b,[-w*.17,h*.19,.0162],seed+5,r.range(-.03,.03),.086)
+    b.box([-w*.17,h*.19,.0172],[.104,.075,.0014],0xd9d5bd,'soft')
+    stowageCard(b,[-w*.17,h*.19,.0182],seed+5,r.range(-.03,.03),.086)
     if(!port){
-      b.box([w*.17,-h*.13,.0152],[.13,.034,.0014],0xe9e6da,'soft')
-      b.decal([w*.17,-h*.13,.0165],.122,.034,markerTile(['HEPA filters','Lamp covers','Air ducts','Spare tape'][Math.abs(seed)%4]),0xe9e6da)
+      b.box([w*.17,-h*.13,.0182],[.13,.034,.0014],0xe9e6da,'soft')
+      b.decal([w*.17,-h*.13,.0195],.122,.034,markerTile(['HEPA filters','Lamp covers','Air ducts','Spare tape'][Math.abs(seed)%4]),0xe9e6da)
     }
     for(const s of pair){
       b.box([s*(w*.5-.008),0,.0032],[.016,h,.0042],0xcfccc0,'soft')
@@ -236,7 +237,7 @@ function cloth(b:Build,at:XYZ,w:number,h:number,seed:number,port:boolean){
       if(!i)continue
       b.disc([i*(w*.5-.009),0,.006],.0062,.003,m.nickel,'metal',12)
     }
-    if(port)firePort(b,[.09,-.09,.0165])
+    if(port)firePort(b,[.09,-.09,.0195])
     else b.at([w*.24,h*.27,.0185],()=>stock(b,[0,0,0],.056,seed+9))
   })
 }

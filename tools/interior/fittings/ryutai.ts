@@ -27,7 +27,7 @@ function processor(b:Build){
   rim(b,[.022,.113,.025],.318,.253,.007,.015,.014,m.shell,'paint',3)
   rim(b,[.022,.113,.023],.297,.229,.005,.007,.004,m.gun,'rubber',3)
   b.display([.022,.113,.02219],.286,.215,feed.ryutai)
-  grab(b,[.022,.269,.017],.133,.021,.0054,m.tungsten)
+  grab(b,[.022,.269,.017],.133,.021,.0054,m.nickel)
   for(const s of pair){
     for(let j=-1;j<=1;j++){
       const x=.022+j*.087,y=.113+s*.139

@@ -106,14 +106,15 @@ function print(kind:Page){
 export function page(b:Build,p:XYZ,kind:Page,{w=.21,angle=0,curl=.014,hold='clip',spare=1}:{
   w?:number;angle?:number;curl?:number;hold?:'clip'|'tape'|'sleeve'|'none';spare?:number}={}){
   const h=w*560/420
-  b.at(p,()=>{
+  // Every sheet uses the same grid, so none cuts through its neighbour.
+  b.at([p[0],p[1],p[2]+.0011*Math.max(0,spare-1)],()=>{
     const face=(lift:number,dx:number,turn:number)=>(u:number,v:number):XYZ=>{
       const x=(u-.5)*w,y=(v-.5)*h,down=1-v
       const corner=Math.max(0,u*1.1-.35+down*.7-.35)
       const z=hold==='sleeve'?.0022:.0012+curl*(.3*down*down+.75*corner*corner)+.0011*Math.sin(5*u+3.4*v+dx*300)*down
       return [x*Math.cos(turn)-y*Math.sin(turn)+dx,x*Math.sin(turn)+y*Math.cos(turn),z+lift]
     }
-    for(let i=0;i<spare;i++)sheet(b,6,8,face(-.0006*(i+1),.0031*(i%2?-1:1),(i%2?-.012:.017)),i%2?0xdcd9cc:0xe9e7de,'soft')
+    for(let i=0;i<spare;i++)sheet(b,8,10,face(-.0011*(i+1),.0031*(i%2?-1:1),(i%2?-.012:.017)),i%2?0xdcd9cc:0xe9e7de,'soft')
     sheet(b,8,10,face(.0005,0,0),0xffffff,'print',print(kind))
     if(hold==='clip'){
       const y=h*.5-.006

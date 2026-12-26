@@ -198,7 +198,7 @@ function materials(b:Build){
   for(const s of pair){
     b.box([s*.415,.2,.002],[.045,1.24,.026],gold,'metal',.004)
     b.detail(()=>{for(let i=0;i<13;i++)screw(b,s*.415,-.37+i*.095,.015,.0052)})
-    for(const [y,t] of [[.7,1],[.3,-1],[.05,1],[-.28,-1]])b.at([s*.33,y,0],()=>b.box([0,0,0],[.2,.026,.02],gold,'metal',.003),[0,0,s*t*-.72])
+    for(const [y,t] of [[.7,1],[.3,-1],[.05,1],[-.28,-1]])b.at([s*.33,y,0],()=>b.box([0,0,0],[.25,.026,.02],gold,'metal',.003),[0,0,s*t*-.72])
     line(b,[[s*.36,.8,.022],[s*.372,.62,.032],[s*.368,.45,.03],[s*.374,.3,.032],[s*.36,.2,.03]],.011,{jacket:'loom',ties:[.12,.3,.5,.7,.88],
       leads:s<0?[m.ceramic,0xd8d3c4,0x3a7a5c,m.ceramic]:[0xc9b06a,m.ceramic,0x9a3c30,0xd8d3c4],tags:[[.4,s<0?'W 118':'W 119']]})
   }
@@ -233,7 +233,8 @@ function materials(b:Build){
   for(const [x,y] of [[.06,-.265],[.06,.033]])b.at([x,y,.024],()=>port(b,[0,0,0],.0135,'hose'))
   ringBolts(b,[0,-.115,.03],.181,16,.0044)
   // Insulated transfer hoses leave the furnace between the two rings.
-  for(const s of pair)line(b,[[s*.42,.17,.03],[s*.38,.165,.055],[s*.33,.13,.07],[s*.32,.02,.075],[s*.335,-.12,.07],[s*.37,-.3,.066],[s*.385,-.44,.04]],
+  for(const s of pair)for(const y of [.17,-.4])port(b,[s*.385,y,.017],s<0?.024:.019,'hose',s)
+  for(const s of pair)line(b,[[s*.385,.17,s<0?.084:.07],[s*.37,.155,.1],[s*.34,.09,.096],[s*.33,-.02,.086],[s*.338,-.16,.086],[s*.365,-.33,.1],[s*.385,-.385,.1],[s*.385,-.4,s<0?.084:.07]],
     s<0?.024:.0165,{jacket:s<0?'fabric':'braid',color:s<0?0x25282b:0xa9a79d,ties:[.15,.4,.62,.85],tie:s<0?0x3a3f43:m.ceramic,tags:s>0?[[.5,'SUPPLY']]:[]})
   // Avionics drawer and coolant manifold.
   b.at([0,-.545,0],()=>{
@@ -241,6 +242,8 @@ function materials(b:Build){
     fasteners(b,.9,.215,.022,.09,.014,.0046)
     for(let j=0;j<2;j++)for(let i=0;i<8;i++){
       const x=-.35+i*.082,y=.055-j*.095,kind=(i*3+j)%5
+      // These two carry the avionics jumper.
+      if(j===0&&i===3||j===1&&i===0)continue
       port(b,[x,y,.022],kind===2?.022:.0175,kind===0?'plug':kind===2?'power':kind===4?'blank':'signal',i%2?1:-1)
       b.detail(()=>legend(b,[x,y+.034,.0226],.038,.0095,'J'+(1+i+j*8),'foil'))
     }
@@ -258,7 +261,7 @@ function materials(b:Build){
     patch(b,[.16,.062,.012],[-.4,.07,.012],[[.15,.05,.06],[.06,.0,.082],[-.12,-.02,.078],[-.32,.03,.08],[-.39,.065,.055]],.008,{jacket:'loom',ties:[.3,.6,.8],tags:[[.45,'W 311']]})
     legend(b,[.0,.082,.0126],.2,.0125,'VACUUM  AND  COOLANT')
   })
-  line(b,[[-.12,-.5,.075],[-.09,-.58,.095],[-.18,-.66,.09],[-.28,-.7,.085],[-.36,-.746,.078]],.0095,{jacket:'tracer',ties:[.35,.7]})
+  patch(b,[-.104,-.49,.022],[-.35,-.585,.022],[[-.1,-.52,.078],[-.13,-.61,.095],[-.23,-.66,.09],[-.32,-.64,.082],[-.35,-.6,.075]],.0088,{jacket:'tracer',ties:[.3,.7]})
 }
 
 // European fluid physics laboratory: optics drawers beside a tall control

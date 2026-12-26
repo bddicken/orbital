@@ -3,6 +3,7 @@ import {tile} from '../atlas'
 import {metal as m} from './mechanical'
 import {facets,sheet} from './flexible'
 import {line} from './lines'
+import {stowageTile} from './closeout'
 
 const pair=[-1,1]
 export function marker(text:string){
@@ -30,7 +31,7 @@ export interface Cargo{
 // to stack, softened at the edges, with a zipped lid. The base is at z=0.
 export function cargoBag(b:Build,at:XYZ,w:number,h:number,d:number,spec:Cargo){
   const r=new Random(spec.seed*3571+17),a=r.range(0,TAU),c=r.range(0,TAU)
-  const tint=spec.tint??r.pick([0xe7e5dc,0xeceae2,0xdedacd]),hem=0xc4bfae
+  const tint=spec.tint??r.pick([0xdad6c9,0xe0dcd0,0xd4cfbf]),hem=0xc4bfae
   const q=spec.quilt??.092,fill=spec.fill??1
   // Rounded-square perimeter, shared by the walls and the lid.
   const nx=Math.max(8,Math.round(w/.045)),ny=Math.max(8,Math.round(h/.045))
@@ -102,8 +103,14 @@ export function cargoBag(b:Build,at:XYZ,w:number,h:number,d:number,spec:Cargo){
     const web=(x:number)=>sheet(b,3,ny,(u,v)=>lid(.5+x/w+(u-.5)*.032/w,.02+v*.96,.0024),0xcfcabb,'canvas')
     for(const s of pair)web(s*w*.27)
     for(const [i,text] of (spec.marks??[]).entries()){
-      const tw=Math.min(.2,w*.34),th=tw*.278,x=i%2?w*.04:-w*.03,y=(i%2?-.24:.18)*h
+      const tw=Math.min(.2,w*.34),th=tw*.278,x=i%2?w*.04:-w*.03,y=(i%2?-.02:.18)*h
       sheet(b,10,4,(u,v)=>lid(.5+(x+(u-.5)*tw)/w,.5+(y+(v-.5)*th)/h,.0018),tint,'print',marker(text))
+    }
+    if(w>.4&&h>.4&&!spec.bands){
+      // Inventory pocket in the corner of the lid, bound on all sides.
+      const pocket=(pw:number,ph:number,lift:number)=>(s:number,t:number)=>lid(.5+(w*.02+(s-.5)*pw)/w,.27+((t-.5)*ph)/h,lift)
+      sheet(b,12,8,pocket(.166,.118,.0022),0xb9b3a0,'canvas')
+      sheet(b,12,8,pocket(.146,.0934,.0036),0xffffff,'print',stowageTile(spec.seed*3+2))
     }
     for(const {x,tint:shade,reach,foot} of spec.bands??[]){
       const run:XYZ[]=[[x,-reach,foot]],half=.013
