@@ -367,11 +367,11 @@ export class Simulation {
   async init(progress:(label:string,percent:number)=>void){
     let value=6
     const signal=(label:string,amount:number)=>progress(label,value+=amount)
-    progress('Preparing the view',value)
+    progress('Preparing view',value)
     await Promise.all([
-      this.geography.load().catch(()=>{}).then(()=>signal('Plotting the ground track',8)),
+      this.geography.load().catch(()=>{}).then(()=>signal('Plotting ground track',8)),
       this.space.init().then(()=>signal('Mapping Earth and sky',31)),
-      this.exterior.load().then(()=>signal('Assembling the station',42)),
+      this.exterior.load().then(()=>signal('Assembling station',42)),
     ])
     this.frame=this.orbit.frame(this.time.read())
     this.overview.home(this.frame)
@@ -379,7 +379,7 @@ export class Simulation {
     this.exterior.point(this.frame,this.measured)
     this.exterior.light(this.frame,performance.now())
     this.exterior.station.updateMatrixWorld(true)
-    signal('Adjusting the light',9)
+    signal('Adjusting light',9)
     // Link the opening view in the driver's own threads, so the progress
     // bar keeps moving, then draw it twice behind the loading screen and
     // let the GPU finish each time. The first frame creates the buffers
