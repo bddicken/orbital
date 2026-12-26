@@ -18,6 +18,7 @@ import {distribution,coiled,loom} from './harness'
 import {plate} from './instruments'
 import {cover} from './fittings/mechanical'
 import {laboratory} from './lab-shell'
+import {rackSides} from './fittings/shell'
 import {deckWindows,type Room} from '../../src/station/layout'
 import {viewingPort} from './observatory'
 import { Build, type XYZ, palette as p, Random, X,Y,Z } from './mesh'
@@ -182,7 +183,12 @@ function wall(b:Build,r:Random,room:Room,side:number,vertical:boolean){
       const recovery=room.id==='tranquility'&&target==='floor'&&next===0&&count===2
       const galley=room.id==='unity'&&vertical&&side>0&&next===0
       const open=room.id==='tranquility'&&vertical&&side>0&&next===0&&count===2
-      if(!port)b.box([x,y,recovery?-.772:galley||open?-.371:-.029],vertical?[length,flat*2,.06]:[flat*2,length,.06],0x69757a,'metal')
+      if(!port){
+        const back=recovery?.772:galley||open?.371:.029
+        const w=vertical?length:flat*2,h=vertical?flat*2:length
+        b.box([x,y,-back],[w,h,.06],0x69757a,'metal')
+        if(galley)b.at([x,y,0],()=>rackSides(b,w,h,.341))
+      }
       for(let i=0;i<count;i++){
         const mid=(a+width*(i+.5))*alongSign
         b.at(vertical?[mid,0,0]:[0,mid,0],()=>{

@@ -1,5 +1,5 @@
 import {nameplate} from './fittings/nameplate'
-import {rim,vestibule} from './vestibule'
+import {rim,seatCorners,vestibule} from './vestibule'
 import {columbusEnd,kiboEnd} from './lab-ends'
 import {aftBulkhead,pma} from './adapter'
 import {tunnelOwner,type Room,type Opening} from '../../src/station/layout'
@@ -19,7 +19,7 @@ export function hatch(b:Build,room:Room,w:number,h:number,cut:number,port:Openin
   const shape=round?1:.31,ny=lock?96:round?64:48
   if(!lock&&!round)return rim(b,room,w,h,cut,port)
   const ring=(size:number,z:number)=>lock?seal(size,z,ny):outline(size,size,z,shape,ny)
-  const border=outline(w,h,0,cut,ny)
+  const border=seatCorners(outline(w,h,0,cut,ny),w,h,cut)
   const paint=russian?0xb3b395:room.id==='unity'?0xd2ad95:room.id==='kibo'?0x749bbb:room.id==='harmony'?0xb6c9d0:0xc7d1d2
   const trim=Math.min(Math.min(w,h)-r,.188)
   if(lock){

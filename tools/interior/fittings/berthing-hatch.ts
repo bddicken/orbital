@@ -131,8 +131,9 @@ export function hatchLeaf(b:Build,at:XYZ,r:number,{name,shaded=false,color=0x9c9
     // A shallow crown carries the pressure. The rim is a machined frame.
     b.strip(loop(r+.004,-.03),loop(r,-.006),m.nickel,'metal')
     // The bore between the seal and the leaf, which stands in shadow.
-    b.strip(loop(r+.0032,.0312,.283),loop(r+.0032,.004,.283),0x8b8f8e,'metal')
-    b.strip(loop(r+.0032,.004,.283),loop(r+.0008,-.012,.25),0x3b3f41,'rubber')
+    const seat=loop(r+.0046,.004,.283)
+    b.strip(loop(r+.0046,.0312,.283),seat,0x8b8f8e,'metal')
+    b.strip(seat,loop(r,-.006),0x3b3f41,'rubber')
     b.strip(loop(r,-.006),loop(r-.006,0),0xb2b4b1,'metal')
     b.strip(loop(r-.006,0),loop(r-.036,0),0xa7aaa7,'metal')
     b.strip(loop(r-.036,0),loop(r-.041,-.006),0x6c7071,'metal')

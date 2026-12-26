@@ -46,6 +46,23 @@ function verticalRail(b:Build,x:number,length:number){
   b.rod([x,.172,.108],[x,.2,.108],.0164,0xcccbc0,'soft',10)
 }
 
+// A radial sample on either side of a corner would shortcut it,
+// leaving a slit between the end wall and the raceway. Snap the
+// nearest sample onto each of the eight corners of the wall.
+export function seatCorners(edge:XYZ[],w:number,h:number,cut:number){
+  if(cut<=0||cut>=.999)return edge
+  for(const sx of both)for(const sy of both)for(const side of both){
+    const x=sx*w*(side>0?1:1-cut),y=sy*h*(side<0?1:1-cut)
+    let next=0,best=Infinity
+    for(let i=0;i<edge.length;i++){
+      const d=(edge[i][0]-x)**2+(edge[i][1]-y)**2
+      if(d<best){best=d;next=i}
+    }
+    edge[next]=[x,y,0]
+  }
+  return edge
+}
+
 export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening){
   const dest=port.destination
   const r=port.connection.radius-.02
@@ -53,10 +70,11 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
   const paint=room.id==='unity'?0xe2b9a0:room.id==='kibo'?0xd1d8d7:room.id==='harmony'?0xd6d7d3:ivory
   const corner=(add:number)=>(cut===1?.36:.283)+add*.61
   const bevel=(add:number,z:number)=>bent(r+add,z,corner(add),cornered)
-  b.strip(cornered.map((a):XYZ=>{
+  const edge=cornered.map((a):XYZ=>{
     const x=Math.cos(a),y=Math.sin(a),k=cut>=.999?1:1/Math.max(Math.abs(x),Math.abs(y),(Math.abs(x)+Math.abs(y))/(2-cut))
     return [x*w*k,y*h*k,0]
-  }),bevel(trim,0),paint)
+  })
+  b.strip(seatCorners(edge,w,h,cut),bevel(trim,0),paint)
   const lands:[number,number,Paint,Finish?][]=[
     [trim,0,paint],[trim-.014,.019,0xcfcbbf],[trim-.022,.02,0xe4e0d9],
     [trim-.023,.016,dull],[.074,.016,0x877c60],[.064,.031,bronze],
@@ -152,9 +170,14 @@ const fine=3,columns=n*fine
 function cuff(b:Build,outer:XYZ[],inner:XYZ[],profile:XYZ[],start:boolean,phase:number){
   // The edge rows follow the chords of the seal and of the middle ring.
   // Between them the cloth takes the smooth outline of the opening.
-  const edge=subdivide(outer,fine),end=subdivide(inner,fine)
+  // The machined lip and textile use different chords. Fold the
+  // closeout under the lip so a grazing ray cannot slip between
+  // their edges, including across the two independently packed rooms.
+  const edge=subdivide(outer,fine)
+  const flange=edge.map(([x,y,z]):XYZ=>[x*1.026,y*1.026,z+(start?.005:-.005)])
+  b.strip(edge,flange,0x736c60,'rubber')
   const at=(j:number,t:number,lift=0):XYZ=>{
-    const [x,y,z]=(t===0?edge:profile)[j%columns],[X,Y,Z]=end[j%columns]
+    const [x,y,z]=(t===0?edge:profile)[j%columns],[X,Y,Z]=inner[j%columns]
     const angle=TAU*j/columns
     const seam=Math.pow(Math.abs(Math.sin(4*angle)),15)
     const u=Math.sin(Math.PI*t)
@@ -250,7 +273,9 @@ export function vestibule(b:Build,port:Opening){
   const mid=l*Math.min(.51,.318/l)
   const shell=r-.032
   const a=(mid-l)*.5,c=a-mid
-  const solid=(z:number,k=0)=>outline(shell+k,shell+k,z,.29,n)
+  // Match every vertex of the cloth, including the two on each
+  // chord which may round off the chord when the model is packed.
+  const solid=(z:number,k=0)=>subdivide(outline(shell+k,shell+k,z,.29,n),fine)
   cuff(b,mouth,solid(a),curved(r,0,.283,columns),true,phase)
   cuff(b,exit,solid(c),dome?outline(.713,.713,-l,1,columns):curved(r,-l,.283,columns),false,phase+1.91)
   const lip=0x737574
@@ -263,7 +288,7 @@ export function vestibule(b:Build,port:Opening){
     b.at([0,0,-l*.5],()=>coupler(b,shell,mid-.033,j),[0,0,TAU*j/4])
   }
   for(let i=0;i<8;i++){
-    const [x,y]=solid(a,-.016)[5+i*10]
+    const [x,y]=solid(a,-.016)[(5+i*10)*fine]
     // Short visible leads and lacing along the folded corners.
     const rng=new Random(91231+i)
     const t=Math.atan2(y,x)
@@ -278,4 +303,3 @@ export function vestibule(b:Build,port:Opening){
   }
   if(to.id==='kibo')blueCurtain(b,r,-.034)
 }
-

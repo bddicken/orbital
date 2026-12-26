@@ -20,8 +20,9 @@ const liner=[0xd9bd98,0xd6ba95,0xdbc09c,0xd8bc99,0xdabf99,0xd7bb97]
 export function tanFace(b:Build,r:Random,radius:number,id:number,axis:Vector3){
   const draw=b.piece
   b.piece=(g,m,c,f,rect)=>draw.call(b,g,m,f==='paint'&&g.getAttribute('position').count>1000?liner[id]:c,f,rect)
-  sphericalFace(b,r,radius,id,axis)
+  const lip=sphericalFace(b,r,radius,id,axis)
   b.piece=draw
+  return lip
 }
 /** Green structural ribs under aluminium strips on the seams of a node. */
 export function ribs(b:Build,radius:number,reach=.6,axes=[2]){
@@ -155,7 +156,10 @@ export function prichal(b:Build,room:Room,r:Random){
   const names=['НАУКА','СОЮЗ МС-29','ПРИЧАЛ   I','ПРИЧАЛ   III','ПРИЧАЛ   II','ПРИЧАЛ   IV']
   for(const [id,axis] of [Z,Z.clone().negate(),X,X.clone().negate(),Y,Y.clone().negate()].entries()){
     b.face([0,0,0],axis,Math.abs(axis.y)>.99?Z:Y,()=>{
-      tanFace(b,r,R,id,axis)
+      // Here the pressure ring sits behind the spherical insulation.
+      // Turn the lining under the machined shoulder on all six ports.
+      const lip=tanFace(b,r,R,id,axis)
+      b.strip(lip,lip.map(([x,y,z])=>[x*.991,y*.991,z-.026]),0x60594e,'rubber')
       b.at([0,0,-span],()=>russianPort(b,r,id===0,names[id],id,id===2,id===0||id===1))
     })
   }

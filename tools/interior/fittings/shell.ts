@@ -5,6 +5,17 @@ import {legend,stock} from './markings'
 import {dataSocket,port} from './ports'
 
 const sides=[-1,1]
+
+// Fold the sides back from the rack rails to the recessed equipment
+// tray. A back plate alone leaves a line of sight into the next bay.
+export function rackSides(b:Build,w:number,h:number,depth:number){
+  const edge=(inset:number,z:number):XYZ[]=>{
+    const x=w*.5-inset,y=h*.5-inset
+    return [[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]]
+  }
+  b.strip(edge(0,0),edge(.006,-depth-.012),0x747a7e,'metal')
+}
+
 export function roundRect(w:number,h:number,r:number,z:number,steps=6):XYZ[]{
   const path:XYZ[]=[]
   r=Math.min(w*.499,h*.499,r)

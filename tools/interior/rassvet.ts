@@ -66,6 +66,10 @@ const walls:Record<number,Bay[]>={
 // Openings behind the panels, for the units that are built into the wall.
 function cavity(b:Build,w:number,h:number,ow:number,oh:number,depth:number){
   const x=ow/2,y=oh/2,z=.018
+  // The rounded felt trims leave a service gap. Continue the wall
+  // sheet beneath them up to the bent sides of the equipment well.
+  const rim=(a:number,c:number):XYZ[]=>[[-a,-c,-.02],[a,-c,-.02],[a,c,-.02],[-a,c,-.02]]
+  b.strip(rim((w+.007)/2,(h+.007)/2),rim(x,y),0x4b4a42)
   for(const s of pair){
     b.box([s*(w+ow)/4,0,-.007],[(w-ow)/2,h,.05],felt,'soft',.006)
     b.box([0,s*(h+oh)/4,-.007],[ow,(h-oh)/2,.05],felt,'soft',.006)
@@ -118,12 +122,18 @@ export function rassvet(b:Build,room:Room,r:Random){
     closure(b,r,room,s)
   }
   for(const s of pair)b.face([s*width,0,mid],X.clone().multiplyScalar(-s),Y,()=>{
+    // Fold the sheet back to the eight-sided liner at the perimeter.
+    const border=(d:number):XYZ[]=>[[-len/2,low,d],[len/2,low,d],[len/2,top,d],[-len/2,top,d]]
+    b.strip(border(0),border(-.02),0x4b4a42)
+    b.quad([-len/2,low,-.02],[len/2,low,-.02],[len/2,seam,-.02],[-len/2,seam,-.02],0x4b4a42)
     for(const [i,bay] of walls[s].entries()){
       const w=bay.to-bay.from-.007,x=s*(bay.from+bay.to)/2
       const q=new Random(9103+i*37+(s>0?500:0)),text=String((s>0?201:401)+i)
       const shade=sand[(i*3+(s>0?1:0))%4]
-      if(!['cold','warm','glovebox','kaplya'].includes(bay.kind))b.quad([x-w/2-.004,seam,-.02],[x+w/2+.004,seam,-.02],[x+w/2+.004,top,-.02],[x-w/2-.004,top,-.02],0x4b4a42)
-      b.quad([x-w/2-.004,low,-.02],[x+w/2+.004,low,-.02],[x+w/2+.004,seam,-.02],[x-w/2-.004,seam,-.02],0x4b4a42)
+      if(!['cold','warm','glovebox','kaplya'].includes(bay.kind)){
+        const a=x-(w+.007)/2,c=x+(w+.007)/2
+        b.quad([a,seam,-.02],[c,seam,-.02],[c,top,-.02],[a,top,-.02],0x4b4a42)
+      }
       b.at([x,(top+seam)/2,0],()=>upperBay(b,bay.kind,w,upper-.007,shade,text,31*i+(s>0?7:3),q,mark))
       b.at([x,(low+seam)/2,0],()=>lowerBay(b,i,s,w,lower-.007,sand[(i+2)%4],String((s>0?207:407)+i),q,mark))
     }

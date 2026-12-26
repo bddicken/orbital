@@ -250,6 +250,7 @@ export function sphericalFace(b:Build,r:Random,R:number,id:number,axis:Vector3){
     const run=Array.from({length:cols/4+1},(_,i)=>edge[(start+i)%cols])
     b.cable(run,.009,p.gray,'metal',20,6)
   }
+  return ring(0,0,cols*2)
 }
 
 function corner(b:Build,r:Random,origin:XYZ,normal:Vector3,number:number){

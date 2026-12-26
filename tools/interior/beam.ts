@@ -35,7 +35,10 @@ function liner(b:Build){
       const dr=.022*sin(Math.PI*u)**2 + (.009*sin(61*v+phase+u*1.7)+
         .006*sin(99*v+3*sin(u*3.9+v*9)+phase)+.004*sin(167*v-7*u))*
         (.24+.76*(1-Math.abs(2*u-1)**2))+.006*sin(u*33+v*12+phase)
-      return polar(a,z,dr)
+      // Both edges of a gore are sewn to common load tapes. The
+      // folds also flatten where the fabric clamps to the end rings.
+      const free=Math.min(1,14*u,14*(1-u),39*v,39*(1-v))
+      return polar(a,z,dr*free)
     }
     const paint=new Color(0x3c4654).multiplyScalar(rnd.range(.79,1.03))
     // Resolve the shortest folds, 11 cm apart along the module.
@@ -161,7 +164,9 @@ export function beam(b:Build,room:Room,r:Random){
   liner(b)
   const lip=radius(half)
   b.face([0,0,-half],Z,Y,()=>{
-    hatch(b,room,lip,lip,1,room.openings[0])
+    // Seat the segmented circular flange behind the fabric all the
+    // way around, including the long chords opposite the flats.
+    hatch(b,room,lip+.009,lip+.009,1,room.openings[0])
     for(let i=0;i<4;i++){
       const a=TAU*(i+.5)/4
       b.at([0,0,0],()=>{

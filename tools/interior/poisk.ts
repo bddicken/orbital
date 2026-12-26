@@ -46,7 +46,8 @@ function evaPanel(b:Build,side:number){
     const [u,z,c]=bands[i],[v,k]=bands[i+1]
     b.strip(ring(u,z),ring(v,k),c,i>=5&&i<8?'paint':'metal')
   }
-  b.disc([0,0,-.109],.153,.006,0xabc5d7,'window',48)
+  // Match the final metal bore, right down to the facet count.
+  b.disc([0,0,-.109],.153,.006,0xabc5d7,'window',64)
   b.hoop([0,0,.096],.229,.009,0x64625e)
   for(let j=0;j<18;j++)b.at([0,0,0],()=>{
     b.disc([0,.203,.113],.007,.009,0x55534d,'metal',6)
@@ -127,7 +128,9 @@ function shell(b:Build,room:Room,side:number,wall:boolean){
     b.lining(Array.from({length:19},(_,i)=>profile(1-i/18)),wall?lining:side===1?0xd3c7a0:0xe3dcc2,'soft',
       {cuts:[12,36,60,84]})
     if(wall){
-      b.strip(profile(0),outline(.607,.607,-1.116,1,steps,x0,0),0x8f8e80,'metal')
+      // Lap the conical flange under the blue hatch instead of
+      // stopping short of its bevel at oblique angles.
+      b.strip(profile(0),outline(.598,.598,-1.124,1,steps,x0,0),0x8f8e80,'metal')
       b.fitting('Spacewalk hatch',[x0,0,-1.119],1.2,1.2,()=>evaPanel(b,side))
       // White dust cover gathered around the hatch frame on a drawstring.
       const fold=(k:number,n:number)=>(a:number)=>n*(1+.4*Math.sin(17*a+k*1.3)+.3*Math.sin(27*a-k*2)+.2*Math.sin(39*a+k))

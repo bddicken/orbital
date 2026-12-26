@@ -1,6 +1,7 @@
 import type {Room} from '../../src/station/layout'
 import {Build, Random, palette as p} from './mesh'
 import {label} from './atlas'
+import {rackSides} from './fittings/shell'
 import {softStowage} from './fittings/soft-stowage'
 import {drawerRack} from './fittings/drawer-rack'
 import {mares} from './fittings/mares'
@@ -45,6 +46,7 @@ const layouts={
 } as const
 
 export function frame(b:Build,w:number,h:number,name:string,location:string,recess=0,note=-.205*w){
+  if(recess)rackSides(b,w,h,recess)
   b.box([0,0,.017-recess],[w-.013,h-.008,.055],0x363b40,'rubber')
   b.box([0,0,.045-recess],[w-.069,h-.074,.031],0x565d60,'metal')
   for(const s of [-1,1]){

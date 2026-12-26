@@ -208,7 +208,7 @@ export function doors(b:Build,w:number,h:number,z:number,cols=4,rows=3){
 export function overheadRack(b:Build,room:Room,w:number,h:number,n:number,title:string){
   const code=room.code+'1O'+(room.id==='destiny'?6-n:n+1),z=.094
   b.fitting('Overhead '+code,[0,0,0],w,h,()=>{
-    b.box([0,0,.03],[w-.007,h-.01,.056],0xa3a6a4,'metal')
+    b.box([0,0,.026],[w,h,.064],0xa3a6a4,'metal')
     beams(b,w,h,z+.016)
     if(title==='FSL'||title.startsWith('EXPRESS')||title.startsWith('MSRR'))overheadPayload(b,title)
     else if(room.id==='columbus'){

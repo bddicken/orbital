@@ -18,7 +18,7 @@ const cream=0xd2cec0,cool=0xcdd0cf
 
 // Longitudinal structure and the paired tracks along both sides of a rack.
 function tray(b:Build,w:number,h:number,open=false){
-  if(!open)b.box([0,0,.018],[w-.004,h-.004,.044],0x6d7373,'metal')
+  if(!open)b.box([0,0,.018],[w,h,.044],0x6d7373,'metal')
   for(const s of pair){
     b.box([0,s*h*.482,.045],[w-.012,.039,.054],p.alum,'metal')
     seatTrack(b,[0,s*h*.482,.0755],w-.02,false,.036)

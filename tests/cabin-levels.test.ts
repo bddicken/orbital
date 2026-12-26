@@ -115,6 +115,40 @@ test('the metal lands and rubber seals in Zarya’s aft pressure ring meet at ev
   }
 })
 
+test('all six Prichal port flanges overlap the spherical liner at every reduction',async()=>{
+  const room=await model('rooms/prichal'),{levels}=await baked('rooms/prichal')
+  const ray=new Raycaster(new Vector3(),new Vector3(),.25,1.45)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['metal','machined','paint','rubber','anodized'])){
+    // From the centre the outer shoulder masks the seam. Approach
+    // each port and look out across the lip at a grazing angle.
+    for(let axis=0;axis<3;axis++)for(const sign of [-1,1])for(let i=0;i<42;i++){
+      ray.ray.origin.set(0,0,0).setComponent(axis,sign*.75)
+      const a=(i+.36)*Math.PI/21
+      for(let j=0;j<14;j++){
+        const r=.609+j*.002
+        ray.ray.direction.setComponent(axis,sign*(1.12-.75))
+          .setComponent((axis+1)%3,r*Math.cos(a))
+          .setComponent((axis+2)%3,r*Math.sin(a)).normalize()
+        assert.ok(ray.intersectObjects(solids,false).length,'open port rim '+axis+'/'+sign+', detail '+tier)
+      }
+    }
+  }
+})
+
+test('BEAM’s flexible liner meets the rigid hatch plate through the folds',async()=>{
+  const room=await model('rooms/beam'),{levels}=await baked('rooms/beam')
+  const ray=new Raycaster(new Vector3(),new Vector3(),1.5,1.8)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['rubber','paint','metal','soft'])){
+    for(let i=0;i<180;i++)for(let j=0;j<15;j++){
+      const a=(i+.17)*Math.PI/90,r=.871+j*.001
+      ray.ray.direction.set(r*Math.cos(a),r*Math.sin(a),-modules.beam.length/2).normalize()
+      assert.ok(ray.intersectObjects(solids,false).length,'open skirt at '+i+', detail '+tier)
+    }
+  }
+})
+
 // The oxygen dials on opposite walls of Poisk have their scales in
 // detail and their enamel, deep bezels and hands in the main room.
 // A single chord across a reduced bezel used to hide the graduations.
