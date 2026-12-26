@@ -32,36 +32,26 @@ export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):R
   return rect
 }
 const mapping:Rect[]=[]
-// The free edge of the page runs in level steps from left to right. Set
-// each card on the lowest step that takes its width, so short cards fill
-// the space beside tall ones instead of leaving the rest of a shelf bare.
+// Keep every largest empty rectangle left on the page, overlaps included,
+// and set each card as high up as it will go. Short labels then fill the
+// spaces beside tall cards, where whole shelves would waste a tenth of it.
+type Space=[x:number,y:number,w:number,h:number]
 function pack(primitives:Primitive[]){
-  const steps=[{x:0,y:0,w:size}]
-  let usedHeight=0
+  let free:Space[]=[[0,0,size,size]],usedHeight=0
   for(const {id,index,w,h,source:c} of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
     const W=w+4,H=h+4
-    let best:{at:number;x:number;y:number;waste:number}|undefined
-    for(let i=0;i<steps.length&&steps[i].x+W<=size;i++){
-      const x=steps[i].x
-      let y=0,covered=0
-      for(let j=i;j<steps.length&&steps[j].x<x+W;j++)y=Math.max(y,steps[j].y)
-      for(let j=i;j<steps.length&&steps[j].x<x+W;j++)
-        covered+=(y-steps[j].y)*(Math.min(x+W,steps[j].x+steps[j].w)-steps[j].x)
-      if(!best||y<best.y||y===best.y&&covered<best.waste)best={at:i,x,y,waste:covered}
-    }
-    if(!best||best.y+H>size)throw Error('Atlas out of space at '+id)
-    const {at,x,y}=best
+    const [x,y]=free.filter(f=>f[2]>=W&&f[3]>=H).sort((a,b)=>a[1]-b[1]||a[0]-b[0])[0]??[]
+    if(x===undefined)throw Error('Atlas out of space at '+id)
     g.drawImage(c,x,y,W,H)
     g.drawImage(c,x+2,y+2)
     mapping[index]=[(x+2.5)/size,(y+2.5)/size,(w-1)/size,(h-1)/size]
     usedHeight=Math.max(usedHeight,y+H)
-    let last=at
-    while(last<steps.length&&steps[last].x+steps[last].w<=x+W)last++
-    if(last<steps.length&&steps[last].x<x+W){
-      steps[last].w-=x+W-steps[last].x
-      steps[last].x=x+W
-    }
-    steps.splice(at,last-at,{x,y:y+H,w:W})
+    const rest=free.flatMap(([u,v,p,q]):Space[]=>{
+      if(x>=u+p||x+W<=u||y>=v+q||y+H<=v)return [[u,v,p,q]]
+      return [[u,v,x-u,q],[x+W,v,u+p-x-W,q],[u,v,p,y-v],[u,y+H,p,v+q-y-H]]
+    }).filter(f=>f[2]>9&&f[3]>9)
+    free=rest.filter((a,i)=>!rest.some((b,j)=>j!==i&&a[0]>=b[0]&&a[1]>=b[1]&&a[0]+a[2]<=b[0]+b[2]&&a[1]+a[3]<=b[1]+b[3]&&
+      (j<i||a.some((v,k)=>v!==b[k]))))
   }
   mapLabels(primitives)
   console.log('Atlas',tiles.size,'entries,',usedHeight,'rows')
