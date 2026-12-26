@@ -247,7 +247,7 @@ export function cabin(b:Build,room:Room){
   if(room.kind==='lab')return laboratory(b,room,r)
   if(room.id==='crewlock')return crewLock(b,room,r)
   if(room.id==='quest')ventilation(b)
-  if(room.id==='bishop')return bishop(b,room,r)
+  if(room.id==='bishop')return bishop(b,room)
   if(room.id==='beam')return beam(b,room,r)
   if(room.id==='prichal')return prichal(b,room,r)
   if(room.id==='rassvet')return rassvet(b,room,r)
