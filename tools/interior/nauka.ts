@@ -1,3 +1,4 @@
+import {nameplate} from './fittings/nameplate'
 import {Matrix4} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
 import {handle,bolts,vent,laptop,bag} from './equipment'
@@ -36,7 +37,7 @@ function adapterWindow(b:Build){
     b.box([s*.377,-.326,.061],[.224,.081,.075],p.silver,'metal',.009)
     b.rod([s*.43,-.376,.116],[s*.43,-.067,.116],.021,0x302c28)
   }
-  b.decal([0,.476,.042],.354,.068,label('ОКНО   •   МЛМ','#d6c093','#343022'))
+  nameplate(b,[0,.498,.045],.354,.068,.026,label('ОКНО   •   МЛМ','#d6c093','#343022'))
 }
 
 export function adapter(b:Build,room:Room,r:Random){
@@ -241,7 +242,7 @@ export function labSide(b:Build,r:Random,w:number,h:number,s:number,i:number){
       for(let j=0;j<4;j++){
         b.rod([x-.06,(j-1.5)*.11+.105,.217],[x+.06,(j-1.5)*.11+.105,.217],.024,0x998465,'metal')
       }
-      b.decal([x,.482,.126],.329,.061,label('ПЕЧЬ   /   '+(t===1?1:2),'#ebe1c4','#442c1c',156,36))
+      nameplate(b,[x,.482,.126],.329,.061,.011,label('ПЕЧЬ   /   '+(t===1?1:2),'#ebe1c4','#442c1c',156,36))
       terminal(b,[x,-.337,.147],.034,p.gray)
       serviceLoop(b,r,x-.061,-.352,.153,.121,1,2)
     }

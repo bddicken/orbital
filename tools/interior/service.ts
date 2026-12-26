@@ -1,3 +1,4 @@
+import {nameplate} from './fittings/nameplate'
 import {timePanel,localControl} from './fittings/service-clock'
 import {files} from './fittings/procedures'
 import {toolBoard,pouchCase} from './fittings/tool-board'
@@ -77,10 +78,17 @@ export function communications(b:Build,r:Random,w:number,x=0){
       const angle=t*TAU*22
       coil.push([handset+.207*t+Math.cos(angle)*.014,-.28-.33*Math.sin(Math.PI*t)+.015*Math.sin(angle),.199+.019*Math.sin(angle)+.128*Math.sin(Math.PI*t)])
     }
-    b.cable(coil,.0039,p.black,'rubber',186,5)
+    // Socket and flexible strain relief for the two ends of the handset cord.
+    const jack=handset+.207
+    terminal(b,[jack,-.288,.119],.014,p.gray)
+    coil.push([jack+.013,-.276,.19],[jack,-.288,.175])
+    b.rod([handset+.014,-.28,.194],[handset+.014,-.284,.211],.009,p.rubber,'rubber',8)
+    b.cable(coil,.0039,p.black,'rubber',188,5)
     terminal(b,[width*.174,-.217,.126],.027,p.gray)
     loom(b,r,[[width*.174,-.217,.177],[.183,-.394,.235],[.193,-.617,.207],[.329,-.722,.138],[.35,-.789,.036]],.026,4,p.black)
-    b.decal([.037,.407,.122],.224,.047,label('РАДИОСВЯЗЬ','#ece8d7','#21241c',184,38))
+    // The communications placard sits on a folded flange above the loudspeaker.
+    b.box([.037,.379,.104],[.269,.069,.023],aluminium,'metal')
+    nameplate(b,[.037,.407,.122],.224,.047,.012,label('РАДИОСВЯЗЬ','#ece8d7','#21241c',184,38))
   })
 }
 function avionics(b:Build,r:Random,w:number,h:number,light:boolean){

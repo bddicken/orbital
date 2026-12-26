@@ -1,3 +1,4 @@
+import {nameplate} from './fittings/nameplate'
 import {Build,Random,palette as p,type XYZ} from './mesh'
 import {label,listCard,patch} from './atlas'
 import {controls} from './fittings/controls'
@@ -144,7 +145,7 @@ function forwardRacks(b:Build,r:Random,w:number,h:number,side:number){
     controls(b,[.005,-.643,.228],.875,.36,4)
     handle(b,-.246,-.746,.237,.304,trim)
     distribution(b,r,.538,h,.156)
-    b.decal([-.024,.909,.086],.277,.047,label('N1P3   /   SSC','#e9e7de','#2b2e2d',202,32))
+    nameplate(b,[-.024,.909,.086],.277,.047,.03,label('N1P3   /   SSC','#e9e7de','#2b2e2d',202,32))
     for(const s of [-1,1]){
       b.cable([[s*.151,.113,.386],[s*.199,.044,.432],[s*.317,-.086,.328],[s*.398,-.324,.194]],.008,p.black)
     }
@@ -196,7 +197,7 @@ export function unityPanel(b:Build,r:Random,w:number,h:number,up:boolean,section
           for(const sx of [-1,1])for(const sy of [-1,1]){
             b.box([x0+sx*a*.376,y+sy*q*.344,.112],[.052,.048,.016],0xa9a697,'soft')
           }
-          b.decal([x0,y,.111],.137,.046,label('N1  O'+(i+1),'#e7e3da','#303838',104,34))
+          b.decal([x0,y,.1063],.137,.046,label('N1  O'+(i+1),'#e7e3da','#303838',104,34))
           if(r.chance(.264))b.decal([x0,y+.123,.113],a*.567,.139,listCard(i%3))
         }else{
           b.box([x0,y,.109],[.27,.211,.012],r.chance(.8)?0xbc863a:0xb7bcad,'soft')

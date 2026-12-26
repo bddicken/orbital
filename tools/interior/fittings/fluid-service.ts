@@ -124,6 +124,7 @@ function pump(b:Build){
     b.box([x,.062,.048],[.11,.11,.066],0x8c826f,'metal',.009)
     b.disc([x,.071,.1],.042,.051,steel,'metal',20)
     gauge(b,[x,.071,.126],.051,s===1?.177:.624,s===1?60:100)
+    cover(b,[x,.008,.0832],.088,.018,.012,m.aluminum,'metal',.003)
     legend(b,[x,.008,.084],.081,.014,s===1?'INLET':'OUTLET','foil')
     const ty=s>0?.159:-.16
     plumbing(b,[[x,ty-.031*s,-.012],[x,ty+.013*s,-.012],[-x,ty+.013*s,-.012],[-x,ty-.032*s,-.012]],.014)

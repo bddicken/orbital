@@ -45,7 +45,7 @@ function dynamometer(b:Build){
       inscription(b,[-.016,.018,.2207],.143,.04,['*MARES','MOTOR UNIT'],alloy)
       stock(b,[-.015,-.055,.22075],.11,3)
       for(const s of pair)for(let i=-6;i<=6;i++)screw(b,-.016+.133*s,i*.017,.216,.003)
-      warning(b,[.115,.059,.2217],.057,'impact')
+      warning(b,[.072,.059,.2209],.057,'impact')
     })
     for(const s of pair){
       const u=s*.238

@@ -1,5 +1,6 @@
+import {nameplate} from './fittings/nameplate'
 import type {Room} from '../../src/station/layout'
-import {Build,outline,Random,TAU,Y,Z,palette as p,type XYZ} from './mesh'
+import {Build,outline,Random,TAU,V,Y,Z,palette as p,type XYZ} from './mesh'
 import {label} from './atlas'
 import {controls} from './fittings/controls'
 import {bolts,handle} from './equipment'
@@ -28,7 +29,10 @@ function plate(b:Build,z:number){
       b.box([0,0,0],[.174,.046,.014],0xb3ae9a,'metal',.006)
       for(const x of [.068,.031,-.065])b.disc([x,0,-.009],.009,.007,p.bolt,'metal',8)
     },[0,0,a])
-    b.at(radial(a+TAU/16,.259,z-.034),()=>b.decal([0,0,0],.082,.023,label('PL '+(i+1),'#e6e2d9','#2c2729',82,23)),[0,Math.PI,a])
+    const theta=a+TAU/16
+    b.face(radial(theta,.235,z-.026),Z.clone().negate(),V(radial(theta,1,0)),()=>{
+      nameplate(b,[0,0,0],.082,.023,.006,label('PL '+(i+1),'#e6e2d9','#2c2729',82,23))
+    })
   }
   for(const x of [-.066,.066])for(const y of [-.065,.065]){
     b.disc([x,y,z-.038],.027,.029,p.silver,'metal',10)
@@ -37,7 +41,7 @@ function plate(b:Build,z:number){
   }
   b.box([0,0,z-.048],[.048,.05,.034],p.bolt,'metal')
   b.disc([0,0,z-.066],.012,.013,p.black)
-  b.at([0,-.126,z-.042],()=>b.decal([0,0,0],.122,.033,label('NANORACKS','#ddd9ca','#3e3e3d',144,34)),[0,Math.PI,0])
+  b.at([0,-.126,z-.042],()=>nameplate(b,[0,0,0],.122,.033,.011,label('NANORACKS','#ddd9ca','#3e3e3d',144,34)),[0,Math.PI,0])
 }
 function payloadShelf(b:Build,r:Random,index:number){
   b.box([0,0,.024],[.397,.729,.078],0x484849,'metal',.011)
@@ -137,7 +141,7 @@ export function bishop(b:Build,room:Room,r:Random){
     [.423,-.729,.039],[.054,-.838,.144]],.006,p.padded,'rubber',41)
   for(let i=0;i<3;i++)b.hoop([.271+i*.019,.639-i*.013,.286],.146-i*.008,.009,p.padded,'rubber',29)
   b.face([.934,.02,-.071],Z.clone().set(-1,0,0),Y,()=>{
-    b.decal([0,0,.008],.126,.05,label('AFT','#d9d4c9','#201d1c',128,46))
+    nameplate(b,[0,0,.008],.126,.05,.018,label('AFT','#d9d4c9','#201d1c',128,46))
   })
   b.light([.117,.343,-.391],.695,[.972,.957,.973])
   b.light([-.393,-.337,.054],.277,[.93,.951,1])

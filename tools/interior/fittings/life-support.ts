@@ -145,7 +145,8 @@ function panels(b:Build){
         b.box([x+i*.017,y-.026+.013*j,.02694],[.013,.009,.003],m.iron,'rubber')
       cover(b,[x,y+.014,.043],.086,.043,.017,m.nickel,'metal')
     }
-    legend(b,[x,y-.065,.01451],.093,.013,caption)
+    cover(b,[x,y-.063,.015],.107,.021,.011,m.shell,'metal',.003)
+    legend(b,[x,y-.065,.01574],.093,.013,caption)
   }
   outlet(.141,-.204,'OXYGEN OUTLET',true)
   outlet(-.307,-.415,'AIR OUTLET',false)

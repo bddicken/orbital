@@ -1,3 +1,4 @@
+import {nameplate} from './fittings/nameplate'
 import {luminaire} from './luminaire'
 import {deckWindows,labPitch as pitch,type Room} from '../../src/station/layout'
 import {Build,Random,V,X,Y,Z,palette as p,type XYZ} from './mesh'
@@ -134,7 +135,7 @@ function ceiling(b:Build,r:Random,room:Room,w:number,n:number){
     },[0,.024,-.026])
   }
   for(const s of [-1,1])b.box([0,s*(h*.5-.013),.091],[w,.027,.057],0xa6a8a5,'metal')
-  b.decal([-.408,.474,payload?.169:.134],.335,.057,label(title,'#e5e1d6','#2a3132',167,28))
+  nameplate(b,[-.408,.474,payload?.169:.134],.335,.057,payload?.024:.055,label(title,'#e5e1d6','#2a3132',167,28))
   handle(b,n%2===0?.101:-.037,-h*.411,payload?.171:.136,n%2===0?1.054:.631,blue,false,.016)
 }
 

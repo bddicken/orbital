@@ -176,7 +176,10 @@ function transfer(b:Build){
   cover(b,[.254,-.524,-.049],.069,.128,.017,0x273b47,'metal')
   for(const j of [-1,0,1])b.box([.254,-.534+j*.017,-.046],[.032,.012,.009],0xd58e3c)
   stock(b,[.254,-.484,-.04849],.052,12)
-  legend(b,[.139,-.619,-.02139],.134,.017,'WASTEWATER','foil')
+  // ID strip cantilevers off the lower crosspiece, clear of the hose.
+  b.box([.158,-.617,-.031],[.095,.016,.029],stainless,'metal')
+  cover(b,[.199,-.617,-.015],.134,.024,.008,stainless,'metal',.004)
+  legend(b,[.199,-.617,-.01424],.134,.017,'WASTEWATER','foil')
   cover(b,[.271,-.68,-.251],.382,.088,.191,m.tungsten,'metal')
   line(b,[[.055,-.733,-.32],[.09,-.691,-.107],[.219,-.691,-.015],[.389,-.704,-.126],[.422,-.732,-.312]],.0094,
     {jacket:'loom',color:black,ties:[.228,.529,.78],tie:m.shell})

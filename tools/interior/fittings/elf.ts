@@ -193,6 +193,7 @@ export function furnaceHardware(b:Build){
   frame(b)
   harness(b)
   holder(b)
+  cover(b,[.17,-.274,-.0519],.277,.021,.014,m.nickel,'metal',.003)
   legend(b,[.17,-.274,-.0511],.264,.016,'ELECTROSTATIC LEVITATION FURNACE','foil')
 }
 

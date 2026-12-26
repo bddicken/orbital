@@ -32,8 +32,8 @@ function locker(b:Build,r:Random,w:number,h:number,col:number,face:number){
   const a=w-.154,q=h-.266
   const tint=col===1&&face%2===0?green:finish[face]
   const suffix=['STOWAGE','JEM PAYLOAD','EQUIPMENT','SAMPLES'][face]
-  b.decal([-.154,h/2-.096,.128],.369,.049,label(suffix,'#ebe8df','#173451',213,29))
-  b.decal([.352,h/2-.096,.128],.204,.043,label('ELM-PS  '+(id+1),'#dfe8ec','#14374c',161,33))
+  b.decal([-.154,h/2-.096,.1208],.369,.049,label(suffix,'#ebe8df','#173451',213,29))
+  b.decal([.352,h/2-.096,.1208],.204,.043,label('ELM-PS  '+(id+1),'#dfe8ec','#14374c',161,33))
   if(priority){
     const split=id===7||id===0
     const count=split?4:2

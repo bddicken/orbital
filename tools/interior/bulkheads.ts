@@ -1,4 +1,4 @@
-
+import {nameplate} from './fittings/nameplate'
 import {rim,vestibule} from './vestibule'
 import {columbusEnd,kiboEnd} from './lab-ends'
 import {aftBulkhead,pma} from './adapter'
@@ -57,13 +57,14 @@ export function hatch(b:Build,room:Room,w:number,h:number,cut:number,port:Openin
     }
   }
   const plaqueY=Math.min(h-.078,r+trim+.078)
+  b.box([.073,plaqueY,.02],[.778,.081,.043],0x838d90,'metal')
   b.box([0,plaqueY,.046],[.623,.119,.039],0x27373e,'rubber',.006)
   const caption=dest.id==='crewlock'?'EVA  /  CREW LOCK':dest.name.toUpperCase()
   b.decal([0,plaqueY,.066],.594,.098,label(caption,russian?'#495348':'#184767','#f6f6f3',448,78))
   flag(b,.405,plaqueY,.044,dest.mark,.129)
   const side=port.face==='start'||port.face==='end'
   if(h>r+.33){
-    b.decal([0,-r-.234,.024],.44,.067,label('NO STEP  /  KEEP CLEAR','#efc142','#2c2621'))
+    nameplate(b,[0,-r-.234,.024],.44,.067,.025,label('NO STEP  /  KEEP CLEAR','#efc142','#2c2621'))
     handle(b,0,-r-.124,.034,.551,p.gray)
     if(side){
       b.at([-.815,.814,.021],()=>{b.box([0,0,0],[.218,.141,.036],p.silver,'metal');controls(b,[0,0,.02],.21,.129,3)})
@@ -132,8 +133,8 @@ function closedHatch(b:Build,r:number,w:number,h:number,cut:number,name:string,r
     b.rod([0,0,.12],[r*.42*Math.cos(a),r*.42*Math.sin(a),.169],.012,p.gray)
   }
   for(const pt of aperture(r+.035,.078).filter((_,i)=>i%3===0))b.disc(pt,.014,.013,p.gray,'metal',8)
-  b.decal([0,-r*.708,.079],.386,.073,label('HATCH CLOSED','#ad3524','#fff3eb'))
-  b.decal([0,r+.196,.01],.58,.095,label(name,'#1d3e54','#f0f5f9',384,64))
+  nameplate(b,[0,-r*.708,.079],.386,.073,.005,label('HATCH CLOSED','#ad3524','#fff3eb'))
+  nameplate(b,[0,r+.196,.01],.58,.095,.011,label(name,'#1d3e54','#f0f5f9',384,64))
 }
 export function sealed(b:Build,room:Room,end:boolean,rng:Random){
   const r=room.radius

@@ -1,3 +1,4 @@
+import {nameplate} from './fittings/nameplate'
 import type {Opening,Room} from '../../src/station/layout'
 import {Build,TAU,outline,subdivide,palette as p,type XYZ,type Paint,type Finish,Random} from './mesh'
 import {flag,handle,vent} from './equipment'
@@ -85,7 +86,7 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
       b.box([tx,-.291,.04],[.017,.154,.014],chrome,'metal')
       for(const dy of [-.428,-.093])screw(b,tx,dy,.035,.006)
       b.at([tx,.17,.028],()=>{
-        b.decal([0,0,0],.21,.032,label('KEEP SEAL CLEAR','#e7e3d6','#ab321d',154,25))
+        nameplate(b,[0,0,0],.21,.032,.014,label('KEEP SEAL CLEAR','#e7e3d6','#ab321d',154,25))
       },[0,0,Math.PI/2])
     }
     const y=r+.083
@@ -112,9 +113,10 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
   b.box([0,plaque,raised*.5],[.591,.096,raised],gray,'metal')
   b.box([0,plaque,raised+.009],[.612,.106,.03],p.dark,'rubber',.007)
   b.decal([0,plaque,raised+.025],.6,.097,label(dest.name.toUpperCase(),'#15405b','#f7f6f1',392,68))
+  b.box([.372,plaque,raised*.5+.006],[.182,.076,raised+.016],gray,'metal')
   flag(b,.401,plaque,raised+.017,dest.mark,.119)
   if(h>r+.327){
-    b.decal([0,-r-.228,.017],.436,.061,label('NO STEP  /  KEEP CLEAR','#efc142','#2c2621'))
+    nameplate(b,[0,-r-.228,.017],.436,.061,.018,label('NO STEP  /  KEEP CLEAR','#efc142','#2c2621'))
     handle(b,0,-r-.137,.034,.553,blue)
     b.box([-.65,.77,.025],[.20,.136,.04],p.alum,'metal')
     controls(b,[-.65,.77,.046],.193,.128,3)
@@ -190,7 +192,7 @@ function coupler(b:Build,r:number,length:number,side:number){
     b.rod([-span*.5,y-.066,0],[span*.5,y-.066,0],.014,blue,'metal',12)
   }else if(length>.22){
     b.at([0,y-.022,0],()=>{
-      b.decal([0,0,0],.177,.046,label(side===2?'NO STEP':'KEEP CLEAR','#e1ded0','#87291e',142,36))
+      nameplate(b,[0,0,0],.177,.046,.007,label(side===2?'NO STEP':'KEEP CLEAR','#e1ded0','#87291e',142,36))
     },[Math.PI/2,0,0])
     b.box([.243,y-.023,.032],[.109,.013,.074],dull,'rubber')
     for(let j=0;j<4;j++)b.box([.209+.021*j,y-.031,.031],[.012,.005,.045],0x98968d,'metal')

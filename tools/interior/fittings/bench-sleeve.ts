@@ -135,6 +135,7 @@ export function benchFront(b:Build,h:number,upper:boolean){
       b.box([s*.102,py+.053,.026],[.038,.018,.017],m.nickel,'metal')
       b.rod([s*.123,py+.053,.039],[s*.076,py+.053,.039],.0071,m.silver,'metal',11)
     }
+    b.box([-.036,h*.5-.037,.024],[.213,.016,.008],m.shell,'paint')
     legend(b,[-.036,h*.5-.037,.029],.205,.012,'CB OPERATION CHAMBER (OC)')
   }
 }

@@ -3,7 +3,7 @@ import { before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import sharp from 'sharp'
-import {Box2,Box3,Matrix4,Mesh,PerspectiveCamera,Raycaster,Texture,Vector2,Vector3,Quaternion} from 'three'
+import {Box2,Box3,Matrix4,Mesh,PerspectiveCamera,Raycaster,Texture,Triangle,Vector2,Vector3,Quaternion} from 'three'
 import {CrewAisle} from '../src/flight/crew-aisle'
 import type {Mechanism} from '../src/station/mechanisms'
 import {Interior} from '../src/station/interior'
@@ -152,6 +152,38 @@ test('both sides of the Zvezda and Nauka door frames stand clear of the corner p
       assert.ok(offset>.003&&offset<.05,room.id+' overlapping frame at '+[x,y,side])
     }
   }
+})
+
+test('printed signs follow their mounting plates and the folds of the BEAM liner',()=>{
+  // Sample each facet of the shipped ink. The collision model omits
+  // prints, so rays measure the actual support, including quantization.
+  const triangle=new Triangle(),centre=new Vector3(),normal=new Vector3()
+  function check(id:'beam'|'bishop'|'quest'|'destiny',minimum:number,includes:(p:Vector3,area:number)=>boolean){
+    const room=modules[id],hull=pilot.fixtures.get(id)!
+    let count=0
+    interior.cabins.get(id)!.traverse(o=>{
+      if(!(o instanceof Mesh)||o.material.name!=='print')return
+      const {index,attributes}=o.geometry
+      for(let i=0;i<index.count;i+=3){
+        triangle.setFromAttributeAndIndices(attributes.position,index.getX(i),index.getX(i+1),index.getX(i+2))
+        for(const v of [triangle.a,triangle.b,triangle.c])v.applyMatrix4(o.matrixWorld)
+        triangle.getMidpoint(centre)
+        const p=room.local(centre)
+        if(!includes(p,triangle.getArea()))continue
+        triangle.getNormal(normal)
+        const name=id+' sign at '+p.toArray()
+        assert.ok(!hull.raycast(centre,normal,.0003,0),name+' passes behind its mount')
+        const hit=hull.raycast(centre,normal.negate(),.002,0)
+        assert.ok(hit&&hit.distanceTo(centre)>.0003,name+' has no clear ink layer')
+        count++
+      }
+    })
+    assert.ok(count>=minimum,id+' sign coverage')
+  }
+  check('beam',8*2,p=>Math.hypot(p.x,p.y)>1.1&&p.z>.77&&p.z<.89)
+  check('bishop',8*2,p=>Math.hypot(p.x,p.y)<.27&&p.z>.57&&p.z<.66)
+  check('quest',4,(p,a)=>p.y<-.7&&Math.abs(p.x)<.2&&a>.012)
+  check('destiny',12,(p,a)=>p.y>1&&Math.abs(a-.335*.057/2)<.0001)
 })
 
 test('a push toward a real science rack stops short of the glovebox',()=>{

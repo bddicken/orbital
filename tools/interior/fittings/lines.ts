@@ -77,12 +77,13 @@ export function line(b:Build,guide:XYZ[],r:number,spec:Spec={}){
   }
   for(const [t,caption] of spec.tags??[]){
     const span=Math.min(.072,.237*length),h=r*1.756+.004
-    collar(t,.814*span,r*1.219+.0007,m.tape,'soft')
+    const outer=r*1.219+.0007
+    collar(t,.814*span,outer,m.tape,'soft')
     surface(t,()=>{
-      const z=r*1.176+.0008
-      b.box([0,0,z],[span,h,.00193],m.tape,'soft')
-      if(caption==='serial')stock(b,[0,0,z+.00131],Math.min(.96*span,h*2.87),spec.index??0)
-      else legend(b,[0,0,z+.00131],span*.93,h*.844,caption)
+      const z=outer+.0002
+      b.box([0,0,z],[span,h,.00232],m.tape,'soft')
+      if(caption==='serial')stock(b,[0,0,z+.0019],Math.min(.96*span,h*2.87),spec.index??0)
+      else legend(b,[0,0,z+.0019],span*.93,h*.844,caption)
       b.detail(()=>b.box([0,h*.46,.66*r],[span,.00136,1.018*r],m.shell,'soft'))
     })
   }

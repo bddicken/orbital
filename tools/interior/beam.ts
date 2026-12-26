@@ -35,7 +35,8 @@ function liner(b:Build){
     }
     const paint=new Color(0x3c4654).multiplyScalar(rnd.range(.79,1.03))
     // Resolve the shortest folds, 11 cm apart along the module.
-    b.lining(Array.from({length:131},(_,j)=>Array.from({length:15},(_,i)=>fold(i/14,j/130))),paint,'rubber',{open:true})
+    const rows=Array.from({length:131},(_,j)=>Array.from({length:15},(_,i)=>fold(i/14,j/130)))
+    b.lining(rows,paint,'rubber',{open:true})
     const a=g*TAU/segments
     for(const [width,inset,color] of [[.046,.026,0x765c36],[.041,.03,0x171d26]]){
       for(let j=0;j<28;j++){
@@ -49,10 +50,20 @@ function liner(b:Build){
       b.cable(pts,.044,0x1c2126,'soft',30,9)
     }
     if(g%2===0)continue
-    const at=a+TAU/32
-    b.face(polar(at,.84,.058),new Vector3(-Math.cos(at),-Math.sin(at),.13).normalize(),Z,()=>{
-      b.decal([0,0,0],.133,.062,label('B 1 W '+(1+(g>>1)),'#303843','#15191e',105,48))
-    })
+    // Use the liner's own facets and diagonal for the cloth tag. A
+    // tangent rectangle floats off some folds and cuts through others.
+    const [u,v,w,h]=label('B 1 W '+(1+(g>>1)),'#303843','#dae0d6',105,48)
+    const at=(i:number,j:number,d:number):XYZ=>{
+      const [x,y,z]=rows[30-j][9-i],k=1-d/Math.hypot(x,y)
+      return [x*k,y*k,z]
+    }
+    for(let j=0;j<3;j++)for(let i=0;i<4;i++){
+      const face=(d:number):[XYZ,XYZ,XYZ,XYZ]=>[at(i,j,d),at(i+1,j,d),at(i+1,j+1,d),at(i,j+1,d)]
+      b.quad(...face(.0012),0x364452,'soft')
+      b.quad(...face(.0021),0xffffff,'print',[u+i*w/4,v+(2-j)*h/3,w/4,h/3])
+    }
+    for(const x of [0,4])for(let j=0;j<3;j++)b.rod(at(x,j,.0014),at(x,j+1,.0014),.0019,0x66707a,'soft',5)
+    for(const y of [0,3])for(let i=0;i<4;i++)b.rod(at(i,y,.0014),at(i+1,y,.0014),.0019,0x66707a,'soft',5)
   }
   for(const z of [-.794,.785]){
     b.hoop([0,0,z],radius(z)-.049,.009,0x515665,'rubber',104)

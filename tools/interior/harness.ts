@@ -53,8 +53,8 @@ export function loom(b:Build,r:Random,path:XYZ[],diameter=.033,strands=4,shade?:
       const rot=new Quaternion().setFromUnitVectors(new Vector3(1,0,0),axis)
       if(axis.x<0)rot.setFromUnitVectors(new Vector3(-1,0,0),axis)
       b.local(new Matrix4().makeRotationFromQuaternion(rot).setPosition(base),()=>{
-        b.box([0,0,radius+.001],[.062,.022,.002],p.padded,'soft')
-        b.decal([0,0,radius+.003],.061,.021,label(r.pick(serial),'#ece9d9','#272724',96,32))
+        b.box([0,0,radius+.003],[.064,.024,.0026],p.padded,'soft')
+        b.decal([0,0,radius+.005],.061,.021,label(r.pick(serial),'#ece9d9','#272724',96,32))
       })
     }
   }

@@ -1,3 +1,4 @@
+import {nameplate} from './fittings/nameplate'
 import {Build,Random,palette as p} from './mesh'
 import {handle,bolts,vent} from './equipment'
 import {label} from './atlas'
@@ -37,7 +38,7 @@ export function cevis(b:Build,r:Random,w:number,h:number){
       b.box([s*.193,0,.08],[.03,.308,.015],p.white,'soft')
       b.box([s*.269,.025,.081],[.067,.22,.011],p.cream,'soft')
     }
-    b.decal([.201,-.095,.092],.157,.033,label('CEVIS  –  2','#efeee8','#313437',142,29))
+    nameplate(b,[.201,-.095,.092],.157,.033,.015,label('CEVIS  –  2','#efeee8','#313437',142,29))
     b.disc([-.049,.002,.092],.107,.037,0x8d9294)
     b.disc([-.049,.002,.117],.079,.021,p.white)
     b.disc([-.049,.002,.142],.034,.041,p.gray)
@@ -77,4 +78,3 @@ export function cevis(b:Build,r:Random,w:number,h:number){
   loom(b,r,[[-.311,.581,.327],[-.4,.614,.334],[-.444,.307,.37],[-.422,.11,.232],[-.349,-.018,.161],[-.196,-.058,.153]],.019,4,p.rubber)
   serviceLoop(b,r,w*.455,.63,.118,.225,-1,3)
 }
-

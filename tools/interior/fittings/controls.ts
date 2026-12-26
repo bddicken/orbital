@@ -223,7 +223,7 @@ function install(b:Build,at:XYZ,w:number,h:number,number:number,russian:boolean,
     if(russian)b.box([0,(h-header)*.5-.004,.0061],[w-.015,header,.0025],0x353b39,'metal')
     const titleWidth=Math.min(w*.456,header*5.77)
     const titleY=.5*(h-header)-.004
-    legend(b,[-w*.141,titleY,.0078],titleWidth,header*.662,name,russian?'dark':'light')
+    legend(b,[-w*.141,titleY,russian?.0078:.0058],titleWidth,header*.662,name,russian?'dark':'light')
     if(w>.178)b.detail(()=>{
       if(russian)legend(b,[w*.313,titleY,.00794],w*.171,header*.57,'ПУ-'+(13+serial%12),'dark')
       else stock(b,[.303*w,titleY,.0058],Math.min(w*.203,header*2.166),serial)
