@@ -2,9 +2,9 @@ import type {Primitive} from '@gltf-transform/core'
 import {createCanvas, type Canvas, type SKRSContext2D} from '@napi-rs/canvas'
 import {Random,type Rect} from './mesh'
 import sharp from 'sharp'
-const size=4096
-const atlas=createCanvas(size,size)
-const g=atlas.getContext('2d')
+// The sheet is as tall as its labels need, up to what every desktop GPU
+// takes. Phones load it at half size.
+const width=4096,tallest=8192
 const tiles=new Map<string,Rect>()
 const rand=new Random(58272)
 // Use an integer tile ID in U while building geometry. The fractional
@@ -37,10 +37,11 @@ type Slot=[x:number,y:number,w:number,h:number]
 // it can, so small tags fill the ends of rows and the gaps beside tall
 // cards. Plain shelves wasted one row in eight and had filled the sheet.
 function pack(primitives:Primitive[]){
-  let free:Slot[]=[[0,0,size,size]],usedHeight=0
+  const placed:[Card,number,number][]=[]
+  let free:Slot[]=[[0,0,width,tallest]],usedHeight=0
   const inside=(a:Slot,b:Slot)=>a[0]>=b[0]&&a[1]>=b[1]&&a[0]+a[2]<=b[0]+b[2]&&a[1]+a[3]<=b[1]+b[3]
-  for(const {id,index,w,h,source:c} of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
-    const W=w+4,H=h+4
+  for(const card of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
+    const {id,w,h}=card,W=w+4,H=h+4
     let best:Slot|undefined
     for(const f of free)if(f[2]>=W&&f[3]>=H&&(!best||f[1]<best[1]||f[1]===best[1]&&f[0]<best[0]))best=f
     if(!best)throw Error('Atlas out of space at '+id)
@@ -57,12 +58,18 @@ function pack(primitives:Primitive[]){
     }
     free=[...kept,...cut.filter((s,i)=>s[2]>20&&s[3]>20&&!kept.some(k=>inside(s,k))&&
       !cut.some((k,j)=>i!==j&&inside(s,k)&&(j<i||!inside(k,s))))]
-    g.drawImage(c,x,y,W,H)
-    g.drawImage(c,x+2,y+2)
-    mapping[index]=[(x+2.5)/size,(y+2.5)/size,(w-1)/size,(h-1)/size]
+    placed.push([card,x,y])
+  }
+  const height=Math.ceil(usedHeight/128)*128
+  const atlas=createCanvas(width,height),g=atlas.getContext('2d')
+  for(const [{index,w,h,source},x,y] of placed){
+    g.drawImage(source,x,y,w+4,h+4)
+    g.drawImage(source,x+2,y+2)
+    mapping[index]=[(x+2.5)/width,(y+2.5)/height,(w-1)/width,(h-1)/height]
   }
   mapLabels(primitives)
   console.log('Atlas',tiles.size,'entries,',usedHeight,'rows')
+  return atlas
 }
 
 export function mapLabels(primitives:Primitive[]){
@@ -122,9 +129,9 @@ export function patch(i:number){
   })
 }
 export async function saveAtlas(primitives:Primitive[],out='public/interior/'){
-  pack(primitives)
+  const atlas=pack(primitives)
   await sharp(atlas.toBuffer('image/png')).webp({quality:94,smartSubsample:true,effort:5}).toFile(out+'equipment.webp')
-  await sharp(out+'equipment.webp').resize(2048).webp({quality:93}).toFile(out+'equipment-small.webp')
+  await sharp(out+'equipment.webp').resize(width/2).webp({quality:93}).toFile(out+'equipment-small.webp')
 }
 
 // Working papers. Each is a real form with readable entries: the daily
