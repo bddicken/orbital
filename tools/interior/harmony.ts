@@ -374,3 +374,19 @@ export function endStrip(b:Build,w:number,h:number,vertical:boolean,code:string,
     },vertical?[0,0,0]:[0,0,Math.PI/2])
   })
 }
+
+/** Signs, hook tape and a fire port on the bare metal round an end hatch. */
+export function bulkheadTrim(b:Build,room:Room,to:string){
+  const r=room.radius,code={unity:'NOD1',harmony:'NOD2',tranquility:'NOD3'}[room.id as 'unity']
+  b.fitting('Bulkhead signs',[0,0,0],2*r,2*r,()=>{
+    wayTo(b,[.52,-r+.33,.001],.04,to==='bishop'?'BISHOP':to==='unity'?'NODE 1':'LAB',Math.PI/2)
+    firePort(b,[-.55,-r+.33,.001],code+(to==='bishop'?'B':'A')+'-F1');stowTag(b,-.72,-r+.33,.001,'0'+(101+to.length*7))
+    hooks(b,[[-1.0,-.72],[-.96,-.72],[1.02,-.76],[.72,-.98],[-.86,-.9],[.95,.86],[-.42,r-.1],[1.05,.62]],.0008)
+    plug(b,[1.06,-.88,.001],.028)
+    for(const s of pair)b.at([s*1.06,-.74+.1*s,.001],()=>{
+      // Bonding strap between the bulkhead and the rack behind it.
+      cover(b,[0,0,.009],.05,.03,.009,m.aluminum,'metal');b.detail(()=>screw(b,.012,0,.009,.0045))
+      line(b,[[-.01,0,.012],[-s*.03,-.04,.03],[-s*.01,-.09,.03],[s*.03,-.12,.006]],.0044,{jacket:'braid'})
+    })
+  })
+}

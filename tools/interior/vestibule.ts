@@ -121,7 +121,15 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
     vent(b,0,h-.106,.012,.626,.151,9)
     for(let i=0;i<2;i++)b.cable([[-w+.091+.036*i,-h*.52,.064],[-w+.134+.021*i,.033,.091],
       [-w+.112+.028*i,h*.613,.121],[-w+.337,h*.827+i*.038,.063],
-      [-.206,h-.235+i*.037,.038],[.559,h-.255+i*.034,.053],[w-.193,h-.312,.074]],i?.009:.014,i?0xc0b69c:0x333431,'rubber',29)
+      [-.206,h-.235+i*.037,.038],[.559,h-.255+i*.034,.053],[w-.193,h-.312-i*.034,.074]],i?.009:.014,i?0xc0b69c:0x333431,'rubber',29)
+    // Both runs end in connectors on a small bracket.
+    for(const [x,y,turn] of [[-w+.109,-h*.52,0],[w-.193,h-.329,-Math.PI/2-.4]])b.at([x,y,.066],()=>{
+      b.box([0,-.034,-.032],[.088,.03,.062],p.alum,'metal',.004)
+      for(const [i,s] of both.entries()){
+        b.rod([s*.0175,-.022,0],[s*.0175,.02,0],i?.0135:.0185,0x9a968a,'metal',14)
+        b.rod([s*.0175,.018,0],[s*.0175,.04,0],i?.0112:.0162,p.dark,'rubber',14)
+      }
+    },[0,0,turn])
   }
 }
 const aluminum=0xbdbab1

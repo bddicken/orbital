@@ -6,7 +6,7 @@ import {tunnelOwner,type Room,type Opening} from '../../src/station/layout'
 import {Build, Random, outline, palette as p, TAU, Y, Z} from './mesh'
 import {seal} from './crewlock'
 import {label} from './atlas'
-import {forwardEnd} from './harmony'
+import {bulkheadTrim,forwardEnd} from './harmony'
 import {controls} from './fittings/controls'
 import {fan,flag,handle,laptop,vent} from './equipment'
 
@@ -163,7 +163,10 @@ export function ends(b:Build,room:Room,rng:Random) {
     b.face([0,0,sign*room.length*.5],Z.clone().multiplyScalar(-sign),Y,()=>{
       const port=room.openings.find(e=>e.face===(end?'end':'start'))
       if(room.id==='unity'&&!end)aftBulkhead(b,rng,room.radius,room.radius)
-      else if(port)hatch(b,room,room.radius,room.radius,.26,port)
+      else if(port){
+        hatch(b,room,room.radius,room.radius,.26,port)
+        if(room.kind==='node')bulkheadTrim(b,room,port.destination.id)
+      }
       else sealed(b,room,end,rng)
     })
   }
