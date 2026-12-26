@@ -123,7 +123,7 @@ export class Exterior {
     const payloads=new PayloadDetail(this.limited)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
       model('station',12),model('visitors',2),new TextureLoader().loadAsync('./models/hardware.webp?rev=2'),
-      model('hardware',2),new TextureLoader().loadAsync('./models/markings.webp'),
+      model('hardware',3),new TextureLoader().loadAsync('./models/markings.webp'),
       new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling'),model('pvr'),model('service',2),model('cupola'),model('worksites',7),
       finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(),this.nearby.work.load(),
     ])
@@ -154,7 +154,7 @@ export class Exterior {
         mat.userData.prepared=true
         if(['craft-print','craft-cells','craft-fan'].includes(mat.name))mat.map=hardware
         if(mat.name==='exterior-print')mat.map=markings
-        if(mat.name==='exterior-soft')cabinSurface(mat,fabric,true)
+        if(mat.name==='exterior-soft'||mat.name==='exterior-print')cabinSurface(mat,fabric,true)
         if(!this.limited&&['exterior-metal','exterior-paint'].includes(mat.name))
           cabinSurface(mat,fabric,false)
         if(mat.map)this.filtering.add(mat.map,anisotropy)

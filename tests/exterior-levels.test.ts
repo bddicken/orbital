@@ -92,6 +92,50 @@ test('the mast transition follows pixel size and always casts the physical latti
   }
 })
 
+test('both Canada panels on each boom share their entire perimeter with every sleeve level',async()=>{
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const file=await readFile('public/models/hardware.glb')
+  const {scene}=await loader.parseAsync(new Uint8Array(file).buffer,'')
+  scene.updateMatrixWorld()
+  const pack=inflateSync(await readFile('public/models/exterior-levels.bin'))
+  const first=4+pack.readUInt32LE(0)
+  const sets:Manifest=JSON.parse(pack.subarray(4,first).toString())
+  // Cancel internal edges. Compare positions after quantization, including
+  // the node transform, since the print and insulation are separate draws.
+  function boundary(mesh:Mesh,indices:ArrayLike<number>){
+    const p=mesh.geometry.attributes.position
+    const points=Array.from({length:p.count},(_,i)=>new Vector3().fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld))
+    const keys=points.map(p=>p.toArray().join(','))
+    const edges=new Map<string,number>()
+    for(let i=0;i<indices.length;i+=3)for(let j=0;j<3;j++){
+      const a=indices[i+j],b=indices[i+(j+1)%3]
+      const edge=keys[a]<keys[b]?keys[a]+'/'+keys[b]:keys[b]+'/'+keys[a]
+      if(!edges.delete(edge))edges.set(edge,points[a].distanceTo(points[b]))
+    }
+    return edges
+  }
+  for(const name of ['Shoulder pitch','Elbow pitch']){
+    const boom=scene.children.find(o=>o.userData.part===name)
+    const print=boom?.children.find(o=>o instanceof Mesh&&o.material.name==='exterior-print')
+    const cloth=boom?.children.find(o=>o instanceof Mesh&&o.material.name==='exterior-soft')
+    assert.ok(print instanceof Mesh&&cloth instanceof Mesh)
+    const labels=boundary(print,print.geometry.index!.array)
+    const [part]=sets[meshKey(cloth.geometry)]
+    const full=boundary(cloth,cloth.geometry.index!.array)
+    const seam=[...labels.keys()].filter(edge=>full.has(edge))
+    // Two 974 x 238 mm prints. Small instrument placards are separate.
+    const perimeter=seam.reduce((sum,edge)=>sum+labels.get(edge)!,0)
+    assert.ok(perimeter>4.82&&perimeter<4.92,name+' seam length '+perimeter)
+    assert.ok(part.levels.length)
+    for(const {count,bytes,offset} of part.levels){
+      const reduced=new Uint32Array(count)
+      MeshoptDecoder.decodeIndexBuffer(new Uint8Array(reduced.buffer),count,4,pack.subarray(first+offset,first+offset+bytes))
+      const edges=boundary(cloth,reduced)
+      assert.ok(seam.every(edge=>edges.has(edge)),name+' opens a gap with '+count+' indices')
+    }
+  }
+})
+
 test('all exterior index sets match their source and restore full geometry after drawing',async()=>{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   loader.register(parser=>{

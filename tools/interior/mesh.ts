@@ -335,10 +335,11 @@ export class Build {
   // A shared grid keeps the normals continuous across the seam and
   // across coloured bands on a curved textile. Split the indices after
   // computing normals so each colour still enters the same material batch.
-  loft(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish|((color:Paint)=>Finish)='soft'){
+  loft(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish|((color:Paint)=>Finish)='soft',uv?:number[]){
     const n=rows[0].length
     const mesh=new BufferGeometry()
     mesh.setAttribute('position',new Float32BufferAttribute(rows.flat(2),3))
+    if(uv)mesh.setAttribute('uv',new Float32BufferAttribute(uv,2))
     const faces:number[]=[]
     const colors=new Map<Paint,number[]>()
     for(let i=0;i<rows.length-1;i++)for(let j=0;j<n;j++){

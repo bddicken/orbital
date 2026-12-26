@@ -1,7 +1,8 @@
-import {Build,TAU,type XYZ,type Finish,type Paint,type Rect} from '../interior/mesh'
+import {Build,TAU,type XYZ,type Finish,type Paint} from '../interior/mesh'
 import {armInsignia} from './graphics'
 
-export const {canada,badge}=armInsignia()
+const {canada,badge}=armInsignia()
+export {badge}
 export const cover=0xd7d4c8,hem=0xc6c2b5,cloth=0xe3e0d7
 export const black=0x211f1e,bronze=0x997341,ti=0xaaa395,ink=0x443c34
 export const ring=(a:number,r:number,z:number):XYZ=>[r*Math.cos(a),r*Math.sin(a),z]
@@ -44,28 +45,29 @@ export function stitches(b:Build,from:number,to:number,angle:number,r:number,see
   }
 }
 
-// A curved screen-printed applique. The crest sits proud of the insulation
-// and turns down at its margins so that the edges do not float at grazing angles.
-export function insignia(b:Build,mark:Rect,z:number,a:number,dir:number,r:number,seed:number){
-  const len=.974,w=.238
-  const at=(u:number,v:number,h:number)=>{
-    const angle=a+dir*v*w/r,y=z+dir*u*len
-    return ring(angle,r+h+.0018*Math.sin(y*21.3+1.8*angle+seed),y)
-  }
-  const n=13,m=10
-  for(let i=0;i<n;i++)for(let j=0;j<m;j++){
-    const u=i/n-.5,v=j/m-.5,x=u+1/n,y=v+1/m
-    const pt=(u:number,v:number)=>at(u,v,.0125)
-    b.quad(pt(u,y),pt(x,y),pt(x,v),pt(u,v),0xffffff,'print',
-      [mark[0]+i*mark[2]/n,mark[1]+j*mark[3]/m,mark[2]/n,mark[3]/m])
-    if(i===0||i===n-1) {
-      const k=i===0?u:x
-      b.quad(pt(k,v),pt(k,y),at(1.023*k,y,-.006),at(1.023*k,v,-.006),cover,'soft')
-    }
-    if(j===0||j===m-1) {
-      const k=j===0?v:y
-      b.quad(pt(u,k),pt(x,k),at(x,1.107*k,-.006),at(u,1.107*k,-.006),cover,'soft')
-    }
-  }
+// The two opposing prints are panels in the sleeve. Generate their edges
+// and the surrounding insulation on one grid, so even oblique views have
+// exactly one surface to sample. The stiffer panels pull the folds taut.
+export function sleeve(b:Build,profile:number[][],seed:number){
+  const z0=1.527,len=.974,r=.193,arc=.238/r,start=z0-len/2,end=z0+len/2
+  const across=12,half=24,along=20
+  const first=profile.filter(([z])=>z<start-.04)
+  const seam=first.length+1
+  const rows=[...first,[start-.015,r],
+    ...Array.from({length:along+1},(_,i)=>[start+len*i/along,r]),
+    [end+.015,r],...profile.filter(([z])=>z>end+.04)]
+  const uv:number[]=[]
+  const points=rows.map(([z,radius,k=1],i)=>Array.from({length:2*half},(_,j)=>{
+    const col=j%half,dir=j<half?1:-1
+    const u=(i-seam)/along,v=col/across
+    const a=Math.PI*(j<half?.532:1.532)-arc*.5+
+      (col<=across?arc*v:arc+(Math.PI-arc)*(col-across)/(half-across))
+    const printed=u>=0&&u<=1&&v<=1
+    if(printed)uv.push(canada[0]+(.5+(u-.5)*dir)*canada[2],canada[1]+(.5+(v-.5)*dir)*canada[3])
+    else uv.push(0,0)
+    const tension=printed?.26:k
+    return ring(a,radius+(printed?.002:0)+tension*wrinkle(a,z,seed),z+tension*.004*Math.sin(a*4+seed))
+  }))
+  b.loft(points,(i,j)=>i>=seam&&i<seam+along&&j%half<across?0xffffff:cover,
+    shade=>shade===cover?'soft':'print',uv)
 }
-

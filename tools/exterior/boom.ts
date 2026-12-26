@@ -1,7 +1,7 @@
 
 import {Build,Y,Z,type XYZ} from '../interior/mesh'
 import {shoulderSpan} from '../../src/station/canadarm'
-import {blanket,canada,cloth,cover,hem,ink,insignia,stitches,ti} from './arm-fabric'
+import {blanket,cloth,cover,hem,ink,sleeve,stitches,ti} from './arm-fabric'
 import {label} from './graphics'
 import {joint,pitch,v,unit,panTilt} from './joints'
 const origin:XYZ=[0,0,0]
@@ -50,10 +50,9 @@ export function boom(b:Build,index:3|4){
     const rows=[[.142,.134,0],[.224,.17],[.261,.226],[.328,.23],[.393,.214],[.45,.207],[.503,.193]]
     for(let i=0;i<=96;i++)rows.push([.526+6.061*i/96,.193])
     rows.push([6.64,.207],[6.77,.214],[6.811,.221],[6.87,.182],[6.997,.134,0])
-    blanket(b,rows,cover,index,36)
+    sleeve(b,rows,index)
     for(const a of [Math.PI*.032,Math.PI*1.032]){
       stitches(b,.51,6.625,a,.193,index)
-      insignia(b,canada,1.527,a+Math.PI*.5,a>Math.PI?-1:1,.193,index)
     }
     for(const z of [.395,.524,2.297,2.855,4.852,5.319,6.595]){
       const r=z<.461?.218:z>6.5?.204:.198

@@ -19,8 +19,23 @@ const detail=`
     +texture2D(uSurface,uv.xy).rgb*w.z;
   detail-=.50;
   #ifdef CLOTH
-    float height=.0039*detail.r+.00064*detail.g+.00018*detail.b;
-    diffuseColor.rgb*=vec3(.913,.907,.888)+.385*detail.r+.177*detail.g+.162*detail.b;
+    #ifdef GLOVE
+      float height=.00049*detail.r+.000164*detail.g+.000041*detail.b;
+      diffuseColor.rgb*=vec3(.913,.907,.888)+.385*detail.r+.177*detail.g+.162*detail.b;
+    #else
+      // A sample of the four-texel weave is no longer a raised thread
+      // once its neighbours land on alternate warps. Retain the folds.
+      float footprint=length(fwidth(uv))*float(textureSize(uSurface,0).x);
+      float threads=1.-smoothstep(.61,2.43,footprint);
+      float height=.00256*detail.r+threads*(.00016*detail.g+.000039*detail.b);
+      #ifdef USE_MAP
+        // The printed panels have the same grain under a coat of ink.
+        height*=.34;
+        diffuseColor.rgb*=.967+.151*detail.r+.069*detail.g+.055*detail.b;
+      #else
+        diffuseColor.rgb*=vec3(.913,.907,.888)+.369*detail.r+.158*detail.g+.108*detail.b;
+      #endif
+    #endif
     roughnessFactor=clamp(roughnessFactor+.2*detail.r,.59,1.);
   #else
     float height=.00011*detail.b;
@@ -31,7 +46,12 @@ const detail=`
   vec3 b1=cross(dy,normal),b2=cross(normal,dx);
   float det=dot(dx,b1);
   vec3 slope=sign(det)*(dFdx(height)*b1+dFdy(height)*b2);
-  normal=normalize(normal-slope/max(abs(det),1e-10));
+  #if defined(CLOTH) && !defined(GLOVE)
+    // Bound the slope of a crease at glancing incidence.
+    normal=normalize(normal-slope/max(abs(det)+2.3*length(slope),1e-10));
+  #else
+    normal=normalize(normal-slope/max(abs(det),1e-10));
+  #endif
 `
 
 // Spacesuit fabric is seen within centimetres of the helmet in raking
@@ -95,15 +115,13 @@ export function sleeveDepth(glove:Sleeve){
 export function cabinSurface(material:MeshStandardMaterial,texture:Texture,cloth:boolean,glove?:Sleeve,pressure=false){
   texture.wrapS=texture.wrapT=RepeatWrapping
   texture.anisotropy=4
-  const defines=cloth?'#define CLOTH\n':''
+  const defines=(cloth?'#define CLOTH\n':'')+(glove?'#define GLOVE\n':'')
   const projection=glove?`
     #include <worldpos_vertex>
     vSurface=position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz))*2.54;
     vFaces=abs(normal);
   `:projected
-  const grain=pressure?pressureCloth
-    :glove?detail.replace('.0039*detail.r+.00064*detail.g+.00018*detail.b',
-    '.00049*detail.r+.000164*detail.g+.000041*detail.b'):detail
+  const grain=pressure?pressureCloth:detail
   material.customProgramCacheKey=()=>pressure?'pressure textile':glove?'glove':cloth?'textile':'panels'
   material.onBeforeCompile=shader=>{
     shader.uniforms.uSurface={value:texture}

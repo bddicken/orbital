@@ -56,7 +56,7 @@ export function reelLabel():Rect{
   return [(x+5)/size,(y+5)/size,335/size,294/size]
 }
 
-// Print onto raised, gently creased insulation patches. Keep the lettering
+// Print directly on the gently creased insulation. Keep the lettering
 // sharp around the circumference by allocating the long faces a separate row.
 export function armInsignia(){
   const y=size-310

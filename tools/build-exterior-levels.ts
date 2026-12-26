@@ -111,8 +111,24 @@ function railLevels(high:Uint32Array,attrs:Float32Array,reduce:Reduce){
   }
 }
 
+// Keep the joints between separate materials closed when either side
+// simplifies. The builder packs all primitives of a boom in the same
+// local coordinate system, so the decoded positions must match exactly.
 const v=new Vector3()
-function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false){
+function vertexKey(geometry:BufferGeometry,i:number){
+  return v.fromBufferAttribute(geometry.attributes.position,i).toArray().join(',')
+}
+function sleeveSeam(mesh:Mesh){
+  assert.ok(!Array.isArray(mesh.material))
+  const other=mesh.material.name==='exterior-soft'?'exterior-print':'exterior-soft'
+  const adjacent=mesh.parent!.children.find(o=>o instanceof Mesh&&o.material.name===other)
+  assert.ok(adjacent instanceof Mesh)
+  const g=adjacent.geometry
+  const seam=new Set<string>()
+  for(let i=0;i<g.attributes.position.count;i++)seam.add(vertexKey(g,i))
+  return Uint8Array.from({length:mesh.geometry.attributes.position.count},(_,i)=>+seam.has(vertexKey(mesh.geometry,i)))
+}
+function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array){
   const {position:p,normal:n,uv,color}=geometry.attributes
   const orig=new Uint32Array(geometry.index!.array)
   // Small fittings need just one conservative reduction for the whole-
@@ -170,7 +186,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const reduce:Reduce=(source,tolerance,distant)=>{
     if(!source.length)return [source,0]
     const target=shared?288:Math.max(3,Math.floor(source.length/(distant?150:36))*3)
-    return simplify.simplifyWithAttributes(source,pos,3,attrs,stride,weights,lock,target,tolerance,
+    return simplify.simplifyWithAttributes(source,pos,3,attrs,stride,weights,lock??seam??null,target,tolerance,
       ['Permissive','ErrorAbsolute','Sparse'])
   }
   const dense=rail||mat==='ELC_Base'
@@ -235,7 +251,11 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     if(shared)seen.add(o.geometry)
     const key=meshKey(o.geometry)
     assert.ok(!manifest[key],'Duplicate source '+key)
-    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared)
+    // The Canada panels and the rest of each boom sleeve share an edge
+    // between two materials. Hold that edge fixed at every detail level.
+    const sleeve=file==='hardware'&&['Shoulder pitch','Elbow pitch'].includes(o.parent?.userData.part)
+      &&(mat==='exterior-soft'||mat==='exterior-print')
+    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,sleeve?sleeveSeam(o):undefined)
     if(parts.length===1&&!parts[0].levels.length)return
     manifest[key]=parts
     total+=parts.length
