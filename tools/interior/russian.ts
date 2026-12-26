@@ -1,6 +1,5 @@
 import {CatmullRomCurve3,Matrix4,Vector3} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
-import {handle} from './equipment'
 import {russianPort,sphericalFace} from './docking'
 import {airFan} from './fittings/fans'
 import {grip,railBlue,revolve,sleeve,valve} from './fittings/hatchware'
@@ -18,11 +17,12 @@ import {russianControls as controls} from './fittings/controls'
 import {openBay,zaryaServices,zaryaWall} from './fittings/zarya-wall'
 import {tunnel} from './bulkheads'
 import {adapter,labSide,labDeck,labOverhead,labChase,endWall} from './nauka'
-import {serviceWall,fittings} from './service'
+import {centralPost} from './central-post'
 import {livingBay,livingDeck,livingCeiling,recessed} from './fittings/zvezda-living'
 import {serviceTable} from './fittings/zvezda-table'
 import {aftWall,shaftBay,tunnelFrame} from './fittings/zvezda-aft'
 import {viewingPort} from './observatory'
+import {ceilingWing,consoleCeiling,consoleDeck,integratedPanel,junctionBox,lampSurround} from './fittings/service-deck'
 import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
 
 const panelGreen=0xb1b498
@@ -182,12 +182,14 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
   const panel={w,h,i:i+(part.first??0),seed,paint,code,rail:lab?0x263f8c:railBlue,lamp:d==='cargo'||aft||i%2===0,dense:aft}
   b.box([0,0,-.021],[w,h,.048],0x3d433a,'metal')
   b.box([0,0,.021],[w-.014,h-.016,.043],paint,'paint',.007)
-  if(deck)return deckPanel(b,panel)
-  ceilingPanel(b,panel)
+  if(deck)return d==='console'?consoleDeck(b,w,h,i):deckPanel(b,panel)
+  if(d==='console')for(const s of [-1,1])ceilingWing(b,s*.345*w,.274*w,h,i*2+(s+1)/2)
+  else ceilingPanel(b,panel)
   // Keep output variation between tubes tied to the same seeded
   // circuit as the cabin fittings. Only occupied housings emit light.
   const ballast=r.range(.925,1.062)
   if(!panel.lamp){
+    if(d==='console')return consoleCeiling(b,h,i)
     b.box([0,0,.054],[.526,h*.876,.049],0xc7c5ac,'paint',.004)
     return controls(b,[0,.117,.082],.472,.357,5)
   }
@@ -202,6 +204,7 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
   const power=d==='cargo'?1.51:aft?1.41:lab?3.17:d==='console'?2.86:3.782
   b.diffuser([0,0,.171],sw*.861,.203,power*ballast,lab?[.958,.987,1]:[1,.955,.879])
   for(const t of [-1,1])b.box([t*sw*.468,0,.143],[.023,.244,.062],0xd7d2c2,'paint',.004)
+  if(d==='console')lampSurround(b,w*.44,h,i)
   b.at([0,0,.0765],()=>luminaire(b,sw+.048,h*.395-.028,0,panel.rail))
 }
 
@@ -240,8 +243,7 @@ function section(b:Build,r:Random,part:Segment){
         else if(design==='lab')labSide(b,r,step,flatY,side,i+(part.first??0))
         else if(design==='hab')livingBay(b,step,flatY,side,i)
         else if(design==='console'){
-          serviceWall(b,r,step,flatY,side,i,false)
-          fittings(b,r,side,i,false,flatY)
+          centralPost(b,r,step,flatY,side,i)
           if(i===2)notes(b,r,[side<0?-.378:-.29,side<0?.3:.59,side<0?.156:.071],2)
         }else shaftBay(b,step,flatY,side,i)
       })
@@ -364,8 +366,15 @@ export function zvezda(b:Build,room:Room,r:Random){
   const a=transfer(b,r,room),end=room.length*.5
   const split=a+4*(end-a)/10,aft=aftRing
   const f=.947,h=1.056,w=room.radius
-  b.face([0,0,a],Z,Y,()=>flange(b,r,f,h,'ЗАРЯ',true,0x595d39))
+  b.face([0,0,a],Z,Y,()=>{
+    flange(b,r,f,h,'ЗАРЯ',true,0x595d39)
+    integratedPanel(b,[0,-.9,0])
+    for(const s of [-1,1])junctionBox(b,[s*.635,-.905,.003],s)
+  })
   section(b,r,{a,b:split,width:f,height:h,count:4,design:'console',room})
+  // The living quarters keep their own sequence of variations, whatever
+  // is added to the working compartment ahead of them.
+  r.seed=68882819
   b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,f,h,w,w,'СЛУЖЕБНЫЙ МОДУЛЬ  •  СМ',-1,['ВОЗДУХ К АГРЕГАТНОМУ ОТСЕКУ','ВОЗДУХ К ПЕРЕХОДНОМУ ОТСЕКУ']))
   section(b,r,{a:split,b:aft,width:w,height:w,count:4,design:'hab',room})
   serviceTable(b)

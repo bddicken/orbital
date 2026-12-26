@@ -53,14 +53,14 @@ export function warning(b:Build,p:XYZ,w:number,kind:'impact'|'hot'|'lift'|'vent'
   }))
 }
 
-export function scalePlate(scale:number){
-  return tile('Gauge plate '+scale,168,168,g=>{
+export function scalePlate(scale:number,unit='kPa',note='PRESSURE'){
+  return tile('Gauge plate '+scale+(unit==='kPa'?'':' '+unit+note),168,168,g=>{
     g.fillStyle='#222324';g.fillRect(0,0,168,168)
     g.translate(84,84)
     g.fillStyle='#ecece5';g.beginPath();g.arc(0,0,80,0,Math.PI*2);g.fill()
     g.textAlign='center';g.fillStyle='#16181a';g.font='bold 15px Helvetica'
-    g.fillText('kPa',0,35)
-    g.font='bold 9px Helvetica';g.fillText('PRESSURE',0,49)
+    g.fillText(unit,0,35)
+    g.font='bold 9px Helvetica';g.fillText(note,0,49)
     for(let j=0;j<=50;j++){
       const a=(.76+1.48*j/50)*Math.PI
       g.save();g.rotate(a)
