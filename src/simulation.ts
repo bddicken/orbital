@@ -1311,6 +1311,9 @@ export class Simulation {
       eva&&!walker&&this.suit.showHands&&!this.suit.focus,eva&&!!pilot.ride,this.suit.focus,lighting>0)
     this.space.clear=!!pilot.tracking?.pass.clear
     const room=inside?pilot.room:modules.unity
+    // A new neighbour can enter the view before the fittings update.
+    // Decide whether to wait for its racks with this frame's budget.
+    if(inside)this.interior.fittings?.setQuality(cabinDetail[detail])
     if(inside&&!this.waiting){
       const ahead=this.limited&&detail===0?this.ahead.copy(pilot.position).addScaledVector(pilot.velocity,1.8):undefined
       this.cabinStream.update(room,pilot.position,pilot.traveling,now,ahead)

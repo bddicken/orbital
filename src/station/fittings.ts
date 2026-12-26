@@ -100,6 +100,10 @@ export class CabinFittings {
     const entry=this.rooms.get(id)
     return !!(entry?.root||entry?.requested)
   }
+  setQuality(quality:Quality){
+    this.limit=sizes(quality,this.limited)
+    this.radius=reach(quality,this.limited)
+  }
   /** A neighbouring room is being fetched. Fetch its fittings beside it. */
   expect(id:RoomId){
     if(this.canLoad()&&this.memory<this.limit&&!this.limited&&!this.furnished(id))expectFittings(id)
@@ -143,8 +147,7 @@ export class CabinFittings {
    * ready to draw, so that an arrival opens on the furnished room. */
   async require(id:RoomId,quality:Quality,now:number){
     const entry=this.rooms.get(id)
-    this.limit=sizes(quality,this.limited)
-    this.radius=reach(quality,this.limited)
+    this.setQuality(quality)
     if(!entry||!this.limit||!this.canLoad()){
       discard(id)
       return
@@ -203,8 +206,7 @@ export class CabinFittings {
   update(id:RoomId,position:Vector3,now:number,quality:Quality,calm=true){
     this.point=position
     this.now=now
-    this.limit=sizes(quality,this.limited)
-    this.radius=reach(quality,this.limited)
+    this.setQuality(quality)
     // A download begun for a room that was never entered.
     for(const [other,{at}] of early)if(other!==id&&now-at>30000)discard(other)
     let next:RoomId|undefined

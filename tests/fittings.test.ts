@@ -165,6 +165,9 @@ test('the room beyond a hatch changes once, from its shell to the furnished cabi
     }
     // The room the visitor is in is never held back. Its neighbour keeps
     // the distant shell while its racks are on their way.
+    fittings.setQuality('auto')
+    inside.showCabins(both)
+    assert.deepEqual(shown('quest'),[false,true])
     frame(1000)
     inside.showCabins(both)
     assert.deepEqual(shown('unity'),[true,false])
@@ -187,6 +190,15 @@ test('the room beyond a hatch changes once, from its shell to the furnished cabi
     low.fittings!.update('unity',camera.position,1000,'fast')
     low.showCabins(both)
     assert.ok(low.cabins.get('quest')!.visible)
+    assert.ok(!low.scene.getObjectByName('quest distant')!.visible)
+    // Upgrading the graphics or resuming downloads while its fittings
+    // are still pending must not put the low-detail shell back in view.
+    low.fittings!.update('unity',camera.position,1016,'auto')
+    assert.equal(low.fittings!.awaited('quest'),true)
+    low.showCabins(both)
+    const stillVisible=low.cabins.get('quest')!.visible
+    await settle(low.fittings!)
+    assert.ok(stillVisible)
     assert.ok(!low.scene.getObjectByName('quest distant')!.visible)
   }finally{files.restore()}
 })

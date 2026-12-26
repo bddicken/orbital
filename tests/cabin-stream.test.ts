@@ -327,6 +327,9 @@ test('a transfer uses the complete collision tree while instrument and lighting 
   assert.ok(!complete)
   finish()
   await selected
+  // Finishing the shaders during a crossing must not swap the full
+  // transit geometry back to the shell while the fittings are pending.
+  inside.fittings!.awaited=()=>true
   inside.showCabins(new Set([id]))
   assert.ok(!shell.visible&&cabin.visible)
   assert.equal(passage.parent,null)

@@ -190,6 +190,7 @@ export class Interior {
     this.solids.delete(id)
     this.cabins.delete(id)
     this.storage.delete(id)
+    this.waitUntil.delete(id)
     this.changed(id)
     return true
   }
@@ -449,7 +450,9 @@ export class Interior {
     }finally{
       entry.model?.removeFromParent()
       this.preparing.delete(id)
-      this.since.set(id,performance.now())
+      // A crossing has already exposed the full geometry. Never go
+      // back to a distant silhouette just to wait for the fittings.
+      if(!entry.model)this.waitUntil.set(id,performance.now()+4000)
       this.changed(id)
     }
   }
@@ -467,15 +470,20 @@ export class Interior {
   }
   ready(id:RoomId){return this.cabins.has(id)&&!this.preparing.has(id)}
   private home?:RoomId
-  private since=new Map<RoomId,number>()
+  private waitUntil=new Map<RoomId,number>()
   // The room beyond a hatch changes once, from its distant shell to the
   // furnished cabin. Shown as soon as its walls could draw, it changed
   // twice: the racks followed a moment later. Wait for them a few seconds
   // at most, and never in the room the visitor is in.
   private presentable(id:RoomId){
     if(!this.ready(id))return false
-    if(id===this.home||!this.fittings?.awaited(id))return true
-    return performance.now()-(this.since.get(id)??0)>4000
+    const until=this.waitUntil.get(id)
+    if(until===undefined)return true
+    if(id!==this.home&&performance.now()<until&&this.fittings?.awaited(id))return false
+    // Once shown, stay on the real model until eviction, even if the
+    // quality, connection speed or available memory changes.
+    this.waitUntil.delete(id)
+    return true
   }
   /** What a room shows at rest beyond its walls: the racks and loose
    * equipment, and the fine light on its surfaces. Wait for these before
@@ -528,7 +536,9 @@ export class Interior {
       this.fittings?.hold(id,seen&&!model.visible&&this.ready(id))
     }
     for(const [id,entry] of this.preparing)if(entry.model)entry.model.visible=visible.has(id)
-    for(const [id,model] of this.distance)model.visible=visible.has(id)&&!this.presentable(id)&&!this.preparing.get(id)?.model
+    // Reuse the same decision even if a deadline passes during this draw.
+    for(const [id,model] of this.distance)
+      model.visible=visible.has(id)&&!this.cabins.get(id)?.visible&&!this.preparing.get(id)?.model
   }
   update(position:Vector3,frame:OrbitFrame,now:number){
     this.airflow.value=now*.001
