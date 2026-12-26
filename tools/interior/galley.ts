@@ -135,16 +135,12 @@ function forwardRacks(b:Build,r:Random,w:number,h:number,side:number){
       const radius=r.range(.097,.128)*.5
       crewPatch(b,[.145*i,y,.1645],radius,expedition++,r.range(-.104,.098))
     }
-    laptop(b,[-.017,.26,.364],[-.068,-.093,.013],0,1.1)
-    b.rod([0,.157,.171],[.024,.171,.371],.027,p.alum)
+    laptop(b,[-.017,.26,.364],[-.068,-.093,.013],{foot:[0,.151,.164],elbow:[.118,.139,.241]},0,1.1)
     b.box([.027,-.654,.156],[.931,.449,.139],0xa29e93,'metal',.01)
     controls(b,[.005,-.643,.228],.875,.36,4)
     handle(b,-.246,-.746,.237,.304,trim)
     distribution(b,r,.538,h,.156)
     nameplate(b,[-.024,.909,.086],.277,.047,.03,label('N1P3   /   SSC','#e9e7de','#2b2e2d',202,32))
-    for(const s of [-1,1]){
-      b.cable([[s*.151,.113,.386],[s*.199,.044,.432],[s*.317,-.086,.328],[s*.398,-.324,.194]],.008,p.black)
-    }
   }else{
     for(let i=0;i<3;i++){
       const x=(i-1)*.354

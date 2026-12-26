@@ -60,7 +60,11 @@ function scienceRack(b:Build,r:Random,w:number,h:number,n:number,room:Room){
       })
     }
   }
-  if(lappy)laptop(b,[w*.083,r.range(.138,.384),.29],[.05,.033,r.range(-.07,.07)],n,1.04)
+  if(lappy){
+    const y=r.range(.138,.384),side=room.id==='quest'?-1:1
+    laptop(b,[w*.083,y,.316],[.05,.033,r.range(-.07,.07)],
+      {foot:[side*(w*.5-.022),y-.062,.1],elbow:[side*w*.32,y-.041,.216]},n,1.04)
+  }
   if(r.chance(.36))bag(b,r,[r.range(-.12,.12)*w,-h*.301,.123],Math.min(.55,w*.76),.328,.14,r.range(-.06,.06))
   if(w>.48&&r.chance(.6))handle(b,-w*.385,0,.128,.467,room.isRussian?p.green:p.blue,true)
 }

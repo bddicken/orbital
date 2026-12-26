@@ -1,6 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector3} from 'three'
+import {BufferGeometry,CatmullRomCurve3,Float32BufferAttribute,Vector3} from 'three'
+import {MeshBVH} from 'three-mesh-bvh'
+import {laptop} from '../tools/interior/fittings/notebook'
 import {ChainPath} from '../src/station/cable-carrier'
 import {Routing} from '../tools/interior/fittings/routing'
 import {Build} from '../tools/interior/mesh'
@@ -78,5 +80,34 @@ test('turned parts share their barrel normals around the seam and keep a sharp b
     assert.ok(axis.distanceTo(p)<1e-7)
     assert.ok(axis.fromArray(normals,first+6*n*2).z>.99999)
     assert.ok(axis.fromArray(normals,first+6*n*4).distanceTo(p.negate())<1e-7)
+  }
+})
+
+test('the computer leads seat in the tray and dock without crossing the case or one another',()=>{
+  for(const [tilt,size,side] of [[-.678,.94,-1],[-1.35,.964,1],[-1.6,1,-1]]){
+    const b=new Build(),leads:CatmullRomCurve3[]=[]
+    // Leave the cables out of the collision mesh. An end must land in
+    // the connector, and the rest of each curve needs room for its jacket.
+    b.cable=path=>{leads.push(new CatmullRomCurve3(path.map(p=>b.point(p))))}
+    b.at([.346,.27,.114],()=>{
+      laptop(b,[.072,.269,.242],[.15,.24,-.06],{pin:[.071,.226,.112],side},1,size,tilt)
+    },[-.32,.14,1.428])
+    assert.equal(leads.length,2)
+    const g=new BufferGeometry(),xyz:number[]=[],indices:number[]=[]
+    for(const batch of b.batches.values()){
+      const offset=xyz.length/3
+      xyz.push(...batch.positions)
+      for(const i of batch.indices)indices.push(offset+i)
+    }
+    g.setAttribute('position',new Float32BufferAttribute(xyz,3))
+    g.setIndex(indices)
+    const tree=new MeshBVH(g)
+    const [a,c]=leads.map(lead=>{
+      for(const t of [0,1])assert.ok(tree.closestPointToPoint(lead.getPoint(t))!.distance<.0065)
+      const path=lead.getSpacedPoints(64)
+      for(const p of path.slice(5,-5))assert.ok(tree.closestPointToPoint(p)!.distance>.00395)
+      return path
+    })
+    for(const p of a)for(const q of c)assert.ok(p.distanceToSquared(q)>.008**2)
   }
 })

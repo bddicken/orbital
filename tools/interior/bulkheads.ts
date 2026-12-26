@@ -143,7 +143,8 @@ export function sealed(b:Build,room:Room,end:boolean,rng:Random){
   if(room.id==='columbus'&&end)return columbusEnd(b,rng,r)
   if(room.id==='zvezda'&&end){
     closedHatch(b,.49,r,r,.26,'СЛУЖЕБНЫЙ ОТСЕК',true)
-    for(const s of [-1,1])laptop(b,[s*.748,.202,.2],[0,-s*.32,0],s+2,1.1)
+    for(const s of [-1,1])laptop(b,[s*.748,.202,.2],[0,-s*.32,0],
+      {foot:[s*.708,.119,.011],elbow:[s*.617,.132,.114],side:s},s+2,1.1)
     return
   }
   const name=room.id==='harmony'?'PMA-2  /  FORWARD':room.id==='tranquility'?'BISHOP':room.isRussian?'СТЫКОВОЧНЫЙ УЗЕЛ':room.name.toUpperCase()

@@ -1,6 +1,5 @@
-import {Build, type XYZ, type Paint, palette as p, TAU} from './mesh'
-import {label} from './atlas'
-import {keyboard} from './fittings/keys'
+import {Build, type Paint, palette as p, TAU} from './mesh'
+export {laptop} from './fittings/notebook'
 
 export function handle(b:Build,x:number,y:number,z:number,length:number,c:Paint=p.blue,vertical=false,r=.014) {
   b.at([x,y,z],()=>{
@@ -39,25 +38,6 @@ export function vent(b:Build,x:number,y:number,z:number,w:number,h:number,count=
     b.box([x,y+(i+.5-count*.5)*(h-.02)/count,z+.014],[w-.024,(h-.02)*.47/count,.01],p.gray,'metal')
   }
   for(const s of [-1,1])b.box([x+w*.31*s,y,z+.019],[.008,h-.016,.008],p.silver,'metal')
-}
-export function laptop(b:Build,at:XYZ,angle:XYZ,num=0,scale=1,keyboardAngle=-1.26) {
-  b.at(at,()=>{
-    const w=.368*scale,h=.244*scale
-    b.rod([-.055,-.105,-.1],[0,-.094,-.007],.016,p.bolt)
-    b.disc([0,-.094,-.02],.04,.02,p.black)
-    b.box([0,0,0],[w,h,.019],0x242930,'rubber',.008)
-    b.box([0,0,.01],[w-.017,h-.022,.007],0x101315,'rubber')
-    b.display([0,0,.0143],w-.03,h-.035,num%4)
-    b.disc([.004,h*.466,.011],.003,.004,0x08080a)
-    for(const s of [-1,1])b.rod([s*w*.27,-h/2,0],[s*w*.41,-h/2,0],.009,p.black)
-    b.at([0,-h/2,0],()=>{
-      b.box([0,-.106*scale,0],[w,.232*scale,.022],0x191c21,'rubber',.007)
-      keyboard(b,[0,-.108*scale,.0115],w-.018,.205*scale)
-      b.decal([w*.24,-.201*scale,.012],.085,.013,label('SSC  '+(1+num%4),'#ece8d9','#1b1d25',128,32))
-      b.box([-.05,-.217*scale,.012],[.008,.003,.002],0x6cec77,'lamp')
-    },[keyboardAngle,0,0])
-    b.cable([[-w*.5,-h*.5,.02],[-w*.63,-h*.5,.02],[-w*.72,-h*.99,-.04],[-w*.7,-h*1.1,-.149]],.005,p.black)
-  },angle)
 }
 export {bag} from './textiles'
 export function flag(b:Build,x:number,y:number,z:number,agency:string,w=.13){

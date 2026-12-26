@@ -1,3 +1,4 @@
+import {Euler} from 'three'
 import {Build,V,type XYZ} from '../mesh'
 import {keyboard} from './keys'
 import {cover,led,metal as m,screw} from './mechanical'
@@ -70,6 +71,7 @@ export function mountedLaptop(b:Build,p:XYZ,angle:XYZ,channel:number,tag:string,
         for(let i=0;i<5;i++)b.box([s*x*.765,.5*h-.013+.0016*i,.0031],[.026,.0008,.0006],body)
       })
     }
+    const frame=b.matrix.clone().invert(),tabs:XYZ[]=[]
     b.at([0,-y,.004],()=>{
       cover(b,[0,-.111*scale,.005],w,.232*scale,.026,hinge,'rubber',.008)
       cover(b,[0,-.111*scale,.0072],w-.004,.23*scale,.0046,body,'rubber',.009)
@@ -81,6 +83,10 @@ export function mountedLaptop(b:Build,p:XYZ,angle:XYZ,channel:number,tag:string,
         b.box([s*(x+.002),-.135*scale,-.014],[.009,.036,.021],m.tungsten,'metal')
         b.box([s*(x-.004),-.135*scale,.005],[.021,.032,.007],0x252930,'rubber',.003)
         b.box([s*(x*.71),-.216*scale,-.012],[.034,.025,.03],m.iron,'metal')
+        b.box([s*.102,-.061,-.031],[.028,.042,.009],m.iron,'metal')
+        // Obtain the actual contact points under the hinged tray in
+        // the lid frame, even when the keyboard is folded almost flat.
+        tabs.push(b.point([s*.102,-.061,-.034]).applyMatrix4(frame).toArray())
         for(let k=0;k<2;k++){
           const yo=(-.04-.042*k)*scale
           b.box([s*x,yo,-.006],[.003,.019,.008],m.seal,'rubber')
@@ -92,14 +98,11 @@ export function mountedLaptop(b:Build,p:XYZ,angle:XYZ,channel:number,tag:string,
         }
       }
     },[tilt,0,0])
-    // The clamp is fastened to the underside of the keyboard support.
-    const z=.048,drop=-(y+.016+.057*Math.cos(tilt))
-    for(const s of pair){
-      const below:XYZ=[.102*s,-y-.038,-.044]
-      b.rod([.102*s,-.064,-.049],below,.0097,m.nickel,'metal',9)
-      b.sphere(below,[.011,.011,.011],m.nickel,'metal')
-      b.rod(below,[.102*s,drop-.02,z],.0097,m.nickel,'metal',9)
-      b.box([.102*s,drop-.014,z],[.028,.016,.041],m.iron,'metal')
+    for(const tab of tabs){
+      const x=tab[0],below:XYZ=[x,-y-.04,-.051]
+      b.rod([x,-.066,-.049],below,.0088,m.nickel,'metal',9)
+      b.rod([x-.011,below[1],below[2]],[x+.011,below[1],below[2]],.011,m.iron,'metal',9)
+      b.rod(below,tab,.0088,m.nickel,'metal',9)
     }
     b.box([0,-.066,-.049],[.244,.031,.028],m.tungsten,'metal')
     b.box([0,-.049,-.037],[.094,.053,.036],body,'rubber')
@@ -116,4 +119,45 @@ export function tetherLaptop(b:Build,cords:XYZ[],jack:XYZ,side:number){
       [p[0]+side*.031,p[1]-.045,.115+.019*i],[p[0],p[1]-.014,p[2]+.047],[p[0],p[1],p[2]+.026]],
       .00366,{jacket:'insulation',color:shade,ties:[.282,.737],tags:i===0?[[.51,'SSC']]:[]})
   }
+}
+
+// Plug the short patch leads into the deck and the docking block on
+// the back of its cradle. Both plugs follow the computer orientation.
+function dockingBlock(b:Build,cords:XYZ[],side:number){
+  b.box([side*.111,-.066,-.051],[.051,.064,.033],m.iron,'metal',.004)
+  for(const [i,lead] of cords.entries()){
+    const y=-.08+.028*i,z=-.051
+    const at=(x:number):XYZ=>[side*x,y,z]
+    b.rod(at(.134),at(.142),.0104,m.nickel,'metal',8)
+    b.rod(at(.14),at(.153),.0082,body,'rubber',10)
+    b.rod(at(.15),at(.165),.0058,hinge,'rubber',10)
+    const x=lead[0],end=Math.max(.203,Math.abs(x)-.015)
+    b.cable([lead,[x+side*.023,lead[1],lead[2]],
+      [x+side*(.036+.013*i),lead[1]+.008,lead[2]-.033],
+      [x+side*(.019+.014*i),y-.054,-.055-.008*i],
+      [side*end,y-.007,-.055],[side*.178,y,z],at(.159)],
+      .00395,i===0?m.black:0x345670,'rubber',23,7)
+  }
+}
+
+type Mount=({foot:XYZ;elbow:XYZ}|{pin:XYZ})&{side?:number}
+
+// Portable stations share the fitted keyboard, hinges and bezel with
+// the crew desks. Coordinates for a wall foot or existing support pin
+// are in the caller's frame. The other end meets the rotating cradle.
+export function laptop(b:Build,at:XYZ,angle:XYZ,mount:Mount,num=0,scale=1,tilt=-1.26){
+  const side=mount.side??-1
+  b.fitting('Portable computer',at,.367*scale,.24*scale,()=>{
+    const relative=(p:XYZ):XYZ=>[p[0]-at[0],p[1]-at[1],p[2]-at[2]]
+    const pivot=V([0,-.066,'pin' in mount?-.054:-.079]).applyEuler(new Euler(...angle)).toArray()
+    b.at([0,0,0],()=>{
+      const cords=mountedLaptop(b,[0,0,0],[0,0,0],num%4,'SSC  '+(1+num%4),scale,tilt,side)
+      dockingBlock(b,cords,side)
+    },angle)
+    if('pin' in mount){
+      const pin=relative(mount.pin)
+      b.rod(pin,pivot,.014,m.nickel,'metal',11)
+      b.disc(pin,.019,.022,m.tungsten,'metal',12)
+    }else elbowArm(b,relative(mount.foot),relative(mount.elbow),pivot)
+  })
 }

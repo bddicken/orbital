@@ -135,7 +135,8 @@ export function serviceWall(b:Build,r:Random,w:number,h:number,side:number,i:num
       b.box([.106,.279,.091],[.689,.779,.126],0x556059,'metal',.012)
       controls(b,[.112,.328,.157],.602,.441,1)
       b.box([.086,-.177,.182],[.647,.447,.236],0xc6c4b2,'paint',.018)
-      laptop(b,[.018,.069,.342],[.067,-.213,-.047],3,1.132)
+      laptop(b,[.018,.069,.44],[.067,-.213,-.047],
+        {foot:[.061,.005,.3],elbow:[-.05,-.005,.373],side:1},3,1.132)
       coiled(b,r,[-.358,-.233,.186],.105,p.white,6)
       bag(b,r,[.025,-.609,.066],.682,.39,.238,-.098)
     }
@@ -146,13 +147,15 @@ export function serviceWall(b:Build,r:Random,w:number,h:number,side:number,i:num
   else if(i===1&&side>0)avionics(b,r,w,h,true)
   else if(i===0&&side>0){
     communications(b,r,w)
-    laptop(b,[.143,.74,.235],[.303,.02,.083],3,1.146)
+    laptop(b,[.143,.74,.235],[.303,.02,.083],
+      {foot:[.205,.71,.061],elbow:[.291,.594,.147],side:1},3,1.146)
     bag(b,r,[.046,-.794,.138],.795,.411,.334,.041)
   }else if(i>=3)crewDoor(b,w,h,side)
   else if(i===2&&side>0)pantry(b,r,w)
   else {
     avionics(b,r,w,h,false)
-    if(i===2)laptop(b,[.064,.064,.339],[.036,-.061,-.052],1,1.135)
+    if(i===2)laptop(b,[.064,.064,.339],[.036,-.061,-.052],
+      {foot:[w*.231,-.165,.215],elbow:[.198,-.136,.269],side:1},1,1.135)
   }
 }
 
@@ -339,13 +342,13 @@ export function fittings(b:Build,r:Random,side:number,i:number,hab:boolean,h:num
   if(hab&&i===1&&side<0){
     b.box([-.182,.699,.265],[.594,.266,.069],0x888a84,'metal',.011)
     localControl(b,[-.182,.697,.306],.578,.251)
-    arm(b,[[.356,.236,.228],[.389,.401,.397],[.195,.481,.425]])
-    laptop(b,[.168,.509,.486],[.231,-.127,.087],2,.899)
+    arm(b,[[.356,.236,.228],[.389,.401,.336],[.195,.481,.369]])
+    laptop(b,[.168,.509,.486],[.231,-.127,.087],{pin:[.195,.481,.369]},2,.899)
   }
   if(hab&&i===2&&side>0)equipmentPouch(b,[-.355,.719,.181],.218,.379,0xbc532b,'СМ  22')
   if(!hab&&i===0&&side>0){
-    const pos:XYZ=[.079,.594,.277]
-    laptop(b,pos,[.311,-.26,-.042],1,.926)
+    const pos:XYZ=[.079,.615,.412]
+    laptop(b,pos,[.311,-.26,-.042],{pin:[.151,.475,.226],side:1},1,.926)
     arm(b,[[.387,.501,.101],[.334,.348,.144],[.151,.475,.226]])
   }
 }

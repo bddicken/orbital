@@ -219,7 +219,8 @@ function cargoWall(b:Build,r:Random,w:number,h:number,side:number,i:number){
     if(m===6){
       b.box([0,.313,.146],[w*.7,.469,.175],0x8c999a,'metal',.017)
       controls(b,[0,.302,.235],w*.641,.417,3,'top')
-      laptop(b,[.071,-.011,.343],[.033,-.061,-.074],1,1.053)
+      laptop(b,[.071,-.011,.343],[.033,-.061,-.074],
+        {foot:[.113,-.11,.09],elbow:[.163,-.094,.248]},1,1.053)
       notes(b,r,[0,-h/3,.0905],2)
     }else if(m%3===0){
       b.box([0,.061,.138],[w*.714,h*.306,.123],0x938e7d,'metal',.016)
