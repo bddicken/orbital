@@ -84,7 +84,7 @@ const starboard:((k:Bay)=>void)[]=[
     framed(b,w,-.3,-H,n+2,[0,-.62,.41,.35],[.33,-.87])
     dustCollector(b,0,-.62,2)
     rail(b,[.36,-.6,front],.34,true)
-    terminalBox(b,-.385,-.66,'КР-401')
+    terminalBox(b,-.385,-.8,'КР-401',-.0675)
     noStowage(b,.36,-.09,403)
   },
   // 404-406. Ration containers, stacked by menu day.
@@ -94,17 +94,17 @@ const starboard:((k:Bay)=>void)[]=[
     stack.forEach((row,j)=>row.forEach((deep,i)=>{
       for(let k=0;k<deep;k++){
         const r=new Random(j*71+i*13+k*5+3)
-        ration(b,[(i-.5)*.47+r.range(-.009,.009),.42-j*.312+r.range(-.006,.006),front+.006+k*.122],.452,.3,.118,(j+i*2+k)%3!==0,j*3+i*5+k,r.range(-.02,.02),k<deep-1)
+        ration(b,[(i-.5)*.47+r.range(-.009,.009),.49-j*.312+r.range(-.006,.006),front+.006+k*.122],.452,.3,.118,(j+i*2+k)%3!==0,j*3+i*5+k,r.range(-.02,.02),k<deep-1)
       }
     }))
-    pack(b,[-.05,.77,front],[.8,.32,.24],{tint:sand,seed:12,text:['УКЛАДКА','БЕЛЬЁ  №4'],ink:'#2b2518',straps:0x8a7850})
-    for(const x of [-.3,.17])tie(x,.945,x,-.965,ochre,.03)
-    tie(-w/2+.03,-.06,w/2-.03,-.06,beige)
+    pack(b,[-.05,.8,front],[.8,.27,.24],{tint:sand,seed:12,text:['УКЛАДКА','БЕЛЬЁ  №4'],ink:'#2b2518',straps:0x8a7850})
+    for(const x of [-.3,.17])tie(x,.955,x,-.93,ochre,.03)
+    tie(-w/2+.03,.01,w/2-.03,.01,beige)
   },
   // 407-409. Yellow lid over the unit bay; pocket and power outlet below.
   ({b,w,h,n,tie})=>{
-    split(b,w,n,[h/2,-.27,-h/2],{hidden:[0],plates:[[.4,-.2],[-.04,-.86]],keys:[[-.41,-.36],[.41,-.88]],rings:[[-.12,-.33],[.43,-.42]]})
-    lid(b,.055,.36,.84,1.15)
+    split(b,w,n,[h/2,-.27,-h/2],{hidden:[0],plates:[[.4,-.222],[-.41,-.72]],keys:[[-.41,-.36],[.41,-.88]],rings:[[-.12,-.33],[.43,-.42]]})
+    lid(b,.055,.385,.84,1.1)
     rail(b,[-.445,.36,front],.54,true)
     for(const [x,y] of [[-.2,.78],[.32,.74],[-.22,.14],[.3,.1],[.12,-.09]])b.detail(()=>b.box([x,y,front+.0325],[.034,.034,.003],white,'soft'))
     document(b,[.17,.52,front+.047],.045)
@@ -121,10 +121,12 @@ const starboard:((k:Bay)=>void)[]=[
     strap(b,-.13,.75,.5,beige)
     b.box([-.24,.77,front+.021],[.09,.15,.006],0xe7e3d6,'polymer')
     stencil(b,[-.24,.77,front+.0243],.08,.14,['*RS0ISS','','145.800 ↓','144.490 ↑','','КАНАЛ 1','ФГБ'],'#1e2226','#e7e3d6')
-    headset(b,[.3,.6,front+.055],[0,0,0],0xc9cac4)
+    headset(b,[.3,.6,front+.055],[0,0,0],0xc9cac4,false)
     b.box([.3,.752,front+.018],[.03,.022,.036],m.nickel,'metal')
     b.box([.3,.76,front+.075],[.03,.007,.09],m.nickel,'metal')
-    line(b,[[.463,.568,front-.008],[.47,.48,front+.03],[.38,.34,front+.06],[.18,.31,front+.055],[.04,.4,front+.06],[-.02,.49,front+.08],[-.04,.535,front+.09]],.0033,{jacket:'fabric',color:0xdfdcd0})
+    // The headset plugs into the radio through its talk switch.
+    line(b,[[.386,.576,front+.057],[.391,.55,front+.042],[.402,.47,front+.022],[.35,.38,front+.02],[.22,.335,front+.022],[.09,.36,front+.03],[.0,.45,front+.06],[-.033,.515,front+.082],[-.04,.538,front+.086]],.0032,{jacket:'fabric',color:m.black})
+    b.at([.35,.38,front+.021],()=>{b.box([0,0,0],[.066,.024,.02],0x2b2f31,'polymer',.005);b.disc([.012,0,.011],.0072,.005,0xb23a2c,'polymer',14)},[0,0,.62])
     rail(b,[-.44,.5,front],.5,true)
     outlet(b,.13,.17,'РБС-3')
     line(b,[[.102,.182,front+.046],[.09,.17,front+.08],[-.02,.2,front+.07],[-.12,.34,front+.05],[-.13,.5,front+.03]],.0046,{color:m.black,ties:[.4]})
@@ -140,13 +142,13 @@ const starboard:((k:Bay)=>void)[]=[
     split(b,w,n,[h/2,.36,-.28,-h/2],{hidden:[0,1,2]})
     edv(b,[-.27,.68,front+.158],[0,0,.03],5,0x24539b,'1071')
     edv(b,[.05,.665,front+.16],[0,0,-.02],6,0x7f8b8e,'0988')
-    sack(b,[.355,.955,front],[.26,.44,.22],orange,8,['ПЕРЧАТКИ'],'#33200f')
+    sack(b,[.335,.955,front],[.235,.44,.22],orange,8,['ПЕРЧАТКИ'],'#33200f')
     drum(b,[-.03,.21,front+.205],.185,.5,[0,0,Math.PI/2+.03],'КТО')
     drum(b,[-.245,-.24,front+.18],.2,.34,[Math.PI/2,0,.4])
     drum(b,[.2,-.25,front+.21],.195,.4,[Math.PI/2,0,1.1])
     pack(b,[.03,-.71,front],[.86,.4,.34],{tint:white,seed:19,text:['ВОЗВРАТ НЕ ТРЕБУЕТСЯ','ОТХОДЫ  КТО'],ink:'#5b2a1c',straps:0xc7c1ad})
     tie(-w/2+.03,.805,w/2-.03,.805,ochre)
-    for(const x of [-.17,.12])tie(x,.42,x,-.02,x<0?ochre:beige)
+    for(const x of [-.17,.12])tie(x,.448,x,-.02,x<0?ochre:beige)
     cord(b,relief,-w/2+.05,-.02,w/2-.05,-.5)
     cord(b,relief,-w/2+.05,-.48,w/2-.05,-.02)
     tie(-w/2+.03,-.835,w/2-.03,-.835,ochre)
@@ -180,7 +182,7 @@ const starboard:((k:Bay)=>void)[]=[
     outlet(b,-.33,-.64,'РБС-5')
     routeSign(b,.4,-.215,.068)
     rail(b,[.12,-.52,front],.42)
-    document(b,[.14,-.755,front],-.03)
+    document(b,[.14,-.755,front],-.03,true)
     strap(b,.14,-.7,.36,ochre,0,.026,front+.022)
     rail(b,[-.44,.35,front],.42,true)
   },
@@ -195,6 +197,7 @@ const starboard:((k:Bay)=>void)[]=[
     routeSign(b,.22,.19,.07)
     airCleaner(b,[.03,-.5,front])
     outlet(b,-.37,-.73,'РБС-7')
+    line(b,[[-.0775,-.683,front+.07],[-.078,-.71,front+.07],[-.13,-.79,front+.045],[-.27,-.83,front+.04],[-.37,-.81,front+.06],[-.402,-.745,front+.085],[-.398,-.718,front+.068],[-.398,-.718,front+.047]],.005,{color:m.gun,ties:[.42]})
     noStowage(b,.4,-.55,424,.03)
   },
   // 425-427. Soft goods under a net, laundry and packaging below.
@@ -202,13 +205,13 @@ const starboard:((k:Bay)=>void)[]=[
     split(b,w,n,[h/2,.3,-.2,-h/2],{hidden:[0,1,2]})
     sack(b,[-.27,.89,front],[.33,.46,.24],royal,51,['ПОЛОТЕНЦА','ВЛАЖНЫЕ'],'#eb8a35',.06,white)
     sack(b,[.09,.87,front],[.3,.42,.22],orange,52,['САЛФЕТКИ'],'#3a210e',-.05,white)
-    sack(b,[.34,.8,front],[.27,.42,.2],0x4d93cf,53,['ВЕТОШЬ'],'#f0a040',-.1,white)
+    sack(b,[.32,.8,front],[.24,.42,.2],0x4d93cf,53,['ВЕТОШЬ'],'#f0a040',-.1,white)
     pack(b,[-.21,.23,front],[.42,.32,.24],{tint:mint,seed:54,text:['СПАЛЬНЫЙ МЕШОК'],ink:'#24432b',straps:0x5d7a62})
-    pack(b,[.24,.21,front],[.4,.3,.25],{tint:navy,seed:55,text:['БЕЛЬЁ  К-3'],ink:'#d88a3a'})
+    pack(b,[.225,.21,front],[.385,.3,.25],{tint:navy,seed:55,text:['БЕЛЬЁ  К-3'],ink:'#d88a3a'})
     relief.measure()
     net(b,[0,.44,front],w*.93,.99,relief.at)
     rail(b,[0,-.14,front],.86)
-    sack(b,[-.23,-.14,front+.076],[.47,.72,.33],white,56,['МУСОР','БЫТОВОЙ'],'#3c4244',0,0xd8d3c0)
+    sack(b,[-.215,-.14,front+.076],[.43,.72,.32],white,56,['МУСОР','БЫТОВОЙ'],'#3c4244',0,0xd8d3c0)
     drape(b,[.13,-.128,front+.086],.2,.7,0x25306a,57,.72,.01,0x3d6fc0)
     drape(b,[.335,-.128,front+.086],.21,.64,0x25306a,58,.75,.016,0x3d6fc0)
     tie(-w/2+.03,-.685,w/2-.03,-.685,ochre)
@@ -227,7 +230,7 @@ const starboard:((k:Bay)=>void)[]=[
     noStowage(b,.17,-.17,430)
     line(b,[[-.028,-.158,front+.047],[-.03,-.17,front+.085],[.06,-.3,front+.07],[.3,-.33,front+.05],[.4,-.2,front+.06],[.42,.0,front+.05],[.4,.06,front+.02]],.005,{jacket:'fabric',color:0xb0a690,ties:[.3,.6],tags:[[.5,'ТА-9']]})
     battery(b,[.09,-.7,front+.02],.42,.47,.27)
-    terminalBox(b,.385,-.66,'КР-430')
+    terminalBox(b,.385,-.8,'КР-430',.0675)
     for(const y of [-.83,-.65])tie(-w/2+.03,y,.335,y,beige)
     pack(b,[-.3,-.72,front],[.3,.36,.24],{tint:grey,seed:62,text:['КАБЕЛИ','СБИ'],tag:'#e2dfd2',ink:'#24282a'})
   },
@@ -239,18 +242,18 @@ const portSide:((k:Bay)=>void)[]=[
     framed(b,w,h/2,.44,n,[0,.72,.7,.34],[-.33,.5])
     grille(b,0,.72,.72,.36,9)
     split(b,w,n+1,[.44,-.3,-h/2],{hidden:[0,1]})
-    bag(b,new Random(9127),[.0,.12,front+.01],.86,.56,.35,-.02)
-    drum(b,[-.24,-.4,front+.17],.2,.32,[Math.PI/2,0,.7])
-    drum(b,[.21,-.38,front+.2],.205,.38,[Math.PI/2,0,.1])
-    pack(b,[.0,-.765,front],[.84,.32,.3],{tint:olive,seed:71,text:['ФИЛЬТРЫ  ПФ','ЗАПАС'],ink:'#ece7d2',straps:0x4d5b49})
-    for(const x of [-.29,.3])tie(x,.42,x,-.96,beige,.028)
+    bag(b,new Random(9127),[-.04,.12,front+.01],.78,.56,.35,-.02)
+    drum(b,[-.225,-.4,front+.17],.185,.32,[Math.PI/2,0,.7])
+    drum(b,[.185,-.385,front+.2],.195,.38,[Math.PI/2,0,.1])
+    pack(b,[-.05,-.765,front],[.76,.32,.3],{tint:olive,seed:71,text:['ФИЛЬТРЫ  ПФ','ЗАПАС'],ink:'#ece7d2',straps:0x4d5b49})
+    for(const x of [-.3,.23])tie(x,.42,x,-.94,beige,.028)
     tie(-w/2+.03,-.4,w/2-.03,-.4,ochre)
   },
   // 304-306. Small items that crews keep within reach.
   ({b,w,h,n,tie})=>{
     split(b,w,n,[h/2,-.02,-.46,-h/2],{plates:[[.33,.08],[-.12,-.38],[.4,-.9]],keys:[[-.41,.88],[.41,.6]],rings:[[.2,.93],[-.2,.93],[.1,-.09,1.57]]})
     strap(b,.05,.83,.74,beige,-.008)
-    drape(b,[-.15,.845,front+.004],.26,.46,0xe4e1d6,72,.68,.014,0xb8c7cf)
+    drape(b,[-.15,.845,front+.004],.26,.385,0xe4e1d6,72,.68,.014,0xb8c7cf)
     drape(b,[.17,.838,front+.004],.22,.36,0xa7b7c4,73,.7,.014)
     strap(b,.05,.33,.72,ochre,.01)
     b.at([-.2,.33,front+.022],()=>{b.rod([0,-.05,0],[0,.06,0],.0155,0xe8e3d3,'polymer',14);b.rod([0,.06,0],[0,.09,0],.0105,0xb7422f,'polymer',12);legend(b,[0,0,.0158],.017,.03,'КРЕМ','light')})
@@ -274,27 +277,27 @@ const portSide:((k:Bay)=>void)[]=[
     rail(b,[.25,.45,front],.36)
     sack(b,[.25,.45,front+.074],[.44,.74,.3],white,82,['КБО-М','ПУСТАЯ ТАРА'],'#37444c',0,0xd8d3c0)
     foam(b,[.25,-.54,front],[.42,.3,.26],0xd9d0ab,.02)
-    sack(b,[.24,-.32,front+.23],[.24,.34,.17],0x4c8d60,83,['ВЕТОШЬ'],'#ecd477')
+    sack(b,[.24,-.32,front+.23],[.24,.34,.17],0x4f7f5f,83,['ВЕТОШЬ'],'#ecd477')
     pack(b,[.25,-.81,front],[.42,.24,.28],{tint:grey,seed:84,text:['ШЛАНГИ  СОЖ'],ink:'#eceade'})
     for(const x of [-.38,-.175])tie(x,.945,x,-.8,ochre,.028)
-    tie(-w/2+.03,-.55,w/2-.03,-.55,beige)
+    tie(-w/2+.03,-.635,w/2-.03,-.635,beige)
   },
   // 310-312. One big net over the week's unpacking.
   ({b,w,h,n,relief,tie})=>{
     split(b,w,n,[h/2,.3,-.38,-h/2],{hidden:[0,1,2]})
-    bag(b,new Random(611),[-.19,.66,front+.01],.5,.5,.24,.05)
-    pack(b,[.27,.68,front],[.34,.46,.27],{tint:0x7a4a3a,seed:91,text:['БЖ','НАУКА'],ink:'#eadfcb'},-.05)
-    pack(b,[-.26,.2,front],[.4,.34,.27],{tint:sand,seed:92,text:['ФОТО'],ink:'#2c2516'},.08)
+    bag(b,new Random(611),[-.18,.66,front+.01],.47,.5,.24,.05)
+    pack(b,[.255,.68,front],[.32,.46,.27],{tint:0x7a4a3a,seed:91,text:['БЖ','НАУКА'],ink:'#eadfcb'},-.05)
+    pack(b,[-.235,.2,front],[.36,.34,.27],{tint:sand,seed:92,text:['ФОТО'],ink:'#2c2516'},.08)
     sack(b,[.02,.44,front+.03],[.27,.42,.24],royal,93,['КРЕПЁЖ'],'#f09a3f')
-    foam(b,[.29,.2,front],[.32,.34,.24],0xc9ccc4,-.06)
+    foam(b,[.28,.2,front],[.29,.34,.24],0xc9ccc4,-.06)
     pack(b,[0,-.14,front],[.8,.28,.27],{tint:white,seed:94,text:['МЕШКИ  КБО-М  20 ШТ'],ink:'#39474f'},.02)
     relief.measure()
     net(b,[0,.33,front],w*.94,1.21,relief.at)
     edv(b,[-.25,-.68,front+.155],[0,0,.04],95,0x24539b,'1102')
     edv(b,[.08,-.69,front+.155],[0,0,-.03],96,0x24539b,'1066')
-    coil(b,[.36,-.42,front],.1,6,.0065,0xd9d6cb,12)
-    tie(-(w*.78)/2+.03,-.62,(w*.78)/2-.03,-.62,ochre)
-    tie(-(w*.78)/2+.03,-.8,(w*.78)/2-.03,-.8,ochre)
+    coil(b,[.385,-.4,front],.082,6,.006,0xd9d6cb,12)
+    tie(-.46,-.62,.3,-.62,ochre)
+    tie(-.46,-.8,.3,-.8,ochre)
   },
   // 313-315. Panel 313 is off for work on the cable run.
   ({b,w,h,n})=>{
@@ -304,7 +307,7 @@ const portSide:((k:Bay)=>void)[]=[
     // The clear strap marks an open zone.
     strap(b,0,.23,w-.11,beige,.03,.026,front-.012)
     handTorch(b,[-.31,.235,front+.018],Math.PI/2+.05,true)
-    rail(b,[0,-.2,front],.5)
+    rail(b,[.12,-.2,front],.5)
     coil(b,[-.31,-.14,front+.012],.095,5,.0048,0xb9591f,13,0xe3dfd0)
     pack(b,[.12,-.68,front],[.52,.3,.13],{tint:olive,seed:101,text:['ИНСТРУМЕНТ','ФГБ'],tag:'#dcd9c8',ink:'#26301f',straps:0x4b5946})
     strap(b,.12,-.765,.66,ochre,0,.028,front+.13)
@@ -320,12 +323,16 @@ const portSide:((k:Bay)=>void)[]=[
     converter(b,[.215,.12,front],.35,.4,'ПТАБ-1М  №2')
     const z=front+.09+.044
     for(const [i,x] of [-.215,.215].entries()){
-      line(b,[[x-.0945,-.012,z],[x-.1,-.03,z+.04],[x-.09,-.15,z],[x-.07,-.23,front+.035],[x-.06,-.29,front+.02],[-.02+i*.04,-.36,front+.02],[-.02+i*.05,-.62,front+.02]],.0075,{jacket:'fabric',color:0xb9591f,ties:[.35,.6]})
-      line(b,[[x,-.012,z],[x+.01,-.03,z+.035],[x+.02,-.15,z-.01],[x+.01,-.24,front+.03],[.03+i*.04,-.36,front+.03],[.025+i*.05,-.62,front+.028]],.006,{color:0xd7d3c4,ties:[.4]})
+      line(b,[[x-.0945,-.012,z],[x-.1,-.03,z+.04],[x-.09,-.15,z],[x-.07,-.23,front+.035],[x-.06,-.29,front+.02],[-.033+i*.022,-.36,front+.02],[-.033+i*.022,-.42,front+.024],[-.033+i*.022,-.452,front+.024]],.0075,{jacket:'fabric',color:0xb9591f,ties:[.35,.6]})
+      line(b,[[x,-.012,z],[x+.01,-.03,z+.035],[x+.02,-.15,z-.01],[x+.01,-.24,front+.03],[.011+i*.022,-.36,front+.03],[.011+i*.022,-.42,front+.026],[.011+i*.022,-.452,front+.024]],.006,{color:0xd7d3c4,ties:[.4]})
     }
-    b.box([.015,-.33,front+.02],[.15,.024,.03],m.nickel,'metal')
+    b.box([0,-.33,front+.02],[.13,.024,.034],m.nickel,'metal')
+    // Feed-through to the bus behind panel 318.
+    b.box([-.003,-.49,front+.022],[.088,.076,.044],0x8d9b9d,'paint',.006)
+    legend(b,[-.003,-.492,front+.0445],.06,.013,'ХР-318','blue')
+    for(let i=0;i<4;i++)b.rod([-.033+i*.022,-.455,front+.024],[-.033+i*.022,-.441,front+.024],.0098,m.nickel,'metal',10)
     battery(b,[-.25,-.67,front+.02],.4,.5,.29,-.02)
-    pack(b,[.26,-.68,front],[.4,.44,.29],{tint:white,seed:111,text:['БЛОК ВЕНТИЛЯТОРА','ЦВ2  РЕЗЕРВ'],tag:'#e9e6da',ink:'#20303c',straps:0xb9b29b})
+    pack(b,[.25,-.68,front],[.385,.44,.29],{tint:white,seed:111,text:['БЛОК ВЕНТИЛЯТОРА','ЦВ2  РЕЗЕРВ'],tag:'#e9e6da',ink:'#20303c',straps:0xb9b29b})
     tie(-w/2+.03,-.56,w/2-.03,-.56,ochre)
     tie(-w/2+.03,-.8,w/2-.03,-.8,ochre)
   },
@@ -344,7 +351,7 @@ const portSide:((k:Bay)=>void)[]=[
     switches(b,.36,.25,3)
     outlet(b,-.33,-.27,'РБС-8',false)
     pocket(b,[.05,-.1,front],.32,.38,15)
-    pack(b,[-.18,-.73,front],[.4,.36,.13],{tint:0x4a5c86,seed:121,text:['ПОЯСА','ФИКСАЦИЯ'],ink:'#e6e2d2'})
+    pack(b,[-.18,-.73,front],[.4,.36,.13],{tint:0x4a5c86,seed:121,text:['ПОЯСА','ФИКСАЦИИ'],ink:'#e6e2d2'})
     strap(b,-.18,-.81,.54,beige,0,.026,front+.13)
     for(const s of sides)band(b,[[-.18+s*.27,-.81,front+.132],[-.18+s*.285,-.81,front+.07],[-.18+s*.29,-.81,front+.004]],.026,beige)
     rail(b,[.28,-.585,front],.3)
@@ -365,19 +372,19 @@ const portSide:((k:Bay)=>void)[]=[
     }
     edv(b,[-.25,-.64,front+.155],[0,0,Math.PI/2],131,0x7f8b8e,'0971')
     drum(b,[.22,-.63,front+.19],.185,.42,[0,0,-Math.PI/2],'КТО')
-    tie(-.25,-.4,-.25,-.9,ochre)
+    tie(-.165,-.4,-.165,-.9,ochre)
     tie(.17,-.37,.17,-.91,ochre)
     rail(b,[0,-.33,front],.4)
   },
   // 325-327.
   ({b,w,h,n,tie})=>{
     split(b,w,n,[h/2,.25,-.35,-h/2],{hidden:[0,1,2]})
-    pack(b,[-.27,.65,front],[.4,.58,.32],{tint:0x6d7f95,seed:141,text:['ОРЛАН-МКС','ЗИП'],tag:'#e1dfd3',ink:'#23303f',straps:0x46566b})
+    pack(b,[-.25,.645,front],[.37,.55,.32],{tint:0x6d7f95,seed:141,text:['ОРЛАН-МКС','ЗИП'],tag:'#e1dfd3',ink:'#23303f',straps:0x46566b})
     bag(b,new Random(23),[.2,.68,front+.01],.5,.54,.34,-.03)
-    bag(b,new Random(77231),[-.02,.09,front+.01],.86,.52,.38,.02)
-    pack(b,[-.26,-.42,front],[.42,.42,.3],{tint:0xa98f5c,seed:143,text:['КОВРИК','ЛЕНТА  ТВИС'],ink:'#2c2412'})
-    sack(b,[.24,-.17,front+.02],[.4,.52,.34],0x477f58,144,['ОДЕЖДА','НА СЖИГАНИЕ'],'#ecd477')
-    pack(b,[0,-.79,front],[.86,.28,.33],{tint:grey,seed:145,text:['ТРАНСПОРТНЫЕ РЕМНИ'],ink:'#eceade',straps:0x5f6462})
+    bag(b,new Random(77231),[.035,.09,front+.01],.81,.52,.38,.02)
+    pack(b,[-.26,-.42,front],[.42,.42,.3],{tint:0xa98f5c,seed:143,text:['КОВРИК','ТРЕНАЖЁРА'],ink:'#2c2412',shift:-.045})
+    sack(b,[.24,-.17,front+.02],[.4,.52,.34],0x4b7657,144,['ОДЕЖДА','НА УДАЛЕНИЕ'],'#ecd477')
+    pack(b,[0,-.79,front],[.86,.28,.33],{tint:grey,seed:145,text:['ТРАНСПОРТНЫЕ РЕМНИ'],shift:.115,ink:'#eceade',straps:0x5f6462})
     for(const x of [-.09,.42])tie(x,.955,x,-.955,x<0?ochre:beige,.03)
     tie(-w/2+.03,.37,w/2-.03,.37,beige)
     tie(-w/2+.03,-.21,w/2-.03,-.21,ochre)
@@ -403,8 +410,8 @@ const portSide:((k:Bay)=>void)[]=[
     converter(b,[-.1,-.23,front],.25,.27,'БФ-2  ФИЛЬТР')
     rail(b,[.29,-.2,front],.28)
     pack(b,[.13,-.7,front],[.62,.42,.31],{tint:white,seed:155,text:['ПРОГРЕСС  →  ФГБ','РАЗГРУЗКА'],ink:'#2b4a63',straps:0xb9b29b})
-    terminalBox(b,-.385,-.64,'КР-330')
-    tie(-w/2+.03,-.835,w/2-.03,-.835,ochre)
+    terminalBox(b,-.385,-.8,'КР-330',-.0675)
+    tie(-.27,-.835,w/2-.03,-.835,ochre)
   },
 ]
 
@@ -438,7 +445,7 @@ function airDuct(b:Build,path:XYZ[],r:number,pitch=.048){
 export function zaryaServices(b:Build,start:number,end:number,step:number){
   const x=-.884,y=-1.0,r=.057,turn=start+6.2*step
   airDuct(b,[[x,y,start+.016],[x,y,start+.4],[x-.004,y+.003,start+2],[x,y,start+4],[x,y,turn-.35],[x-.002,y+.02,turn-.16],[x-.012,y+.09,turn-.05],[x-.034,y+.17,turn],[-1.048+front+.012,y+.2,turn+.004]],r)
-  b.at([x,y,start+.004],()=>annulus(b,[0,0,.022],r+.017,r-.004,.022,0xb9bcb0,'metal',28))
+  b.at([x,y,start+.004],()=>annulus(b,[0,0,.022],r+.009,r-.004,.022,0xb9bcb0,'metal',28))
   b.at([-1.048+front,y+.2,turn+.004],()=>annulus(b,[0,0,.02],r+.02,r-.003,.02,0xb9bcb0,'metal',28),[0,Math.PI/2,0])
   for(let i=0;i<6;i++){
     const z=start+.62+i*step*.98

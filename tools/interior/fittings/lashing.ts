@@ -1,9 +1,11 @@
 import {Matrix4,Vector3} from 'three'
 import {Build,type Paint,type XYZ} from '../mesh'
+import {metal as m} from './mechanical'
 import {band,buckle,front,ochre} from './zarya-panel'
 
 // Height of whatever is stowed on a wall, taken from the geometry built since
 // it was created. Webs and nets are then pulled tight over the real contents.
+const skirt=.011
 export class Relief {
   private from:Map<string,number>
   private grid?:Float32Array
@@ -48,7 +50,12 @@ export class Relief {
     for(let i=0;i<=count;i++){
       const s=long*i/count
       let z=front+.011
-      if(i&&i<count)for(const k of [-1,-.5,0,.5,1])z=Math.max(z,this.at(x0+u*s-v*k*half,y0+v*s+u*k*half)+.0045)
+      // Clearance is kept along the slope too: the side of a bag is nearly
+      // upright, where a gap in height alone would leave the web inside it.
+      if(i&&i<count)for(const k of [-1,-.5,0,.5,1])for(const e of [-1,-.6,0,.6,1]){
+        const q=s+e*skirt
+        if(q>0&&q<long)z=Math.max(z,this.at(x0+u*q-v*k*half,y0+v*q+u*k*half)+.0045-skirt*(1-Math.sqrt(1-e*e)))
+      }
       while(hull.length>1){
         const [a,b]=hull.slice(-2)
         if((b[0]-a[0])*(z-a[1])-(s-a[0])*(b[1]-a[1])>=0)hull.pop();else break
@@ -89,5 +96,12 @@ export function lash(b:Build,r:Relief,x0:number,y0:number,x1:number,y1:number,ti
 }
 export function cord(b:Build,r:Relief,x0:number,y0:number,x1:number,y1:number,tint:Paint=0xd9d4c4,rad=.0032){
   const path=r.over(x0,y0,x1,y1,.004,.045)
-  b.cable(path.map(([x,y,z]):XYZ=>[x,y,z+rad*.4]),rad,tint,'soft',path.length+3,5)
+  b.cable(path.map(([x,y,z]):XYZ=>[x,y,z+rad*.4]),rad,tint,'soft',path.length+3,6)
+  // Each end is whipped around a wire hook in a riveted eye.
+  for(const [p,q] of [[path[0],path[1]],[path.at(-1)!,path.at(-2)!]]){
+    const l=Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2]),d=q.map((v,k)=>(v-p[k])/l),on=(t:number):XYZ=>[p[0]+d[0]*t,p[1]+d[1]*t,p[2]+rad*.4+d[2]*t]
+    b.rod(on(.002),on(.026),rad*1.6,m.gun,'metal',8)
+    b.box([p[0]-d[0]*.018,p[1]-d[1]*.018,front+.002],[.026,.026,.004],m.nickel,'metal')
+    b.cable([on(.004),[p[0]-d[0]*.012,p[1]-d[1]*.012,front+.014],[p[0]-d[0]*.024,p[1]-d[1]*.024,front+.012],[p[0]-d[0]*.026,p[1]-d[1]*.026,front+.003]],.0022,m.silver,'metal',8,6)
+  }
 }

@@ -13,16 +13,18 @@ import {band,beige,buckle,figures,front,pin,stencil,web} from './zarya-panel'
 const railClamp=0x9aa9b2,sides=[-1,1],skyBlue=0x7fa9c2,enamel=0xdfe3df
 
 // Box that takes in the harness coming round the hatch ring, with a rigid
-// conduit on to the cable run in the lower corner.
-export function terminalBox(b:Build,x:number,y:number,name:string){
+// conduit on to the cable run in the lower corner. `reach` is the way along
+// the wall to the socket box on the bulkhead that feeds it.
+export function terminalBox(b:Build,x:number,y:number,name:string,reach:number){
   b.at([x,y,front],()=>{
     b.box([0,0,.052],[.078,.12,.104],0x8c999a,'paint',.007)
     cover(b,[0,-.004,.109],.066,.098,.006,0x97a5a6,'paint',.007)
     legend(b,[0,.02,.1096],.05,.0135,name,'blue')
     b.rod([0,.058,.052],[0,.082,.05],.0215,m.nickel,'metal',14)
     b.rod([0,.08,.05],[0,.096,.048],.0185,m.gun,'rubber',14)
-    b.cable([[0,-.055,.03],[0,-.1,.03],[0,-.16,.024],[0,-.977-y,.022]],.0095,m.aluminum,'metal',10,9)
-    b.box([0,-.17,.014],[.046,.016,.028],m.nickel,'metal')
+    b.cable([[0,.09,.048],[0,.108,.049],[reach*.45,.125,.075],[reach,.138,.108],[reach,.155,.11]],.0125,m.black,'rubber',14,10)
+    b.cable([[0,-.055,.03],[0,-.09,.03],[0,-.13,.024],[0,-.977-y,.022]],.0095,m.aluminum,'metal',10,9)
+    b.box([0,-.115,.014],[.046,.016,.028],m.nickel,'metal')
     b.detail(()=>{
       for(const s of sides)for(const k of sides)pin(b,s*.026,-.004+k*.041,.109,.0036)
       led(b,0,-.03,.1095,true,0x61bd63,.0025)
@@ -217,10 +219,10 @@ export function noStowage(b:Build,x:number,y:number,n:number,turn=0){
       g.scale(.75,.75)
       g.fillStyle='#eeebe1';g.fillRect(0,0,151,191)
       g.fillStyle='#1b1d1f';g.textAlign='center';g.font='bold 18px Helvetica'
-      g.fillText('НЕ ЗАГРО-',75,56);g.fillText('МОЖДАТЬ',75,78);g.fillText('STOWAGE',75,100)
+      g.fillText('STOWAGE',75,72);g.fillText('BEHIND',75,93)
       g.strokeStyle='#c32a22';g.lineWidth=8;g.beginPath();g.arc(75,74,62,0,TAU);g.stroke()
       g.lineWidth=6;g.beginPath();g.moveTo(31,30);g.lineTo(119,118);g.stroke()
-      g.font='bold 24px Helvetica';g.fillText('ФГБ',50,172)
+      g.font='bold 24px Helvetica';g.fillText('FGB',50,172)
     }))
     figures(b,[.0195,-.0478,.0016],n,.0165,true)
   },[0,0,turn])
@@ -264,7 +266,7 @@ export function airCleaner(b:Build,at:XYZ,w=.43,h=.35,d=.27){
         for(const v of [Y-.02,-Y+.12])screw(b,s*(X-.014),v,d,.0038)
       })
     }
-    lead(b,[-X*.55,-Y-.035,.0],[-X*1.0,-Y-.2,0],[[-X*.55,-Y-.05,.07],[-X*.62,-Y-.13,.09],[-X*.9,-Y-.22,.08]],.0052,m.gun)
+    b.rod([-X*.5,-Y-.012,.07],[-X*.5,-Y+.01,.07],.0095,m.gun,'rubber',12)
   })
 }
 
@@ -354,16 +356,24 @@ export function radio(b:Build,at:XYZ){
 }
 
 // Loose crew procedures on two rings. Written for this station model.
-export function document(b:Build,at:XYZ,turn=0){
-  const page=tile('FGB crew procedure',168,235,g=>{
+export function document(b:Build,at:XYZ,turn=0,inventory=false){
+  const rows=inventory?['Панель     Содержимое     Кол.','401   ПС2, решетка                 1','404   Рационы питания         12','413   ЭДВ                                  2','413   КТО                                  3','416   Насос СПН                     1','422   ИПК-1М                           2','425   Полотенца влажные      8','428   Лампы                            7','430   Блок 800А                      1','Принял  ________','Сдал  ________']:
+    ['1.  ЧИСТКА РЕШЕТОК','Панели 201, 301, 401','□ Снять решетку','□ Очистить пылесосом','□ Установить решетку','2.  ПЫЛЕСБОРНИКИ','ПС1 — панель 203','ПС2 — панель 403','□ Вынуть фильтр','□ Очистить сетку','□ Проверить фиксацию','3.  ДОКЛАД В ЦУП','Время ________','Подпись ________']
+  const page=tile('FGB crew procedure'+(inventory?' 2':''),168,235,g=>{
     g.scale(.84,.84)
     g.fillStyle='#f3f1e7';g.fillRect(0,0,200,280)
     g.fillStyle='#1c1e20';g.font='bold 13px Helvetica';g.textAlign='center'
-    g.fillText('ФГБ.  ТЕХНИЧЕСКОЕ',100,25);g.fillText('ОБСЛУЖИВАНИЕ',100,41)
+    g.fillText(inventory?'ФГБ.  ОПИСЬ УКЛАДОК':'ФГБ.  ТЕХНИЧЕСКОЕ',100,25);g.fillText(inventory?'ПРАВЫЙ БОРТ':'ОБСЛУЖИВАНИЕ',100,41)
     g.fillRect(14,49,172,1.5);g.textAlign='left'
-    const rows=['1.  ЧИСТКА РЕШЕТОК','Панели 201, 301, 401','□ Снять решетку','□ Очистить пылесосом','□ Установить решетку','2.  ПЫЛЕСБОРНИКИ','ПС1 — панель 203','ПС2 — панель 403','□ Вынуть фильтр','□ Очистить сетку','□ Проверить фиксацию','3.  ДОКЛАД В ЦУП','Время ________','Подпись ________']
-    rows.forEach((t,i)=>{const bold=/^\d/.test(t);g.font=(bold?'bold ':'')+'11.5px Helvetica';g.fillText(t,bold?16:28,67+i*14.6,166)})
-    g.font='9px Helvetica';g.fillText('МКС   РС',16,272);g.fillText('12-4',166,272)
+    rows.forEach((t,i)=>{
+      const y=67+i*(inventory?16.8:14.6),bold=inventory?!i:/^\d/.test(t)
+      g.font=(bold?'bold ':'')+'11.5px Helvetica'
+      const cells=inventory?t.split(/ {3,}/):[t]
+      if(cells.length===1)return g.fillText(t,bold?16:28,y,166)
+      cells.forEach((c,k)=>g.fillText(c,[16,58,164][k],y,[40,100,26][k]))
+      g.fillRect(14,y+4,172,.6)
+    })
+    g.font='9px Helvetica';g.fillText('МКС   РС',16,272);g.fillText(inventory?'12-7':'12-4',166,272)
   })
   b.at(at,()=>{
     const r=new Random(871)
@@ -420,8 +430,8 @@ export function recess(b:Build,w:number,h:number,d:number){
     }
   }
   for(const y of [-h*.3,h*.02,h*.33]){
-    b.box([w*.325,y,-.012],[w*.29,.021,.005],m.nickel,'metal')
-    b.detail(()=>{for(const s of sides)screw(b,w*.325+s*w*.13,y,-.0095,.0045)})
+    b.box([w*.314,y,-.012],[w*.36,.021,.005],m.nickel,'metal')
+    b.detail(()=>{for(const s of sides)screw(b,w*.314+s*w*.165,y,-.0095,.0045)})
   }
   // A telemetry block on the near partition, with leads into the bundle.
   b.at([-w*.27,-h*.2,-d+.05],()=>{

@@ -35,6 +35,9 @@ function flange(b:Build,r:Random,w:number,h:number,caption:string,open=true,gree
         }
       })
       loom(b,r,[[x*.923,y-.08,.062],[x,.515,.112],[s*(w-Math.max(.062,wall)),.28,.101],[s*(w-Math.max(.036,wall)),-.147,.089],[s*(w-Math.max(.107,wall)),-.397,.123],[s*(w-.2),-.59,.133]],.027,3,p.black)
+      // The bundle ends at a socket box instead of in mid-air.
+      b.box([s*(w-.2),-.624,.061],[.081,.071,.126],0x7f8b85,'metal',.008)
+      b.rod([s*(w-.2),-.598,.133],[s*(w-.2),-.57,.133],.0165,p.alum,'metal',14)
     }
     for(let i=0;i<6;i++){
       const a=TAU*(i+.5)/12

@@ -1,3 +1,4 @@
+import {Line3,Vector3} from 'three'
 import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {tile} from '../atlas'
 import {sheet} from './flexible'
@@ -121,7 +122,7 @@ export function lettering(lines:string[],bg:string,ink:string,w=150,h=84,frame=f
 const css=(c:Paint)=>'#'+[16,8,0].map(k=>Math.round(((c as number)>>k&255)*.955).toString(16).padStart(2,'0')).join('')
 
 const box:Cloth['rows']=[[0,.9,.8],[.015,.975,.93],[.05,1,.99],[.2,1.01,1.02],[.4,1,1.04],[.6,1.005,1.03],[.8,1.01,1.02],[.95,1,.99],[.985,.975,.93],[1,.9,.8]]
-interface Pack {tint:Paint;text?:string[];ink?:string;tag?:string;seed:number;straps?:Paint;plan?:number;zip?:boolean;handle?:boolean}
+interface Pack {tint:Paint;text?:string[];ink?:string;tag?:string;shift?:number;seed:number;straps?:Paint;plan?:number;zip?:boolean;handle?:boolean}
 // Zipped soft case. `at` is the middle of its back.
 export function pack(b:Build,at:XYZ,size:XYZ,o:Pack,turn=0){
   const [w,h]=size
@@ -130,7 +131,7 @@ export function pack(b:Build,at:XYZ,size:XYZ,o:Pack,turn=0){
     if(o.straps!==undefined)for(const s of sides)sewn(b,skin,h,s*w*.31,.02*h,.98*h,.03,o.straps,12)
     if(o.text){
       const tw=Math.min(w*(o.straps!==undefined?.5:.7),.24),th=Math.min(h*.5,tw*(o.text.length>1?.52:.3))
-      patch(b,skin,h,0,h*.52,tw,th,lettering(o.text,o.tag??css(o.tint),o.ink??'#f1efe4',Math.round(tw*580),Math.round(th*580),!!o.tag))
+      patch(b,skin,h,o.shift??0,h*.52,tw,th,lettering(o.text,o.tag??css(o.tint),o.ink??'#f1efe4',Math.round(tw*580),Math.round(th*580),!!o.tag))
     }
     if(o.zip!==false){
       const y=.93*h,path=Array.from({length:15},(_,i)=>skin((i/7-1)*w*.45,y/h,.003))
@@ -168,7 +169,7 @@ export function sack(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,text?:string
 export function drum(b:Build,at:XYZ,r:number,h:number,rot:XYZ=[0,0,0],text=''){
   b.at(at,()=>b.at([0,-h/2,0],()=>{
     turned(b,[0,0,0],[[r*.9,0],[r*.965,.009],[r*.965,h*.27],[r*1.01,h*.282],[r*1.01,h*.305],[r*.965,h*.317],[r*.965,h*.6],[r*1.01,h*.612],
-      [r*1.01,h*.635],[r*.965,h*.647],[r*.965,h*.84],[r*1.07,h*.846],[r*1.07,h*.876],[r*.985,h*.884],[r*.93,h*.95],[r*.62,h*.985],[r*.6,h*.97],[0,h*.97],[0,0]],0xbdbcb5,'metal',34)
+      [r*1.01,h*.635],[r*.965,h*.647],[r*.965,h*.84],[r*1.07,h*.846],[r*1.07,h*.876],[r*.985,h*.884],[r*.93,h*.95],[r*.62,h*.985],[r*.6,h*.97],[0,h*.97],[0,0]],0xbdbcb5,'metal',46)
     b.disc([0,0,h*.985],r*.2,h*.04,0x9b9d9a,'metal',28)
     for(const s of sides)b.cable([[r*.36*s,-.035,h*.975],[r*.36*s,-.03,h*.975+.018],[r*.36*s,.03,h*.975+.018],[r*.36*s,.035,h*.975]],.0034,m.nickel,'metal',7,6)
     for(let i=0;i<8;i++)b.at([0,0,h*.86],()=>{
@@ -194,7 +195,7 @@ export function edv(b:Build,at:XYZ,rot:XYZ=[0,0,0],seed=1,tint:Paint=0x24539b,no
       hem:t=>t>.265&&t<.315||t>.715&&t<.765?0x1a3d76:undefined})
     patch(b,skin,h,0,h*.515,.15,.056,lettering(['ЭДВ   № '+no],'#ecebe2','#1c2126',116,43,true))
     b.at([0,h,r],()=>{
-      turned(b,[0,0,0],[[r*.93,-.004],[r*.93,.012],[r*.88,.017],[r*.55,.019],[r*.5,.013],[0,.013],[0,-.004]],0xb9bbb6,'metal',28)
+      turned(b,[0,0,0],[[r*.93,-.004],[r*.93,.012],[r*.88,.017],[r*.55,.019],[r*.5,.013],[0,.013],[0,-.004]],0xb9bbb6,'metal',40)
       turned(b,[r*.34,0,.013],[[.024,0],[.024,.014],[.019,.017],[.019,.034],[.016,.037],[.009,.037],[.009,.02],[0,.02],[0,0]],0xd0cec5,'machined',20)
       b.disc([-r*.35,.02,.018],.02,.014,0x2e3234,'rubber',14)
       b.cable([[-.03,-.05,.016],[-.028,-.05,.04],[.03,-.05,.04],[.032,-.05,.016]],.0042,m.nickel,'metal',10,7)
@@ -306,20 +307,30 @@ export function coil(b:Build,at:XYZ,r:number,turns:number,wire:number,tint:Paint
   })
 }
 
+// Keep only the points of a cord where it bends.
+const thin=(p:Vector3[],slack:number):Vector3[]=>{
+  const a=p[0],c=p.at(-1)!,line=new Line3(a,c),q=new Vector3()
+  let far=0,at=0
+  for(let i=1;i<p.length-1;i++){const d=line.closestPointToPoint(p[i],true,q).distanceTo(p[i]);if(d>far){far=d;at=i}}
+  return far>slack?[...thin(p.slice(0,at+1),slack).slice(0,-1),...thin(p.slice(at),slack)]:[a,c]
+}
 // Knotted net in a canvas frame, bellied out by whatever is behind it.
 export function net(b:Build,at:XYZ,w:number,h:number,surface:(x:number,y:number)=>number,edge=.03){
   // Pull a square mesh tight over the stowage, pinned at its four corners.
-  const nx=22,ny=Math.round(nx*h/w),z:number[][]=[],floor:number[][]=[]
+  const nx=30,ny=Math.round(nx*h/w),z:number[][]=[],floor:number[][]=[]
   for(let j=0;j<=ny;j++){
     floor.push(Array.from({length:nx+1},(_,i)=>{
+      // Look one mesh around, so that the cords pass outside an upright side
+      // and not through it. The border itself stays near the wall.
       let top=.02
-      for(const s of sides)for(const k of sides)top=Math.max(top,surface(at[0]+(i/nx-.5)*w+s*w*.3/nx,at[1]+(j/ny-.5)*h+k*h*.3/ny)-at[2]+.009)
+      const span=i%nx&&j%ny?1:.3
+      for(const s of [-1,-.5,0,.5,1])for(const k of [-1,-.5,0,.5,1])top=Math.max(top,surface(at[0]+(i/nx-.5+s*span/nx)*w,at[1]+(j/ny-.5+k*span/ny)*h)-at[2]+.009)
       return top
     }))
     z.push([...floor[j]])
   }
   for(const j of [0,ny])for(const i of [0,nx])z[j][i]=floor[j][i]=.022
-  for(let k=0;k<260;k++)for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
+  for(let k=0;k<420;k++)for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
     const u=i>0&&i<nx,v=j>0&&j<ny
     if(!u&&!v)continue
     const a=u&&v?(z[j][i-1]+z[j][i+1]+z[j-1][i]+z[j+1][i])/4:u?(z[j][i-1]+z[j][i+1])/2:(z[j-1][i]+z[j+1][i])/2
@@ -335,11 +346,16 @@ export function net(b:Build,at:XYZ,w:number,h:number,surface:(x:number,y:number)
       const c=(i/count-.5)*span
       const lo=Math.max(-w/2+cut,Math.min(s*(c-h/2),s*(c+h/2))+cut),hi=Math.min(w/2-cut,Math.max(s*(c-h/2),s*(c+h/2))-cut)
       if(hi-lo<.05)continue
-      const n=Math.max(3,Math.ceil((hi-lo)/.05))
-      b.cable(Array.from({length:n+1},(_,k):XYZ=>{
+      const n=Math.max(3,Math.ceil((hi-lo)/.012))
+      const path=thin(Array.from({length:n+1},(_,k)=>{
         const x=lo+(hi-lo)*k/n,y=c-s*x
-        return [x+.004*Math.sin(14*y),y+.004*Math.cos(13*x),sag(x,y)+.0015*s]
-      }),.0021,0xddd8c8,'soft',n+2,3)
+        return new Vector3(x+.004*Math.sin(14*y),y+.004*Math.cos(13*x),sag(x,y)+.0015*s)
+      }),.0028)
+      b.loft(path.map((p,k)=>{
+        const t=path[Math.min(path.length-1,k+1)].clone().sub(path[Math.max(0,k-1)]).normalize()
+        const u=new Vector3(-t.y,t.x,0).normalize(),v=new Vector3().crossVectors(t,u)
+        return [0,1,2].map(e=>p.clone().addScaledVector(u,.0021*Math.cos(TAU*e/3)).addScaledVector(v,.0021*Math.sin(TAU*e/3)).toArray() as XYZ)
+      }),0xddd8c8,'soft')
     }
     for(const s of sides){
       const run=(n:number,f:(t:number)=>[number,number])=>Array.from({length:n+1},(_,i):XYZ=>{const [x,y]=f(i/n-.5);return [x,y,sag(x,y)+.002]})
