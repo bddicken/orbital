@@ -37,7 +37,7 @@ const reach=(q:Quality,limited:boolean)=>
   q==='fast'?0:q==='ultra'?14:limited?(q==='high'?6.4:2.13):q==='high'?12:10
 // Rooms with a file of fittings. Their download starts beside the room's.
 export const fitted:ReadonlySet<RoomId>=new Set<RoomId>(['bishop','columbus','cupola','destiny','harmony','kibo',
-  'leonardo','logistics','nauka','poisk','quest','rassvet','tranquility','unity','zarya','zvezda'])
+  'leonardo','logistics','nauka','poisk','prichal','quest','rassvet','tranquility','unity','zarya','zvezda'])
 const file=(id:RoomId)=>'./interior/detail/'+id+'.glb'
 interface Transfer {encodedBodySize:number;responseStart:number;responseEnd:number}
 const transfers=():Transfer[]=>typeof performance!=='undefined'&&performance.getEntriesByType?

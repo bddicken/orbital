@@ -1,111 +1,160 @@
 import {BufferGeometry,Float32BufferAttribute,Matrix4,Vector3} from 'three'
 import {ParametricGeometry} from 'three/addons/geometries/ParametricGeometry.js'
-import {Build, type XYZ, Random, palette as p, TAU, X, Y, Z, outline} from './mesh'
-import {handle,bolts} from './equipment'
+import {Build, type XYZ, Random, palette as p, TAU, X, Y, Z} from './mesh'
 import {loom} from './harness'
 import {duct} from './textiles'
 import {label} from './atlas'
+import {head,pin} from './fittings/small'
+import {inscription} from './fittings/markings'
+import {engrave} from './fittings/engraving'
+import {hooks,keeper,latch,plaque,pull} from './fittings/cabin-panels'
+import {clamps,cord,dish,drive,enamel,flat,grip,hook,land,mount,paddles,revolve,sensor,warm} from './fittings/hatchware'
 import type {Room} from '../../src/station/layout'
 
-const seal=0x803b28
-const brass=0xd0ab53
 const emerald=0x227048
 const dull=0x798387
 const light=0xdad9cc
-const circle=(r:number,z:number)=>outline(r,r,z,1,64)
 
 // An insulated pressure hatch. The blanket has a drawstring at the stem,
 // a central release fitting and a visibly gathered perimeter.
-function blanket(b:Build,r:Random,orange:boolean){
+function blanket(b:Build,r:Random,probe:boolean){
   const seed=r.f()*TAU
-  const cloth=orange?0xe77a2b:0xe3dfd5
+  const cloth=probe?0x55534d:0xe3dfd5
   const cover=new ParametricGeometry((u,v,out)=>{
     const a=u*TAU,d=.071+.355*(1-v)
     const ripple=.005*Math.sin(19*a+seed+v*6)+.003*Math.cos(35*a+Math.sin(13*v))+.004*Math.cos(54*a+seed+v*9)
     const z=.129+.07*Math.sin(Math.PI*Math.pow(v,.8))+.056*v+ripple*(1+.48*Math.cos(a*6))
     out.set(d*Math.cos(a),d*Math.sin(a),z)
-  },112,15)
+  },144,18)
   b.piece(cover,new Matrix4(),cloth,'soft')
-  b.hoop([0,0,.147],.417,.011,orange?0x9c4b1b:0xbdbbab,'soft',54)
+  b.hoop([0,0,.147],.417,.011,probe?0x3d3c38:0xbdbbab,'soft',72)
   for(const radius of [.116,.358]){
-    b.hoop([0,0,radius<.16?.212:.184],radius,.0032,orange?0xaf5920:0xd0caba,'soft',52)
+    b.hoop([0,0,radius<.16?.212:.184],radius,.0032,probe?0x8c8a80:0xd0caba,'soft',72)
   }
-  b.disc([0,0,.181],.104,.082,p.alum,'metal',40)
-  b.hoop([0,0,.223],.096,.012,p.bolt)
-  b.disc([0,0,.23],.082,.024,p.dark,'rubber',36)
+  // The hem is laced to hooks around the lid.
+  b.fitting('Blanket lacing',[0,0,.15],.9,.9,()=>b.detail(()=>{
+    const count=36,lace:XYZ[]=[]
+    for(let i=0;i<=count*2;i++){
+      const a=i*Math.PI/count,d=i%2?.402:.431
+      lace.push([d*Math.cos(a),d*Math.sin(a),i%2?.0035:-.0055])
+      if(i%2&&i<count*2)b.disc([.4305*Math.cos(a),.4305*Math.sin(a),-.0065],.0042,.006,p.alum,'metal',8)
+    }
+    for(let k=0;k<4;k++)b.cable(lace.slice(k*count/2,(k+1)*count/2+1),.0016,probe?0xb9b6a9:0xb4895a,'soft',count,4)
+    if(probe)for(const s of [-1,1])b.at([s*.24,-.18,.044],()=>inscription(b,[0,0,0],.094,.032,s<0?['*КРЫШКА','ТГК']:['*НЕ','*НАЖИМАТЬ'],0x9b978a),[-.12,s*.12,0])
+  }))
+  revolve(b,[[.104,.14],[.104,.216],[.1015,.2205],[.096,.2222]],p.alum,'machined',72)
+  revolve(b,[[.096,.2222],[.084,.2222]],p.alum,'machined',72)
+  b.hoop([0,0,.223],.096,.007,p.bolt,'metal',56)
+  b.disc([0,0,.23],.082,.024,p.dark,'rubber',48)
   b.disc([0,0,.246],.052,.019,p.gray,'metal',10)
   for(let j=0;j<6;j++){
     const a=j*TAU/6
     b.disc([.098*Math.sin(a),.098*Math.cos(a),.227],.011,.018,p.alum,'metal',6)
   }
-  if(orange){
-    // Tapered docking probe fairing and the open ribbed guide.
-    const taper=[[.164,.198],[.161,.242],[.094,.308],[.093,.352],[.082,.381]]
-    for(let i=0;i<taper.length-1;i++)b.strip(circle(taper[i][0],taper[i][1]),circle(taper[i+1][0],taper[i+1][1]),0xb6b4a8,'metal')
+  if(probe){
+    // The docking probe is folded away behind its fairing, with ten sheet
+    // metal petals that steer the probe into the cone of the other craft.
+    for(const [path,color] of [
+      [[[.164,.198],[.1635,.226],[.161,.242]],0xb6b4a8],
+      [[[.161,.242],[.128,.2745],[.1,.303],[.094,.312]],0xc2c1b8],
+      [[[.094,.312],[.093,.352]],0xb0afa6],
+      [[[.093,.352],[.088,.369],[.082,.381],[.073,.387]],0x9d9c96],
+    ] as [[number,number][],number][])revolve(b,path,color,'machined',72)
+    b.hoop([0,0,.243],.162,.0035,0x8d8c86,'metal',60)
+    b.hoop([0,0,.311],.0955,.003,0x8d8c86,'metal',44)
     for(let j=0;j<10;j++)b.at([0,0,0],()=>{
-      b.box([0,.193,.243],[.039,.127,.058],0xbbbebd,'metal',.009)
-      b.box([0,.216,.274],[.021,.083,.008],light,'paint')
-      b.rod([0,.189,.211],[0,.189,.173],.023,0x676354,'metal',6)
+      b.at([0,.199,.262],()=>{
+        // A folded channel with a rolled lip, screwed on by its foot.
+        for(const s of [-1,1])b.box([s*.0185,0,-.004],[.0024,.122,.034],0xbcbeb9,'metal',.001)
+        b.box([0,0,.0128],[.0395,.124,.0032],0xc9cac5,'metal',.0014)
+        b.rod([-.0195,.061,.008],[.0195,.061,.008],.0065,0xc9cac5,'metal',12)
+        b.box([0,-.044,-.017],[.046,.041,.006],0xa3a49e,'metal',.002)
+        b.box([0,.012,.0146],[.0125,.071,.0016],0xaeb0ab,'metal',.0007)
+      },[-.32,0,0])
+      b.rod([0,.176,.231],[0,.17,.186],.014,0x676354,'metal',12)
     },[0,0,j*TAU/10])
-    b.disc([0,0,.397],.08,.061,0x272627,'rubber',26)
-    b.sphere([0,0,.436],[.068,.068,.032],0x252228,'rubber')
-    b.hoop([0,0,.421],.079,.006,p.dark)
-    b.disc([-.337,.09,.196],.052,.017,p.padded,'soft',12)
-    b.disc([-.337,.09,.21],.016,.021,0x5a3c2f,'metal',6)
+    b.fitting('Probe fasteners',[0,0,.25],.5,.5,()=>b.detail(()=>{
+      for(let j=0;j<10;j++)b.at([0,0,-.25],()=>{
+        b.at([0,.199,.262],()=>{
+          for(const s of [-1,1]){
+            head(b,s*.0165,-.056,-.0142,.0036)
+            head(b,s*.0125,.048,.0144,.0024)
+            head(b,s*.0125,-.031,.0144,.0024)
+          }
+        },[-.32,0,0])
+        b.at([0,.1115,.2915],()=>{for(const s of [-1,1])head(b,s*.013,0,.0002,.0032)},[-.79,0,0])
+      },[0,0,j*TAU/10])
+    }))
+    revolve(b,[[.0755,.386],[.0815,.392],[.0825,.405],[.0815,.422],[.0775,.4285]],0x272627,'rubber',56)
+    revolve(b,[[.0775,.4285],[.071,.443],[.058,.456],[.04,.4645],[.0195,.468],[.0004,.469]],0x2c2a2d,'rubber',56)
+    b.hoop([0,0,.4295],.0785,.0035,p.dark,'metal',48)
+    for(let j=0;j<4;j++)b.at([0,0,.404],()=>{
+      b.box([.081,0,0],[.012,.026,.022],0x8b8478,'metal',.003)
+      b.rod([.082,-.016,0],[.082,.016,0],.0042,p.silver,'metal',8)
+    },[0,0,j*TAU/4+.4])
+    b.disc([-.337,.09,.196],.052,.017,0x6b6961,'soft',24)
+    b.disc([-.337,.09,.21],.016,.021,0x9a948a,'metal',6)
   }else{
-    b.rod([0,0,.247],[.127,-.017,.294],.019,dull)
-    b.rod([.127,-.017,.294],[.201,.002,.295],.023,p.black,'rubber')
+    b.rod([0,0,.247],[.127,-.017,.294],.019,dull,'metal',16)
+    b.rod([.127,-.017,.294],[.201,.002,.295],.023,p.black,'rubber',16)
+    b.sphere([.201,.002,.295],[.023,.023,.023],p.black,'rubber')
     b.disc([0,0,.265],.042,.022,0x1d2024,'metal',12)
   }
 }
+/** A docking port seen from the cabin. The bore is lined by the sleeve of
+ * the passage beyond it. Gold ports have a brass-coloured land. */
 export function russianPort(b:Build,r:Random,open:boolean,name:string,index=0,orange=false,gold=false){
-  const flange=gold?brass:0xbabcb9
-  const profile:[number,number,number][]=[
-    [.652,.172,0x8f999a],[.63,.127,p.black],[.617,.11,flange],[.607,.093,flange],
-    [.591,.093,p.gray],[.557,.102,flange],[.552,.12,p.dark],[.537,.122,seal],
-    [.499,.113,seal],[.48,.078,p.alum],[.48,-.016,p.bolt],
-  ]
-  for(let i=0;i<profile.length-1;i++){
-    const [a,z,color]=profile[i],[c,h]=profile[i+1]
-    b.strip(circle(a,z),circle(c,h),color,color===p.black||color===seal?'rubber':'metal')
+  const face=gold?0xcdb98b:land
+  // Fairing, land with two cord seals, bevel, clamp shelf, lip and bore.
+  revolve(b,[[.6385,-.015],[.6385,.128]],0xb9b8ae,'paint')
+  revolve(b,[[.6385,.128],[.6375,.1385],[.633,.1448],[.626,.1465],[.612,.1412],[.596,.134],[.581,.1275],[.571,.1242],[.5672,.1222]],enamel,'paint')
+  revolve(b,[[.5672,.1222],[.5556,.1222]],face,'machined')
+  for(const c of [.552,.5385]){
+    revolve(b,[[c+.0036,.1222],[c+.0034,.1232],[c+.0018,.1249],[c,.1254],[c-.0018,.1249],[c-.0034,.1232],[c-.0036,.1222]],cord,'rubber')
+    if(c>.55)revolve(b,[[c-.0036,.1222],[.5421,.1222]],face,'machined')
   }
-  b.strip(circle(.637,-.015),circle(.638,.143),0x565b5c,'metal')
-  b.hoop([0,0,.113],.516,.008,0x914939,'rubber',48)
+  revolve(b,[[.5349,.1222],[.5285,.1222]],face,'machined')
+  revolve(b,[[.5285,.1222],[.5268,.1188],[.5212,.0835]],gold?0xc6a56a:warm,'machined')
+  revolve(b,[[.5212,.0835],[.4936,.0805]],face,'machined')
+  revolve(b,[[.4936,.0805],[.4928,.0845],[.4886,.0862],[.4828,.0846],[.4798,.0796]],0x2b2826,'rubber')
+  revolve(b,[[.4798,.0796],[.4782,.0757],[.4782,-.001]],face,'machined')
+  const quarter=(draw:(s:number)=>void)=>{for(const s of [-1,1])draw(s)}
+  for(const a of [.52,2.62,3.67,5.76])mount(b,a,.606,.1385,dish,()=>paddles(b))
+  mount(b,-2.18,.6065,.1388,dish,()=>drive(b))
+  quarter(s=>mount(b,s>0?0:Math.PI,.606,.1385,dish,()=>b.at([0,0,0],()=>grip(b,.236,.043,.0125),[0,0,Math.PI/2])))
+  b.box([0,.591,.152],[.325,.062,.036],p.dark,'metal',.006)
+  b.decal([0,.591,.1722],.303,.05,label(name,'#e6e2cf','#282b24',268,46))
+  b.box([0,-.588,.1445],[.104,.056,.03],dull,'metal',.004)
+  b.decal([0,-.588,.1612],.084,.042,label(''+(401+index),'#efeeea','#202520',92,54))
+  b.fitting('Hatch ring',[0,0,.12],1.3,1.3,()=>b.at([0,0,-.12],()=>b.detail(()=>{
+    if(open)clamps(b,12,.507,.0822)
+    // Drive windows of the docking hooks, between the larger parts.
+    for(const [i,a] of [.27,.8,2.34,2.87,3.41,4.98].entries())mount(b,a,.6055,.1383,dish,()=>hook(b,i%2?1:-1))
+    for(let i=0;i<28;i++){
+      const a=TAU*(i+.5)/28
+      mount(b,a,.6295,.146,[1,.1],()=>pin(b,0,0,0,.0038,i))
+      if(i%2)mount(b,a,.5735,.1252,dish,()=>head(b,0,0,0,.0034))
+    }
+    for(let i=0;i<20;i++)mount(b,TAU*(i+.25)/20,.5605,.1222,flat,()=>pin(b,0,0,0,.0032,i))
+    mount(b,1.13,.6055,.1383,dish,()=>sensor(b,[[-.004,.085,.0115],[.002,.121,.006],[.009,.16,.0052],[.021,.196,.005],[.038,.224,-.002]]))
+    for(const [x,y] of [[-.153,.021],[.153,.021],[-.153,-.021],[.153,-.021]])head(b,x,.591+y,.1701,.0032)
+    if(open)for(const [a,text] of [[-.62,'ВЫРАВНИВАНИЕ ДАВЛЕНИЯ'],[1.96,'НЕ ЗАГРОМОЖДАТЬ ПРОХОД']] as const){
+      // Riveted to the bore, read by whoever is passing through.
+      const n=new Vector3(-Math.cos(a),-Math.sin(a),0)
+      b.face([.4778*Math.cos(a),.4778*Math.sin(a),.031],n,Z,()=>{
+        b.box([0,0,.0006],[.137,.0245,.0014],0xbfc0ba,'metal')
+        inscription(b,[0,0,.00145],.121,.0135,['*'+text],0xc9cac4)
+        for(const s of [-1,1])head(b,s*.0645,0,.0008,.0021)
+      })
+    }
+  })))
   if(!open){
-    b.disc([0,0,.05],.49,.085,0xc0c3bf,'paint',56)
-    b.hoop([0,0,.118],.459,.036,light,'paint',56)
-    b.hoop([0,0,.139],.451,.018,0xbec2c2,'metal',56)
+    revolve(b,[[.4945,.0862],[.4945,.0925],[.49,.0932],[.47,.0932]],0xc0c3bf,'machined')
+    b.disc([0,0,.05],.49,.085,0xc0c3bf,'paint',96)
+    b.hoop([0,0,.118],.459,.036,light,'paint',96)
+    b.hoop([0,0,.139],.451,.018,0xbec2c2,'metal',96)
     blanket(b,r,orange)
   }
-  for(let i=0;i<12;i++)b.at([0,0,0],()=>{
-    b.disc([.581,0,.103],.014,.014,p.bolt,'metal',8)
-    b.disc([.58,0,.114],.009,.008,p.alum,'metal',6)
-    b.disc([.571,.087,.102],.009,.007,0x50534c,'metal',6)
-    if(i%3!==0){
-      b.box([.598,0,.154],[.078,.115,.064],p.gray,'metal',.006)
-      b.box([.576,0,.179],[.054,.096,.036],0x3e4347,'rubber')
-      b.rod([.586,-.052,.198],[.586,.052,.198],.016,p.silver,'metal',10)
-      b.disc([.614,.036,.189],.008,.007,light,'metal',6)
-    }
-    if(gold&&i%3===0){
-      b.box([.578,0,.132],[.073,.122,.02],brass,'metal',.005)
-      b.at([.578,0,.144],()=>b.decal([0,0,0],.086,.054,label('N'+(1+i),'#ceaf59','#372a1a',84,52)),[0,0,Math.PI*.5])
-    }
-  },[0,0,i*TAU/12])
-  // Hinged latches and redundant latch wiring.
-  for(const s of [-1,1]){
-    handle(b,s*.545,.008,.146,.238,0x323638,true,.013)
-    b.box([s*.623,0,.172],[.114,.139,.084],dull,'metal',.008)
-    b.box([s*.646,0,.217],[.074,.105,.025],0x202628,'rubber')
-    b.rod([s*.621,-.093,.226],[s*.621,.093,.226],.023,p.alum)
-    b.rod([s*.624,.093,.225],[s*.613,.213,.213],.013,0x222828)
-    b.cable([[s*.584,.004,.194],[s*.651,.133,.263],[s*.656,.221,.253],[s*.571,.288,.226],[s*.538,.405,.222]],.008,0xccc8b5,'soft',20)
-    b.cable([[s*.594,-.05,.194],[s*.654,-.134,.25],[s*.597,-.311,.226],[s*.537,-.359,.203]],.006,p.black,'rubber',16)
-  }
-  b.box([0,.588,.162],[.325,.068,.043],p.dark,'metal',.006)
-  b.decal([0,.588,.186],.303,.054,label(name,'#e6e2cf','#282b24',268,46))
-  b.box([0,-.582,.146],[.104,.068,.052],dull,'metal')
-  b.decal([0,-.581,.176],.084,.051,label(''+(401+index),'#efeeea','#202520',92,54))
 }
 
 // One sixth of a sphere from the circular flange to the four edges of a
@@ -181,13 +230,20 @@ function corner(b:Build,r:Random,origin:XYZ,normal:Vector3,number:number){
   b.face(origin,normal,Z,()=>{
     b.box([0,0,.025],[.465,.413,.069],0x353e41,'metal',.027)
     b.box([0,0,.065],[.433,.38,.038],low?emerald:0xd3cfc1,'paint',.014)
-    b.at([0,0,.085],()=>bolts(b,.194,.163,0))
-    b.decal([.127,.038,.088],.084,.042,label(''+(110+number),'#f6f5eb','#1e211c',93,46))
+    b.fitting('Corner panel',[0,0,.084],.433,.38,()=>b.detail(()=>{
+      for(const x of [-1,1])for(const y of [-1,1])latch(b,x*.187,y*(low?.14:.146),0)
+      plaque(b,.118,low?.045:.02,0,String(110+number))
+      if(low){
+        keeper(b,-.13,.04,0);hooks(b,.115,-.02,0,.06,.045,0x46574c)
+        engrave(b,[0,-.166,.0004],'КРЫШКУ ОТКРЫВАТЬ ЗА КОЛЬЦО',emerald,.0105)
+        pull(b,-.09,-.115,0)
+      }
+    }))
     if(low){
       for(const y of [-.092,.092]){
         b.box([0,y,.092],[.07,.068,.019],0x30353a,'metal',.005)
-        b.disc([0,y,.104],.021,.014,p.alum,'metal',10)
-        b.rod([-.016,y,.118],[.016,y,.118],.007,p.dark)
+        b.disc([0,y,.104],.021,.014,p.alum,'metal',20)
+        b.rod([-.016,y,.118],[.016,y,.118],.007,p.dark,'metal',12)
       }
       b.box([0,.173,.123],[.32,.072,.075],light,'paint',.013)
       b.box([0,.176,.165],[.288,.064,.024],0xf1f5ff,'lamp',.009)
