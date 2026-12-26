@@ -26,6 +26,9 @@ function liner(b:Build){
   // The 16 gores are not concentric tubes. Small amounts of slack between
   // the stitched longitudinal webs create lengthwise and transverse folds.
   const segments=16
+  // Gore, axial row and seam carrying the coil. Leave the stencils,
+  // retaining cords, cargo and the spiral duct clear.
+  const mounts=[[1,53,-1],[3,83,1],[5,61,-1],[7,47,1],[9,43,-1],[14,69,1],[6,87,1]]
   for(let g=0;g<segments;g++){
     const phase=rnd.range(0,TAU)
     const fold=(u:number,v:number):XYZ=>{
@@ -42,15 +45,38 @@ function liner(b:Build){
     }
     const paint=new Color(0x3c4654).multiplyScalar(rnd.range(.79,1.03))
     // Resolve the shortest folds, 11 cm apart along the module.
-    const rows=Array.from({length:131},(_,j)=>Array.from({length:15},(_,i)=>fold(i/14,j/130)))
-    b.lining(rows,paint,'rubber',{open:true})
-    const a=g*TAU/segments
-    for(const [width,inset,color] of [[.0475,.026,0xa8742a],[.041,.03,0x171d26]]){
-      for(let j=0;j<28;j++){
-        const l=half*(1-j/14),r=l-half/14
-        b.quad(polar(a-width,l,inset),polar(a+width,l,inset),polar(a+width,r,inset),polar(a-width,r,inset),color,'soft')
+    const install=mounts.findIndex(([gore])=>gore===g)
+    const row=mounts[install]?.[1]
+    const rows=Array.from({length:131},(_,j)=>Array.from({length:15},(_,i)=>{
+      const edge=Math.min(i,14-i)
+      if(edge<=2){
+        // Form the crown and the amber binding out of the gores
+        // themselves, tapering back to the flange at either end.
+        const offset=[0,.041,.0475][edge],end=Math.min(1,j/3,(130-j)/3)
+        const a=(i<7?g:g+1)*TAU/segments+(i<7?offset:-offset)
+        return polar(a,half*(1-j/65),[.031,.029,.022][edge]*end)
       }
-    }
+      const p=fold(i/14,j/130)
+      if(install>=0&&Math.abs(i-7)<=1&&Math.abs(j-row)<=2){
+        // The taped patch pulls a seat flat against the sensor.
+        const a=(g+.5)*TAU/segments,c=Math.cos(a),s=Math.sin(a)
+        const plane=radius(half*(1-row/65))-.026
+        const d=plane-p[0]*c-p[1]*s
+        const skew=.0026*Math.sin(3*j+install)+.002*(j-row)*Math.cos(install)
+        p[0]+=d*c-skew*s
+        p[1]+=d*s+skew*c
+        if(Math.abs(j-row)===2)p[2]+=.0034*Math.sin(17*install+5*i+j)
+      }
+      return p
+    }))
+    b.lining(rows,(j,i)=>{
+      const edge=Math.min(i,13-i)
+      if(edge<2)return edge===0?0x171d26:0xa8742a
+      if(install>=0&&i>=6&&i<8&&j>=row-2&&j<row+2)return 0xc98a24
+      return paint
+    },'rubber',{open:true})
+    if(install>=0)wallSensor(b,rows,row,mounts[install][2],install)
+    const a=g*TAU/segments
     if(g%4===2){
       const pts:XYZ[]=[]
       for(let j=0;j<=27;j++)pts.push(polar(a,(j/27-.5)*2*half,.063))
@@ -60,7 +86,6 @@ function liner(b:Build){
     if(g%2===0)continue
     wallCode(b,rows,'B1W'+(1+(g>>1)))
   }
-  for(const [i,[g,z]] of [[1,.28],[3,-.42],[5,.1],[7,.42],[9,.3],[15,-.1],[6,-.5]].entries())wallSensor(b,polar,(g+.5)*TAU/16,z,i)
   for(const z of [-.794,.785]){
     b.hoop([0,0,z],radius(z)-.049,.009,0x515665,'rubber',104)
     b.hoop([0,0,z+.019],radius(z+.019)-.049,.006,0x202834,'soft',104)

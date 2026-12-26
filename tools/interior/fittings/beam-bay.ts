@@ -6,49 +6,80 @@ import {line} from './lines'
 import {legend,stock} from './markings'
 import {port} from './ports'
 import {polygon,stamp} from './punch'
-import {annulus} from './rings'
+import {annulus,turned} from './rings'
+import {sheet} from './flexible'
+import {spot} from './lettering'
 import {strap} from './eva-tools'
 
 // Details follow photographs taken inside the module between 2016 and
 // 2023: amber tape along the liner seams, wired sensors on the cloth,
 // blue slotted beams clamped to the end ring and webbing over the tanks.
 const pair=[-1,1],blue=0x1d86b4,amber=0xc98a24
-type Wall=(a:number,z:number,inset?:number)=>XYZ
 
-/** An impact or temperature sensor taped to the liner with its slack lead. */
-export function wallSensor(b:Build,wall:Wall,a:number,z:number,serial:number){
-  const at=(da:number,dz:number,inset:number)=>wall(a+da,z+dz,inset)
-  const inward=V([-Math.cos(a),-Math.sin(a),0])
-  b.fitting('Liner sensor',[0,0,0],.4,.4,()=>{
-    b.face(at(0,0,.05),inward,Z,()=>{
-      // Amber film lies in creases under the puck.
-      const n=14,film=Array.from({length:n},(_,i):XYZ=>{
-        const t=i*TAU/n,r=.046+.007*Math.sin(3*t+serial)+.005*Math.sin(5*t)
-        return [r*Math.cos(t),r*Math.sin(t)*1.1,-.004+.004*Math.sin(4*t+serial)]
-      })
-      const inner=film.map(([x,y]):XYZ=>[x*.5,y*.5,.006])
-      b.strip(film,inner,amber,'polymer')
-      for(let i=1;i<n-1;i++)b.quad(inner[0],inner[i],inner[i+1],inner[i+1],amber,'polymer')
-      b.disc([0,0,.011],.014,.012,m.ceramic,'polymer',16)
-      b.disc([0,0,.018],.006,.004,m.nickel,'metal',10)
-      b.detail(()=>{
-        b.box([.034,.03,.006],[.03,.022,.002],0xeceae2,'polymer')
-        legend(b,[.034,.03,.0074],.028,.012,'T'+(40+serial))
-      })
-    })
-    const side=serial%2?1:-1
-    b.cable([at(0,.012,.063),at(.03*side,.06,.07),at(.075*side,.1,.052),at(.12*side,.09,.06),at(.16*side,.16,.05),at(.17*side,.25,.053)],.0019,0xe6e4dc,'rubber',22,5)
+// Interpolate on the same diagonals as Build.lining. A nominal radius
+// leaves the cable ties hovering centimetres above valleys in the cloth.
+function onGore(rows:XYZ[][],x:number,y:number,lift:number):XYZ{
+  const i=Math.min(13,Math.floor(x)),j=Math.floor(y),u=x-i,v=y-j
+  const p=V(rows[j][i]).multiplyScalar(1-Math.max(u,v))
+    .addScaledVector(V(rows[j+1][i+1]),Math.min(u,v))
+    .addScaledVector(V(v>u?rows[j+1][i]:rows[j][i+1]),Math.abs(u-v))
+  const k=1-lift/Math.hypot(p.x,p.y)
+  return [p.x*k,p.y*k,p.z]
+}
+
+/** A liner sensor and its spare lead tied to the neighbouring load tape. */
+export function wallSensor(b:Build,rows:XYZ[][],row:number,side:number,serial:number){
+  const seat=(i:number,j:number)=>{
+    const at=rows[j][i],normal=V([-at[0],-at[1],0]).normalize()
+    const up=V(rows[j-1][i]).sub(V(rows[j+1][i])).normalize()
+    normal.addScaledVector(up,-up.dot(normal)).normalize()
+    return {at,normal,up,point:(y:number,d:number)=>V(at).addScaledVector(up,y).addScaledVector(normal,d).toArray()}
+  }
+  const sensor=seat(7,row),end=7+side*7,coil=seat(end,Math.max(34,row-11))
+  const wire=0xe6e4dc
+  b.face(sensor.at,sensor.normal,sensor.up,()=>b.fitting('Liner sensor',[0,0,0],.086,.096,()=>{
+    b.disc([0,0,.0015],.019,.004,0x38393b,'rubber',18)
+    turned(b,[0,0,0],[[.016,.003],[.016,.005],[.014,.007],[.014,.014],[.012,.016],
+      [.006,.016],[.006,.014],[0,.014],[0,.003]],m.ceramic,'polymer',18)
+    b.disc([0,0,.015],.0055,.004,m.nickel,'metal',14)
+    b.rod([0,.012,.009],[0,.026,.009],.0035,m.nickel,'metal',10)
     b.detail(()=>{
-      // Spare length is wound up and tagged.
-      const coil:XYZ[]=Array.from({length:37},(_,i)=>at(.17*side+.028*Math.cos(i*TAU/12+1.6),.285+.036*Math.sin(i*TAU/12-1.5),.05+i*.0005))
-      b.cable(coil,.0019,0xe6e4dc,'rubber',72,5)
-      b.face(at(.17*side,.252,.062),inward,Z,()=>{
-        b.disc([0,0,0],.0105,.006,0xf0eee8,'polymer',14)
-        b.at([.03,-.012,.004],()=>{b.box([0,0,0],[.042,.024,.0012],0xf1efe8,'polymer');stock(b,[0,0,.0008],.038,serial+3)},[.2,-.15,.4])
-      })
-      for(const t of [.06,.135])b.face(at(t*side,.095,.047),inward,Z,()=>b.box([0,0,.002],[.028,.013,.0016],amber,'polymer'))
+      for(const s of pair)screw(b,s*.009,0,.016,.0019,true)
+      b.box([0,-.032,.0007],[.037,.018,.002],0xeceae2,'polymer')
+      legend(b,[0,-.032,.0023],.034,.014,'T'+(40+serial))
     })
-  })
+  }))
+  // Two turns and a half, with the ends captured at opposite clips.
+  // Keep the loop with the lead, including before small fittings stream.
+  b.face(coil.at,coil.normal,coil.up,()=>b.fitting('Lead coil',[0,0,0],.085,.102,()=>{
+    b.cable(Array.from({length:31},(_,i)=>{
+      const a=TAU*i/12
+      const r=.028+i/3000
+      return [r*(.94+.07*Math.cos(2.3*serial))*Math.sin(a),-r*Math.cos(a)+.0018*Math.sin(2*a+serial),.005+i*.00038]
+    }),.0019,wire,'rubber',60,5)
+    for(const s of pair){
+      b.box([0,s*.033,.009],[.014,.018,.021],m.gun,'polymer',.002)
+      b.box([0,s*.033,.020],[.011,.023,.002],amber,'polymer')
+      b.detail(()=>screw(b,0,s*.033,.021,.0022))
+    }
+    b.detail(()=>{
+      b.box([0,0,.002],[.044,.018,.005],0xf1efe8,'polymer',.001)
+      stock(b,[0,0,.0051],.04,serial+3)
+    })
+  }))
+  const at=(i:number,j:number,lift:number)=>onGore(rows,7+i*side,row-j,lift)
+  const path=[sensor.point(.023,.009),sensor.point(.038,.01),at(1,1.9,.014)]
+  for(const [i,j] of [[2,1],[4,2]]){
+    path.push(at(i-.43,j,.008),at(i,j,.0045),at(i+.43,j,.008))
+    // Like the stencils, keep both the adhesive and its backing at
+    // every reduction. A shortcut through a fold peels the tape off.
+    sheet(b,3,8,(u,v)=>{
+      const y=v*2-1
+      return at(i-(u-.5)*.43*side+.06*y*Math.sin(i+serial),j+y*.69,.0008+.0078*Math.exp(-6*y*y))
+    },amber,'print',spot())
+  }
+  path.push(at(5,3,.019),at(6,4,.016),coil.point(-.075,.01),coil.point(-.034,.007))
+  b.cable(path,.0019,wire,'rubber',48,5)
 }
 
 /** Slotted beam of anodised aluminium, along x. */
