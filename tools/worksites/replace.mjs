@@ -31,6 +31,8 @@ const swaps=new Map([
   ['194/JEM_EF.Payload',[1,[0]]],
   ['194/JEM_EF_Payload03',[12,[2,3,8,10,11]]],
   ['208/STP-H9',[44,[43]]],
+  // The spare radiator: printed edges on a closed box.
+  ['115/ELC4_Payloads',[20,[5,6,10,13,14,18]]],
   // Covered equipment beside the spacewalk routes.
   ['281/Truss',[2,[1]]],
   ['281/MLI.Generic',[4,range(0,3)]],
@@ -72,7 +74,7 @@ const swaps=new Map([
     ...range(10,31),...range(33,46),...range(108,111),278,
     464,466,470,...range(473,480),484,
     ...range(694,697),...range(932,934),...range(1217,1225),...range(1230,1234),
-    1755,...range(1776,1788),...range(1793,1814),...range(1824,1833),
+    895,1642,1649,...range(1657,1664),1695,1697,...range(1751,1753),1755,...range(1776,1788),...range(1793,1814),...range(1824,1833),
   ]]],
   ['514/ELC_Base',[21,[19,20]]],
   ['515/Truss',[460,[66,120,237,240,242,243,244,246,247,248,...range(358,363),...range(373,378)]]],
