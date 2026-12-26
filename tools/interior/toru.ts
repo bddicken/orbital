@@ -1,6 +1,7 @@
 import {Matrix4,Quaternion} from 'three'
 import {Build, type XYZ,Random,V,Z,palette as p,TAU} from './mesh'
 import {label} from './atlas'
+import {nameplate} from './fittings/nameplate'
 import {feed} from '../../src/station/lab-feed'
 import {annulus,ringBolts,turned} from './fittings/rings'
 import {hole,polygon,stamp} from './fittings/punch'
@@ -157,7 +158,7 @@ export function toru(b:Build,r:Random,w:number){
       b.box([-.454,.128-.029*k,.217],[.04,.024,.018],k===1?p.gray:0xe5e1cb,'paint')
       indicator(b,[-.418,.128-.029*k,.203],.0046,k===4?0xf8b828:0x8ccb54,k!==2&&k!==5)
     }
-    b.decal([-.024,-.083,.21],.344,.026,label('ТОРУ     ПУЛЬТ УПРАВЛЕНИЯ','#c7c4b8','#19191b',295,28))
+    nameplate(b,[-.024,-.083,.21],.344,.026,.014,label('ТОРУ     ПУЛЬТ УПРАВЛЕНИЯ','#c7c4b8','#19191b',295,28))
   },[-.207,0,0])
   // Translation and orientation handles flank the angled pushbutton tray.
   for(const s of [-1,1]){

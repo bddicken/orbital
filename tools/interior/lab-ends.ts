@@ -2,6 +2,7 @@ import {Build,Random,TAU,outline,palette as p,type XYZ} from './mesh'
 import {handle,fan,laptop,vent} from './equipment'
 import {coiled,terminal,loom,serviceLoop} from './harness'
 import {label,tile} from './atlas'
+import {nameplate} from './fittings/nameplate'
 import {controller} from './fittings/hand-controls'
 import {hook,taskLamp} from './fittings/arms'
 import {pumpPanel} from './fittings/pump-panel'
@@ -291,7 +292,7 @@ export function kiboEnd(b:Build,r:Random,rad:number){
       const a=i*TAU/32
       b.disc([x+Math.cos(a)*.294,seat+.294*Math.sin(a),.033],.008,.011,p.bolt,'metal',6)
     }
-    b.decal([x,seat-.409,.009],.254,.045,label(sign===1?'JEM  /  FWD':'JEM  /  AFT','#f1eee6','#273641',168,31))
+    nameplate(b,[x,seat-.409,.009],.254,.045,.011,label(sign===1?'JEM  /  FWD':'JEM  /  AFT','#f1eee6','#273641',168,31))
     b.box([sign*1.084,.011,.082],[.319,1.064,.174],0xd4d4ce,'soft',.036)
     handle(b,sign*.904,-.011,.098,.861,p.gray,true)
     bag(b,r,[sign*.974,-.669,.164],.376,.519,.27,.156*sign)

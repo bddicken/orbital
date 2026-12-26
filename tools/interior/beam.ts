@@ -4,7 +4,8 @@ import {bag, bolts} from './equipment'
 import {label} from './atlas'
 import {port} from './fittings/ports'
 import {Restraints} from './fittings/cargo-strap'
-import {anchor,collars,hub,lattice,slotted,wallCode,wallSensor} from './fittings/beam-bay'
+import {wallCode} from './fittings/liner-stencil'
+import {anchor,collars,hub,lattice,slotted,wallSensor} from './fittings/beam-bay'
 import {hatch} from './bulkheads'
 import type {Room} from '../../src/station/layout'
 
@@ -38,7 +39,8 @@ function liner(b:Build){
     }
     const paint=new Color(0x3c4654).multiplyScalar(rnd.range(.79,1.03))
     // Resolve the shortest folds, 11 cm apart along the module.
-    b.lining(Array.from({length:131},(_,j)=>Array.from({length:15},(_,i)=>fold(i/14,j/130))),paint,'rubber',{open:true})
+    const rows=Array.from({length:131},(_,j)=>Array.from({length:15},(_,i)=>fold(i/14,j/130)))
+    b.lining(rows,paint,'rubber',{open:true})
     const a=g*TAU/segments
     for(const [width,inset,color] of [[.0475,.026,0xa8742a],[.041,.03,0x171d26]]){
       for(let j=0;j<28;j++){
@@ -53,7 +55,7 @@ function liner(b:Build){
       collars(b,pts,.044)
     }
     if(g%2===0)continue
-    wallCode(b,polar,a+TAU/32,.62,'B1W'+(1+(g>>1)))
+    wallCode(b,rows,'B1W'+(1+(g>>1)))
   }
   for(const [i,[g,z]] of [[1,.28],[3,-.42],[5,.1],[7,.42],[9,.3],[15,-.1],[6,-.5]].entries())wallSensor(b,polar,(g+.5)*TAU/16,z,i)
   for(const z of [-.794,.785]){

@@ -201,13 +201,17 @@ export function handwheel(b:Build,at:XYZ,r:number,text:string,turn=0,tint:Paint=
     b.disc([0,0,.004],r*1.42,.008,m.aluminum,'metal',26)
     b.disc([0,0,.0082],r*1.36,.0008,0xdad9d0,'paint',26)
     b.detail(()=>{
-      for(const [word,a] of [['ОТКР',0],['ЗАКР',Math.PI]] as const)b.at([0,0,.0089],()=>
+      for(const [word,a] of [['ОТКР',0],['ЗАКР',Math.PI]] as const)b.at([0,0,.0093],()=>
         write(b,word,(u,v)=>{const q=r*1.18+v,k=u/(r*1.18);return [q*Math.sin(k),q*Math.cos(k),0]},r*1.5,r*.2,0xdad9d0),[0,0,a])
-      b.at([0,-r*1.55-.012,.0006],()=>plaque(b,[0,0,0],Math.max(.03,text.length*.0085),.0125,text))
-      for(const s of pair)for(let i=0;i<4;i++)b.at([0,0,.0089],()=>
+      const width=Math.max(.03,text.length*.0085)
+      b.at([0,-r*1.55-.012,0],()=>{
+        cover(b,[0,0,.0022],width+.009,.02,.003,m.aluminum,'metal',.0025)
+        plaque(b,[0,0,.0029],width,.0125,text)
+      })
+      for(const s of pair)for(let i=0;i<4;i++)b.at([0,0,.0093],()=>
         b.quad([s*r*1.13,0,0],[s*r*1.19,0,0],[s*r*1.19,r*.11,0],[s*r*1.13,r*.11,0],0x1d1f20,'print',spot()),[0,0,s*(.75+i*.13)])
     })
-    b.disc([0,0,.026],r*.42,.034,m.nickel,'metal',10)
+    b.disc([0,0,.0254],r*.42,.034,m.nickel,'metal',10)
     const lobes:XYZ[][]=[]
     for(const [k,z] of [[.86,.024],[.98,.028],[1,.036],[.93,.043],[.7,.046]])
       lobes.push(Array.from({length:32},(_,i)=>{

@@ -15,14 +15,14 @@ const advance=(c:string)=>{
   return advances.get(c)!
 }
 type Ink='dark'|'light'
-function glyph(c:string,ink:Ink){
+function glyph(c:string,ink:Ink,height=cell){
   const w=advance(c)
-  return tile('Glyph '+ink+' '+c,w,cell,g=>{
+  return tile('Glyph '+ink+' '+height+' '+c,w,height,g=>{
     g.fillStyle=ink==='dark'?'#ffffff':'#24282a'
-    g.fillRect(0,0,w,cell)
+    g.fillRect(0,0,w,height)
     g.fillStyle=ink==='dark'?'#191b1d':'#e9e7dd'
     g.font=face
-    g.fillText(c,0,26)
+    g.fillText(c,0,26+(height-cell)/2)
   })
 }
 export type Surface=(x:number,y:number)=>XYZ
@@ -51,8 +51,20 @@ export function blank(b:Build,p:XYZ,w:number,h:number,paper:Paint=0xffffff,ink:I
 }
 export function plaque(b:Build,p:XYZ,w:number,h:number,text:string,paper:Paint='#dcdcd4',ink:Ink='dark'){
   const [x,y,z]=p
-  blank(b,p,w,h,paper,ink)
-  write(b,text,(u,v)=>[x+u,y+v,z+.00032],w*.95,h*.68,paper,ink)
+  // Print the letters edge to edge, including the paper above and
+  // below them. A second white face under the type used to shine
+  // through the strokes as the plate receded down the aisle.
+  const chars=[...text],line=38
+  const total=chars.reduce((n,c)=>n+advance(c),0),scale=Math.min(h/line,w*.95/total)
+  const margin=(w-total*scale)/2
+  let u=x-w/2
+  const strip=(c:string,width:number)=>{
+    b.decal([u+width/2,y,z],width,h,c===' '?spot(ink):glyph(c,ink,line),paper)
+    u+=width
+  }
+  strip(' ',margin)
+  for(const c of chars)strip(c,advance(c)*scale)
+  strip(' ',margin)
 }
 
 // Which letters suit a plate. Dark plates share one near-black and light

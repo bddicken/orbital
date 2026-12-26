@@ -5,10 +5,10 @@ import {line} from './lines'
 import {legend,stock} from './markings'
 import {cover,led,metal as m,screw,studs} from './mechanical'
 import {toggle} from './ports'
-import {hole,sheet as plate,stamp} from './punch'
+import {hole,polygon,sheet as plate,stamp} from './punch'
 import {annulus,turned} from './rings'
 import {rim} from './shell'
-import {band,beige,buckle,figures,front,pin,stencil,web} from './zarya-panel'
+import {band,beige,buckle,front,pin,stencil,web} from './zarya-panel'
 
 const railClamp=0x9aa9b2,sides=[-1,1],skyBlue=0x7fa9c2,enamel=0xdfe3df
 
@@ -215,16 +215,15 @@ export function routeSign(b:Build,x:number,y:number,w=.076){
 export function noStowage(b:Build,x:number,y:number,n:number,turn=0){
   b.at([x,y,front],()=>{
     b.box([0,0,.0005],[.104,.132,.001],0xe9e6db,'polymer')
-    b.decal([0,0,.0012],.103,.131,tile('FGB keep clear',113,143,g=>{
+    b.decal([0,0,.0017],.103,.131,tile('FGB keep clear '+n,113,143,g=>{
       g.scale(.75,.75)
       g.fillStyle='#eeebe1';g.fillRect(0,0,151,191)
       g.fillStyle='#1b1d1f';g.textAlign='center';g.font='bold 18px Helvetica'
       g.fillText('STOWAGE',75,72);g.fillText('BEHIND',75,93)
       g.strokeStyle='#c32a22';g.lineWidth=8;g.beginPath();g.arc(75,74,62,0,TAU);g.stroke()
       g.lineWidth=6;g.beginPath();g.moveTo(31,30);g.lineTo(119,118);g.stroke()
-      g.font='bold 24px Helvetica';g.fillText('FGB',50,172)
+      g.font='bold 24px Helvetica';g.fillText('FGB',47,172);g.fillText(String(n),105,172,49)
     }))
-    figures(b,[.0195,-.0478,.0016],n,.0165,true)
   },[0,0,turn])
 }
 
@@ -235,35 +234,50 @@ export function airCleaner(b:Build,at:XYZ,w=.43,h=.35,d=.27){
     const X=w/2,Y=h/2,k=.1
     const profile:[number,number][]=[[Y,0],[Y,d-.012],[Y-.012,d],[-Y+k+.02,d],[-Y+k*.45,d-.035],[-Y,d-.11],[-Y,0]]
     for(let i=0;i<profile.length-1;i++){
+      if(i===2)continue
       const [y,z]=profile[i],[v,t]=profile[i+1]
       b.quad([-X,v,t],[X,v,t],[X,y,z],[-X,y,z],white)
     }
-    for(const s of sides)for(let i=1;i<profile.length-1;i++){
-      const [y,z]=profile[i],[v,t]=profile[i+1],o=profile[0]
-      const a:XYZ=[s*X,o[0],o[1]],c:XYZ=[s*X,y,z],e:XYZ=[s*X,v,t]
-      if(s>0)b.quad(a,c,e,e,white);else b.quad(a,e,c,c,white)
-    }
-    const gw=w*.66,gh=h*.6,gx=-w*.08,gy=h*.09
-    b.box([gx,gy,d-.001],[gw,gh,.004],0x24282a,'rubber')
-    rim(b,[gx,gy,d+.005],gw+.02,gh+.02,.008,.011,.006,white,'paint',2)
+    for(const s of sides)b.at([s*X,0,0],()=>{
+      stamp(b,polygon(profile.map(([y,z])=>[-s*z,y])),0,0,white,'paint')
+    },[0,s*Math.PI/2,0])
+    // The intake is open. Seat the filter behind both layers of the
+    // grille and turn the rim back into the housing.
+    const top=profile[2][0],bottom=profile[3][0]
+    const gw=w*.66,gh=top-bottom-.031,gx=-w*.08,gy=(top+bottom)/2
+    const face=polygon([[-X,bottom],[X,bottom],[X,top],[-X,top]])
+    const x=gw/2+.004,y=gh/2+.004
+    face.holes.push(polygon([[gx-x,gy-y],[gx-x,gy+y],[gx+x,gy+y],[gx+x,gy-y]]))
+    stamp(b,face,d,0,white,'paint')
+    rim(b,[gx,gy,d+.007],gw+.02,gh+.02,.009,.011,.034,white,'paint',2)
+    b.box([gx,gy,d-.027],[gw+.009,gh+.009,.004],0x24282a,'rubber')
     const nx=15,ny=11
-    for(let i=1;i<nx;i++)b.box([gx+(i/nx-.5)*gw,gy,d+.0025],[.0052,gh,.003],white)
-    for(let i=1;i<ny;i++)b.box([gx,gy+(i/ny-.5)*gh,d+.0025],[gw,.0052,.003],white)
-    // Control column.
-    b.box([w*.37,.02,d+.001],[.052,h*.62,.004],0xc6cbc8)
-    b.box([w*.37,h*.27,d+.006],[.032,.03,.01],m.gun,'polymer',.003)
-    b.box([w*.37,h*.27,d+.0115],[.022,.021,.005],0x3e8f52,'polymer',.002)
-    b.box([w*.37,h*.14,d+.006],[.032,.03,.01],m.gun,'polymer',.003)
-    b.box([w*.37,h*.14,d+.0115],[.022,.021,.005],m.red,'polymer',.002)
-    legend(b,[w*.37,h*.27+.0215,d+.0033],.036,.0095,'ВКЛ','light')
-    legend(b,[w*.37,h*.14+.0215,d+.0033],.036,.0095,'ОТКЛ','light')
-    for(let i=0;i<4;i++)led(b,w*.37,-.005-i*.022,d+.003,i<2,i<2?0x63c56a:0xd8a32c,.003)
-    stencil(b,[gx,-h*.29,d+.0008],.17,.018,['*ОЧИСТИТЕЛЬ ВОЗДУХА'],'#2a2f33','#dfe0da')
+    for(let i=1;i<nx;i++)b.box([gx+(i/nx-.5)*gw,gy,d+.001],[.0052,gh,.008],white)
+    for(let i=1;i<ny;i++)b.box([gx,gy+(i/ny-.5)*gh,d-.002],[gw,.0052,.009],white)
+    b.detail(()=>{
+      for(let i=0;i<ny*2;i++)b.at([gx,gy+((i+.5)/(ny*2)-.5)*gh,d-.019],()=>{
+        b.box([0,0,0],[gw,.0024,.014],0x656966,'metal')
+      },[-.58,0,0])
+    })
+    // Keep the whole control strip on the flat part of the shell.
+    b.box([w*.37,gy,d+.001],[.052,gh+.012,.004],0xc6cbc8)
+    for(const [i,v] of [gy+.057,gy+.01].entries()){
+      b.box([w*.37,v,d+.006],[.032,.03,.01],m.gun,'polymer',.003)
+      b.box([w*.37,v,d+.0115],[.022,.021,.005],i?m.red:0x3e8f52,'polymer',.002)
+      legend(b,[w*.37,v+.022,d+.0037],.036,.0095,i?'ОТКЛ':'ВКЛ','light')
+    }
+    for(let i=0;i<4;i++)led(b,w*.37,gy-.024-i*.019,d+.003,i<2,i<2?0x63c56a:0xd8a32c,.003)
+    const [bend,depth]=profile[4]
+    b.at([gx,(bottom+bend)/2,(d+depth)/2],()=>{
+      cover(b,[0,0,.0025],.204,.029,.003,white,'paint',.004)
+      stencil(b,[0,0,.0032],.17,.018,['*ОЧИСТИТЕЛЬ ВОЗДУХА'],'#2a2f33','#dfe0da')
+      b.detail(()=>{for(const s of sides)screw(b,s*.093,0,.0025,.0034)})
+    },[Math.atan2(d-depth,bottom-bend),0,0])
     for(const s of sides){
       b.box([s*(X+.012),Y-.04,.012],[.03,.05,.02],m.nickel,'metal')
       b.detail(()=>{
         screw(b,s*(X+.016),Y-.04,.022,.005)
-        for(const v of [Y-.02,-Y+.12])screw(b,s*(X-.014),v,d,.0038)
+        for(const v of [top-.011,bottom+.011])screw(b,s*(X-.014),v,d,.0038)
       })
     }
     b.rod([-X*.5,-Y-.012,.07],[-X*.5,-Y+.01,.07],.0095,m.gun,'rubber',12)
@@ -418,7 +432,10 @@ export function recess(b:Build,w:number,h:number,d:number){
   for(const [i,x] of [-w/2+.018+bay/2,-w/2+.026+bay*1.5].entries())for(let j=0;j<2;j++)
     web(b,[x,(j-.5)*h*.49,-d+.045],bay-.006,h*.475,4,5,[0,0,i*Math.PI],i+j===1?0xa6ad80:green)
   web(b,[w*.135,0,-d*.42],d+.03,h*.97,3,9,[0,-Math.PI/2,0],0xa6ad80)
-  stencil(b,[-w*.24,-.003,-d+.0475],.15,.016,['*77КМ-3573-1500   ЗОНА 2'],'#22261c','#a6ad80')
+  // A riveted bridge spans the gap between the two perforated sheets.
+  cover(b,[-w*.24,0,-d+.061],.19,.041,.01,green,'metal',.004)
+  b.detail(()=>{for(const s of sides)for(const t of sides)screw(b,-w*.24+s*.086,t*.013,-d+.061,.0032)})
+  stencil(b,[-w*.24,0,-d+.0617],.15,.016,['*77КМ-3573-1500   ЗОНА 2'],'#22261c','#a6ad80')
   // Bundled main cable in orange glass tape, tied at every clamp.
   const r=new Random(5531)
   for(const [i,[x,zz,rad]] of ([[w*.235,-.055,.034],[w*.34,-.085,.026],[w*.42,-.05,.03]] as [number,number,number][]).entries()){

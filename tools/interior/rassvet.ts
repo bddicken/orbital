@@ -46,7 +46,8 @@ function clipboard(b:Build,at:XYZ,angle:number){
     b.detail(()=>{
       for(let i=0;i<4;i++)b.at([.0015*Math.sin(i*2),-.004-.001*i,.0065+i*.0011],()=>
         b.box([0,0,0],[.15,.21,.0006],i%2?0xf1f0ea:0xe6e5dd,'soft'),[0,0,.012*Math.sin(i*3.1)])
-      sheet(b,6,8,(u,v)=>[(u-.5)*.15,-.008+(v-.5)*.21,.0113+.016*(1-v)**4*u**2+.0015*Math.sin(u*6)],0xffffff,'print',logPage())
+      sheet(b,6,8,(u,v)=>[(u-.5)*.15,-.008+(v-.5)*.21,.012+.016*(1-v)**4*u**2+.0012*Math.sin(u*6)],0xffffff,'print',logPage())
+      b.box([0,.108,.009],[.058,.009,.009],m.nickel,'metal')
       b.box([0,.1,.0145],[.07,.022,.009],m.silver,'metal',.003)
       b.rod([-.028,.111,.018],[.028,.111,.018],.004,m.nickel,'metal',8)
     })
@@ -480,21 +481,27 @@ function endWall(b:Build,edge:XYZ[],next:XYZ[],side:number){
     strap(b,[-w*.36,-.06,rise(-w*.36,-.06)],[w*.36,-.06,rise(w*.36,-.06)],.018)
   })
   for(const i of [2,6])spot(i,(_,turn,rise)=>{
-    const near=Math.sign(turn),level=(x:number,y:number,run:()=>void)=>b.at([x,y,rise(x,y)],run,[0,0,turn])
+    // On the side facets, the mounting face slopes away from the
+    // centreline. Seat the instrument and its legends in that plane.
+    const near=Math.sign(turn)
+    const level=(x:number,y:number,run:()=>void)=>{
+      const z=rise(x,y),d=.001
+      const normal=new Vector3(z-rise(x+d,y),z-rise(x,y+d),d).normalize()
+      b.face([x,y,z],normal,new Vector3(-Math.sin(turn),Math.cos(turn),0),run)
+    }
     if((i===2)===(side<0)){
-      level(near*.42,.02,()=>handwheel(b,[0,0,0],.042,'КВД',.3))
+      level(near*.42,.01,()=>handwheel(b,[0,0,0],.042,'КЛАПАН  КВД',.3))
       level(near*.27,.02,()=>manometer(b,[0,0,0],.05,.745,{unit:'мм рт.ст.',top:1000,name:'ДАВЛЕНИЕ'}))
-      b.detail(()=>level(near*.5,.02,()=>tag(b,[0,0,.001],.13,.02,'КЛАПАН  КВД','#d9d6c9')))
       for(let k=0;k<2;k++)level(-near*(.3+k*.1),.01,()=>stickers(b,[(side<0?4:13)+k*2]))
     }else{
       level(near*.36,0,()=>driveCover(b))
       for(let k=0;k<3;k++){
         const x=-near*(.2+k*.07)
-        connector(b,[x,.02,rise(x,.02)],.019,k===1?'steel':'green')
+        level(x,.02,()=>connector(b,[0,0,0],.019,k===1?'steel':'green'))
         b.detail(()=>level(x,-.024,()=>tag(b,[0,0,.0006],.045,.014,'ХР'+(21+k),'#d9d6c9')))
       }
     }
-    b.detail(()=>{for(const s of pair)for(const k of pair)pin(b,s*.5,k*.055,rise(s*.5,k*.055),.007)})
+    b.detail(()=>{for(const s of pair)for(const k of pair)pin(b,s*.5,k*.077,rise(s*.5,k*.077),.007)})
   })
   for(const i of [3,5])spot(i,()=>{
     for(const k of pair)b.box([k*.1,0,.008],[.024,.2,.016],m.aluminum,'metal')

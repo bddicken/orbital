@@ -53,8 +53,18 @@ export function pockets(b:Build,w:number,h:number,z:number,seed:number,calm?:[nu
       // Pocket and card bend with the cloth they are sewn to.
       const u=r.range(.32,.56),over=(du:number,dv:number,lift:number)=>(s:number,t:number):XYZ=>{
         const q=lay(spread(u+(s-.5)*du/dx),spread(.66+(t-.5)*dv/dy));return [q[0],q[1],q[2]+lift]}
-      sheet(b,9,6,over(.118,.086,.0022),0xd9d5bd,'canvas')
-      sheet(b,9,6,over(.092,.0586,.0034),0xffffff,'print',stowageTile(Math.floor(r.range(0,400))))
+      // A stitched border around the card. Keep the opening clear
+      // instead of triangulating a second, differently bowed face
+      // right below the print.
+      const card=over(.092,.0586,.0034)
+      const rim=(p:typeof card):XYZ[]=>[
+        ...Array.from({length:9},(_,i)=>p(i/9,0)),
+        ...Array.from({length:6},(_,i)=>p(1,i/6)),
+        ...Array.from({length:9},(_,i)=>p(1-i/9,1)),
+        ...Array.from({length:6},(_,i)=>p(0,1-i/6)),
+      ]
+      b.loft([rim(over(.118,.086,-.001)),rim(over(.118,.086,.0022)),rim(card)],0xd9d5bd)
+      sheet(b,9,6,card,0xffffff,'print',stowageTile(Math.floor(r.range(0,400))))
     }
     if(!quiet&&k%3!==1){
       const at=skin(.5,.2,.003),bow=r.range(.018,.032),lean=r.range(-.02,.02),loop:XYZ[][]=[]

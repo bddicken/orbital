@@ -59,7 +59,9 @@ function dustCollector(b:Build,x:number,y:number,no:number){
     for(let i=1;i<16;i++)b.box([0,(i/16-.5)*(h-.04),-.0035],[w-.04,.0022,.0022],0xc3c4bb,'metal')
     for(const s of sides)b.box([s*w*.19,0,.002],[.012,h-.03,.006],0xa9aba4,'metal')
     b.cable([[-.055,0,.004],[-.05,0,.036],[.05,0,.036],[.055,0,.004]],.0065,0xe0ad24,'paint',12,8)
-    legend(b,[0,-h*.335,.0055],.12,.021,'ПС'+no+'  ФИЛЬТР','light')
+    cover(b,[0,-h*.335,.006],.141,.031,.011,0xc8cbc6,'paint',.004)
+    b.detail(()=>{for(const s of sides)screw(b,s*.065,-h*.335,.006,.003)})
+    legend(b,[0,-h*.335,.0067],.12,.021,'ПС'+no+'  ФИЛЬТР','light')
     b.detail(()=>{for(const s of sides)for(const k of sides)screw(b,s*(w/2+.005),k*(h/2-.02),.0105,.0056)})
   })
 }

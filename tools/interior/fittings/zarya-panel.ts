@@ -37,28 +37,22 @@ export function tieRing(b:Build,x:number,y:number,z=front,turn=0){
     b.cable([[-.007,.007,.003],[-.0095,-.007,.006],[0,-.0125,.007],[.0095,-.007,.006],[.007,.007,.003]],.0012,m.silver,'metal',7,4)
   },[0,0,turn])
 }
-// Panel numbers are set from ten shared digits, which take far less of the
-// print atlas than sixty separate plates.
-export function figures(b:Build,p:XYZ,n:number,h:number,light=false){
-  String(n).split('').forEach((d,i,all)=>b.decal([p[0]+(i-(all.length-1)/2)*h*.6,p[1],p[2]],h*.6,h,tile('FGB digit '+d+light,20,32,g=>{
-    g.fillStyle=light?'#eeebe1':'#a9aead';g.fillRect(0,0,20,32)
-    g.fillStyle='#1b1f20';g.font='bold 31px Helvetica';g.textAlign='center';g.fillText(d,10,27.5,18)
-  })))
-}
+// Keep the panel code and barcode on one face so no second layer
+// of white ink can obscure the digits at grazing angles.
 export function numberPlate(b:Build,x:number,y:number,n:number,z=front){
   b.at([x,y,z],()=>{
     b.box([0,0,.001],[.068,.045,.0024],0x9aa0a0,'metal')
-    b.decal([0,0,.00245],.066,.043,tile('FGB panel plate',104,68,g=>{
+    b.decal([0,0,.00285],.066,.043,tile('FGB panel plate '+n,104,68,g=>{
       g.fillStyle='#a9aead';g.fillRect(0,0,104,68)
       g.strokeStyle='#5f6664';g.lineWidth=2;g.strokeRect(3,3,98,62)
-      g.fillStyle='#e3e4df';for(const x of [8,96]){g.beginPath();g.arc(x,34,3.4,0,7);g.fill()}
       g.fillStyle='#1b1f20';g.textAlign='center'
       g.font='bold 12px Helvetica';g.fillText('ФГБ',22,20);g.fillText('FGB',26,34)
+      g.font='bold 23px Helvetica';g.fillText(String(n),65,31,46)
       g.fillStyle='#e9e8e0';g.fillRect(24,40,56,19)
       g.fillStyle='#17191a'
       for(let i=0,at=27;at<76;i++){const w=1+(i*i*5)%3;g.fillRect(at,42,w,14);at+=w+1+(i*3)%2}
     }))
-    figures(b,[.0085,.0085,.0028],n,.0165)
+    for(const s of sides)pin(b,s*.028,0,.0022,.0023,m.silver)
   })
 }
 

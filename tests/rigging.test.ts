@@ -6,6 +6,11 @@ import {laptop} from '../tools/interior/fittings/notebook'
 import {ChainPath} from '../src/station/cable-carrier'
 import {Routing} from '../tools/interior/fittings/routing'
 import {Build,Random} from '../tools/interior/mesh'
+import {flagLine} from '../tools/interior/fittings/jem-airlock'
+import {avionics} from '../tools/interior/fittings/bishop-bay'
+import {plaque} from '../tools/interior/fittings/lettering'
+import {airCleaner} from '../tools/interior/fittings/zarya-equipment'
+import {absorber} from '../tools/interior/fittings/airlock'
 import {crate,waterBag} from '../tools/interior/fittings/stowed-cargo'
 import {bag} from '../tools/interior/textiles'
 import {Restraints} from '../tools/interior/fittings/cargo-strap'
@@ -199,6 +204,106 @@ test('bag straps, zipper and inventory pocket stay sewn to the fabric across dif
       const hit=tree.raycastFirst(ray,DoubleSide)
       assert.ok(hit&&z-hit.point.z>.003&&z-hit.point.z<.016,'inventory card clears and follows the lid')
     }
+  }
+})
+
+test('the cord and stitches clear both faces of all fifteen flags in Kibo',()=>{
+  const b=new Build(),span=1.72
+  flagLine(b,[0,0,0],span)
+  const {tree}=solids(b),{positions,indices,uv}=b.batch('print')
+  const panels=new Set<number>(),ray=new Ray(),tri=new Triangle()
+  for(let i=0;i<indices.length;i+=3){
+    for(const [j,p] of [tri.a,tri.b,tri.c].entries())p.fromArray(positions,3*indices[i+j])
+    panels.add(Math.floor(uv[indices[i]*2]))
+    for(const [a,c] of [[.33,.33],[.08,.08],[.84,.08],[.08,.84]]){
+      ray.origin.copy(tri.a).multiplyScalar(a).addScaledVector(tri.b,c).addScaledVector(tri.c,1-a-c)
+      for(const s of [-1,1]){
+        ray.direction.set(0,0,s)
+        assert.equal(tree.raycastFirst(ray,DoubleSide,0,.014),null)
+      }
+    }
+  }
+  assert.equal(panels.size,15)
+})
+
+test('the connectors and tags of the Bishop electronics share the slope of each case',()=>{
+  for(const d of [.135,.142,.15,.155]){
+    const b=new Build(true)
+    avionics(b,{w:.37,l:.42,d,name:'Controller',serial:2,face:['signal','plug','blank','power'],switches:true})
+    const {tree}=solids(b),{positions,normals}=b.batch('print')
+    const expected=new Vector3(0,.04-d,.085).normalize()
+    const ray=new Ray()
+    let labels=0
+    for(let i=0;i<positions.length;i+=3){
+      ray.origin.fromArray(positions,i)
+      ray.direction.fromArray(normals,i)
+      if(ray.direction.y>-.5)continue
+      assert.ok(ray.direction.distanceTo(expected)<1e-6)
+      ray.direction.negate()
+      const face=tree.raycastFirst(ray,DoubleSide)
+      // The ON/OFF legends have their own small switch plates.
+      assert.ok(face&&face.distance>.0004&&face.distance<.0008)
+      labels++
+    }
+    assert.ok(labels>=20)
+  }
+})
+
+test('the lettering and margins tile each plaque once, even seen along the aisle',()=>{
+  for(const [text,w,h] of [['В',.018,.07],['КЛАПАН  КВД',.13,.02],['ОБОРУДОВАНИЕ  НА',.2,.024]] as const){
+    const b=new Build()
+    plaque(b,[0,0,0],w,h,text)
+    const {positions,indices}=b.batch('print')
+    const surface=new BufferGeometry()
+    surface.setAttribute('position',new Float32BufferAttribute(positions,3))
+    surface.setIndex(indices)
+    const tree=new MeshBVH(surface),ray=new Ray(new Vector3(),new Vector3(1,.042,-.073).normalize())
+    const tri=new Triangle()
+    let area=0
+    for(let i=0;i<indices.length;i+=3){
+      for(const [j,p] of [tri.a,tri.b,tri.c].entries())p.fromArray(positions,3*indices[i+j])
+      area+=tri.getArea()
+    }
+    assert.ok(Math.abs(area-w*h)<1e-9)
+    for(let i=0;i<127;i++)for(const y of [-.493,-.28,.12,.47]){
+      ray.origin.set(w*((i+.363)/127-.5),y*h,0).addScaledVector(ray.direction,-.54)
+      const hits=tree.raycast(ray,DoubleSide)
+      assert.equal(hits.length,1)
+      assert.ok(Math.abs(hits[0].distance-.54)<1e-7)
+    }
+  }
+})
+
+test('the air cleaner has an open intake and all its lettering sits on the housing',()=>{
+  const b=new Build(true)
+  airCleaner(b,[0,0,0])
+  const tree=solids(b).tree
+  const ray=new Ray(new Vector3(-.0344,.054,1),new Vector3(0,0,-1))
+  const hit=tree.raycastFirst(ray,DoubleSide)
+  assert.ok(hit&&hit.point.z<.26&&hit.point.z>.24)
+  const {positions,normals}=b.batch('print')
+  assert.ok(positions.length>0)
+  for(let i=0;i<positions.length;i+=3){
+    ray.origin.fromArray(positions,i)
+    ray.direction.fromArray(normals,i).negate()
+    const plate=tree.raycastFirst(ray,DoubleSide)
+    assert.ok(plate&&plate.distance>.0004&&plate.distance<.001)
+  }
+})
+
+test('the cartridge label sits on each barrel facet including the paper edges',()=>{
+  const b=new Build(true)
+  absorber(b)
+  const {positions,indices}=b.batch('print'),tree=solids(b).tree
+  const ray=new Ray(),p=new Vector3()
+  assert.ok(indices.length>0)
+  for(let i=0;i<indices.length;i+=3){
+    ray.origin.set(0,0,0)
+    for(let j=0;j<3;j++)ray.origin.add(p.fromArray(positions,3*indices[i+j]))
+    ray.origin.divideScalar(3)
+    ray.direction.set(0,-ray.origin.y,.088-ray.origin.z).normalize()
+    const barrel=tree.raycastFirst(ray,DoubleSide)
+    assert.ok(barrel&&barrel.distance>.0008&&barrel.distance<.0011)
   }
 })
 

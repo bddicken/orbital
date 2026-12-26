@@ -1,6 +1,7 @@
 import type {Room} from '../../src/station/layout'
 import {Build,outline,TAU,X,Y,Z,palette as p,type XYZ} from './mesh'
 import {label} from './atlas'
+import {nameplate} from './fittings/nameplate'
 import {legend} from './fittings/markings'
 import {avionics,basePlate,cornerLiner,rimLight,seatTrack,star,wiring,type Unit} from './fittings/bishop-bay'
 import {handle} from './equipment'
@@ -95,7 +96,7 @@ export function bishop(b:Build,room:Room){
   on(-.267,-.1,()=>handle(b,0,.02,.012,.3,p.gray,true,.01),.94)
   on(.311,-.1,()=>handle(b,0,-.02,.012,.3,p.gray,true,.01),.94)
   b.face([.934,.02,-.071],Z.clone().set(-1,0,0),Y,()=>{
-    b.decal([0,0,.0025],.15,.06,label('AFT','#d9d4c9','#201d1c',128,46))
+    nameplate(b,[0,0,.004],.15,.06,.016,label('AFT','#d9d4c9','#201d1c',128,46))
   })
   b.face([.44,.52,start+.2],Z.clone().set(-.55,-.65,.52).normalize(),Z,()=>rimLight(b))
   b.light([.117,.343,-.391],.86,[.972,.957,.973])

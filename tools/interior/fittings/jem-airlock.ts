@@ -133,64 +133,79 @@ function hinge(b:Build){
 
 function flagArt(){
   const list=['JP','US','CA','GB','DK','NO','SE','FR','DE','IT','BE','NL','ES','CH','RU']
-  return tile('Partner flags',list.length*40,26,g=>{
-    const W=40,H=26,bar=(cs:string[],across:boolean,x:number)=>cs.forEach((c,i)=>{
+  // Pack individually, with a margin around every flag. A shared
+  // strip let the red and blue stripes bleed into adjacent flags.
+  return list.map(id=>tile('Partner flag '+id,80,52,g=>{
+    g.scale(2,2)
+    const W=40,H=26,bar=(cs:string[],across:boolean)=>cs.forEach((c,i)=>{
       g.fillStyle=c
-      if(across)g.fillRect(x+W*i/cs.length,0,W/cs.length+.5,H)
-      else g.fillRect(x,H*i/cs.length,W,H/cs.length+.5)
+      if(across)g.fillRect(W*i/cs.length,0,W/cs.length+.5,H)
+      else g.fillRect(0,H*i/cs.length,W,H/cs.length+.5)
     })
-    const cross=(x:number,ground:string,c:string,inner?:string)=>{
-      g.fillStyle=ground;g.fillRect(x,0,W,H);g.fillStyle=c;g.fillRect(x+11,0,6,H);g.fillRect(x,10,W,6)
-      if(inner){g.fillStyle=inner;g.fillRect(x+12.5,0,3,H);g.fillRect(x,11.5,W,3)}
+    const cross=(ground:string,c:string,inner?:string)=>{
+      g.fillStyle=ground;g.fillRect(0,0,W,H);g.fillStyle=c;g.fillRect(11,0,6,H);g.fillRect(0,10,W,6)
+      if(inner){g.fillStyle=inner;g.fillRect(12.5,0,3,H);g.fillRect(0,11.5,W,3)}
     }
-    list.forEach((id,i)=>{
-      const x=i*W
-      if(id==='FR')bar(['#23408e','#f2f0ea','#c8313e'],true,x)
-      else if(id==='IT')bar(['#1d8a4b','#f2f0ea','#c8313e'],true,x)
-      else if(id==='BE')bar(['#1d1c1e','#f0cf3c','#c8313e'],true,x)
-      else if(id==='DE')bar(['#1d1c1e','#c8313e','#efc53a'],false,x)
-      else if(id==='NL')bar(['#b52a34','#f2f0ea','#23408e'],false,x)
-      else if(id==='RU')bar(['#f2f0ea','#23408e','#c8313e'],false,x)
-      else if(id==='ES')bar(['#b52a34','#efc53a','#efc53a','#b52a34'],false,x)
-      else if(id==='DK')cross(x,'#c02a38','#f2f0ea')
-      else if(id==='NO')cross(x,'#b92c39','#f2f0ea','#23376e')
-      else if(id==='SE')cross(x,'#1d5a94','#f0cf3c')
-      else if(id==='JP'){g.fillStyle='#f4f2ec';g.fillRect(x,0,W,H);g.fillStyle='#bd2436';g.beginPath();g.arc(x+20,13,7.6,0,TAU);g.fill()}
-      else if(id==='CH'){g.fillStyle='#c8252f';g.fillRect(x,0,W,H);g.fillStyle='#f4f2ec';g.fillRect(x+17.5,6,5,14);g.fillRect(x+13,10.5,14,5)}
-      else if(id==='CA'){
-        g.fillStyle='#c8252f';g.fillRect(x,0,W,H);g.fillStyle='#f4f2ec';g.fillRect(x+10,0,20,H)
-        g.fillStyle='#c8252f';g.beginPath()
-        for(const [k,[u,v]] of ([[0,-9],[2,-5],[5,-6],[4,-1],[8,-3],[7,0],[9,1],[4,4],[4,6],[.7,5],[.7,9],[-.7,9],[-.7,5],[-4,6],[-4,4],[-9,1],[-7,0],[-8,-3],[-4,-1],[-5,-6],[-2,-5]] as [number,number][]).entries())
-          if(k)g.lineTo(x+20+u,13+v);else g.moveTo(x+20+u,13+v)
-        g.fill()
-      }else if(id==='US'){
-        for(let k=0;k<13;k++){g.fillStyle=k%2?'#f4f2ec':'#b32638';g.fillRect(x,k*2,W,2)}
-        g.fillStyle='#2a3a6b';g.fillRect(x,0,17,14);g.fillStyle='#f4f2ec'
-        for(let k=0;k<20;k++)g.fillRect(x+2+(k%5)*3,1.6+Math.floor(k/5)*3.1,1,1)
-      }else{
-        g.save();g.beginPath();g.rect(x,0,W,H);g.clip()
-        g.fillStyle='#22346b';g.fillRect(x,0,W,H)
-        for(const [c,w] of [['#f4f2ec',5],['#c02a38',2]] as [string,number][]){
-          g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x,0);g.lineTo(x+W,H);g.moveTo(x+W,0);g.lineTo(x,H);g.stroke()}
-        g.fillStyle='#f4f2ec';g.fillRect(x+15.5,0,9,H);g.fillRect(x,8.5,W,9)
-        g.fillStyle='#c02a38';g.fillRect(x+17.5,0,5,H);g.fillRect(x,10.5,W,5);g.restore()
-      }
-    })
-  })
+    if(id==='FR')bar(['#23408e','#f2f0ea','#c8313e'],true)
+    else if(id==='IT')bar(['#1d8a4b','#f2f0ea','#c8313e'],true)
+    else if(id==='BE')bar(['#1d1c1e','#f0cf3c','#c8313e'],true)
+    else if(id==='DE')bar(['#1d1c1e','#c8313e','#efc53a'],false)
+    else if(id==='NL')bar(['#b52a34','#f2f0ea','#23408e'],false)
+    else if(id==='RU')bar(['#f2f0ea','#23408e','#c8313e'],false)
+    else if(id==='ES')bar(['#b52a34','#efc53a','#efc53a','#b52a34'],false)
+    else if(id==='DK')cross('#c02a38','#f2f0ea')
+    else if(id==='NO')cross('#b92c39','#f2f0ea','#23376e')
+    else if(id==='SE')cross('#1d5a94','#f0cf3c')
+    else if(id==='JP'){g.fillStyle='#f4f2ec';g.fillRect(0,0,W,H);g.fillStyle='#bd2436';g.beginPath();g.arc(20,13,7.6,0,TAU);g.fill()}
+    else if(id==='CH'){g.fillStyle='#c8252f';g.fillRect(0,0,W,H);g.fillStyle='#f4f2ec';g.fillRect(17.5,6,5,14);g.fillRect(13,10.5,14,5)}
+    else if(id==='CA'){
+      g.fillStyle='#c8252f';g.fillRect(0,0,W,H);g.fillStyle='#f4f2ec';g.fillRect(10,0,20,H)
+      g.fillStyle='#c8252f';g.beginPath()
+      for(const [k,[u,v]] of ([[0,-9],[2,-5],[5,-6],[4,-1],[8,-3],[7,0],[9,1],[4,4],[4,6],[.7,5],[.7,9],[-.7,9],[-.7,5],[-4,6],[-4,4],[-9,1],[-7,0],[-8,-3],[-4,-1],[-5,-6],[-2,-5]] as [number,number][]).entries())
+        if(k)g.lineTo(20+u,13+v);else g.moveTo(20+u,13+v)
+      g.fill()
+    }else if(id==='US'){
+      for(let k=0;k<13;k++){g.fillStyle=k%2?'#f4f2ec':'#b32638';g.fillRect(0,k*2,W,2)}
+      g.fillStyle='#2a3a6b';g.fillRect(0,0,17,14);g.fillStyle='#f4f2ec'
+      for(let j=0;j<9;j++)for(let k=0;k<6-j%2;k++)
+        g.fillRect(1.03+(k+.5*(j%2))*2.8,.67+1.45*j,.9,.9)
+    }else{
+      g.save();g.beginPath();g.rect(0,0,W,H);g.clip()
+      g.fillStyle='#22346b';g.fillRect(0,0,W,H)
+      for(const [c,w] of [['#f4f2ec',5],['#c02a38',2]] as [string,number][]){
+        g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(0,0);g.lineTo(W,H);g.moveTo(W,0);g.lineTo(0,H);g.stroke()}
+      g.fillStyle='#f4f2ec';g.fillRect(15.5,0,9,H);g.fillRect(0,8.5,W,9)
+      g.fillStyle='#c02a38';g.fillRect(17.5,0,5,H);g.fillRect(0,10.5,W,5);g.restore()
+    }
+  }))
 }
 // Cloth flags of the partner nations on one cord. Each piece hangs from
 // two stitches and bows differently.
 export function flagLine(b:Build,p:XYZ,span:number){
-  const art=flagArt(),n=15,step=span/n,w=step*.86,h=w*.65
+  const art=flagArt(),n=art.length,step=span/n,w=step*.86,h=w*.65
   b.at(p,()=>{
     const cord=(x:number)=>-.034*(1-(2*x/span)**2)
     b.cable(Array.from({length:13},(_,i):XYZ=>{const x=(i/12-.5)*(span+.05);return [x,cord(x),.012]}),.0016,0xe8e5da,'soft',30,6)
-    for(const s of pair)b.box([s*(span*.5+.02),0,.004],[.032,.02,.006],0xc9b37a,'soft')
+    for(const s of pair){
+      b.box([s*(span*.5+.02),0,.001],[.032,.02,.024],0xc9b37a,'soft')
+      b.disc([s*(span*.5+.02),0,.013],.004,.004,m.nickel,'metal',8)
+    }
     for(let i=0;i<n;i++){
       const x=(i-(n-1)*.5)*step,phase=i*1.7
-      const at=(u:number,v:number,back=0):XYZ=>{const X=x+(u-.5)*w;return [X,cord(X)-.002-(1-v)*h,.0125-back+(1-v)*(.006+.005*Math.sin(5*u+phase))+.0016*Math.sin(9*u+phase)]}
-      sheet(b,6,3,(u,v)=>at(u,v),0xffffff,'print',[art[0]+art[2]*i/n,art[1],art[2]/n,art[3]])
-      sheet(b,3,2,(u,v)=>at(u,v,.0012),0xd8d5ca,'soft')
+      // One double-sided sheet per flag. A second coarse backing
+      // cuts through the design on the inside of each fold.
+      const edge=(u:number)=>x+(u-.5)*w
+      sheet(b,6,3,(u,v)=>{
+        const X=edge(u),slack=1-v
+        return [X,cord(X)-.0028-slack*h,.01435+slack*(.006+.005*Math.sin(5*u+phase)+.002*Math.sin(9*u+phase))]
+      },0xffffff,'print',art[i])
+      // Turn the two cotton ties over the suspension cord. Both
+      // leave the cloth at vertices on its taut upper edge.
+      for(const t of [1/6,5/6])sheet(b,1,4,(u,v)=>{
+        const X=edge(t)+.007*(u-.5)
+        const [dy,dz]=[[-.0028,.00235],[.0008,.00235],[.00235,0],[.0008,-.00235],[-.0028,-.00235]][v*4]
+        return [X,cord(X)+dy,.012+dz]
+      },0xe8e5da,'soft')
     }
   })
 }

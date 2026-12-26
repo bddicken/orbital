@@ -163,7 +163,10 @@ function controlsRow(b:Build){
   })
   // Purge line from the lock up to the chamber wall.
   flexHose(b,[[.377,-.549,.225],[.402,-.56,.285],[.468,-.5,.27],[.486,-.34,.21],[.486,-.15,.15],[.478,.0,.1],[.474,.08,.085]],.0085)
-  for(const s of sides)warning(b,[s*.4,-.655,.0925],.07,'vent')
+  for(const s of sides){
+    cover(b,[s*.4,-.642,.092],.09,.037,.034,steel,'metal',.003)
+    warning(b,[s*.4,-.642,.0927],.068,'vent')
+  }
 }
 function airPlant(b:Build){
   // Cartridge filters and fan above the chamber, piped to both sides.

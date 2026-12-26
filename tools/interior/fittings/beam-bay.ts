@@ -1,6 +1,5 @@
 import {Path} from 'three'
 import {Build,Random,TAU,V,Z,type XYZ} from '../mesh'
-import {marker} from '../cargo-bag'
 import {cover,led,metal as m} from './mechanical'
 import {rivet as screw} from './fasteners'
 import {line} from './lines'
@@ -50,12 +49,6 @@ export function wallSensor(b:Build,wall:Wall,a:number,z:number,serial:number){
       for(const t of [.06,.135])b.face(at(t*side,.095,.047),inward,Z,()=>b.box([0,0,.002],[.028,.013,.0016],amber,'polymer'))
     })
   })
-}
-export function wallCode(b:Build,wall:Wall,a:number,z:number,text:string){
-  b.fitting('Liner stencil',[0,0,0],.2,.1,()=>b.detail(()=>{
-    // Letters run around the girth and follow the folds underneath.
-    marker(b,(u,v)=>wall(a-u/1.25,z+v,.0465),text,.062,0x0b0c0e,.0095)
-  }))
 }
 
 /** Slotted beam of anodised aluminium, along x. */

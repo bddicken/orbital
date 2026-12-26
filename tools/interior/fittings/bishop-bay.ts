@@ -20,7 +20,9 @@ export function seatTrack(b:Build,length:number,name:string){
   b.fitting('Seat track',[0,0,.018],.05,length,()=>b.detail(()=>{
     // The slot opens into a round recess at every inch pitch.
     for(let y=-length/2+.02;y<length/2-.01;y+=.0254)dot(b,0,y,-.0035,.0088,0x2c2a28)
-    b.at([.036,length*.34,-.0165],()=>legend(b,[0,0,0],.052,.0125,name),[0,0,Math.PI/2])
+    cover(b,[.029,length*.34,-.0125],.038,.065,.0044,0x9f9786,'metal',.004)
+    for(const s of pair)screw(b,.021,length*.34+s*.02,-.0125,.0032)
+    b.at([.036,length*.34,-.0118],()=>legend(b,[0,0,0],.052,.0125,name),[0,0,Math.PI/2])
   }))
 }
 
@@ -56,7 +58,7 @@ export function avionics(b:Build,o:Unit){
   b.fitting(o.name,[0,0,d],w,l,()=>{
     b.detail(()=>{
       const n=Math.round(l/.075),k=Math.round(w/.075)
-      cover(b,[0,0,.0022],w-.02,l-.02,.002,0x94938b,'metal',.012)
+      cover(b,[0,0,.0022],w-.02,l-.02,.003,0x94938b,'metal',.012)
       for(const s of pair){
         for(let i=0;i<=n;i++)screw(b,s*(w/2-.018),(i/n-.5)*(l-.036),.0022,.0042)
         for(let i=1;i<k;i++)screw(b,(i/k-.5)*(w-.036),s*(l/2-.018),.0022,.0042)
@@ -72,25 +74,27 @@ export function avionics(b:Build,o:Unit){
       else vent(b,[0,l*.31,.0022],w*.6,l*.16,true)
     })
   })
-  const dy=slope,dz=d-.04,L=Math.hypot(dy,dz),tilt=Math.atan2(dy,dz)
+  // The local up axis runs from the low lip to the top edge. Use
+  // the slope of this case, including the shallower data units.
+  const dy=top[0][1]-low[0][1],dz=top[0][2]-low[0][2],L=Math.hypot(dy,dz),tilt=Math.atan2(dz,dy)
   b.at([0,end-dy/2,.034+dz/2],()=>{
     b.fitting('Connector panel',[0,0,0],w,L,()=>{
       const n=o.face.length,row=L>.12?L*.19:0
       for(const [i,type] of o.face.entries()){
         const x=((i+.5)/n-.5)*(w-.04)
-        port(b,[x,row,.001],Math.min(.0155,w/n*.24),type,i%2?1:-1)
-        b.detail(()=>legend(b,[x,row+(row?.034:.03),.0014],Math.min(.04,w/n*.7),.0085,'J'+(o.serial*10+i+1),'foil'))
+        port(b,[x,row,0],Math.min(.0155,w/n*.24),type,i%2?1:-1)
+        b.detail(()=>legend(b,[x,row+(row?.032:.03),.0007],Math.min(.04,w/n*.7),.0085,'J'+(o.serial*10+i+1),'foil'))
       }
       if(row){
         const y=-L*.24
         b.detail(()=>{
-          for(let i=0;i<4;i++)led(b,-w*.1+i*.017,y+.006,.001,true,i===2?0x9fd16a:0x63c96f,.0029)
-          legend(b,[-w*.075,y-.01,.0014],.07,.009,'STATUS','foil')
+          for(let i=0;i<4;i++)led(b,-w*.1+i*.017,y+.006,0,true,i===2?0x9fd16a:0x63c96f,.0029)
+          legend(b,[-w*.075,y-.01,.0007],.07,.009,'STATUS','foil')
         })
-        if(o.switches)for(const x of [.12,.24,.36])toggle(b,[x*w,y,.001],.0052,x<.3)
-        else dataSocket(b,[w*.24,y,.001],.05,15,o.serial%2===0)
+        if(o.switches)for(const x of [.12,.24,.36])toggle(b,[x*w,y,0],.0052,x<.3)
+        else dataSocket(b,[w*.24,y,0],.05,15,o.serial%2===0)
       }
-      b.detail(()=>{for(const s of pair)for(const t of pair)screw(b,s*(w/2-.014),t*(L/2-.011),.0008,.0034)})
+      b.detail(()=>{for(const s of pair)for(const t of pair)screw(b,s*(w/2-.014),t*(L/2-.011),0,.0034)})
     })
   },[tilt,0,0])
 }
@@ -115,8 +119,8 @@ export function couplings(b:Build){
     }
     for(const s of pair)for(let i=0;i<5;i++)for(let j=0;j<2;j++)
       b.disc([s*.105+(j-.5)*.022,(i-2)*.02,-.088],.004,.006,0xc9a24c,'metal',8)
-    legend(b,[-.105,.0565,.001],.02,.01,'A','light');legend(b,[.105,.0565,.001],.02,.01,'B','light')
-    legend(b,[0,-.0525,.001],.066,.0085,'PASSIVE SIDE','yellow')
+    for(const s of pair)legend(b,[s*.105,.066,.0007],.017,.0074,s<0?'A':'B','light')
+    legend(b,[0,-.054,.0007],.066,.0068,'PASSIVE SIDE','yellow')
   }))
 }
 
@@ -170,6 +174,8 @@ export function star(b:Build){
     const r=.196+.094*k**5
     pts.push([r*Math.cos(a),r*Math.sin(a)])
   }
+  // Short spacers carry the eight feet across the recess.
+  for(let i=0;i<8;i++)b.disc(radial((i+.5)*TAU/8,.252,.0125),.016,.006,m.nickel,'metal',8)
   stamp(b,polygon(pts),.026,.012,champagne)
   b.fitting('Payload star plate',[0,0,.026],.66,.66,()=>{
     for(const x of pair)for(const y of pair)port(b,[x*.052,y*.052,0],.021,'blank',x)
@@ -190,7 +196,10 @@ export function star(b:Build){
           for(const x of [-.026,0,.026]){dot(b,x,0,.0098,.0075,0x33302d);screw(b,x+.013,0,.009,.0025)}
         },[0,0,c+Math.PI/2])
         b.at([.262*Math.cos(c),.262*Math.sin(c),-.0145],()=>legend(b,[0,0,0],.07,.0125,'1    2    3','light'),[0,0,c+Math.PI/2+(Math.sin(c)>.1?Math.PI:0)])
-        b.at([.351*Math.cos(c),.351*Math.sin(c),-.0155],()=>legend(b,[0,0,.0006],.062,.0125,'TRACK  '+'QRSTUVWP'[i],'light'),[0,0,c+Math.PI/2+(Math.sin(c)>.1?Math.PI:0)])
+        b.at([.349*Math.cos(c),.349*Math.sin(c),-.0155],()=>{
+          cover(b,[0,0,0],.075,.023,.017,0xa79e91,'metal',.004)
+          legend(b,[0,0,.0007],.062,.0125,'TRACK  '+'QRSTUVWP'[i],'light')
+        },[0,0,c+Math.PI/2+(Math.sin(c)>.1?Math.PI:0)])
       }
       for(const [x,y,u,v] of [[-.06,.135,.056,.018],[.06,.135,.056,.018],[-.06,-.135,.056,.018],[.06,-.135,.056,.018],[.128,.055,.018,.056],[.128,-.055,.018,.056],[-.128,.055,.018,.056],[-.128,-.055,.018,.056]])
         b.box([x,y,.002],[u,v,.004],0xe9e8e0,'soft',.001)

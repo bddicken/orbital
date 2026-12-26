@@ -1,4 +1,5 @@
 import {Build,TAU,type Paint,type XYZ} from '../mesh'
+import {tile} from '../atlas'
 import {rocker} from './controls'
 import {digits} from './digits'
 import {cover,metal as m,vent} from './mechanical'
@@ -298,11 +299,25 @@ export function absorber(b:Build){
       for(const s of pair)for(let i=0;i<9;i++){
         const a=TAU*i/9;b.rod([s*l/2,r*.76*Math.cos(a),r*.76*Math.sin(a)],[s*(l/2+.0055),r*.76*Math.cos(a),r*.76*Math.sin(a)],.0055,0x23282a,'rubber',7)
       }
-      const on=(x:number,y:number,k:number):XYZ=>[x,(r+k)*Math.sin(y/r),(r+k)*Math.cos(y/r)]
-      sheet(b,1,8,(u,v)=>on((u-.5)*.13,(v-.5)*.075,.0007),0xf0eee4,'soft')
-      write(b,'ПАТРОН  ЛП-9',(x,y)=>on(x,y+.017,.0012),.115,.0125,0xf0eee4)
-      write(b,'ДЛЯ СКАФАНДРА ОРЛАН',(x,y)=>on(x,y-.002,.0012),.115,.0075,0xf0eee4)
-      write(b,'ГОДЕН ДО 09.27',(x,y)=>on(x,y-.018,.0012),.115,.0075,0xf0eee4)
+      // One continuous label with a real paper edge. End its facets
+      // on the barrel's own seams so the type cannot cut into a ridge.
+      const card=tile('LP-9 cartridge',272,156,g=>{
+        g.fillStyle='#f0eee4';g.fillRect(0,0,272,156)
+        g.fillStyle='#191b1d';g.textAlign='center';g.font='bold 25px Helvetica'
+        g.fillText('ПАТРОН  ЛП-9',136,48,244)
+        g.font='bold 16px Helvetica'
+        g.fillText('ДЛЯ СКАФАНДРА ОРЛАН',136,88,244)
+        g.fillText('ГОДЕН ДО 09.27',136,121,244)
+      })
+      const at=(u:number,v:number,lift:number):XYZ=>{
+        const a=(v-.5)*6*TAU/28
+        return [(u-.5)*.13,(r+lift)*Math.sin(a),(r+lift)*Math.cos(a)]
+      }
+      sheet(b,1,6,(u,v)=>at(u,v,.00095),0xffffff,'print',card)
+      for(const s of [0,1]){
+        sheet(b,1,6,(u,v)=>at(s,v,.00115*u-.0002),0xd3d0bf,'soft',undefined,!!s)
+        sheet(b,1,1,(u,v)=>at(u,s,.00115*v-.0002),0xd3d0bf,'soft',undefined,!s)
+      }
     })
   })
   for(const s of pair){
