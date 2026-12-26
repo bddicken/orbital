@@ -17,7 +17,7 @@ interface Card {
   h:number
   source:Canvas
 }
-const cards:Card[]=[]
+export const cards:Card[]=[]
 export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):Rect{
   const existing=tiles.get(id)
   if(existing)return existing
@@ -32,22 +32,35 @@ export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):R
   return rect
 }
 const mapping:Rect[]=[]
+// Keep every maximal free rectangle and put each tile where it leaves the
+// shortest gap. Thousands of small labels fit in the space that rows of
+// equal height would waste beside and above them.
+interface Free {x:number;y:number;w:number;h:number}
 function pack(primitives:Primitive[]){
-  const rows:{x:number,y:number,h:number}[]=[]
-  let usedHeight=0
+  let free:Free[]=[{x:0,y:0,w:size,h:size}],usedHeight=0
   for(const {id,index,w,h,source:c} of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
-    let row=rows.filter(s=>s.h>=h&&s.x+w+4<=size).sort((a,b)=>a.h-b.h)[0]
-    if(!row){
-      row={x:0,y:usedHeight,h}
-      rows.push(row)
-      usedHeight+=h+4
+    const W=w+4,H=h+4
+    let best:Free|undefined,score=Infinity
+    // Fill from the top, so a spare strip stays at the bottom edge.
+    for(const f of free)if(f.w>=W&&f.h>=H){
+      const s=(f.y+H)*4+Math.min(f.w-W,f.h-H)
+      if(s<score){best=f;score=s}
     }
-    const {x,y}=row
-    if(usedHeight>size)throw Error('Atlas out of space at '+id)
+    if(!best)throw Error('Atlas out of space at '+id)
+    const {x,y}=best,next:Free[]=[]
+    usedHeight=Math.max(usedHeight,y+H)
+    for(const f of free){
+      if(x>=f.x+f.w||x+W<=f.x||y>=f.y+f.h||y+H<=f.y){next.push(f);continue}
+      if(x>f.x)next.push({x:f.x,y:f.y,w:x-f.x,h:f.h})
+      if(x+W<f.x+f.w)next.push({x:x+W,y:f.y,w:f.x+f.w-x-W,h:f.h})
+      if(y>f.y)next.push({x:f.x,y:f.y,w:f.w,h:y-f.y})
+      if(y+H<f.y+f.h)next.push({x:f.x,y:y+H,w:f.w,h:f.y+f.h-y-H})
+    }
+    const inside=(a:Free,b:Free)=>a.x>=b.x&&a.y>=b.y&&a.x+a.w<=b.x+b.w&&a.y+a.h<=b.y+b.h
+    free=next.filter((a,i)=>a.w>12&&a.h>12&&!next.some((b,j)=>i!==j&&inside(a,b)&&(!inside(b,a)||j<i)))
     g.drawImage(c,x,y,w+4,h+4)
     g.drawImage(c,x+2,y+2)
     mapping[index]=[(x+2.5)/size,(y+2.5)/size,(w-1)/size,(h-1)/size]
-    row.x+=w+4
   }
   mapLabels(primitives)
   console.log('Atlas',tiles.size,'entries,',usedHeight,'rows')
