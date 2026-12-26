@@ -1,36 +1,47 @@
-import {CatmullRomCurve3, Matrix4, Vector3} from 'three'
+import {CatmullRomCurve3, Color, Matrix4, Vector3} from 'three'
 import {ParametricGeometry} from 'three/addons/geometries/ParametricGeometry.js'
 import {Build, Random, TAU, V, Z, palette as p,type Paint, type XYZ} from './mesh'
 import {stitching} from './weave'
 import {storage} from './atlas'
 
 const identity=new Matrix4()
-// Fabric ventilation sleeves follow a non-rotating frame. The ribbing
-// compresses naturally on the inner radius of each bend.
+// Fabric ventilation sleeves follow a non-rotating frame. The cloth is
+// gathered between the turns of a wire spring, so it billows and creases
+// in every bay and the folds crowd together on the inside of a bend.
 export function duct(b:Build,points:XYZ[],width=.076,color:Paint=0xd7d6ce,pitch=.034){
   const curve=new CatmullRomCurve3(points.map(V))
-  const bands=Math.ceil(curve.getLength()/pitch)
-  const steps=bands*3
+  const bands=Math.ceil(curve.getLength()/pitch),per=3,n=width>.05?20:14
+  const steps=bands*per
   const frame=curve.computeFrenetFrames(steps,false)
   const center=frame.tangents.map((_,i)=>curve.getPointAt(i/steps))
-  let prior:XYZ[]=[]
-  for(let i=0;i<=steps;i++){
-    const at=center[i]
-    const a=frame.normals[i],d=frame.binormals[i]
-    const rad=width+(i%3===1?-.005:.001)
-    a.multiplyScalar(rad)
-    d.multiplyScalar(rad)
-    const ring:XYZ[]=[]
-    for(let n=0;n<16;n++)ring.push(at.clone().addScaledVector(a,Math.cos(TAU*n/16)).addScaledVector(d,Math.sin(TAU*n/16)).toArray())
-    if(i>0)b.strip(prior,ring,i%3===1?0xc1bfb7:color,'soft')
-    prior=ring
-  }
+  const slack=Math.min(.0055,width*.075),wire=new Color(color).multiplyScalar(.84)
+  const rows=center.map((at,i)=>{
+    const a=frame.normals[i],d=frame.binormals[i],band=Math.floor(i/per),k=i%per
+    return Array.from({length:n},(_,j):XYZ=>{
+      const q=TAU*j/n
+      // Creases run along the sleeve and die out at each turn of wire.
+      const fold=k===0?0:Math.sin(q*5+band*2.4+k)*.55+Math.sin(q*8-band*1.7)*.45
+      const r=width+.001-slack*(k===0?1.5:.72-fold*.72)
+      return at.clone().addScaledVector(a,Math.cos(q)*r).addScaledVector(d,Math.sin(q)*r).toArray()
+    })
+  })
+  b.loft(rows,row=>row%per===per-1?wire:color,'soft')
   for(const t of [0,1]){
-    const i=t*steps
-    const dir=frame.tangents[i]
-    const pt=center[i]
-    b.rod(pt.clone().addScaledVector(dir,-.022).toArray(),pt.clone().addScaledVector(dir,.022).toArray(),width+.006,p.alum,'metal',18)
-    b.rod(pt.clone().addScaledVector(dir,-.006).toArray(),pt.clone().addScaledVector(dir,.006).toArray(),width+.009,p.dark,'rubber',18)
+    // Open mouth: a rolled collar, the dark inside and a coarse mesh.
+    const i=t*steps,out=t?1:-1,dir=frame.tangents[i].clone().multiplyScalar(out)
+    b.local(new Matrix4().makeBasis(frame.normals[i],frame.binormals[i].clone().multiplyScalar(t?1:-1),dir).setPosition(center[i]),()=>{
+      const ring=(r:number,z:number)=>Array.from({length:24},(_,j):XYZ=>[r*Math.cos(TAU*j/24),r*Math.sin(TAU*j/24),z])
+      const lip=Math.min(.006,width*.1)
+      b.loft([ring(width+lip*.4,-.024),ring(width+lip,-.022),ring(width+lip,.016),ring(width+lip*.6,.0205),ring(width-lip*.2,.0205),ring(width-lip*.5,.016),ring(width-lip*.5,-.012)],p.alum,'metal')
+      b.loft([ring(width-lip*.5,-.012),ring(.0001,-.0122)],0x1b1d1d,'rubber')
+      b.loft([ring(width+lip,-.0125),ring(width+lip*1.45,-.0115),ring(width+lip*1.45,-.0035),ring(width+lip,-.0025)],p.dark,'rubber')
+      const mesh=width>.05?3:1
+      for(let j=-mesh;j<=mesh;j++){
+        const u=j*width/(mesh+.6),v=Math.sqrt(Math.max(0,(width-lip)**2-u*u))
+        b.rod([u,-v,.0125],[u,v,.0125],.0011,p.silver,'metal',4)
+        b.rod([-v,u,.0142],[v,u,.0142],.0011,p.silver,'metal',4)
+      }
+    })
   }
 }
 

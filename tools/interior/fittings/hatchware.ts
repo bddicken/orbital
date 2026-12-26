@@ -1,7 +1,7 @@
 import {Color,Matrix4,Vector3} from 'three'
 import {Build,TAU,type Finish,type Paint,type XYZ} from '../mesh'
 import {cover,metal as m} from './mechanical'
-import {head,spot,stud} from './small'
+import {cap,head,pin,spot,stud} from './small'
 import {annulus} from './rings'
 import {inscription,legend} from './markings'
 import type {RoomId} from '../../../src/station/layout'
@@ -27,14 +27,15 @@ export function revolve(b:Build,path:Turn,color:Paint,finish:Finish='metal',n=96
 }
 
 /** Ports are pressed flat where a transfer compartment is short. Keep the
- * hardware bolted to them round. X points outwards, Y along the ring. */
+ * hardware bolted to them round, and low enough for trailing feet to pass.
+ * X points outwards, Y along the ring. */
 export function mount(b:Build,angle:number,r:number,z:number,slope:[dr:number,dz:number],draw:()=>void){
   const depth=new Vector3().setFromMatrixColumn(b.matrix,2).length()
-  b.at([0,0,0],()=>b.local(new Matrix4().makeScale(1,1,1/depth).setPosition(r,0,z),()=>
-    b.at([0,0,0],draw,[0,-Math.atan2(slope[1]*depth,slope[0]),0])),[0,0,angle])
+  b.at([0,0,0],()=>b.local(new Matrix4().makeScale(1,1,1/Math.sqrt(depth)).setPosition(r,0,z),()=>
+    b.at([0,0,0],draw,[0,-Math.atan2(slope[1]*Math.sqrt(depth),slope[0]),0])),[0,0,angle])
 }
 export const flat:[number,number]=[1,0]
-export const dish:[number,number]=[.058,.048]
+export const dish:[number,number]=[.058,.0255]
 
 // The clamp swings its jaw over the edge of a hatch cover. The drum holds
 // a coil spring, and the button on top releases it.
@@ -126,15 +127,18 @@ export function sensor(b:Build,lead:XYZ[]){
 export function grip(b:Build,span:number,height=.052,r=.0125,tint:Paint=railBlue,bands=true){
   const half=span*.5,k=Math.min(height*.8,half*.4)
   for(const s of sides){
-    b.box([s*half,0,.0035],[.036,.047,.007],tint,'paint',.003)
-    b.rod([s*half,0,.005],[s*half,0,.013],r*1.32,tint,'paint',14)
-    b.cable([[s*half,0,.007],[s*half,0,height-k],[s*(half-.12*k),0,height-.42*k],[s*(half-.42*k),0,height-.11*k],[s*(half-k),0,height]],r,tint,'paint',9,12)
+    cap(b,[s*half,0,0],.036,.047,.0065,tint,'paint',.0022)
+    stud(b,[s*half,0,.0062],r*1.42,.0065,tint,'paint',12,.78)
+    b.cable([[s*half,0,.007],[s*half,0,height-k],[s*(half-.12*k),0,height-.42*k],[s*(half-.42*k),0,height-.11*k],[s*(half-k),0,height]],r,tint,'paint',7,10)
     b.fitting('Handrail foot',[s*half,0,0],.04,.05,()=>b.at([-s*half,0,0],()=>b.detail(()=>{
-      for(const t of sides)head(b,s*(half+.0115),t*.0165,.0066,.0033)
-      if(bands)for(const j of [.004,.019])b.rod([s*(half-k-j),0,height],[s*(half-k-j-.0085),0,height],r+.0006,amber,'paint',10)
+      for(const t of sides)pin(b,s*(half+.0115),t*.0165,.0064,.0036,t)
+      if(bands)for(const j of [.004,.019]){
+        const ring=(x:number)=>Array.from({length:10},(_,i):XYZ=>[s*(half-k-x),(r+.0006)*Math.cos(TAU*i/10),height+(r+.0006)*Math.sin(TAU*i/10)])
+        b.loft(s<0?[ring(j),ring(j+.0085)]:[ring(j+.0085),ring(j)],amber,'paint')
+      }
     })))
   }
-  b.rod([-half+k,0,height],[half-k,0,height],r,tint,'paint',14)
+  b.rod([-half+k,0,height],[half-k,0,height],r,tint,'paint',10)
 }
 
 // P-clamp over a cable that lies on the surface.
@@ -158,7 +162,8 @@ export function sleeve(b:Build,length:number,r:number,{tint=0xb06a2b,joint=false
       return [d*Math.cos(a)+x,d*Math.sin(a)+y,z]
     })),color,finish,finish==='machined'?{feed:path.map(([d,z])=>.45+z*.3+d*.3)}:{})
   }
-  const collar=Math.min(.041,l*.12),back=r+.0125
+  // The cloth is set back so that legs have the room the bore allows.
+  const collar=Math.min(.041,l*.12),back=r+.0245
   turn([[r+.0008,.0002],[r+.0008,-collar]],land)
   turn([[r+.0008,-collar],[back,-collar-.001]],m.nickel,'metal')
   turn([[back,-l+collar+.001],[r+.0008,-l+collar]],m.nickel,'metal')
@@ -182,9 +187,9 @@ export function sleeve(b:Build,length:number,r:number,{tint=0xb06a2b,joint=false
   if(joint){
     // The two docking rings meet here. Bolts and seal are left exposed.
     const c=-l*.5
-    turn([[back,c+.031],[r+.0038,c+.029],[r+.0038,c+.0022]],land)
-    turn([[r+.0038,c+.0022],[r+.0058,c+.0012],[r+.0058,c-.0012],[r+.0038,c-.0022]],cord,'rubber')
-    turn([[r+.0038,c-.0022],[r+.0038,c-.029],[back,c-.031]],land)
+    turn([[back,c+.031],[r+.0085,c+.029],[r+.0085,c+.0022]],land)
+    turn([[r+.0085,c+.0022],[r+.0105,c+.0012],[r+.0105,c-.0012],[r+.0085,c-.0022]],cord,'rubber')
+    turn([[r+.0085,c-.0022],[r+.0085,c-.029],[back,c-.031]],land)
   }
   b.fitting('Hatch sleeve',[0,0,-l*.5],2*r,2*r,()=>b.at([0,0,l*.5],()=>b.detail(()=>{
     const at=(a:number,d:number,z:number):XYZ=>{const [x,y]=off(z);return [d*Math.cos(a)+x,d*Math.sin(a)+y,z]}
@@ -200,13 +205,13 @@ export function sleeve(b:Build,length:number,r:number,{tint=0xb06a2b,joint=false
       for(const z of [z0-.0125,z1+.0125])for(let i=0;i<32;i++)if(i%4){
         const a=TAU*i/32
         inward(a,back-.0058,z,()=>{
-          stud(b,[0,0,0],.0044,.0012,m.nickel,'metal',7,.7)
-          spot(b,[0,0,.0014],.0019,m.black,'rubber',5)
+          spot(b,[0,0,.0006],.0046,m.nickel,'metal',8)
+          spot(b,[0,0,.001],.0021,m.black,'rubber',6)
         })
       }
     }
-    for(let i=0;i<24;i++)for(const z of [-collar*.5,-l+collar*.5])inward(TAU*(i+.5)/24,r+.0008,z,()=>head(b,0,0,0,.0041))
-    if(joint)for(let i=0;i<16;i++)inward(TAU*(i+.5)/16,r+.0038,-l*.5,()=>{
+    for(let i=0;i<24;i++)for(const z of [-collar*.5,-l+collar*.5])inward(TAU*(i+.5)/24,r+.0008,z,()=>pin(b,0,0,0,.0043,i))
+    if(joint)for(let i=0;i<16;i++)inward(TAU*(i+.5)/16,r+.0085,-l*.5,()=>{
       for(const s of sides){
         stud(b,[0,s*.0165,0],.0056,.0032,m.silver,'metal',6,.85)
         spot(b,[0,s*.0165,.0035],.0024,m.gun,'metal',6)

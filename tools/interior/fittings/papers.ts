@@ -98,8 +98,8 @@ function flipbook(b:Build,kind:number){
     b.box([s*(w/2+.0135),-h*.3,.0035],[.016,.021,.007],0x2b2e30,'polymer',.002)
     b.detail(()=>head(b,s*(w/2+.0155),-h*.3,.007,.0033,s))
   }
-  b.box([0,-h*.3,.0205],[w+.03,.0115,.0012],0x45484a,'soft')
-  b.detail(()=>{for(const s of sides)b.quad([s*(w/2+.015),-h*.3-.0057,.0205],[s*(w/2+.017),-h*.3-.0057,.007],[s*(w/2+.017),-h*.3+.0057,.007],[s*(w/2+.015),-h*.3+.0057,.0205],0x45484a,'soft')})
+  b.box([0,-h*.3,.0252],[w+.03,.0115,.0012],0x45484a,'soft')
+  b.detail(()=>{for(const s of sides)b.quad([s*(w/2+.015),-h*.3-.0057,.0252],[s*(w/2+.017),-h*.3-.0057,.007],[s*(w/2+.017),-h*.3+.0057,.007],[s*(w/2+.015),-h*.3+.0057,.0252],0x45484a,'soft')})
 }
 
 /** A4 board with a lever clip, several pages and a tethered pencil. */

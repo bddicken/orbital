@@ -43,6 +43,11 @@ export function head(b:Build,x:number,y:number,z:number,r=.004,angle=.6,color:Pa
   const c=Math.cos(angle)*r*.7,s=Math.sin(angle)*r*.7,w=.17,t=z+r*.42+.0003
   b.quad([x-c+s*w,y-s-c*w,t],[x+c+s*w,y+s-c*w,t],[x+c-s*w,y+s+c*w,t],[x-c-s*w,y-s+c*w,t],m.gun,'metal')
 }
+/** Flush screw, for the rows that are only seen from an arm's length. */
+export function pin(b:Build,x:number,y:number,z:number,r=.0036,angle=.6){
+  spot(b,[x,y,z+.0004],r,m.nickel,'metal',7)
+  b.at([x,y,z+.0008],()=>dash(b,0,0,0,r*1.35,r*.3,m.gun,'metal'),[0,0,angle])
+}
 /** One stitch or painted dash. */
 export function dash(b:Build,x:number,y:number,z:number,w:number,h:number,color:Paint,finish:Finish='soft'){
   b.quad([x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z],color,finish)

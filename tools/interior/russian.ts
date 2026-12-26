@@ -1,12 +1,12 @@
 import {CatmullRomCurve3,Matrix4,Vector3} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
-import {handle,vent,laptop,bag} from './equipment'
+import {handle,laptop,bag} from './equipment'
 import {russianPort,sphericalFace} from './docking'
 import {airFan} from './fittings/fans'
 import {grip,railBlue,revolve,sleeve,valve} from './fittings/hatchware'
-import {ceilingPanel,deckPanel,luminaire} from './fittings/cabin-panels'
+import {ceilingPanel,deckPanel,hooks,keeper,latch,luminaire,plaque,socket} from './fittings/cabin-panels'
 import {metal as m} from './fittings/mechanical'
-import {dash,head,spot,stud} from './fittings/small'
+import {cap,dash,head,pin,spot,stud} from './fittings/small'
 import {legend} from './fittings/markings'
 import {port} from './fittings/ports'
 import {loom,coiled} from './harness'
@@ -48,7 +48,7 @@ function flange(b:Build,r:Random,w:number,h:number,caption:string,open=true,gree
       for(let d=.722;d<end-.02;d+=.026)for(const t of [-1,1])b.at([0,0,-.0024],()=>
         dash(b,d,t*.0085,0,.014,.0018,0xaeb79c),[0,0,a])
     }
-    const pitch=.07
+    const pitch=.076
     for(let i=Math.ceil(-w/pitch);i<w/pitch;i++)for(let j=Math.ceil(-h/pitch);j<h/pitch;j++){
       const x=(i+(j%2?.5:0))*pitch,y=j*pitch,d=Math.hypot(x,y),a=Math.atan2(y,x)
       const seam=Math.abs((a/TAU*12+100)%1-.5)*TAU/12*d
@@ -121,13 +121,29 @@ function transfer(b:Build,r:Random,room:Room){
           })
         }else{
           b.at([0,0,-span],()=>{
-            b.disc([0,0,-.02],.638,.046,sm?0xb9b5a4:0xa8af8b,'paint',54)
-            b.hoop([0,0,.015],.59,.026,p.alum,'metal',42)
+            // Blanked port: a bolted lid with its service panel on top.
+            const shade=sm?0xb9b5a4:0xa8af8b
+            b.disc([0,0,-.02],.638,.046,shade,'paint',96)
+            revolve(b,[[.6385,.003],[.6385,.012],[.634,.019],[.627,.0215]],p.alum)
+            revolve(b,[[.627,.0215],[.575,.0215]],p.alum,'machined')
+            revolve(b,[[.575,.0215],[.57,.019],[.567,.0032]],p.alum)
+            b.fitting('Port lid bolts',[0,0,.0215],1.28,1.28,()=>b.detail(()=>{
+              for(let i=0;i<36;i++){
+                const a=TAU*(i+.5)/36,x=.601*Math.cos(a),y=.601*Math.sin(a)
+                spot(b,[x,y,.0006],.0132,p.silver,'metal',9)
+                stud(b,[x,y,.0006],.0092,.0085,p.bolt,'metal',6,.9)
+              }
+              for(const s of [-1,1]){
+                b.at([s*.505,.235,-.018],()=>engrave(b,[0,0,.0004],s<0?'КРЫШКА ГЛУХАЯ':'НЕ СНИМАТЬ',shade,.0135),[0,0,-s*1.12])
+                socket(b,s*.2,-.445,-.0184);latch(b,s*.31,-.41,-.0184,false)
+              }
+              plaque(b,0,-.475,-.0184,'П'+(id===4?1:3)+(sm?4:2)+'0')
+            }))
             b.box([0,.062,.059],[.719,.547,.115],0x798580,'metal',.025)
             controls(b,[0,.062,.121],.688,.513,id%2?1:3,true)
-            vent(b,0,-.312,.041,.429,.111,6)
-            for(const s of [-1,1])handle(b,s*.423,0,.035,.32,p.gray,true)
-            b.box([0,.427,.079],[.46,.097,.16],0xb8b9a5,'metal',.016)
+            b.at([0,-.312,.004],()=>grille(b,.429,.115))
+            for(const s of [-1,1])b.at([s*.445,-.01,.003],()=>grip(b,.33,.066,.0135),[0,0,Math.PI/2])
+            b.box([0,.427,.079],[.46,.097,.16],0xb8b9a5,'paint',.016)
             b.box([0,.413,.161],[.381,.063,.012],0xfff6e8,'lamp',.005)
             b.diffuser([0,.413,.169],.368,.057,id<4?.361:.738,[1,.946,.856])
           })
@@ -289,7 +305,7 @@ function section(b:Build,r:Random,part:Segment){
         else if(design==='hab'||design==='console'){
           serviceWall(b,r,step,flatY,side,i,design==='hab')
           fittings(b,r,side,i,design==='hab',flatY)
-          if(design==='console'&&i===2)notes(b,r,[side<0?.225:-.29,side<0?.518:.665,side<0?.156:.071],2)
+          if(design==='console'&&i===2)notes(b,r,[side<0?-.378:-.29,side<0?.3:.665,side<0?.156:.071],2)
           if(design==='hab'&&i===1&&side>0)notes(b,r,[-.211,.437,.237],2)
           if(design==='hab'&&i===3)notes(b,r,[.036,-.269,.171],1)
         }else cupboard(b,r,step,flatY,side,i,ivory)
@@ -307,10 +323,10 @@ function section(b:Build,r:Random,part:Segment){
           b.box([0,y+span/count*.467,.048],[cut*1.37,.021,.074],0xa3a898,'metal',.003)
           b.fitting('Chase cover',[0,y,.0275],wide,long,()=>b.detail(()=>{
             for(const s of [-1,1]){
-              for(const t of [-1,1])head(b,s*(wide/2-.0125),t*(long/2-.034),0,.0042,s*t+j)
+              for(const t of [-1,1])pin(b,s*(wide/2-.0125),t*(long/2-.034),0,.0046,s*t+j)
               b.quad([s*(wide/2-.0065)-.0008,-long/2+.01,.0004],[s*(wide/2-.0065)+.0008,-long/2+.01,.0004],[s*(wide/2-.0065)+.0008,long/2-.03,.0004],[s*(wide/2-.0065)-.0008,long/2-.03,.0004],0x4b4e46,'metal')
               // Feet of the cable comb
-              head(b,s*cut*.6,span/count*.467,.0575,.0038,s)
+              pin(b,s*cut*.6,span/count*.467,.0575,.0042,s)
             }
             if(j%3===2)b.at([wide*.3,0,.0005],()=>engrave(b,[0,0,0],'ТРАССА К-'+(12+j*2+(side>0?1:0)+(up>0?20:0)),duct,.0125),[0,0,Math.PI/2])
           }))
@@ -351,7 +367,7 @@ export function zarya(b:Build,room:Room,r:Random){
   for(const port of room.openings)tunnel(b,room,port)
 }
 
-function lintel(b:Build,r:Random,smallX:number,smallY:number,bigX:number,bigY:number,caption='СЛУЖЕБНЫЙ МОДУЛЬ  •  СМ'){
+function lintel(b:Build,r:Random,smallX:number,smallY:number,bigX:number,bigY:number,caption:string,broad:1|-1,air:[string,string]){
   const rim=(x:number,y:number,z:number,cut=.16)=>outline(x,y,z,cut,64)
   // Close the step in the pressure lining on both sides. Section
   // backing plates and the four corner chases end at z=0. A single
@@ -368,13 +384,43 @@ function lintel(b:Build,r:Random,smallX:number,smallY:number,bigX:number,bigY:nu
   b.strip(rim(smallX-.035,smallY-.035,.068),rim(smallX+.037,smallY+.038,.071),ivory)
   b.strip(rim(smallX+.037,smallY+.038,.071),lip,p.gray,'metal')
   for(const s of [-1,1]){
-    handle(b,s*smallX,.075,.064,.487,0x64726c,true,.016)
-    for(let i=0;i<5;i++)b.disc([smallX*s,-.644+i*.32,.074],.012,.01,p.bolt,'metal',6)
-    b.rod([s*smallX,-.74,.112],[s*(smallX+.06),-.74,.021],.037,p.gray)
+    b.at([s*smallX,.075,.069],()=>grip(b,.487,.056,.0145),[0,0,Math.PI/2])
+    b.rod([s*smallX,-.74,.112],[s*(smallX+.06),-.74,.021],.037,p.gray,'metal',18)
     loom(b,r,[[s*(smallX+.05),-.908,.096],[s*smallX,-.469,.172],[s*(smallX-.03),.011,.197],[s*(smallX+.012),.471,.132],[s*.84,.925,.122],[s*.47,1.044,.157],[s*.23,1.058,.137]],.036,3,p.padded)
   }
-  b.box([0,.931,.091],[.872,.164,.181],0x393b38,'metal',.017)
-  b.decal([.004,.935,.184],.851,.139,label(caption,'#5c6861','#f8f0e7',382,62))
+  // The step faces the wider compartment. The other side of the frame
+  // is hidden by the walls of the narrow one.
+  const middle=(smallX+.049+bigX)/2
+  b.at([0,0,broad>0?front:back],()=>b.fitting('Compartment frame',[0,0,0],2*bigX,2*bigY,()=>b.detail(()=>{
+    const inner=broad>0?.069:.02
+    for(const [k,w,h] of [[0,smallX+inner,smallY+inner],[1,bigX-.022,bigY-.022]]){
+      const edge=outline(w,h,0,k?.07:.16,64)
+      for(let i=k;i<64;i+=2)head(b,edge[i][0],edge[i][1],0,.0046,i)
+    }
+    for(const s of [-1,1]){
+      const x=s*middle
+      for(const y of [-.52,.52])socket(b,x,y,0)
+      for(const y of [-.3,.3])keeper(b,x,y,0,true)
+      plaque(b,x,.13,0,s>0?'РО-1':'РО-2',Math.PI/2)
+      if(bigX-smallX>.25)b.at([x,-.08,.0005],()=>engrave(b,[0,0,0],'МАЛЫЙ ДИАМЕТР',0xaaa38b,.017),[0,0,Math.PI/2])
+      hooks(b,x+.02,-.39,0,.045,.07)
+    }
+  })),broad>0?[0,0,0]:[0,Math.PI,0])
+  // Air plenum hung in the head of the passage, seen from both sides.
+  b.box([0,.931,.091],[.872,.164,.181],0xb9b6a3,'paint',.024)
+  for(const side of [1,-1])b.at([0,.931,side>0?.1815:.0005],()=>{
+    for(const s of [-1,1])b.at([s*.298,0,0],()=>grille(b,.216,.118))
+    b.fitting('Plenum',[0,0,0],.87,.16,()=>b.detail(()=>{
+      cap(b,[0,.012,0],.33,.062,.0022,0x35403c,'paint',.0008)
+      b.decal([0,.012,.0027],.318,.052,label(caption,'#35403c','#f8f0e7',382,62))
+      engrave(b,[0,-.043,.0005],air[side>0?0:1],0xb9b6a3,.0115,.33)
+      for(const s of [-1,1]){
+        latch(b,s*.4205,.03,.0,true)
+        for(const t of [-1,1])head(b,s*.176,t*.055,0,.0042,s*t)
+      }
+      if(side<0)keeper(b,0,.066,0)
+    }))
+  },side>0?[0,0,0]:[0,Math.PI,0])
 }
 export function zvezda(b:Build,room:Room,r:Random){
   const a=transfer(b,r,room),end=room.length*.5
@@ -382,7 +428,7 @@ export function zvezda(b:Build,room:Room,r:Random){
   const f=.947,h=1.056,w=room.radius
   b.face([0,0,a],Z,Y,()=>flange(b,r,f,h,'ЗАРЯ',true,0x595d39))
   section(b,r,{a,b:split,width:f,height:h,count:4,design:'console',room})
-  b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,f,h,w,w))
+  b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,f,h,w,w,'СЛУЖЕБНЫЙ МОДУЛЬ  •  СМ',-1,['ВОЗДУХ К АГРЕГАТНОМУ ОТСЕКУ','ВОЗДУХ К ПЕРЕХОДНОМУ ОТСЕКУ']))
   section(b,r,{a:split,b:aft,width:w,height:w,count:4,design:'hab',room})
   mealTable(b,r)
   b.face([0,0,aft],negative(Z),Y,()=>{
@@ -408,7 +454,7 @@ export function nauka(b:Build,room:Room,r:Random){
   const split=.846
   b.face([0,0,start],Z,Y,()=>flange(b,r,1.174,1.19,'ЗВЕЗДА',true,0x6d7651))
   section(b,r,{a:start,b:split,width:1.174,height:1.19,count:6,design:'lab',room})
-  b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,.949,1.032,1.174,1.19,'НАУКА   •   МЛМ'))
+  b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,.949,1.032,1.174,1.19,'НАУКА   •   МЛМ',1,['ВОЗДУХ К МОДУЛЮ «ПРИЧАЛ»','ВОЗДУХ К МОДУЛЮ «ЗВЕЗДА»']))
   section(b,r,{a:split,b:end,width:.949,height:1.032,count:3,design:'lab',room,first:6})
   b.face([0,0,end],negative(Z),Y,()=>flange(b,r,.949,1.032,'ПРИЧАЛ',true,0x68663d))
   for(const port of room.openings)tunnel(b,room,port)
