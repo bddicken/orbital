@@ -21,7 +21,7 @@ export class StationLight {
   readonly map={value:volume(new Uint8Array([128,128,128,0]),1,1,1)}
   async load(){
     try{
-      const response=await fetch('./models/station-light.bin?rev=7')
+      const response=await fetch('./models/station-light.bin?rev=8')
       if(!response.ok)return
       const field=await inflatedResponse(response)
       if(field.length!==w*h*d*4*layers)return

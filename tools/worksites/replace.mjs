@@ -18,6 +18,19 @@ const swaps=new Map([
   ['275/Truss',[253,[39,40,...range(41,56),...range(69,81),...feet(82),
     ...range(206,209),212,213,...range(216,226),...range(229,235),238,...range(249,252)]]],
   ['276/Truss',[74,range(28,73)]],
+  // Closed boxes and blank attachment blocks on Kibo's exposed facility.
+  ['175/JEM_EF.Payload',[1,[0]]],
+  ['175/JEM_EF.Payload02',[1,[0]]],
+  ['184/ELC_Base',[13,range(0,4)]],
+  ['184/JEM_EF.Payload',[2,[0,1]]],
+  ['189/JEM_EF.Payload',[1,[0]]],
+  ['189/JEM_EF_GEDI',[22,[0]]],
+  ['191/JEM_EF.Payload',[1,[0]]],
+  ['192/JEM_EF.Payload',[2,[0,1]]],
+  ['193/JEM_EF.Payload',[4,[3]]],
+  ['194/JEM_EF.Payload',[1,[0]]],
+  ['194/JEM_EF_Payload03',[12,[2,3,8,10,11]]],
+  ['208/STP-H9',[44,[43]]],
   // End-ring connector bases, blanking caps and plugs on the three
   // nodes. Remove the flat ID quads floating above the Harmony sockets.
   // Quest's curved exit rail, five standoffs, diagonal strap and two Unity plates.

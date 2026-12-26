@@ -20,8 +20,8 @@ const level=.697,deep=.139
 // are down in its corners would be dark from edge to edge in the shade.
 const divide=new TessellateModifier(.075,5)
 // A plate cut from flat stock, with bores and a broken edge.
-function slab(b:Fixture,outline:Point[],z:number,thick:number,color:number,
-  {holes=[],bevel=.0016,round=1,finish='anodized',broad=false}:{holes?:(Point[]|[number,number,number])[];bevel?:number;round?:number;finish?:'anodized'|'metal'|'paint';broad?:boolean}={}){
+export function slab(b:Fixture,outline:Point[],z:number,thick:number,color:number,
+  {holes=[],bevel=.0016,round=1,finish='anodized',broad=false,curve=22}:{holes?:(Point[]|[number,number,number])[];bevel?:number;round?:number;finish?:'anodized'|'metal'|'paint';broad?:boolean;curve?:number}={}){
   const shape=new Shape()
   outline.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y))
   shape.closePath()
@@ -34,12 +34,12 @@ function slab(b:Fixture,outline:Point[],z:number,thick:number,color:number,
     shape.holes.push(path)
   }
   const geometry=new ExtrudeGeometry(shape,{depth:thick-2*bevel,bevelEnabled:true,
-    bevelThickness:bevel,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:round,curveSegments:22})
+    bevelThickness:bevel,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:round,curveSegments:curve})
   b.piece(broad?divide.modify(geometry):geometry,new Matrix4().makeTranslation(0,0,z+bevel),color,finish)
   geometry.dispose()
 }
 // Move every side of a convex plate inward by the width of its rim.
-function inset(points:Point[],by:number):Point[]{
+export function inset(points:Point[],by:number):Point[]{
   const n=points.length
   const area=points.reduce((sum,[x,y],i)=>sum+x*points[(i+1)%n][1]-y*points[(i+1)%n][0],0)
   const s=Math.sign(area)
@@ -54,7 +54,7 @@ function inset(points:Point[],by:number):Point[]{
     return [(e*g-c*h)/det,(a*h-e*f)/det]
   })
 }
-function chamfer(x0:number,x1:number,y0:number,y1:number,c:number):Point[]{
+export function chamfer(x0:number,x1:number,y0:number,y1:number,c:number):Point[]{
   return [[x0+c,y0],[x1-c,y0],[x1,y0+c],[x1,y1-c],[x1-c,y1],[x0+c,y1],[x0,y1-c],[x0,y0+c]]
 }
 
