@@ -6,7 +6,7 @@ import {loom,coiled} from './harness'
 import {label,listCard} from './atlas'
 import {russianControls as controls} from './fittings/controls'
 import {tunnel} from './bulkheads'
-import {adapter,labSide,labDeck} from './nauka'
+import {adapter,labSide,labDeck,labOverhead,labChase} from './nauka'
 import {serviceWall,mealTable,wardrobe,fittings} from './service'
 import {viewingPort} from './observatory'
 import {ratchet} from './textiles'
@@ -255,7 +255,7 @@ function section(b:Build,r:Random,part:Segment){
       const z=a+step*(i+.5)
       b.face([0,side*y,z],Y.clone().multiplyScalar(-side),Z,()=>{
         if(side<0&&deck&&Math.abs(deck.offset-z)<.004)viewingPort(b,room,flatX,step)
-        else if(design==='lab'&&side<0)labDeck(b,flatX,step,i)
+        else if(design==='lab')side<0?labDeck(b,flatX,step,i+(part.first??0)):labOverhead(b,r,flatX,step,i+(part.first??0))
         else lining(b,r,part,side,i,flatX,step)
       })
       b.face([side*x,0,z],X.clone().multiplyScalar(-side),Y,()=>{
@@ -274,6 +274,7 @@ function section(b:Build,r:Random,part:Segment){
     for(const up of [-1,1]){
       const inward=new Vector3(-side,-up,0).normalize()
       b.face([side*(x-cut/2),up*(y-cut/2),mid],inward,Z,()=>{
+        if(design==='lab')return labChase(b,r,cut,span,up,side)
         b.box([0,0,-.026],[cut*Math.SQRT2+.007,span,.056],panelGreen,'paint')
         const count=Math.ceil(span/.683)
         for(let j=0;j<count;j++){
@@ -356,10 +357,10 @@ export function zvezda(b:Build,room:Room,r:Random){
 export function nauka(b:Build,room:Room,r:Random){
   const start=-room.length/2,end=adapter(b,room,r)
   const split=.846
-  b.face([0,0,start],Z,Y,()=>flange(b,r,1.174,1.19,'ЗВЕЗДА',true,0x6d7651))
+  b.face([0,0,start],Z,Y,()=>flange(b,r,1.174,1.19,'ЗВЕЗДА',true,0xcdbb85))
   section(b,r,{a:start,b:split,width:1.174,height:1.19,count:6,design:'lab',room})
   b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,.949,1.032,1.174,1.19,'НАУКА   •   МЛМ'))
   section(b,r,{a:split,b:end,width:.949,height:1.032,count:3,design:'lab',room,first:6})
-  b.face([0,0,end],negative(Z),Y,()=>flange(b,r,.949,1.032,'ПРИЧАЛ',true,0x68663d))
+  b.face([0,0,end],negative(Z),Y,()=>flange(b,r,.949,1.032,'ПРИЧАЛ',true,0xcdbb85))
   for(const port of room.openings)tunnel(b,room,port)
 }
