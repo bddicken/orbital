@@ -37,6 +37,10 @@ const swaps=new Map([
   ['300/MLI.Generic',[4,range(0,3)]],
   ['505/ELC3_Payloads',[16,[3,8,11]]],
   ['520/ELC3_Payloads',[16,[3,8,11]]],
+  // Sensors, dipoles, the dish drum and the flat array on Zvezda.
+  ['572/Zvezda.SM',[86,[26,27,28]]],
+  ['579/Zvezda.SM',[21,[...range(2,5),7,8,...range(11,16),18,19,20]]],
+  ['581/Zvezda.SM',[475,range(428,449)]],
   // End-ring connector bases, blanking caps and plugs on the three
   // nodes. Remove the flat ID quads floating above the Harmony sockets.
   // Quest's curved exit rail, five standoffs, diagonal strap and two Unity plates.
