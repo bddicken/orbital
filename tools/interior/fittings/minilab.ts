@@ -301,8 +301,7 @@ export function hank(b:Build,at:XYZ,rx:number,ry:number,turns:number,tint:Paint,
         const u=TAU*j/8+t
         pts.push([rx*a*Math.cos(u)+.004*Math.sin(3*u),ry*c*Math.sin(u)+.004*Math.cos(2*u+t),z+.004*Math.sin(2*u+t)+.0004*j])
       }
-      if(i>1)b.detail(()=>b.cable(pts,r,tint,'rubber',20,4))
-      else b.cable(pts,r,tint,'rubber',22,5)
+      b.detail(()=>b.cable(pts,r,tint,'rubber',32,i>1?4:5))
     }
     for(const s of pair)b.box([s*rx*.35,ry*.93,.012],[.012,.03,.028],m.black,'soft')
   })

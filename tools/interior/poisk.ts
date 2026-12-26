@@ -255,7 +255,7 @@ function hatchRails(b:Build,s:number){
       b.cable(path,.0072,[dacron,0x3b4348,0xb9b5a5][k],'rubber',28,5)
     }
     b.fitting('Rail loom ties '+s+y,[0,0,0],.1,1.3,()=>b.detail(()=>{
-      for(let k=0;k<7;k++){const a=(k/6-.5)*1.24;b.box(on(a,1.022,.06),[.022,.022,.05],k%3?p.black:0xc9b98c,'soft')}
+      for(let k=0;k<7;k++){const a=(k/6-.5)*1.24;b.at(on(a,1.022,.06),()=>b.box([0,0,0],[.021,.018,.048],k%3?p.black:0xc9b98c,'soft'),[0,0,s>0?a:Math.PI-a])}
     }))
   }
 }
@@ -394,7 +394,9 @@ function overhead(b:Build){
       }
       b.detail(()=>{
         for(const [x,y] of [[-.131,-.98],[.131,-.36],[-.131,.26],[.131,1.12]])b.rod([x,y-.022,.12],[x,y+.022,.12],.0172,0xbd6a22,'soft',14)
-        for(const x of pair)b.at([x*.131,-.25,.1365],()=>b.at([0,0,0],()=>tag(b,[0,0,.0008],.07,.022,x<0?'6112':'6113','#ece9dc'),[0,0,Math.PI/2]))
+        // The left upright is behind the loom, so its number is on a rung.
+        b.at([.131,-.25,.1373],()=>tag(b,[0,0,0],.07,.022,'6113','#ece9dc'),[0,0,Math.PI/2])
+        tag(b,[.05,-.84,.1335],.07,.02,'6112','#ece9dc')
       })
       hank(b,[0,-.226,.117],.085,.13,7,dacron,87,.0042)
       gathered(b,[[-.1,-.62,.14],[-.02,-.72,.16],[.07,-.7,.155],[.09,-.86,.15],[-.03,-.98,.16],[-.115,-1.09,.145]],.013,0xb65d25)

@@ -12,7 +12,7 @@ import {sheet} from './fittings/flexible'
 import type {Room} from '../../src/station/layout'
 
 const pair=[-1,1]
-const sand=[0xe0d4b2,0xdccfa9,0xe2d8ba,0xdbd0ae],tan=[0xb8845d,0xb07b55,0xbd8c66]
+const sand=[0xe0d4b2,0xdccfa9,0xe2d8ba,0xdbd0ae],tan=[0xa8764f,0xa06e49,0xac7d57]
 const width=.766,top=.562,seam=-.262,low=-.685,upper=top-seam,lower=seam-low
 
 function logPage(){
@@ -416,7 +416,7 @@ function deck(b:Build,bottom:number,mark:(name:string,p:XYZ)=>void){
           // Slatted return-air grille in its red-brown frame
           b.box([-.12,0,.0225],[.5,.31,.01],bakelite,'polymer',.004)
           b.box([-.12,0,.026],[.44,.25,.006],m.black,'rubber')
-          for(let k=0;k<11;k++)b.at([-.12+(k-5)*.039,0,.0305],()=>b.box([0,0,0],[.021,.248,.004],0xa25a37,'polymer'),[0,.35,0])
+          for(let k=0;k<11;k++)b.at([-.12+(k-5)*.039,0,.0305],()=>b.box([0,0,0],[.021,.248,.004],0x8e5a42,'polymer'),[0,.35,0])
           b.detail(()=>{for(const s of pair)for(const k of pair)pin(b,-.12+s*.235,k*.14,.0275,.005)})
           rail(b,[.3,0,.0216],.3,.05)
         }
@@ -523,7 +523,7 @@ function ends(b:Build){
       b.rod([x-.011,0,0],[x+.011,0,0],.0665,0x3a4146,'soft',24)
       b.box([x,-.03,.062],[.03,.04,.012],m.nickel,'metal')
     }
-    b.detail(()=>{b.at([.01,0,.0628],()=>tag(b,[0,0,0],.05,.03,'ОКР-1','#e9e6da','#a02318'));b.disc([.2,-.03,.03],.014,.006,m.silver,'metal',14)})
+    b.detail(()=>{b.at([.01,0,.0628],()=>tag(b,[0,0,0],.05,.022,'ОКР-1','#e9e6da'),[0,0,Math.PI]);b.disc([.2,-.03,.03],.014,.006,m.silver,'metal',14)})
   })
   b.fitting('Emergency breathing mask',[-.03,2.045,.13],.55,.3,()=>{
     b.rod([-.19,0,0],[.15,0,0],.088,0x8a9670,'soft',28)

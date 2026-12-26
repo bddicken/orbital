@@ -87,7 +87,7 @@ export function glovebox(b:Build){
     for(const s of pair){
       b.rod([s*.33,-.28,-.17],[s*.33,.3,-.17],.0032,dacron,'polymer',6)
       b.rod([s*.33,-.28,-.17],[s*.1,.12,-.17],.0026,dacron,'polymer',6)
-      b.rod([s*.33,.02,-.17],[s*.33,.02,.09],.0026,dacron,'polymer',6)
+      b.rod([s*.33,.02,-.17],[s*.33,.02,.184],.0026,dacron,'polymer',6)
     }
     b.box([-.24,-.225,-.14],[.1,.115,.07],0xc3cbc9,'paint',.004)
     manometer(b,[-.24,-.2,-.104],.027,.46,{unit:'Па',top:250,name:'РАЗРЕЖ'})

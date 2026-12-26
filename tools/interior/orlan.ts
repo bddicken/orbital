@@ -92,8 +92,8 @@ function helmet(b:Build,id:number){
     b.loft([.99,.93,.84,.72,.58,.45,.32,.2,.09,0].map(t=>shell(t)),(k)=>k===8?cream:ivory,'soft')
     // Stiff white brow between the cloth and the visor ring
     b.loft([shell(.004),span.map(u=>{const [x,y]=hood(u,0),a=Math.atan2(y-.007,x);return [.177*Math.cos(a),.007+.177*Math.sin(a),.166] as XYZ})],0xe9e8e1,'paint')
-    b.cable([...span,0].map(u=>hood(u,.012,.001)),.0036,0xd0c8b4,'soft',60,5)
     b.detail(()=>{
+      b.cable([...span,0].map(u=>hood(u,.012,.001)),.0036,0xd0c8b4,'soft',60,5)
       for(const u of [.27,.5,.73])b.cable(Array.from({length:10},(_,k)=>hood(u,.03+k*.085,.0008)),.0022,0xc6bda6,'soft',18,4)
       for(const t of [.27,.52])b.cable(Array.from({length:21},(_,k)=>hood(.1+.8*k/20,t,.0004)),.0017,0xc6bda6,'soft',30,4)
       // Fastener tapes for the sun shade

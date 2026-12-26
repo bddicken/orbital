@@ -262,11 +262,10 @@ export function medicalKit(b:Build){
   cover(b,[0,0,0],.29,.29,.03,plate,'metal',.014)
   pouch(b,[0,0,0],[.2,.26,.06],0x23559b,131,'УКЛАДКА МЕДИЦИНСКАЯ')
   b.detail(()=>{
-    b.disc([0,.052,.0655],.027,.0022,0xf0efe9,'soft',24)
-    for(const [w,h] of [[.036,.012],[.012,.036]])b.box([0,.052,.0672],[w,h,.0014],0xc22f2a,'soft')
-    tag(b,[.03,-.093,.0615],.09,.018,'ВКД  МИМ2','#eceade')
+    b.disc([0,-.008,.0655],.025,.0022,0xf0efe9,'soft',24)
+    for(const [w,h] of [[.034,.011],[.011,.034]])b.box([0,-.008,.0672],[w,h,.0014],0xc22f2a,'soft')
   })
-  for(const v of pair)strap(b,[-.135,v*.075-.008,0],[.135,v*.075-.008,0],.018,dacron,.07)
+  for(const v of pair)strap(b,[-.135,v*.098,0],[.135,v*.098,0],.018,dacron,.07)
 }
 export function flightBook(b:Build){
   const w=.19,h=.25
@@ -322,7 +321,7 @@ export function battery(b:Build){
   b.detail(()=>{
     b.box([-.03,.0405,.1026],[.16,.03,.001],0xf0eee4,'soft')
     write(b,'БЛОК 825М3',(x,y)=>[x-.03,y+.0405,.1035],.14,.0165,0xf0eee4)
-    tag(b,[-.03,-.04,.1025],.16,.018,'ЗАРЯЖЕН  28 В','#2d6a44','#eef0e6')
+    tag(b,[-.03,-.04,.1025],.16,.018,'ЗАРЯЖЕН  28 В','#dfe3d2')
     for(const s of pair)for(const k of pair)pin(b,s*.128,k*.05,.102,.0045)
   })
   for(const s of pair)b.box([s*.1,0,-.008],[.035,.15,.046],m.aluminum,'metal',.003)
