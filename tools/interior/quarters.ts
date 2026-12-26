@@ -10,8 +10,8 @@ const accent=0x266b96
 
 // A suspended sleep restraint. The attachment tabs flatten the side seams
 // while the foot box, lining and the folded collar remain free to loft.
-function sleepRestraint(b:Build,r:Random,color:Paint){
-  const columns=36,rows=66,phase=r.range(.3,3.5)
+export function sleepRestraint(b:Build,r:Random,color:Paint,columns=36,rows=66){
+  const phase=r.range(.3,3.5)
   const shape=(t:number,angle:number):XYZ=>{
     const y=t*1.56-.77
     const c=Math.cos(angle),s=-Math.sin(angle)
@@ -26,7 +26,7 @@ function sleepRestraint(b:Build,r:Random,color:Paint){
   }
   const ring=(t:number)=>Array.from({length:columns},(_,j)=>shape(t,TAU*j/columns))
   const mesh=Array.from({length:rows+1},(_,i)=>ring(i/rows))
-  b.loft(mesh,i=>i<3||i>63?0x253448:color,'soft')
+  b.loft(mesh,i=>i<3||i>rows-3?0x253448:color,'soft')
   const edge=ring(1)
   const lining=edge.map(([x,y,z]):XYZ=>[x*.914,y-.006,z*.82])
   b.strip(edge,lining,p.silver,'soft')

@@ -7,7 +7,10 @@ import {label,listCard} from './atlas'
 import {russianControls as controls} from './fittings/controls'
 import {tunnel} from './bulkheads'
 import {adapter,labSide,labDeck} from './nauka'
-import {serviceWall,mealTable,wardrobe,fittings} from './service'
+import {serviceWall,fittings} from './service'
+import {livingBay,livingDeck,livingCeiling,recessed} from './fittings/zvezda-living'
+import {serviceTable} from './fittings/zvezda-table'
+import {aftWall,shaftBay} from './fittings/zvezda-aft'
 import {viewingPort} from './observatory'
 import {ratchet} from './textiles'
 import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
@@ -256,19 +259,22 @@ function section(b:Build,r:Random,part:Segment){
       b.face([0,side*y,z],Y.clone().multiplyScalar(-side),Z,()=>{
         if(side<0&&deck&&Math.abs(deck.offset-z)<.004)viewingPort(b,room,flatX,step)
         else if(design==='lab'&&side<0)labDeck(b,flatX,step,i)
-        else lining(b,r,part,side,i,flatX,step)
+        else if((design==='hab'||design==='shaft')&&side<0)livingDeck(b,flatX,step,i,design==='shaft')
+        else{
+          lining(b,r,part,side,i,flatX,step)
+          if(design==='hab')livingCeiling(b,flatX,step,i)
+        }
       })
       b.face([side*x,0,z],X.clone().multiplyScalar(-side),Y,()=>{
-        b.box([0,0,-.033],[step+.002,flatY+.003,.067],0x55594e,'metal')
+        if(!recessed(design,side,i))b.box([0,0,-.033],[step+.002,flatY+.003,.067],0x55594e,'metal')
         if(design==='cargo')cargoWall(b,r,step,flatY,side,i)
         else if(design==='lab')labSide(b,r,step,flatY,side,i+(part.first??0))
-        else if(design==='hab'||design==='console'){
-          serviceWall(b,r,step,flatY,side,i,design==='hab')
-          fittings(b,r,side,i,design==='hab',flatY)
-          if(design==='console'&&i===2)notes(b,r,[side<0?.225:-.29,side<0?.518:.59,side<0?.156:.071],2)
-          if(design==='hab'&&i===1&&side>0)notes(b,r,[-.211,.437,.237],2)
-          if(design==='hab'&&i===3)notes(b,r,[.036,-.269,.171],1)
-        }else cupboard(b,r,step,flatY,side,i,ivory)
+        else if(design==='hab')livingBay(b,step,flatY,side,i)
+        else if(design==='console'){
+          serviceWall(b,r,step,flatY,side,i,false)
+          fittings(b,r,side,i,false,flatY)
+          if(i===2)notes(b,r,[side<0?.225:-.29,side<0?.518:.59,side<0?.156:.071],2)
+        }else shaftBay(b,step,flatY,side,i)
       })
     }
     for(const up of [-1,1]){
@@ -334,10 +340,10 @@ export function zvezda(b:Build,room:Room,r:Random){
   section(b,r,{a,b:split,width:f,height:h,count:4,design:'console',room})
   b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,f,h,w,w))
   section(b,r,{a:split,b:aft,width:w,height:w,count:4,design:'hab',room})
-  mealTable(b,r)
+  serviceTable(b)
   b.face([0,0,aft],negative(Z),Y,()=>{
     flange(b,r,w,w,'ПЕРЕХОДНОЙ ОТСЕК',true,0xb3aa8a)
-    wardrobe(b,r)
+    aftWall(b)
   })
   section(b,r,{a:aft,b:end,width:.902,height:.918,count:2,design:'shaft',room})
   b.face([0,0,end],negative(Z),Y,()=>flange(b,r,.902,.918,'ПРОГРЕСС 95',false,0x717457,true))
