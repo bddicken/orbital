@@ -1,7 +1,8 @@
-import {Build,palette as p,Random,TAU} from '../interior/mesh'
+import {Build,palette as p,TAU} from '../interior/mesh'
 import {orbitalModule} from './blankets'
-import {wingSheet,polar,radial,shell,thruster} from './shell'
+import {wingSheet,polar,radial,shell} from './shell'
 import {middle} from './descent'
+import {serviceModule} from './service-module'
 
 // ISS075-E-0280136 and ISS074-E-0814100 show the forward end of
 // Progress and Soyuz from the docking port. Leave the probe retracted.
@@ -49,49 +50,12 @@ function antenna(b:Build,bottom:boolean){
 }
 
 function ferry(b:Build,cargo:boolean){
-  const rng=new Random(cargo?41:123)
   dockingAdapter(b,cargo)
   orbitalModule(b,cargo)
   antenna(b,false)
   antenna(b,true)
   middle(b,cargo)
-  // Unpressurized equipment and propulsion bay.
-  b.disc([0,0,4.429],1.105,.119,p.gray,'metal',48)
-  shell(b,[[4.44,1.004],[4.64,1.088],[4.781,1.098],[5.196,1.099],[5.751,1.104],[6.22,1.11],[6.44,1.206],[6.77,1.338],[6.976,1.358]],0xdcdad2,'paint')
-  for(let i=0;i<28;i++){
-    const a=i*TAU/28
-    const r=i%2?1.101:1.108
-    radial(b,r,a,5.549,()=>{
-      b.box([0,0,0],[.223,1.399,.014],rng.pick([0xcdd1ce,0xc4c6c5,0xdad8d1,0xe0dfdf]))
-      if(i%2===1)b.box([0,0,.021],[.016,1.33,.029],p.silver,'metal')
-      if(i%7===0){
-        b.box([0,-.834,.163],[.186,.24,.182],0xa09985,'metal',.017)
-        b.disc([0,-.799,.267],.071,.055,p.dark)
-        b.disc([0,-.883,.298],.054,.055,p.alum)
-      }
-    })
-    b.rod(polar(1.107,a,6.177),polar(1.367,a,6.879),.016,p.silver)
-    b.rod(polar(1.081,a,4.47),polar(1.138,a+.115,4.726),.025,i%3?p.alum:0xb69968)
-    if(i%4===0)radial(b,1.282,a,6.603,()=>thruster(b,.558),.35)
-  }
-  for(const z of [4.502,4.748,4.806,6.195,6.247,6.902,6.99])b.hoop([0,0,z],z<6.3?1.117:1.352,.022,z<4.8?p.gray:p.alum)
-  b.disc([0,0,6.962],1.357,.047,0x6e716e,'metal',48)
-  b.hoop([0,0,6.991],1.294,.014,p.gray,'metal',64)
-  b.disc([0,0,7.003],.664,.119,0x333237,'rubber',48)
-  b.hoop([0,0,7.055],.635,.023,p.bolt,'metal',48)
-  b.at([0,0,6.767],()=>thruster(b,2.6))
-  for(let i=0;i<10;i++){
-    const a=i*TAU/10
-    b.at(polar(.94,a,6.995),()=>{
-      b.disc([0,0,0],.131,.037,0x777470,'metal',16)
-      thruster(b,.717)
-    })
-    for(const r of [.705,1.254])
-      b.disc(polar(r,a+.05,6.991),.022,.018,p.silver,'metal',6)
-    b.rod(polar(.675,a+.314,6.991),polar(1.265,a+.314,6.991),.008,0x343230,'rubber',5)
-    b.cable([[.62,.145,7.042],[.746,.124,7.034],[.81,.053,7.013],[.94,0,7.021]]
-      .map(([r,t,z])=>polar(r,a+t,z)),.012,i%2?0xa28a69:p.alum,'metal',6,5)
-  }
+  serviceModule(b,cargo)
 }
 // ISS075-E-0145003, ISS069-E-092250. The rectangular leaves hinge
 // together. Their aluminium braces, junctions and leads are on the back.
@@ -117,13 +81,13 @@ function wings(b:Build,tilt:number) {
           b.quad([-.438,0,.848],[.438,0,.848],[.438,0,-.848],[-.438,0,-.848],0xffffff,'hardware',sheet)
           for(const sign of [-1,1]){
             b.box([sign*.447,0,0],[.02,.046,1.732],rail,'metal')
-            b.box([0,0,sign*.856],[.874,.043,.02],rail,'metal')
+            b.box([0,0,sign*.854],[.887,.041,.018],rail,'metal')
             for(const j of [-1,1])
               b.rod([j*.441,-.017,0],[0,-.017,sign*.855],.012,rail,'metal',5)
             b.box([0,-.013,sign*.499],[.376,.012,.013],0xbcbab5,'metal')
             if(i<3){
               b.rod([s*.462,0,sign*.823],[s*.462,0,sign*.742],.028,p.silver,'metal',8)
-              b.box([s*.462,-.017,sign*.094],[.075,.033,.043],p.gray,'metal')
+              b.box([s*.462,-.022,sign*.094],[.075,.033,.043],p.gray,'metal')
             }
           }
           b.box([0,-.021,0],[.898,.022,.028],rail,'metal')

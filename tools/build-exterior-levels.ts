@@ -6,7 +6,7 @@ import {deflateSync} from 'node:zlib'
 import {Mesh,Vector3,Box3,type BufferGeometry,type Object3D} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify} from 'meshoptimizer'
+import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify,type SimplifierFlags} from 'meshoptimizer'
 import {meshKey,minIndices,type Manifest,type Section} from '../src/render/levels'
 import {strict as assert} from 'node:assert'
 
@@ -170,7 +170,29 @@ function backing(mesh:Mesh,marks:Box3[]){
   return mask
 }
 
-function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array){
+// The dark pressure blankets carry folds and stitched patches on a
+// different draw from the fittings. A nearly flat triangle can move a
+// highlight quite far if its normal changes, particularly on the foil.
+const blanket={
+  weights:[.205,.205,.205,.248,.248,.3968],
+  steps:[.004,.007,.011,.019,.031,.045],
+  minimum:(t:number)=>Math.max(.0052,1.12*t),
+}
+const fittings={
+  weights:[.087,.087,.087,.13,.13,.208,.04],
+  steps:[.003,.0054,.0093,.0172,.026,.04],
+  minimum:(t:number)=>Math.max(.0057,1.36*t),
+}
+// A long chord across the pressure shell can sit behind its own
+// shadow. Keep the sections adjoining glass, insignia and solar cells
+// more regularly sampled than the freestanding brackets and booms.
+const capsule={
+  weights:[.155,.155,.155,.238,.238,.31,.074],
+  steps:[.00345,.0069,.0114,.0172],
+  minimum:(t:number)=>Math.max(.00575,1.79*t),
+}
+
+function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false){
   const {position:p,normal:n,uv,color}=geometry.attributes
   const orig=new Uint32Array(geometry.index!.array)
   // Small fittings need just one conservative reduction for the whole-
@@ -267,34 +289,34 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
         }
       }
     }
-    // A long chord across the pressure shell can sit behind its own
-    // shadow. Keep the hull sections adjoining glass, insignia and cells
-    // more regularly sampled than the freestanding brackets and booms.
-    const shell=hull&&seam&&high.some(j=>seam[j]===1)
-    const fit=shell?[.155,.155,.155,.238,.238,.31,.074]:weights
+    const profile=wrapped&&mat==='craft-soft'?blanket:wrapped&&hull?fittings:
+      hull&&seam&&high.some(j=>seam[j]===1)?capsule:undefined
+    const flags:SimplifierFlags[]=['Permissive','ErrorAbsolute','Sparse']
+    if(profile)flags.push('PreserveFolds')
+    if(profile&&profile!==blanket)flags.push('RegularizeLight')
     const reduce:Reduce=(source,tolerance,distant)=>{
       if(!source.length)return [source,0]
       const target=shared?288:Math.max(3,Math.floor(source.length/(distant?150:36))*3)
-      return simplify.simplifyWithAttributes(source,pos,3,attrs,stride,fit,lock??seam??null,target,tolerance,
-        shell?['Permissive','ErrorAbsolute','Sparse','RegularizeLight','PreserveFolds']:['Permissive','ErrorAbsolute','Sparse'])
+      return simplify.simplifyWithAttributes(source,pos,3,attrs,stride,profile?.weights??weights,
+        lock??seam??null,target,tolerance,flags)
     }
     const levels:Section['levels']=[]
     let prior=high.length
     // Resist collapsing sharp folds or jumping between atlas islands.
     // Never prune a whole disconnected bracket, handle or strut.
     const rails=rail?railLevels(high,attrs,reduce):undefined
-    const bands=shell?[.00345,.0069,.0114,.0172]:tolerances
+    const bands=profile?.steps??tolerances
     for(const [step,tolerance] of bands.entries()){
       const distant=shared?step>=2:tolerance>.022
       const [idx,error]=rails?rails(tolerance,distant):reduce(high,tolerance,distant)
       // Keep useful intermediate steps, especially on the rails, but
       // do not ship a near-duplicate list for every small fitting.
-      if(idx.length>=prior*(rail?.87:hull?.78:tolerance===.011?.79:.75)||idx.length===0)continue
+      if(idx.length>=prior*(rail?.87:wrapped?.81:hull?.78:tolerance===.011?.79:.75)||idx.length===0)continue
       prior=idx.length
       const data=encoder.encodeIndexBuffer(new Uint8Array(idx.buffer,idx.byteOffset,idx.byteLength),idx.length,4)
       // Even a low-error bevel can change the appearance of a curved
       // surface. Wait until the entire fitting occupies very few pixels.
-      const minimum=shell?Math.max(.00575,1.79*tolerance):hull?Math.max(.0068,1.24*tolerance):
+      const minimum=profile?profile.minimum(tolerance):hull?Math.max(.0068,1.24*tolerance):
         shared?0:small?(hardware?.019:.031):distant?.038:0
       levels.push({count:idx.length,error:Math.max(minimum,Math.ceil(error*1e6)/1e6),offset:bytes,bytes:data.byteLength})
       chunks.push(Buffer.from(data))
@@ -332,7 +354,9 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     const pair=['exterior-soft','exterior-print']
     const sleeve=file==='hardware'&&['Shoulder pitch','Elbow pitch'].includes(o.parent?.userData.part)&&pair.includes(mat)
     const seam=sleeve?materialSeam(o,pair):file==='visitors'?materialSeam(o):backing(o,marks)
-    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,seam)
+    const ship=o.parent?.userData.craft
+    const wrapped=ship==='soyuz'||ship?.startsWith('progress')
+    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,seam,wrapped)
     if(parts.length===1&&!parts[0].levels.length)return
     manifest[key]=parts
     total+=parts.length

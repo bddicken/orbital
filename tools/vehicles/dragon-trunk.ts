@@ -194,7 +194,7 @@ function bay(b:Build){
       }
       for(let i=-3;i<=3;i++){
         const y=i*.437
-        b.box([0,y,-.042],[.141,.03,.017],0x888581,'metal')
+        b.box([0,y,-.042],[.15,.03,.017],0x888581,'metal')
         for(const s of [-1,1])b.disc([s*.058,y,-.052],.01,.01,p.silver,'metal',6)
       }
     })
