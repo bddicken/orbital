@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
+import {fittingScale} from '../src/render/display-size'
 import {ExteriorLevels} from '../src/render/levels'
 import {MeshBVH} from 'three-mesh-bvh'
 import {BufferGeometry,Ray,Group,Scene,PerspectiveCamera,Vector2,type WebGLRenderer,DoubleSide,InstancedMesh,Matrix4,Mesh,MeshStandardMaterial,Raycaster,Vector3,type Intersection} from 'three'
@@ -13,6 +14,22 @@ import {sections} from '../src/station/rail-section'
 import {ShieldHardware} from '../src/station/shield-hardware'
 import {ArrayDrive} from '../src/station/arrays'
 import {BlanketGuides} from '../src/station/blanket-guides'
+
+test('zoom and display density extend close detail even at a fixed eye position',()=>{
+  const camera=new PerspectiveCamera(90,1,.02,160)
+  const canvas={height:720},renderer={domElement:canvas} as WebGLRenderer
+  assert.equal(fittingScale(renderer,camera),1)
+  canvas.height=1800
+  assert.ok(Math.abs(fittingScale(renderer,camera)-1.2)<1e-6)
+  camera.zoom=2
+  camera.updateProjectionMatrix()
+  assert.ok(Math.abs(fittingScale(renderer,camera)-2.4)<1e-6)
+  camera.projectionMatrix.elements[5]*=-1
+  assert.ok(Math.abs(fittingScale(renderer,camera)-2.4)<1e-6)
+  camera.zoom=6
+  camera.updateProjectionMatrix()
+  assert.equal(fittingScale(renderer,camera),4)
+})
 
 async function station(){
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -145,9 +162,9 @@ test('rail feet have complete pairs, and change detail without moving the grip o
     }
     assert.ok(found)
   }
-  for(const d of [3.1,5.8,.55]){
-    profiles.update(center.clone().addScaledVector(out,d))
-    assert.deepEqual(tags.map(count),d>3?original:[0,0])
+  for(const [d,scale,close] of [[3.1,1,false],[3.1,2,true],[3.1,1,false],[5.8,1,false],[.55,1,true]] as const){
+    profiles.update(center.clone().addScaledVector(out,d),scale)
+    assert.deepEqual(tags.map(count),close?[0,0]:original)
     const grip=rails.shaft(center,.001)
     assert.ok(grip&&grip.point.distanceTo(center)<1e-6&&Math.abs(grip.axis.dot(axis))>.999)
   }
@@ -285,7 +302,12 @@ test('guidewires follow the alternate rear folds of every rotating silicon blank
           tracks.add(Math.round(hit.uv!.y*1000))
         }
         assert.deepEqual([...tracks].sort((a,b)=>a-b),[45,500,955])
-        for(const distance of [-1.5,12]){
+        const version=guidesMesh.instanceMatrix.version
+        guides.update(view(1.5),1.01)
+        assert.equal(guidesMesh.instanceMatrix.version,version)
+        guides.update(view(12),3)
+        assert.ok(guidesMesh.visible&&guidesMesh.count>30)
+        for(const distance of [12,-1.5]){
           guides.update(view(distance))
           assert.ok(!guidesMesh.visible)
           assert.equal(guidesMesh.instanceMatrix.updateRanges.length,0)

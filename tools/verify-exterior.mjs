@@ -23,7 +23,7 @@ for(const target of targets){
     await page.goto(base)
     await page.waitForFunction(()=>window.ready&&window.sim,null,{timeout:45000})
     const report=await page.evaluate(async()=>{
-      const {renderer,exterior,orbit,space,camera,optics,sunGlare,pilot}=window.sim
+      const {renderer,depth,exterior,orbit,space,camera,optics,sunGlare,pilot}=window.sim
       renderer.setAnimationLoop(null)
       await pilot.hull.prepare(exterior.meshes)
       const gl=renderer.getContext(),start=Date.parse('2026-12-24T06:13:02Z')
@@ -61,10 +61,10 @@ for(const target of targets){
           camera.up.set(0,1,0).transformDirection(group.matrixWorld)
           camera.lookAt(point.applyMatrix4(group.matrixWorld))
           camera.updateMatrixWorld()
-          exterior.details(camera.position)
+          exterior.details(camera)
           const casting=sun.shadow.needsUpdate
           nearby.update(camera,sun,close,false)
-          renderer.clear()
+          depth.clear(()=>renderer.clear())
           renderer.render(scene,camera)
           return {casting,value:brightness()}
         }
@@ -110,9 +110,9 @@ for(const target of targets){
             camera.up.set(.175+dt*.00021,1,0).transformDirection(group.matrixWorld)
             camera.lookAt(point)
             camera.updateMatrixWorld()
-            exterior.details(camera.position)
+            exterior.details(camera)
             nearby.update(camera,sun,true,false)
-            renderer.clear()
+            depth.clear(()=>renderer.clear())
             renderer.render(scene,camera)
             if(pixels)gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
           }
@@ -153,7 +153,7 @@ for(const target of targets){
         camera.updateProjectionMatrix()
         camera.updateMatrixWorld()
         nearby.reset()
-        renderer.clear()
+        depth.clear(()=>renderer.clear())
         if(resolved)optics.begin(camera,false)
         renderer.render(scene,camera)
         if(resolved)optics.end()
@@ -186,7 +186,7 @@ for(const target of targets){
           }
           work.shadow(head?profile:undefined)
           camera.updateMatrixWorld()
-          renderer.clear()
+          depth.clear(()=>renderer.clear())
           renderer.render(scene,camera)
           return brightness()
         }
@@ -239,7 +239,7 @@ for(const target of targets){
         function illuminate(intensity){
           lamp.intensity=intensity
           nearby.update(camera,sun,true,false)
-          renderer.clear()
+          depth.clear(()=>renderer.clear())
           if(optics.available)optics.begin(camera,false)
           renderer.render(scene,camera)
           if(optics.available)optics.end()

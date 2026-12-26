@@ -234,6 +234,7 @@ class RailBank {
   readonly distant:Mesh
   private sections?:RailSection[]
   private last=new Vector3(Infinity,0,0)
+  private scale=0
   constructor(private mesh:Mesh,private grips:Grip[],shaft:BufferGeometry,material:MeshStandardMaterial,
     mount:BufferGeometry,finish:MeshStandardMaterial,forms:Record<Mount,BufferGeometry>){
     this.inverse.copy(mesh.matrixWorld).invert()
@@ -284,15 +285,17 @@ class RailBank {
     }
     return owners
   }
-  update(eye:Vector3){
+  update(eye:Vector3,scale:number){
     unpose.multiplyMatrices(this.mesh.matrixWorld,this.inverse).invert()
     position.copy(eye).applyMatrix4(unpose)
-    if(!this.detail.count&&this.bounds.distanceToPoint(position)>5)return
-    if(position.distanceToSquared(this.last)<.16**2)return
+    if(!this.detail.count&&this.bounds.distanceToPoint(position)>5*scale)return
+    if(position.distanceToSquared(this.last)<.16**2&&Math.abs(scale-this.scale)<.018)return
     this.last.copy(position)
+    this.scale=scale
+    const inverseArea=1/(scale*scale)
     let changed=false,clamps=false
     for(const grip of this.grips){
-      const distance=grip.distance(position)
+      const distance=grip.distance(position)*inverseArea
       const close=distance<(grip.close?5.2:4.48)**2
       const fittings=distance<(grip.fittings?2.67:2.29)**2
       grip.changed=close!==grip.close||fittings!==grip.fittings
@@ -348,5 +351,5 @@ export class RailProfiles {
       this.banks.push(new RailBank(mesh,grips,shaft,material,mount,this.fittings,forms))
     }
   }
-  update(eye:Vector3){for(const bank of this.banks)bank.update(eye)}
+  update(eye:Vector3,scale=1){for(const bank of this.banks)bank.update(eye,scale)}
 }

@@ -38,7 +38,9 @@ export class Fixture extends Build {
     for(const i of [-1,1])for(const j of [-1,1])this.bolt(center[0]+i*w/2,center[1]+j*h/2,center[2],r)
   }
   tag(p:XYZ,w:number,h:number,text:string,style:Mark='stencil',angle=0){
-    this.at(p,()=>this.decal([0,0,0],w,h,marking(text,style)),[0,0,angle])
+    // One atlas draw spans several metres. Allow for rounding each
+    // coordinate independently on the compressed ink and the support.
+    this.at(p,()=>this.decal([0,0,.00024],w,h,marking(text,style)),[0,0,angle])
   }
   axis(a:XYZ,b:XYZ,draw:(length:number)=>void){
     const v=V(b).sub(V(a)),len=v.length()

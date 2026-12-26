@@ -118,7 +118,7 @@ function lever(b:Fixture,s:number){
     b.rod([-.029,.034,.008],[.029,.034,.008],.014,steel,'metal',16)
     b.panel([0,.007,.015],[.028,.082,.013],brass,.008,.002,'metal')
     b.panel([0,-.019,.028],[.065,.136,.012],champagne,.014,.002,'metal')
-    b.tag([0,-.019,.0343],.107,.045,s<0?'ROLL':'YAW','port',s*tau/4)
+    b.tag([0,-.019,.0343],.092,.031,s<0?'ROLL':'YAW','port',s*tau/4)
     b.detail(()=>{
       for(const k of [-1,1]){
         b.bolt(k*.023,.032,.034,.0045)

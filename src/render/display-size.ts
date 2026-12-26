@@ -24,6 +24,15 @@ export function pixelScale(renderer:WebGLRenderer,camera:Camera){
   return 2/(height*Math.abs(camera.projectionMatrix.elements[5]))
 }
 
+// The original close-up ranges were tuned for a 1,110-pixel high
+// spacewalk view at 73 degrees (750 px focal length). Keep that minimum
+// and extend them as details grow on screen. Use the allocated height
+// so an adaptive-resolution step cannot swap hardware mid-pan.
+export function fittingScale(renderer:WebGLRenderer,camera:Camera){
+  const focal=.5*renderer.domElement.height*Math.abs(camera.projectionMatrix.elements[5])
+  return Math.min(4,Math.max(1,focal/750))
+}
+
 export class DisplaySize {
   scale=1
   readonly size=new Vector2()

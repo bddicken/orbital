@@ -1,6 +1,6 @@
 // Rebuild with node --import tsx tools/build-worksites.ts after the station
 // export. The main meshes are always present for picking, contact and depth.
-// Finer fittings and silk screens are independent, short-range meshes.
+// Finer fittings and printed markings are independent of contact.
 import {Document,NodeIO,type Primitive} from '@gltf-transform/core'
 import {ALL_EXTENSIONS,EXTTextureWebP} from '@gltf-transform/extensions'
 import {meshopt,prune,weldPrimitive} from '@gltf-transform/functions'
@@ -8,7 +8,7 @@ import {MeshoptEncoder} from 'meshoptimizer'
 import {execFileSync} from 'node:child_process'
 import {readFileSync,mkdirSync,openSync,writeSync,closeSync} from 'node:fs'
 import {saveTags} from './worksites/markings'
-import {type Worksite} from './worksites/machine'
+import {Worksite} from './worksites/machine'
 import {carriage,trussMounts} from './worksites/carriage'
 import {insulation} from './worksites/insulation'
 import {Matrix4,Vector3} from 'three'
@@ -112,7 +112,17 @@ function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mou
       writeSync(stream,v)
   }
 }
-for(const area of work)for(const layer of ['solid','trim','lettering'] as const)assemble(area,layer)
+// All fixed stencils share a material and coordinate frame. The small
+// fittings share another. Keep the element IDs and let exterior levels
+// split the fittings into spatial sections. Both can draw in one call
+// per material in orbit, including the hardware over baked shadows.
+const fixed=new Worksite('Station')
+for(const area of work){
+  assemble(area,'solid')
+  fixed.fixtures.push(...area.fixtures)
+}
+assemble(fixed,'trim')
+assemble(fixed,'lettering')
 for(const {site,placements} of grappleFixtures())assemble(site,'solid',placements)
 closeSync(stream)
 if(!process.argv.includes('--fast')){

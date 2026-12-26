@@ -92,7 +92,7 @@ function fastener(fine:boolean){
 
 interface Seat extends NodeSeat {batch?:InstancedMesh}
 interface Family {near:InstancedMesh;far?:InstancedMesh}
-interface Area {bounds:Box3;seats:Seat[];active:boolean}
+interface Area {bounds:Box3;seats:Seat[];range:number;active:boolean}
 const margin=.311
 function positions(mesh:Mesh,section:number,tile:Vector4){
   const {index,attributes:{position,normal,uv}}=mesh.geometry
@@ -160,6 +160,7 @@ export class ShieldHardware {
   private areas:Area[]=[]
   private families=new Map<Seat['kind'],Family>()
   private last=new Vector3(Infinity,0,0)
+  private scale=0
   install(root:Object3D,retainers=true){
     root.updateMatrixWorld(true)
     const cells=new Map<string,Area>()
@@ -188,11 +189,12 @@ export class ShieldHardware {
         const key=seat.center.toArray().map(p=>Math.floor(p/2.5)).join('/')
         let cell=cells.get(key)
         if(!cell){
-          cell={bounds:new Box3(),seats:[],active:false}
+          cell={bounds:new Box3(),seats:[],range:0,active:false}
           cells.set(key,cell)
         }
         cell.seats.push(seat)
         cell.bounds.expandByPoint(seat.center)
+        cell.range=Math.max(cell.range,seat.range+margin)
         if(!counts.has(seat.kind))counts.set(seat.kind,{all:0,far:0})
         const count=counts.get(seat.kind)!
         count.all++
@@ -201,10 +203,6 @@ export class ShieldHardware {
     })
     for(const [pivot,hardware] of this.moving)hardware.install(pivot)
     this.areas=[...cells.values()]
-    for(const cell of this.areas){
-      const range=Math.max(...cell.seats.map(seat=>seat.range))
-      cell.bounds.expandByScalar(range+margin)
-    }
     const batch=(kind:Seat['kind'],capacity:number,fine:boolean)=>{
       const shape=kind?retainer(kind==='wire',fine):fastener(fine)
       const parts=new InstancedMesh(shape,this.material,capacity)
@@ -221,18 +219,20 @@ export class ShieldHardware {
       this.families.set(kind,{near:batch(kind,all,true),far:far?batch(kind,far,false):undefined})
     }
   }
-  update(eye:Vector3){
+  update(eye:Vector3,scale=1){
     // A parked observer can still have a radiator swing past.
-    for(const [pivot,hardware] of this.moving)hardware.update(pivot.worldToLocal(this.localEye.copy(eye)))
-    if(!this.families.size||eye.distanceToSquared(this.last)<.101**2)return
+    for(const [pivot,hardware] of this.moving)hardware.update(pivot.worldToLocal(this.localEye.copy(eye)),scale)
+    if(!this.families.size||eye.distanceToSquared(this.last)<.101**2&&Math.abs(scale-this.scale)<.018)return
     this.last.copy(eye)
+    this.scale=scale
+    const inverseArea=1/(scale*scale)
     let changed=false
     for(const cell of this.areas){
-      if(!cell.active&&!cell.bounds.containsPoint(eye))continue
+      if(!cell.active&&cell.bounds.distanceToPoint(eye)>cell.range*scale)continue
       cell.active=false
       for(const seat of cell.seats){
         const reach=seat.range+(seat.batch?margin:0)
-        const distance=eye.distanceToSquared(seat.center)
+        const distance=eye.distanceToSquared(seat.center)*inverseArea
         // The small fittings have a longer visible range relative to
         // their diameter. Allow a little hysteresis at both boundaries.
         const {near,far}=this.families.get(seat.kind)!

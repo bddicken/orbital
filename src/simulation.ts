@@ -926,7 +926,7 @@ export class Simulation {
     this.snap=false
     controls.afterFrame()
     this.suit.update(pose.outside&&pose.hands>0,camera,pilot,now,dt,pose.hands)
-    exterior.details(camera.position)
+    exterior.details(camera)
     exterior.nearby.update(camera,exterior.sun,true,
       pose.hands>.5&&this.suit.showHands&&!this.suit.focus,false,this.suit.focus,this.shown.lighting>0)
     // In the opening both worlds share the same depth buffer. The near
@@ -1310,7 +1310,7 @@ export class Simulation {
     this.discovery.update(now)
     const walker=eva&&this.avatar.active?this.avatar.outside:undefined
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
-    if(!inside)exterior.details(camera.position)
+    if(!inside)exterior.details(camera)
     // Distant sections of a cabin draw fewer triangles. The choice is made
     // once for this eye and holds in every pass of the frame.
     sectionDetail(inside?camera.position:undefined,this.reductions*2/(screenHeight(renderer)*camera.projectionMatrix.elements[5]))

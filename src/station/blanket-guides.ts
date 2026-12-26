@@ -41,7 +41,7 @@ function guide(){
   return geometry
 }
 
-interface Section {center:Vector3;frame:Matrix4}
+interface Section {center:Vector3;frame:Matrix4;active?:boolean}
 const p=new Vector3(),x=new Vector3(),y=new Vector3(),z=new Vector3()
 const eye=new Vector3(),inverse=new Matrix4()
 const reach=6.5
@@ -83,7 +83,7 @@ function spans(group:Group,mesh:Mesh){
 
 export class BlanketGuides {
   readonly material=new MeshStandardMaterial({name:'Guidewire',side:DoubleSide,vertexColors:true,metalness:.58,roughness:.381})
-  private banks:{mesh:InstancedMesh;bounds:Box3;pieces:Section[];last:Vector3;back:number}[]=[]
+  private banks:{mesh:InstancedMesh;bounds:Box3;pieces:Section[];last:Vector3;scale:number;back:number}[]=[]
   install(arrays:ArrayDrive){
     const geometry=guide()
     for(const {group} of arrays.betas){
@@ -99,23 +99,30 @@ export class BlanketGuides {
       mesh.receiveShadow=true
       mesh.instanceMatrix.setUsage(DynamicDrawUsage)
       group.add(mesh)
-      const bounds=new Box3().setFromPoints(pieces.map(s=>s.center)).expandByScalar(reach)
-      this.banks.push({mesh,bounds,pieces,last:new Vector3(Infinity,0,0),back:Math.sign(group.position.z)})
+      const bounds=new Box3().setFromPoints(pieces.map(s=>s.center))
+      this.banks.push({mesh,bounds,pieces,last:new Vector3(Infinity,0,0),scale:0,back:Math.sign(group.position.z)})
     }
   }
-  update(world:Vector3){
-    for(const {mesh,bounds,pieces,last,back} of this.banks){
+  update(world:Vector3,scale=1){
+    const near=(reach*scale)**2,far=((reach+.64)*scale)**2
+    for(const bank of this.banks){
+      const {mesh,bounds,pieces,last,back}=bank
       eye.copy(world).applyMatrix4(inverse.copy(mesh.matrixWorld).invert())
-      if(eye.distanceToSquared(last)<.12**2)continue
+      if(eye.distanceToSquared(last)<.12**2&&Math.abs(scale-bank.scale)<.018)continue
       last.copy(eye)
-      mesh.count=0
+      bank.scale=scale
       // All wires are behind the opaque sheets from the cell side.
       // Leave a margin for the small corrugations and edge-on views.
-      if(back*eye.z>-.29&&bounds.containsPoint(eye)){
-        for(const {center,frame} of pieces){
-          if(eye.distanceToSquared(center)<reach**2)mesh.setMatrixAt(mesh.count++,frame)
-        }
+      const close=back*eye.z>-.29&&bounds.distanceToPoint(eye)<(reach+.64)*scale
+      if(!close&&!mesh.count)continue
+      let changed=false
+      for(const piece of pieces){
+        const active=close&&eye.distanceToSquared(piece.center)<(piece.active?far:near)
+        if(active!==piece.active){piece.active=active;changed=true}
       }
+      if(!changed)continue
+      mesh.count=0
+      for(const {active,frame} of pieces)if(active)mesh.setMatrixAt(mesh.count++,frame)
       updateInstances(mesh)
     }
   }

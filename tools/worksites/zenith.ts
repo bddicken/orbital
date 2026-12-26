@@ -323,7 +323,7 @@ function ring(b:Fixture){
     b.corners([.845,0,.107],.055,.163,.0062)
     b.rod([.812,-.073,.084],[.812,.073,.084],.0125,steel,'metal',18)
     b.rod([.812,.045,.084],[.766,.045,.108],.0075,champagne,'metal',14)
-    b.tag([.862,-.082,.1078],.03,.012,'L'+(i+1),'port',Math.PI/2)
+    b.tag([.862,-.053,.1078],.03,.012,'L'+(i+1),'port',Math.PI/2)
   },[0,0,(i+.5)*tau/4+.11])
 }
 
@@ -399,10 +399,17 @@ function wrapped(b:Fixture,w:number,h:number,d:number,phase:number,marked=true){
   const end=rows.at(-1)!,middle:XYZ=[0,0,end[0][2]+.0005]
   for(let i=0;i<count;i+=2)b.quad(middle,end[i],end[i+1],end[(i+2)%count],blanket,'soft')
   b.detail(()=>{
-    // Lacing tape around the open hem and two straps across the lid.
+    // Lacing tape around the open hem and bound patches over the folds.
     const hem=(t:number)=>loop(t).map(([x,y,z]):XYZ=>[x*1.006,y*1.006,z])
     b.strip(hem(.02),hem(.1),0xb9b4a4,'soft')
-    if(marked)for(const x of both)b.tag([x*w*.2,-h*.31,d+.0105],.07,.022,x<0?'SGTRC':'KU-BAND',x<0?'stencil':'port')
+    if(marked)for(const s of both)b.at([s*w*.2,-h*.31,d],()=>{
+      // Seat the full edge in the slack cover, even in the troughs.
+      b.panel([0,0,.002],[.088,.037,.017],0xc9c4b6,.006,.0018,'soft')
+      for(const side of both){
+        b.rod([-.036,.0145*side,.0104],[.036,.0145*side,.0104],.00092,blanket,'soft',6)
+      }
+      b.tag([0,0,.0109],.07,.022,s<0?'SGTRC':'KU-BAND',s<0?'stencil':'port')
+    })
   })
 }
 function transmitter(b:Fixture,phase:number){

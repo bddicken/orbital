@@ -1,4 +1,5 @@
 import {FeedTarget} from '../render/feed-target'
+import {fittingScale} from '../render/display-size'
 import {
   DataTexture, MeshDepthMaterial, FrontSide, DirectionalLight, EquirectangularReflectionMapping, FloatType, Group,
   HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, Object3D, PMREMGenerator, RGBAFormat,
@@ -67,7 +68,6 @@ export class Exterior {
   readonly filtering=new TextureFiltering()
   private railProfiles=new RailProfiles()
   private sockets=new ShieldHardware()
-  private fine:{part:Mesh;area:Sphere}[]=[]
   private guides=new BlanketGuides()
   readonly earthshine:Texture
   readonly station=new Group()
@@ -124,7 +124,7 @@ export class Exterior {
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
       model('station',12),model('visitors',2),new TextureLoader().loadAsync('./models/hardware.webp?rev=2'),
       model('hardware',3),new TextureLoader().loadAsync('./models/markings.webp'),
-      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling'),model('pvr'),model('service',2),model('cupola'),model('worksites',7),
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling'),model('pvr'),model('service',2),model('cupola'),model('worksites',8),
       finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(),this.nearby.work.load(),
     ])
     hardware.flipY=false
@@ -174,14 +174,11 @@ export class Exterior {
       const solid=part.userData.layer==='solid'
       prepare(part,solid)
       if(solid)return
-      // These small details are too fine to resolve in the full-station
-      // depth buffer. They can cast in the nearby pass without changing
-      // the cached solar shadow when their visibility changes.
+      // Printed labels and the hardware above baked shadows stay visible
+      // through every zoom level. The latter uses spatial reductions.
+      // Neither needs to cast into the full-station depth map.
       part.castShadow=false
       if(part.userData.layer==='lettering')this.nearby.cast(part,transparent)
-      if(!part.geometry.boundingSphere)part.geometry.computeBoundingSphere()
-      const area=part.geometry.boundingSphere.clone().applyMatrix4(part.matrixWorld)
-      this.fine.push({part,area})
     })
     this.station.add(worksites.scene)
     gltf.scene.traverse(prepare)
@@ -261,17 +258,18 @@ export class Exterior {
   window(renderer:WebGLRenderer,camera:Camera,stream:boolean,port?:Sphere){
     this.portShadow.port=port
     this.closeups=stream
+    this.details(camera)
     try{renderer.render(this.scene,camera)}
     finally{
       this.portShadow.port=undefined
       this.closeups=true
     }
   }
-  details(eye:Vector3){
-    for(const {part,area} of this.fine)part.visible=area.distanceToPoint(eye)<(part.visible?13:11)
-    this.railProfiles.update(eye)
-    this.sockets.update(eye)
-    this.guides.update(eye)
+  details(camera:Camera){
+    const scale=fittingScale(this.renderer,camera)
+    this.railProfiles.update(camera.position,scale)
+    this.sockets.update(camera.position,scale)
+    this.guides.update(camera.position,scale)
   }
   point(frame:OrbitFrame,sample?:JointAngles){
     this.arrays.point(frame.sun,sample,frame.when)

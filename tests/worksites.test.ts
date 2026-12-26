@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
-import {InstancedMesh,Matrix4,Mesh,Vector3} from 'three'
+import {inflateSync} from 'node:zlib'
+import {Group,InstancedMesh,Matrix3,Matrix4,Mesh,PerspectiveCamera,Scene,Vector2,Vector3,type Material,type WebGLRenderer} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {ExteriorLevels} from '../src/render/levels'
 import {Hull} from '../src/flight/collision'
 import {ShieldHardware} from '../src/station/shield-hardware'
 
@@ -24,6 +26,64 @@ async function load(){
   return {scene,parts,solids,hull}
 }
 const worksites=load()
+
+test('worksite stencils sit just above their backing in close and orbital views',async()=>{
+  const {parts}=await worksites
+  const ink=parts.filter(m=>m.userData.layer==='lettering')
+  assert.equal(ink.length,1)
+  const surfaces=parts.filter(m=>m.userData.layer!=='lettering'&&m.userData.sourceElement===undefined)
+  assert.equal(surfaces.filter(m=>m.userData.layer==='trim').length,1)
+
+  // Bind the same reduced indices that a distant render selects, on
+  // copies so that the other tests still use the collision geometry.
+  const world=new Scene(),levels=new ExteriorLevels(),camera=new PerspectiveCamera(70,1,.1,2000)
+  const renderer={getRenderTarget:()=>null,getDrawingBufferSize:()=>new Vector2(900,900)} as unknown as WebGLRenderer
+  levels.read(new Uint8Array(inflateSync(await readFile('public/models/exterior-levels.bin'))).buffer)
+  camera.position.z=750
+  camera.updateMatrixWorld()
+  const distant=surfaces.map(m=>{
+    const copy=new Mesh(m.geometry.clone(),m.material)
+    copy.applyMatrix4(m.matrixWorld)
+    world.add(copy)
+    return copy
+  })
+  levels.install(world)
+  world.updateMatrixWorld()
+  levels.view(renderer,camera,false)
+  const group=new Group()
+  for(const m of distant){
+    assert.ok(camera.layers.test(m.layers))
+    m.onBeforeRender(renderer,world,camera,m.geometry,m.material as Material,group)
+  }
+  const count=(list:Mesh[])=>list.reduce((n,m)=>n+m.geometry.index!.count,0)
+  assert.ok(count(distant)<.5*count(surfaces),'expected the reduced orbital geometry')
+
+  const label=ink[0],{attributes,index}=label.geometry
+  const matrix=new Matrix3().getNormalMatrix(label.matrixWorld)
+  const corners=[new Vector3(),new Vector3(),new Vector3()]
+  const normal=new Vector3(),point=new Vector3(),center=new Vector3(),direction=new Vector3()
+  for(const meshes of [surfaces,distant]){
+    const hull=new Hull()
+    await hull.prepare(meshes)
+    for(let j=0;j<index!.count;j+=3){
+      normal.fromBufferAttribute(attributes.normal,index!.getX(j)).applyNormalMatrix(matrix)
+      direction.copy(normal).negate()
+      center.setScalar(0)
+      for(const [k,p] of corners.entries()){
+        center.add(p.fromBufferAttribute(attributes.position,index!.getX(j+k)).applyMatrix4(label.matrixWorld))
+      }
+      center.multiplyScalar(1/3)
+      for(const corner of [...corners,center]){
+        point.copy(corner).lerp(center,.04).addScaledVector(normal,.006)
+        const hit=hull.contact(point,direction,.01,0)
+        assert.ok(hit,'missing surface behind stencil '+j/3)
+        const gap=hit.point.distanceTo(point)-.006
+        assert.ok(gap>.00025&&gap<.0013,'stencil '+j/3+' clearance '+gap)
+      }
+    }
+    hull.release()
+  }
+})
 
 test('the collision surfaces on the carts and S0 carry their source element IDs',async()=>{
   const {hull}=await worksites
@@ -179,8 +239,8 @@ test('socket washers meet a physical surface and switch detail without duplicati
   }
   const seat=solids.flatMap(m=>m.userData.fittings as number[][])[0].map(q=>q*.0001)
   const center=new Vector3().fromArray(seat),out=new Vector3().fromArray(seat,3)
-  for(const [scale,level] of [[84,0],[216,1],[88,0]]){
-    hardware.update(p.copy(center).addScaledVector(out,scale*seat[6]))
+  for(const [distance,scale,level] of [[84,1,0],[216,1,1],[216,2,0],[216,1,1],[88,1,0]]){
+    hardware.update(p.copy(center).addScaledVector(out,distance*seat[6]),scale)
     for(const [j,mesh] of batches.entries()){
       let found=0
       for(let i=0;i<mesh.count;i++){

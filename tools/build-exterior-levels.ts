@@ -3,7 +3,7 @@
 // weights, identifiers and baked occlusion, stay in the original GLBs.
 import {readFile,writeFile} from 'node:fs/promises'
 import {deflateSync} from 'node:zlib'
-import {Mesh,Vector3,Box3,type BufferGeometry} from 'three'
+import {Mesh,Vector3,Box3,type BufferGeometry,type Object3D} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify} from 'meshoptimizer'
@@ -128,6 +128,43 @@ function sleeveSeam(mesh:Mesh){
   for(let i=0;i<g.attributes.position.count;i++)seam.add(vertexKey(g,i))
   return Uint8Array.from({length:mesh.geometry.attributes.position.count},(_,i)=>+seam.has(vertexKey(mesh.geometry,i)))
 }
+// The stencil atlas is drawn at every range. Keep the triangles under
+// its ink in their original planes, even when the rest of a latch or
+// connector reduces to a handful of faces. Work with the decoded GLB
+// so each independently quantized primitive has its actual transform.
+function stencilBounds(scene:Object3D){
+  const marks:Box3[]=[]
+  scene.traverse(mesh=>{
+    if(!(mesh instanceof Mesh)||mesh.userData.layer!=='lettering')return
+    const {index,attributes:{position}}=mesh.geometry
+    for(let i=0;i<index!.count;i+=3){
+      const box=new Box3()
+      for(let j=i;j<i+3;j++)box.expandByPoint(v.fromBufferAttribute(position,index!.getX(j)).applyMatrix4(mesh.matrixWorld))
+      marks.push(box.expandByScalar(.002))
+    }
+  })
+  return marks
+}
+
+function backing(mesh:Mesh,marks:Box3[]){
+  if(!marks.length||mesh.userData.sourceElement!==undefined)return
+  const g=mesh.geometry
+  if(!g.boundingBox)g.computeBoundingBox()
+  const world=g.boundingBox!.clone().applyMatrix4(mesh.matrixWorld),inverse=mesh.matrixWorld.clone().invert()
+  const areas=marks.filter(mark=>world.intersectsBox(mark)).map(mark=>mark.clone().applyMatrix4(inverse))
+  if(!areas.length)return
+  const position=g.attributes.position,index=g.index!,mask=new Uint8Array(position.count),box=new Box3()
+  for(let i=0;i<index.count;i+=3){
+    box.makeEmpty()
+    for(let j=i;j<i+3;j++)box.expandByPoint(v.fromBufferAttribute(position,index.getX(j)))
+    for(const area of areas)if(area.intersectsBox(box)){
+      for(let j=i;j<i+3;j++)mask[index.getX(j)]=1
+      break
+    }
+  }
+  return mask
+}
+
 function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array){
   const {position:p,normal:n,uv,color}=geometry.attributes
   const orig=new Uint32Array(geometry.index!.array)
@@ -238,6 +275,7 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
   const root=staging&&inputs.includes(file)?'.work/':'public/models/'
   const {scene}=await loader.parseAsync(new Uint8Array(await readFile(root+file+'.glb')).buffer,'')
   scene.updateMatrixWorld()
+  const marks=file==='worksites'?stencilBounds(scene):[]
   const seen=new Set<BufferGeometry>()
   scene.traverse(o=>{
     if(!(o instanceof Mesh)||o.geometry.index!.count<(suit?21000:minIndices))return
@@ -255,7 +293,7 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     // between two materials. Hold that edge fixed at every detail level.
     const sleeve=file==='hardware'&&['Shoulder pitch','Elbow pitch'].includes(o.parent?.userData.part)
       &&(mat==='exterior-soft'||mat==='exterior-print')
-    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,sleeve?sleeveSeam(o):undefined)
+    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,sleeve?sleeveSeam(o):backing(o,marks))
     if(parts.length===1&&!parts[0].levels.length)return
     manifest[key]=parts
     total+=parts.length
