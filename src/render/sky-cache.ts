@@ -47,6 +47,10 @@ const spin=new Matrix4()
 export class SkyCache {
   private front=new Layer()
   private back=new Layer()
+  // The image before the front one, while the front one fades in.
+  private prior=new Layer()
+  private shown=0
+  private lifetime=1
   private job?:Job
   private size=new Vector2()
   private lens=new PerspectiveCamera()
@@ -68,16 +72,19 @@ export class SkyCache {
       uGuard:{value:null},uShift:{value:new Vector2()},uLastShift:{value:null},
       uToStars:{value:null},uToGround:{value:null},uOffset:{value:null},
       uEye:{value:null},uAxis:{value:null},uLastAngle:{value:null},uClearance:{value:0},
+      uPriorFrame:{value:null},uPriorStars:{value:null},uPriorGround:{value:null},uPriorOffset:{value:null},
+      uPriorAngle:{value:null},uPriorShift:{value:null},uBlend:{value:1},
     }
   }
   constructor(private renderer:WebGLRenderer,private display:ShaderMaterial){
-    const {front,back}=this
-    front.target.texture.name=back.target.texture.name='Orbital sky'
+    const {front,back,prior}=this
+    front.target.texture.name=back.target.texture.name=prior.target.texture.name='Orbital sky'
     this.quad=new Mesh(new PlaneGeometry(2,2),display)
     this.quad.frustumCulled=false
     renderer.domElement.addEventListener('webglcontextlost',()=>{
       front.target.dispose()
       back.target.dispose()
+      prior.target.dispose()
     })
     renderer.domElement.addEventListener('webglcontextrestored',()=>this.forget())
   }
@@ -86,6 +93,7 @@ export class SkyCache {
   get mesh(){return this.quad}
   private forget(){
     this.front.view.reset()
+    this.prior.view.reset()
     this.job=undefined
   }
   // The pose a steady turn reaches after this many more frames.
@@ -224,12 +232,29 @@ export class SkyCache {
       }
       if(job.next>=job.bands){
         this.job=undefined
-        this.back=front
+        this.back=this.prior
+        this.prior=front
         front=this.front=back
+        this.lifetime=Math.max(1,this.shown)
+        this.shown=0
       }
     }
     front.view.align(frame)
-    const u=this.display.uniforms,{view}=front
+    const u=this.display.uniforms,{view}=front,{prior}=this
+    // The previous image stays good enough to fade from for a third of a
+    // second of flight, as long as it still contains the view.
+    const fading=this.shown<this.lifetime&&prior.state?.key===state.key&&
+      prior.target.width===width&&prior.target.height===height&&
+      prior.view.covers(frame,matrix,halfAngle,center,0,330)
+    this.shown++
+    u.uBlend.value=fading?this.shown/(this.lifetime+1):1
+    if(fading)prior.view.align(frame)
+    u.uPriorFrame.value=prior.target.texture
+    u.uPriorStars.value=prior.view.stars
+    u.uPriorGround.value=prior.view.ground
+    u.uPriorOffset.value=prior.view.offset
+    u.uPriorAngle.value=prior.padded
+    u.uPriorShift.value=prior.shift
     u.uSkyFrame.value=front.target.texture
     u.uLastShift.value=front.shift
     u.uLastAngle.value=front.padded

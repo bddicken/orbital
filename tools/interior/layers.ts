@@ -11,7 +11,7 @@ const flush=.00024,cell=.08
 // Prints, lamps and glass lie on whatever they are attached to.
 const upper=new Set<Finish>(['print','laminate','screen','lamp','growLight','instrumentGlass','film','optical','oil','window'])
 
-interface Piece {batch:Batch;first:number;end:number;area:number;top:boolean}
+interface Piece {batch:Batch;first:number;end:number;area:number;top:boolean;faces:[number,number]}
 interface Face {piece:number;normal:Vector3;offset:number;corners:Set<number>;under:Set<Face>;level:number}
 interface Triangle {piece:number;at:number[];n:Vector3;d:number;axis:number;color:number;finish:Finish;corners:[number,number,number]}
 
@@ -44,7 +44,7 @@ function sweep(batches:Batch[]){
     for(let i=0;i<indices.length;i+=3){
       while(next<starts.length&&i>=starts[next].index){
         id=pieces.length
-        pieces.push({batch,first:starts[next].vertex,end:starts[next+1]?.vertex??p.length/3,area:0,top:upper.has(batch.finish)})
+        pieces.push({batch,first:starts[next].vertex,end:starts[next+1]?.vertex??p.length/3,area:0,top:upper.has(batch.finish),faces:[triangles.length,triangles.length]})
         next++
       }
       const corners:[number,number,number]=[indices[i],indices[i+1],indices[i+2]]
@@ -57,6 +57,7 @@ function sweep(batches:Batch[]){
       const [x,y,z]=[Math.abs(n.x),Math.abs(n.y),Math.abs(n.z)],k=3*corners[0]
       triangles.push({piece:id,at,n,d:n.x*at[0]+n.y*at[1]+n.z*at[2],axis:x>=y&&x>=z?0:y>=z?1:2,finish:batch.finish,corners,
         color:Math.round(255*colors[k])*65536+Math.round(255*colors[k+1])*256+Math.round(255*colors[k+2])})
+      pieces[id].faces[1]=triangles.length
     }
   }
   const grid=new Map<string,number[]>()
@@ -76,8 +77,15 @@ function sweep(batches:Batch[]){
     let all=faces.get(t.piece)
     if(!all)faces.set(t.piece,all=[])
     let found=all.find(f=>f.normal.dot(t.n)>.99995&&Math.abs(f.offset-t.d)<flush)
-    if(!found)all.push(found={piece:t.piece,normal:t.n,offset:t.d,corners:new Set(),under:new Set(),level:0})
-    for(const k of t.corners)found.corners.add(k)
+    if(!found){
+      all.push(found={piece:t.piece,normal:t.n,offset:t.d,corners:new Set(),under:new Set(),level:0})
+      // The whole flat face moves, also where nothing lies beneath it.
+      const [from,to]=pieces[t.piece].faces
+      for(let i=from;i<to;i++){
+        const o=triangles[i]
+        if(o.n.dot(t.n)>.99995&&Math.abs(o.d-t.d)<flush)for(const k of o.corners)found.corners.add(k)
+      }
+    }
     return found
   }
   const above=(a:Piece,b:Piece)=>a.top!==b.top?a.top:a.area!==b.area?a.area<b.area:a.first>b.first

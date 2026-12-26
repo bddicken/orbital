@@ -74,12 +74,20 @@ PVSurface serviceSheet(){
   float exposed=max(gap*.97,ribbon*.61);
   float open=exposed*(1.-weave);
   if(open>.56&&footprint<.169)discard;
+  float painted=mullionsPainted();
+  float bars=0.;
+  if(painted>0.){
+    float across=pvLine(uv.x,.0143,du.x),lengthwise=pvLine(uv.y,.034,du.y);
+    bars=painted*(across+lengthwise-across*lengthwise);
+    color=mix(color,vec3(.62,.575,.49),bars);
+    open*=1.-bars;
+  }
   float ripple=sin(uv.y*6.28318);
   vec2 tilt=vec2(.006*strip+.022*tile+.008*localPatch,
                  .015*ripple+.024*(other-.5)*close+.01*localPatch);
   tilt+=film.rg*.018+textureFine.bg*.006;
   tilt*=.29+.71*nearPanel;
-  float glass=(1.-seam)*(1.-gap);
+  float glass=(1.-seam)*(1.-gap)*(1.-bars);
   vec3 through=vec3(.0029,.0016,.001)*glass*(.87+.26*tile)+vec3(.108,.081,.056)*open;
   float smoothness=front*glass;
   float rough=mix(.487-.088*weave,.136+.034*tile+.038*film.r+.014*strip,smoothness);
