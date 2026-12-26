@@ -147,9 +147,9 @@ function detector(b:Build){
 }
 
 export function prichal(b:Build,room:Room,r:Random){
-  // This room has no separate file of close-up fittings.
+  // Parts of the wall itself have no assembly to stream with.
   const separate=b.detail
-  b.detail=run=>run()
+  b.detail=run=>b.mounted?separate.call(b,run):run()
   const span=room.length/2
   const names=['НАУКА','СОЮЗ МС-29','ПРИЧАЛ   I','ПРИЧАЛ   III','ПРИЧАЛ   II','ПРИЧАЛ   IV']
   for(const [id,axis] of [Z,Z.clone().negate(),X,X.clone().negate(),Y,Y.clone().negate()].entries()){

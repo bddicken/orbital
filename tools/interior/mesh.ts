@@ -197,6 +197,8 @@ export class Build {
     this.at(at,run)
     this.bay=previous
   }
+  /** Whether the parts drawn now belong to an assembly. */
+  get mounted(){return this.bay!==undefined}
   detail(run:()=>void){
     if(this.singlePiece)return run()
     if(!this.bay)throw Error('Small fittings require a parent assembly')
