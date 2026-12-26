@@ -168,6 +168,9 @@ export class CrewRig {
       if(m.name==='hair')m.alphaToCoverage=true
       if(m.name==='strands'){
         this.strands=node
+        // Shade the fine ribbons after the opaque head and the hair cap.
+        // Depth can then reject strands buried in the cap or behind the head.
+        node.renderOrder=1
         node.castShadow=false
         node.visible=false
         m.forceSinglePass=true

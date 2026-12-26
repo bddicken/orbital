@@ -96,6 +96,7 @@ test('full strand geometry is reserved for nearby views at higher detail',async(
     }
   }
   assert.equal(strands.castShadow,false)
+  assert.ok(strands.renderOrder>hair.renderOrder&&strands.renderOrder>surface('face').renderOrder)
   assert.ok(strands.geometry.index!.count/3>=30000)
   rig.world(rig.bones.head,camera.position).z+=.8
   for(const enabled of [true,false,true]){
