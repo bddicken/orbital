@@ -214,7 +214,7 @@ export function warning(b:Build,p:XYZ,w:number,kind:'hot'|'cold'|'vent'|'power')
 /** Pointer instrument with a metric scale and a glass rim. */
 export function dial(b:Build,p:XYZ,r:number,reading:number,full:number,unit:string){
   b.at(p,()=>{
-    lathe(b,[0,0,0],[[r,0],[r,.012],[r*.94,.0165],[r*.86,.0165],[r*.84,.012],[r*.84,0]],0x3a4043,'metal')
+    lathe(b,[0,0,0],[[r,0],[r,.012],[r*.94,.0165],[r*.86,.0165],[r*.84,.012],[r*.84,0]],0x3a4043,'metal',24)
     const N=20,print=art('Nauka dial '+full+unit,150,150,.72,g=>{
       g.fillStyle='#ecebe0';g.fillRect(0,0,150,150);g.translate(75,75);g.fillStyle='#17191b';g.textAlign='center'
       g.font='bold 16px Helvetica';g.fillText(unit,0,38)
@@ -253,7 +253,7 @@ export function tag(b:Build,x:number,y:number,z:number,number:string,{w=.078,ang
     b.decal([0,0,.00185],w*.9,h*.88,tile('Nauka plate '+prefix,152,74,g=>{
       g.fillStyle='#fdfdf4';g.fillRect(0,0,152,74)
       g.fillStyle='#23271f'
-      g.font='bold 15px Helvetica';g.fillText(prefix,6,24,38);g.fillText('MLM',6,41,38)
+      g.font='bold 15px Helvetica';g.fillText(prefix,6,24,38);g.fillText(prefix==='УМ'?'UM':'MLM',6,41,38)
       bars(g,new Random(4177),42,50,72,19)
     }),face)
     b.decal([w*.12,h*.17,.0023],w*.5,h*.44,tile('Nauka number '+number,58,24,g=>{
@@ -437,7 +437,7 @@ export function flexHose(b:Build,path:XYZ[],r=.0095){
 
 // Smooth convoluted air duct. Each ridge keeps two rows on either flank
 // with normals that lean along the hose, so it stays round up close.
-export function airHose(b:Build,path:XYZ[],r=.07,tint:Paint=0xdcd8ca,pitch=.057,sides=13,cuffs=true){
+export function airHose(b:Build,path:XYZ[],r=.07,tint:Paint=0xdcd8ca,pitch=.061,sides=13,cuffs=true){
   const curve=new CatmullRomCurve3(path.map(V)),n=Math.ceil(curve.getLength()/pitch)
   const rows=n*4,frame=curve.computeFrenetFrames(rows,false)
   const pos:number[]=[],nor:number[]=[],idx:number[]=[]

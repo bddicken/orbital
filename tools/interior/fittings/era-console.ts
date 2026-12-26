@@ -76,7 +76,7 @@ export function eraConsole(b:Build,w:number,h:number){
         box(b,[u,v,.026],[.066,.025,.003],lit?0x86a873:i>5?0x7f3a30:0x8c8f86,'polymer')
         legend(b,[u,v,.0278],.058,.014,t,lit?'light':'foil')
       }
-      for(const [i,t] of ['КАМЕРА','СКОРОСТЬ','РЕЖИМ'].entries()){selector(b,[-.4+i*.1,-.062,.02],.0175,[-.6,.3,1.1][i]);legend(b,[-.35+i*.1,-.062,.0206],.05,.012,t,'foil')}
+      for(const [i,t] of ['КАМЕРА','СКОРОСТЬ','РЕЖИМ'].entries()){selector(b,[-.4+i*.1,-.062,.02],.0175,[-.6,.3,1.1][i]);legend(b,[-.352+i*.1,-.062,.0206],.043,.011,t,'foil')}
       for(let i=0;i<5;i++)connector(b,-.04+i*.057,-.063,.02,.0135,i!==3,'Ш'+(i+1))
       for(const [i,t] of ['ВИДЕО А','ВИДЕО Б'].entries()){connector(b,.29+i*.075,-.063,.02,.0155,true,t)}
       studRow(b,w-.03,.206,.02,.16)

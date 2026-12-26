@@ -56,7 +56,7 @@ function hanger(b:Build,at:XYZ,axis:XYZ,r:number){
 function lamp(b:Build,y:number,w:number,power:number,rgb:XYZ,depth:number){
   cover(b,[0,y,depth-.026],w+.06,.074,.05,alloy,'metal',.012)
   b.box([0,y,depth-.018],[w+.004,.056,.014],0xf1f3ee,'paint')
-  b.rod([-w/2,y,depth-.008],[w/2,y,depth-.008],.016,0xf5f8ff,'lamp',14)
+  b.rod([-w/2,y,depth-.008],[w/2,y,depth-.008],.016,0xf5f8ff,'lamp',22)
   b.diffuser([0,y,depth],w,.061,power,rgb)
   for(const s of sides){box(b,[s*(w/2+.013),y,depth-.012],[.026,.062,.04],0xdedccf,'polymer',.005);stud(b,s*(w/2+.013),y+.02,depth+.0085,.0044);stud(b,s*(w/2+.013),y-.02,depth+.0085,.0044)}
   for(let i=0;i<4;i++)b.cable([[w*(i/3-.5)*.8,y-.033,depth-.02],[w*(i/3-.5)*.8,y-.026,depth+.006],[w*(i/3-.5)*.8,y,depth+.013],[w*(i/3-.5)*.8,y+.026,depth+.006],[w*(i/3-.5)*.8,y+.033,depth-.02]],.0016,0xc7c9c4,'metal',8,4)
@@ -65,7 +65,7 @@ function lamp(b:Build,y:number,w:number,power:number,rgb:XYZ,depth:number){
 function carrier(b:Build,tint:Paint,number:string){
   for(const i of sides)for(const j of sides){b.rod([i*.19,j*.165,-.06],[i*.19,j*.165,.03],.012,alloy,'metal',10);b.disc([i*.19,j*.165,-.012],.024,.01,0x7a7d76,'metal',12)}
   cover(b,[0,0,.05],.455,.4,.024,tint,'paint',.03);studRow(b,.455,.4,.05,.19,.018)
-  tag(b,.155,-.168,.05,number,{w:.07})
+  tag(b,.155,-.168,.05,number,{w:.07,prefix:'УМ'})
 }
 function fan(b:Build){
   // Air mixing fan: bell mouth, seven swept blades and a finger guard.
@@ -198,7 +198,7 @@ export function prichal(b:Build,room:Room,r:Random){
     }
   }
   // Location plates and latches beside the hatches.
-  for(const [d,n] of [[[1,.0,-.72],'611'],[[-1,.05,.72],'612'],[[.7,-1,.12],'613'],[[-.72,1,-.12],'614']] as [XYZ,string][])seat(b,d,Math.abs(d[1])>.9?Z:Y,()=>tag(b,.06,.17,0,n))
+  for(const [d,n] of [[[1,.0,-.72],'611'],[[-1,.05,.72],'612'],[[.7,-1,.12],'613'],[[-.72,1,-.12],'614']] as [XYZ,string][])seat(b,d,Math.abs(d[1])>.9?Z:Y,()=>tag(b,.06,.17,0,n,{prefix:'УМ'}))
   for(const [d,a] of [[[.1,.72,-1],0],[[-.1,.72,1],0],[[1,.72,.05],0],[[-1,.72,-.05],0]] as [XYZ,number][])seat(b,d,Y,()=>paddle(b,.12,.02,0,a))
   b.detail=separate
 }
