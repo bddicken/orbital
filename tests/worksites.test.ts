@@ -30,9 +30,15 @@ const worksites=load()
 test('worksite stencils sit just above their backing in close and orbital views',async()=>{
   const {parts}=await worksites
   const ink=parts.filter(m=>m.userData.layer==='lettering')
-  assert.equal(ink.length,1)
+  assert.ok(ink.length>0&&ink.length<=6)
   const surfaces=parts.filter(m=>m.userData.layer!=='lettering'&&m.userData.sourceElement===undefined)
-  assert.equal(surfaces.filter(m=>m.userData.layer==='trim').length,1)
+  const trim=surfaces.filter(m=>m.userData.layer==='trim')
+  assert.ok(trim.length>0&&trim.length<=8)
+  for(const m of [...ink,...trim]){
+    // The GLB stores signed normalized positions. Splitting by location
+    // keeps the rounding interval smaller than the stencil clearance.
+    assert.ok(m.matrixWorld.getMaxScaleOnAxis()/32767<.0003)
+  }
 
   // Bind the same reduced indices that a distant render selects, on
   // copies so that the other tests still use the collision geometry.
@@ -58,27 +64,30 @@ test('worksite stencils sit just above their backing in close and orbital views'
   const count=(list:Mesh[])=>list.reduce((n,m)=>n+m.geometry.index!.count,0)
   assert.ok(count(distant)<.5*count(surfaces),'expected the reduced orbital geometry')
 
-  const label=ink[0],{attributes,index}=label.geometry
-  const matrix=new Matrix3().getNormalMatrix(label.matrixWorld)
+  const matrix=new Matrix3()
   const corners=[new Vector3(),new Vector3(),new Vector3()]
   const normal=new Vector3(),point=new Vector3(),center=new Vector3(),direction=new Vector3()
   for(const meshes of [surfaces,distant]){
     const hull=new Hull()
     await hull.prepare(meshes)
-    for(let j=0;j<index!.count;j+=3){
-      normal.fromBufferAttribute(attributes.normal,index!.getX(j)).applyNormalMatrix(matrix)
-      direction.copy(normal).negate()
-      center.setScalar(0)
-      for(const [k,p] of corners.entries()){
-        center.add(p.fromBufferAttribute(attributes.position,index!.getX(j+k)).applyMatrix4(label.matrixWorld))
-      }
-      center.multiplyScalar(1/3)
-      for(const corner of [...corners,center]){
-        point.copy(corner).lerp(center,.04).addScaledVector(normal,.006)
-        const hit=hull.contact(point,direction,.01,0)
-        assert.ok(hit,'missing surface behind stencil '+j/3)
-        const gap=hit.point.distanceTo(point)-.006
-        assert.ok(gap>.00025&&gap<.0013,'stencil '+j/3+' clearance '+gap)
+    for(const label of ink){
+      const {attributes,index}=label.geometry
+      matrix.getNormalMatrix(label.matrixWorld)
+      for(let j=0;j<index!.count;j+=3){
+        normal.fromBufferAttribute(attributes.normal,index!.getX(j)).applyNormalMatrix(matrix)
+        direction.copy(normal).negate()
+        center.setScalar(0)
+        for(const [k,p] of corners.entries()){
+          center.add(p.fromBufferAttribute(attributes.position,index!.getX(j+k)).applyMatrix4(label.matrixWorld))
+        }
+        center.multiplyScalar(1/3)
+        for(const corner of [...corners,center]){
+          point.copy(corner).lerp(center,.04).addScaledVector(normal,.006)
+          const hit=hull.contact(point,direction,.01,0)
+          assert.ok(hit,'missing surface behind stencil '+j/3)
+          const gap=hit.point.distanceTo(point)-.006
+          assert.ok(gap>.00025&&gap<.0013,'stencil '+j/3+' clearance '+gap)
+        }
       }
     }
     hull.release()

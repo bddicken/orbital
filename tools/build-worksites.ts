@@ -11,17 +11,24 @@ import {saveTags} from './worksites/markings'
 import {Worksite} from './worksites/machine'
 import {carriage,trussMounts} from './worksites/carriage'
 import {insulation} from './worksites/insulation'
-import {Matrix4,Vector3} from 'three'
+import {Box3,Matrix4,Vector3} from 'three'
 import {grapple,grappleFixtures,type Mount} from './worksites/grapple'
 import {avionics} from './worksites/avionics'
 import {exitRail} from './worksites/exit-rail'
 import {covers} from './worksites/port-cover'
 import {receptacles} from './worksites/receptacles'
 import {umbilicals,forwardBank} from './worksites/umbilicals'
+import {antennas} from './worksites/antennas'
+import {stowage} from './worksites/stowage'
+import {zvezda} from './worksites/zvezda'
+import {nauka} from './worksites/nauka'
+import {zarya} from './worksites/zarya'
+import {bays} from './worksites/bays'
+import {porch} from './worksites/porch'
 import {zenith} from './worksites/zenith'
 
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
@@ -37,7 +44,7 @@ const decal=doc.createMaterial('EVA stencil').setBaseColorTexture(sheet).setDoub
 const surfaces=new Map<string,[number,number]>([
   ['metal',[.354,.76]],['machined',[.261,.84]],['paint',[.538,.25]],
   ['anodized',[.459,.59]],['soft',[.779,.025]],['rubber',[.605,.046]],
-  ['braid',[.593,.26]],['print',[.59,.08]],
+  ['braid',[.593,.26]],['print',[.59,.08]],['tape',[.779,.028]],
 ])
 
 const occluders:Primitive[]=[]
@@ -107,22 +114,42 @@ function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mou
     // Bake each shared mesh by itself. Neither of the two prototypes
     // at the local origin should occlude a neighbour in the station.
     const shift=placements?(placements[0].powered?40:36):0
-    const enlarged=Float32Array.from(pos.getArray()!,(x,i)=>(x+(i%3===0?shift:0))*10)
+    // Tape lies within a millimetre or two of the cloth and must not shade it.
+    const finish=prim.getAttribute('TEXCOORD_0')!.getArray()!,flat=surfaces.get('tape')![1]
+    const enlarged=Float32Array.from(pos.getArray()!,(x,i)=>(x+(i%3===0?shift+(Math.abs(finish[2*(i/3|0)+1]-flat)<.0005?900:0):0))*10)
     for(const v of [new Int32Array([pos.getCount(),idx.getCount()]),enlarged,normal.getArray()!,Uint32Array.from(idx.getArray()!)])
       writeSync(stream,v)
   }
 }
-// All fixed stencils share a material and coordinate frame. The small
-// fittings share another. Keep the element IDs and let exterior levels
-// split the fittings into spatial sections. Both can draw in one call
-// per material in orbit, including the hardware over baked shadows.
-const fixed=new Worksite('Station')
+// Combine nearby trim and ink, keeping the source IDs on each triangle.
+// Sixteen-bit positions across the entire station can round a stencil
+// through its backing. Limit each coordinate step to about 0.3 mm.
+const groups:{box:Box3;site:Worksite}[]=[]
+const point=new Vector3(),span=new Box3()
 for(const area of work){
   assemble(area,'solid')
-  fixed.fixtures.push(...area.fixtures)
+  const box=new Box3()
+  for(const b of area.fixtures){
+    for(const batch of [...b.trim.batches.values(),b.batches.get('print')]){
+      if(batch)box.union(span.setFromArray(batch.positions))
+    }
+  }
+  if(box.isEmpty())continue
+  let group=groups.find(g=>{
+    span.copy(g.box).union(box).getSize(point)
+    return Math.max(point.x,point.y,point.z)<=19.5
+  })
+  if(!group){
+    group={box:new Box3(),site:new Worksite('Station '+groups.length)}
+    groups.push(group)
+  }
+  group.box.union(box)
+  group.site.fixtures.push(...area.fixtures)
 }
-assemble(fixed,'trim')
-assemble(fixed,'lettering')
+for(const {site} of groups){
+  assemble(site,'trim')
+  assemble(site,'lettering')
+}
 for(const {site,placements} of grappleFixtures())assemble(site,'solid',placements)
 closeSync(stream)
 if(!process.argv.includes('--fast')){

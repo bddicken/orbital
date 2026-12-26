@@ -111,7 +111,6 @@ void clouds(vec3 ro,vec3 ray,vec3 sun,float along,float perp2,
   #else
     const int N=18;
   #endif
-  float jitter=(hash(gl_FragCoord.xy)-.5)*.16;
   float extent=sqrt(sq(R+16.916)-perp2);
   float start=-along-extent;
   // Subtract successive chord distances. dz / cos(view) overestimates
@@ -126,7 +125,7 @@ void clouds(vec3 ro,vec3 ray,vec3 sun,float along,float perp2,
       -along-extent*u;
     float ds=end-start;
     if(ds<=0.)break;
-    float distance=start+ds*(.5+jitter);
+    float distance=start+ds*.5;
     start=end;
     float h=(sq(along+distance)+(perp2-R*R))/(2.*R);
     vec2 xy=centre+line*(distance-midDist);

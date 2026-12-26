@@ -58,8 +58,7 @@ export class Room {
   inverse:Matrix4
   openings:Opening[]=[]
   constructor(readonly id:RoomId,readonly name:string,readonly role:string,readonly kind:RoomKind,
-    start:XYZ,end:XYZ,readonly radius:number,readonly code:string,readonly description:string,
-    readonly mark:string) {
+    start:XYZ,end:XYZ,readonly radius:number,readonly code:string,readonly mark:string) {
     this.start=new Vector3(...start)
     this.end=new Vector3(...end)
     this.length=this.start.distanceTo(this.end)
@@ -101,44 +100,25 @@ export class Room {
 // Clear interior extents, in metres. Outer endcones, cable runs and
 // structure account for the difference from the published pressure vessel sizes.
 const rooms=[
-  new Room('unity','Unity','Node 1','node',[-6.75,-4.85,0],[-2.2,-4.85,0],1.32,'N1',
-    'The first U.S. node links the laboratories, Quest and Tranquility to the Russian segment. Look for the crew galley and mission patches.','US'),
-  new Room('destiny','Destiny','U.S. Laboratory','lab',[-1.46,-4.85,0],[6.12,-4.85,0],1.23,'LAB',
-    'Look for the science glovebox on the starboard wall and the Earth observation window in the deck. Tap a laptop screen to change its display.','US'),
-  new Room('harmony','Harmony','Node 2','node',[6.96,-4.85,0],[12.84,-4.85,0],1.28,'N2',
-    'Four private crew quarters encircle the aisle near Destiny. Select a door to open it, then float inside. Kibo and Columbus connect farther forward.','US'),
-  new Room('kibo','Kibo','Japanese Experiment Module','lab',[10.96,-4.85,-2.54],[10.96,-4.85,-12.84],1.36,'JPM',
-    'Japan’s main pressurized laboratory includes a small experiment airlock, the robotic arm workstation and two observing windows.','JP'),
-  new Room('logistics','Kibo Logistics','Experiment Logistics Module','store',[10.96,-2.47,-9.95],[10.96,.86,-9.95],1.24,'JLP',
-    'Above Kibo, the logistics module holds supplies, spare components and scientific payloads.','JP'),
-  new Room('columbus','Columbus','European Laboratory','lab',[10.96,-4.85,2.55],[10.96,-4.85,8.73],1.22,'COL',
-    'Red and blue LEDs light the lettuce in the Veggie growth chamber. The lab also supports research in fluid physics, physiology and materials science.','EU'),
-  new Room('tranquility','Tranquility','Node 3','node',[-4.45,-4.85,-2.57],[-4.45,-4.85,-8.58],1.32,'N3',
-    'T2 is mounted on the forward wall and the ARED resistance machine above the Cupola hatch. Look for the water recovery racks in the deck and Bishop at the far end.','US'),
-  new Room('leonardo','Leonardo','Permanent Multipurpose Module','store',[-1.96,-4.85,-6.65],[3.62,-4.85,-6.65],1.16,'PMM',
-    'A former Shuttle logistics carrier, now lined with permanent stowage racks and strapped cargo transfer bags.','IT'),
-  new Room('beam','BEAM','Expandable module','store',[-6.98,-4.85,-6.65],[-9.98,-4.85,-6.65],1.17,'BEAM',
-    'BEAM is an expandable habitat technology demonstration now used for stowage. Its hatch is open for this simulation.','US'),
-  new Room('bishop','Bishop','Payload airlock','lock',[-4.45,-4.85,-8.949],[-4.45,-4.85,-10.307],.936,'NRAL',
-    'This bell-shaped commercial airlock is shown pressurized. Crews load experiments here. Canadarm2 can move the entire airlock outside after the hatch closes and the air is removed.','US'),
-  new Room('cupola','Cupola','Observation deck','dome',[-4.45,-6.93,-6.65],[-4.45,-8.19,-6.65],1.25,'CUP',
-    'Six trapezoidal windows surround a circular Earth-facing pane. The crew uses this view for photography and robotic operations.','EU'),
-  new Room('quest','Quest','Equipment lock','lock',[-4.45,-4.85,2.56],[-4.45,-4.85,5.36],1.19,'A/L',
-    'The larger half of the joint airlock is the workshop for U.S. spacesuits. Continue starboard to the crew lock.','US'),
-  new Room('crewlock','Quest crew lock','EVA hatch','lock',[-4.45,-4.85,5.73],[-4.45,-4.85,7.48],.85,'EVA',
-    'Spacewalkers leave through the Earth-facing hatch. Suit preparation and depressurization are condensed into the transition.','US'),
-  new Room('zarya','Zarya','Functional Cargo Block','russian',[-10.36,-4.14,0],[-22.19,-4.14,0],1.15,'FGB',
-    'The first element launched, Zarya originally supplied power and propulsion. Its long passage now carries equipment and cargo.','RU'),
-  new Room('rassvet','Rassvet','Mini Research Module 1','research',[-11.13,-5.78,0],[-11.13,-10.76,0],1.032,'MRM1',
-    'This small research and stowage module points toward Earth and provides a docking port for visiting spacecraft.','RU'),
-  new Room('zvezda','Zvezda','Service Module','russian',[-22.87,-4.14,0],[-35.83,-4.14,0],1.27,'SM',
-    'The service module houses flight controls, crew quarters, a dining table and life-support systems. Its forward transfer compartment leads to Poisk and Nauka.','RU'),
-  new Room('poisk','Poisk','Mini Research Module 2','research',[-23.69,-2.44,0],[-23.69,.89,0],1.122,'MRM2',
-    'Orlan suits are stowed by the two round hatches. Look through a side window or use the hatch to begin a spacewalk.','RU'),
-  new Room('nauka','Nauka','Multipurpose Laboratory','russian',[-23.69,-5.86,0],[-23.69,-17.88,0],1.21,'MLM',
-    'A glovebox, workshop and European Robotic Arm controls line this laboratory. Look aft through the side window just before Prichal.','RU'),
-  new Room('prichal','Prichal','Docking node','research',[-23.69,-18.55,0],[-23.69,-21.1,0],1.13,'UM',
-    'Attached to Nauka, this compact node provides multiple docking interfaces on the Russian segment.','RU'),
+  new Room('unity','Unity','Node 1','node',[-6.75,-4.85,0],[-2.2,-4.85,0],1.32,'N1','US'),
+  new Room('destiny','Destiny','U.S. Laboratory','lab',[-1.46,-4.85,0],[6.12,-4.85,0],1.23,'LAB','US'),
+  new Room('harmony','Harmony','Node 2','node',[6.96,-4.85,0],[12.84,-4.85,0],1.28,'N2','US'),
+  new Room('kibo','Kibo','Japanese Experiment Module','lab',[10.96,-4.85,-2.54],[10.96,-4.85,-12.84],1.36,'JPM','JP'),
+  new Room('logistics','Kibo Logistics','Experiment Logistics Module','store',[10.96,-2.47,-9.95],[10.96,.86,-9.95],1.24,'JLP','JP'),
+  new Room('columbus','Columbus','European Laboratory','lab',[10.96,-4.85,2.55],[10.96,-4.85,8.73],1.22,'COL','EU'),
+  new Room('tranquility','Tranquility','Node 3','node',[-4.45,-4.85,-2.57],[-4.45,-4.85,-8.58],1.32,'N3','US'),
+  new Room('leonardo','Leonardo','Permanent Multipurpose Module','store',[-1.96,-4.85,-6.65],[3.62,-4.85,-6.65],1.16,'PMM','IT'),
+  new Room('beam','BEAM','Expandable module','store',[-6.98,-4.85,-6.65],[-9.98,-4.85,-6.65],1.17,'BEAM','US'),
+  new Room('bishop','Bishop','Payload airlock','lock',[-4.45,-4.85,-8.949],[-4.45,-4.85,-10.307],.936,'NRAL','US'),
+  new Room('cupola','Cupola','Observation deck','dome',[-4.45,-6.93,-6.65],[-4.45,-8.19,-6.65],1.25,'CUP','EU'),
+  new Room('quest','Quest','Equipment lock','lock',[-4.45,-4.85,2.56],[-4.45,-4.85,5.36],1.19,'A/L','US'),
+  new Room('crewlock','Quest crew lock','EVA hatch','lock',[-4.45,-4.85,5.73],[-4.45,-4.85,7.48],.85,'EVA','US'),
+  new Room('zarya','Zarya','Functional Cargo Block','russian',[-10.36,-4.14,0],[-22.19,-4.14,0],1.15,'FGB','RU'),
+  new Room('rassvet','Rassvet','Mini Research Module 1','research',[-11.13,-5.78,0],[-11.13,-10.76,0],1.032,'MRM1','RU'),
+  new Room('zvezda','Zvezda','Service Module','russian',[-22.87,-4.14,0],[-35.83,-4.14,0],1.27,'SM','RU'),
+  new Room('poisk','Poisk','Mini Research Module 2','research',[-23.69,-2.44,0],[-23.69,.89,0],1.122,'MRM2','RU'),
+  new Room('nauka','Nauka','Multipurpose Laboratory','russian',[-23.69,-5.86,0],[-23.69,-17.88,0],1.21,'MLM','RU'),
+  new Room('prichal','Prichal','Docking node','research',[-23.69,-18.55,0],[-23.69,-21.1,0],1.13,'UM','RU'),
 ] as const
 export const modules=Object.fromEntries(rooms.map(r=>[r.id,r])) as Record<RoomId,Room>
 export const cabins:readonly Room[]=rooms

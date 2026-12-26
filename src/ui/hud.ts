@@ -12,7 +12,7 @@ import {describeRoom,type StationTab,type Explorer} from './destinations'
 import {powerDiagram,updatePower} from './power'
 import type {Equipment} from '../flight/inspection'
 import {Preferences} from './preferences'
-import {GraphicsPanel} from './graphics'
+import {GraphicsPanel,levelIcon} from './graphics'
 import {ObservationPanel,mapPoint} from './observation-panel'
 import {clock,coords,label,speed,Track} from './track'
 import {el,icon,keys,type Glyph} from './icons'
@@ -72,7 +72,7 @@ export class Hud {
   private wasLive?:boolean
   constructor(sim:Simulation){
     this.sim=sim
-    document.body.insertAdjacentHTML('beforeend',layout(this.sim.graphics.finest))
+    document.body.insertAdjacentHTML('beforeend',layout())
     this.prefs=new Preferences(sim)
     this.graphics()
     this.track=sim.track
@@ -233,7 +233,6 @@ export class Hud {
         if(sim.mode==='orbit'&&sim.overview.watchingSun)sim.overview.home(sim.frame)
         this.eventTime=0
         if(this.active==='time')this.close()
-        this.notify(sim.frame.source==='Estimate'?'Following current time with estimated position':'Following current time')
         break
       case 'shutters':
         if(sim.mode==='inside'&&!sim.pilot.tracking&&!sim.passage&&sim.pilot.room.id==='cupola')this.open('shutters')
@@ -255,7 +254,6 @@ export class Hud {
         const pass=sim.pilot.tracking?.pass
         if(pass){
           pass.clear=!pass.clear
-          this.notify(pass.clear?'Clouds hidden for this pass':'Clouds restored')
         }
         break
       }
@@ -275,14 +273,13 @@ export class Hud {
         if(room&&sim.mode==='orbit')void sim.go(room)
         break
       }
-      case 'reset':sim.reset();this.notify('View reset');break
+      case 'reset':sim.reset();break
       case 'hide':this.dismiss();break
       case 'level':if(sim.mode!=='orbit')sim.pilot.level();break
       case 'cabin-light':case 'lamp':
         if(sim.mode==='eva'){
           sim.pilot.lamp=!sim.pilot.lamp
           actionButton('lamp').setAttribute('aria-pressed',String(sim.pilot.lamp))
-          this.notify('Helmet lamp '+(sim.pilot.lamp?'on':'off'))
         }else if(sim.mode==='inside'){
           this.notify(sim.interior.lighting.next())
           this.prefs.save()
@@ -304,7 +301,7 @@ export class Hud {
     const {audio,mode}=this.sim
     try{
       await audio.toggle()
-      this.notify(!audio.enabled?'Audio off':mode==='orbit'?'Audio on for interior and spacewalk':'Audio on')
+      this.notify(!audio.enabled?'Audio off':mode==='orbit'?'Audio on inside and on spacewalks':'Audio on')
     }catch{this.notify('Audio unavailable in this browser')}
     if(this.active==='menu'){
       const b=actionButton('audio')
@@ -317,7 +314,7 @@ export class Hud {
     const custom=Object.keys(this.sim.graphics.overrides).length>0
     for(const b of document.querySelectorAll<HTMLElement>('[data-quality]'))
       b.setAttribute('aria-pressed',String(!custom&&b.dataset.quality===this.sim.quality))
-    actionButton('graphics').setAttribute('aria-pressed',String(custom))
+    actionButton('graphics').innerHTML=levelIcon(custom?undefined:this.sim.quality)
     this.tuning?.sync()
   }
   private dismiss(){
@@ -344,8 +341,6 @@ export class Hud {
     for(const button of document.querySelectorAll<HTMLButtonElement>('.modes button'))
       button.setAttribute('aria-pressed',String(keyName(button.dataset.action!)===sim.mode))
     const eva=sim.mode==='eva'
-    if(el('notice').textContent?.startsWith('Third person'))el('notice').classList.remove('visible')
-    if(sim.mode==='orbit')text('local-title','Explore')
     actionButton('station').setAttribute('aria-label',sim.mode==='orbit'?'Station':'Location')
     el('eva-tools').hidden=!eva
     el('cabin-tools').hidden=sim.mode!=='inside'
@@ -388,7 +383,9 @@ export class Hud {
       this.prefs.save()
       this.graphics()
     }):undefined
-    if(this.fromMenu)box.querySelector<HTMLElement>('[data-action="back"]')!.hidden=false
+    if(this.tuning)this.graphics()
+    const up=box.querySelector<HTMLElement>('[data-action="back"]')
+    if(up)up.hidden=!this.fromMenu
     if(panel==='station'&&tab==='earth')this.observer.open()
     if(panel==='time'){
       this.base=sim.time.read()
@@ -400,6 +397,7 @@ export class Hud {
     const button=(name?:string)=>name?box.querySelector<HTMLElement>('[data-action="'+name+'"]'):null
     const focus=button(back)??button(last)??button(panel==='menu'?'audio':'close')
     focus?.focus({preventScroll:true})
+    if(panel==='station')box.querySelector('.station-tabs [aria-pressed=true]')!.scrollIntoView({block:'nearest',inline:'nearest'})
     box.scrollTop=0
   }
   close(){
@@ -473,7 +471,6 @@ export class Hud {
       else sim.overview.home(sim.frame)
     }
     this.close()
-    this.notify('Simulation · '+clock(when)+' UTC')
   }
   private timePanel(){
     const {time,frame,orbit}=this.sim
@@ -484,7 +481,6 @@ export class Hud {
       input.value=String((t-this.base)*1000/orbit.period)
     }
     text('time-label',label(t))
-    text('base-time',clock(this.base)+' UTC')
     const back=el<HTMLButtonElement>('back-live')
     back.disabled=time.live
     if(back.dataset.live!==String(time.live)){
@@ -500,19 +496,16 @@ export class Hud {
       for(const b of document.querySelectorAll<HTMLButtonElement>('[data-event]')){
         b.disabled=!(this.rise&&this.set)&&b.dataset.event!==(frame.illumination>.5?'day':'night')
       }
-      const next=frame.illumination>.5?this.set:this.rise
-      text('next-event',next?'Next '+(frame.illumination>.5?'sunset':'sunrise')+' at '+clock(next)+' UTC.':'No terminator crossing on this orbit.')
     }
   }
   private trackPanel(place:string){
     const {frame,space}=this.sim
     text('track-place',place)
-    text('track-date',label(frame.when))
-    const facts=[['Subpoint',coords(frame)],['Altitude',frame.km.toFixed(1)+' km'],['Speed',speed(frame)+' km/h'],['Period',(frame.period/60_000).toFixed(2)+' min']]
-    el('facts').innerHTML=facts.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('')
+    const facts=[Math.round(frame.km)+' km up',speed(frame)+' km/h',coords(frame)]
+    el('facts').innerHTML=facts.map(s=>`<span>${s}</span>`).join('')
     const src=frame.source==='CelesTrak'?'CelesTrak · SGP4':frame.source==='NASA'?'NASA · JSC trajectory':'Estimated from older elements'
     const forecast=space.aurora.forecast
-    text('status',src+' · '+label(frame.epoch)+'\n'+space.clouds.source+' · '+label(space.cloudTime)+
+    text('status',label(frame.when)+' · '+(frame.period/60_000).toFixed(2)+' min orbit\n'+src+' · '+label(frame.epoch)+'\n'+space.clouds.source+' · '+label(space.cloudTime)+
       '\nAurora forecast · '+label(forecast.forecast))
   }
   private local(){
@@ -524,7 +517,6 @@ export class Hud {
     if(id!==this.lastStatus){
       this.lastStatus=id
       text('local-title',tracking?tracking.pass.target.name:sim.passage?'Quest':eva?hardwareName(sim.label):quarters?quarters+' quarters':hardwareName(p.room.name))
-      el('tether-meter').hidden=!eva||!!sim.passage||!!p.ride
     }
     // With assist on, letting go already stops you. Level is more useful
     // there, and Brake takes its place when drifting freely.
@@ -532,14 +524,15 @@ export class Hud {
     brake.hidden=p.assist
     actionButton('level').hidden=!p.assist
     const d=p.distance
-    const velocity=p.velocity.length().toFixed(1)+' m/s'
     const ride=p.ride
-    const riding=ride?.paused?'Arm paused':ride&&ride.speed<.001?'Arm holding':ride?Math.round(ride.speed*100)+' cm/s · Secured':''
+    // The line only matters once it starts to run out.
+    const roped=eva&&!sim.passage&&!ride
+    const tight=roped&&d>tetherMax-2.4
+    el('tether-meter').hidden=!roped||d<tetherMax*.6
     const pov=el('perspective')
     if(pov.getAttribute('aria-pressed')!==String(sim.avatar.active)){
       const active=sim.avatar.active
-      replaceIcon(pov,active?'PersonStanding':'Eye',active?'First person':'Third person',18)
-      pov.insertAdjacentHTML('beforeend',active?'<span>3rd person</span>':'<span>1st person</span>')
+      replaceIcon(pov,'PersonStanding',active?'First person':'Third person')
       pov.setAttribute('aria-pressed',String(active))
     }
     const cloud=el('view-clouds')
@@ -551,14 +544,15 @@ export class Hud {
       const hidden=tracking.pass.clear
       replaceIcon(cloud,hidden?'CloudOff':'Cloud',hidden?'Show clouds':'Hide clouds')
     }
-    const slant=tracking?Math.round(tracking.range)+' km · '+Math.round(tracking.angle)+'° off nadir':''
-    text('local-sub',tracking?slant:ride?riding:sim.passage?(sim.passage.outbound?'Going outside':'Returning to the station'):eva?'Tether '+d.toFixed(1)+' / '+tetherMax+' m':p.destination?'To '+p.destination.name:p.velocity.length()>.065||!p.assist?velocity+(p.assist?'':' · Free drift'):'')
+    text('local-sub',sim.passage?'':tracking?Math.round(tracking.range)+' km':ride?(ride.paused?'Paused':''):
+      tight?d.toFixed(1)+' / '+tetherMax+' m':p.destination?'To '+hardwareName(p.destination.name):
+      p.assist?'':p.velocity.length().toFixed(1)+' m/s')
     if(eva){
       if(ride)replaceIcon(actionButton('clip'),ride.paused?'Play':'Pause',ride.paused?'Resume (T)':'Pause (T)')
       else replaceIcon(actionButton('clip'),'Cable','Tether (T)')
       const meter=el('tether-meter')
       meter.style.setProperty('--fill',(100*d/tetherMax)+'%')
-      meter.classList.toggle('tight',d>tetherMax-2.4)
+      meter.classList.toggle('tight',tight)
     }
     this.action(tracking?'Crosshair':eva?'Helmet':'DoorOpen')
   }
@@ -580,9 +574,9 @@ export class Hud {
   private timer(){
     const {time,frame}=this.sim
     const live=time.live&&frame.source!=='Estimate'
-    if(this.wasLive!==live||this.lastRate!==time.rate||el('signal').dataset.source!==frame.source){
+    if(this.wasLive!==time.live||this.lastRate!==time.rate||el('signal').dataset.source!==frame.source){
       const b=el('signal')
-      this.wasLive=live
+      this.wasLive=time.live
       b.dataset.source=frame.source
       b.classList.toggle('simulated',!live)
       const status=time.live?live?'Live':'Est.':time.rate===0?'Paused':time.rate===1?'Sim':time.rate+'×'
@@ -590,6 +584,7 @@ export class Hud {
       b.title=live?'Live':time.live?'Estimated position':'Simulation'
       this.lastRate=time.rate
       replaceIcon(el('play'),time.rate===0?'Play':'Pause',time.rate===0?'Resume (K)':'Pause (K)',16)
+      el('play').hidden=time.live
     }
     text('utc',clock(frame.when))
     const elev=frame.solarElevation
@@ -640,20 +635,16 @@ export class Hud {
     this.timer()
     const focus=mode==='orbit'?this.sim.overview.site?.component:undefined
     const ship=this.sim.inspected??focus?.ship
-    const label=el('focus-label')
-    label.hidden=!(focus||ship)
+    el('leave-focus').hidden=!(focus||ship)
     el('step-inside').hidden=!focus?.room
-    if(!label.hidden){
-      const title=ship?ship.name:hardwareName(focus!.name)
-      if(label.firstElementChild!.textContent!==title)label.firstElementChild!.textContent=title
-    }
     if(mode!=='orbit')this.local()
-    else this.action('Helmet')
+    else{
+      text('local-title',ship?ship.name:focus?hardwareName(focus.name):'Explore')
+      this.action('Helmet')
+    }
     if(mode==='orbit'||this.active==='track'){
       const place=geography.place(frame.lat,frame.lon)
       text('place',place)
-      text('altitude',Math.round(frame.km).toString())
-      text('speed',speed(frame))
       if(this.active==='track')this.trackPanel(place)
       if(Math.abs(frame.when-this.mapTime)>(this.active==='track'?420:1700)||time.rate>30&&frame.when!==this.mapTime){
         this.mapTime=frame.when

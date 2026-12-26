@@ -154,7 +154,7 @@ export class ExteriorLevels {
   }
   async load(){
     try{
-      const response=await fetch('./models/exterior-levels.bin?rev=11')
+      const response=await fetch('./models/exterior-levels.bin?rev=12')
       if(!response.ok)return
       const [data]=await Promise.all([inflatedResponse(response),MeshoptDecoder.ready])
       this.read(data.buffer)

@@ -1,7 +1,6 @@
 import type {Simulation} from '../simulation'
 import {joints,radians,type Wing,type JointAngles} from '../station/angles'
 import {serviceModules,type ServiceWing} from '../station/service-arrays'
-import {parked} from '../station/thermal'
 import {clock} from './track'
 import {el,icon} from './icons'
 
@@ -51,8 +50,6 @@ const diagram=`<div id="systems-map" aria-label="Station viewed from above">
   ${side(true)}${side(false)}
   ${wing('4B',0,false)}${wing('2A',1,false)}${wing('3A',6,false)}${wing('1B',7,false)}
   <button id="module-inset" data-systems="modules" aria-label="Module arrays" title="Module arrays"></button>
-  <div class="diagram-key port"><i></i>Solar wings</div>
-  <div class="diagram-key starboard"><i></i>Radiators</div>
 </div>`
 
 function moduleWing(name:ServiceWing,side:'port'|'starboard'){
@@ -87,33 +84,20 @@ const moduleMap=`<div id="module-map" hidden aria-label="Module arrays">
 </div>`
 export function power(){
   return `<div class="panel-inner power">
-    <div class="equipment-top"><strong id="angle-mode"></strong><span id="system-time"></span></div>
     ${diagram}${moduleMap}
     <div class="inspect-caption">
       <button class="link" data-systems="modules" id="module-toggle" aria-controls="module-map">Module arrays ${icon('ChevronRight',15)}</button>
       <div><button class="link" data-joint="impact">P4 impact ${icon('ArrowUpRight',15)}</button>
       <button class="link" data-joint="panel7">Panel 7 ${icon('ArrowUpRight',15)}</button></div></div>
-    <section id="module-guide" class="system-control" hidden>
-      <div class="system-row"><h3>Tracking</h3></div>
-      <p class="caption">Select either wing to follow it. The angle measures rotation from the top of the station toward the rear.</p>
-      <p class="caption">Zvezda turns in 22.5° steps. Nauka tracks the Sun continuously in this model. Zarya’s wings have been folded since 2007 to leave room for the radiators.</p>
-      <p class="caption">These angles are simulated. The live feed covers the main truss.</p>
-    </section>
     <div id="truss-controls">
     <section class="system-control">
       <div class="system-row"><h3>Radiators</h3>
         <div class="chooser"><button data-action="park">Parked</button><button data-action="track-sun">Tracking</button></div></div>
-      <p class="caption" id="system-radiators"></p>
     </section>
     <section class="system-control">
-      <div class="system-row"><h3>Telemetry</h3>
+      <div class="system-row"><h3>Telemetry</h3><small id="system-telemetry" role="status"></small>
         <button class="link" data-action="downlink">${icon('Radio',17)}<span></span></button></div>
-      <p class="caption" id="system-telemetry" role="status"></p>
     </section>
-    </div>
-    <div class="panel-actions">
-      <button class="link" data-action="track">${icon('Globe2',16)}Ground track</button>
-      <button class="link" data-action="time">${icon('Clock3',16)}Time</button>
     </div>
   </div>`
 }
@@ -124,21 +108,19 @@ function text(element:HTMLElement,value:string){
 function control(action:string){
   return document.querySelector<HTMLButtonElement>('.power [data-action="'+action+'"]')!
 }
-const signed=(v:number)=>(v<0?'−':'+')+Math.abs(v).toFixed(0)+'°'
 export function powerDiagram(sim:Simulation,modules:boolean){
   el('systems-map').hidden=el('truss-controls').hidden=modules
-  el('module-map').hidden=el('module-guide').hidden=!modules
+  el('module-map').hidden=!modules
   const button=el('module-toggle')
   button.dataset.systems=modules?'truss':'modules'
   button.innerHTML=modules?icon('ChevronLeft',15)+'Main truss':'Module arrays '+icon('ChevronRight',15)
   updatePower(sim)
 }
 export function updatePower(sim:Simulation){
-  const {frame,time,downlink}=sim
+  const {time,downlink}=sim
   const {arrays,radiators}=sim.exterior
-  text(el('system-time'),clock(frame.when)+' UTC')
   if(!el('module-map').hidden){
-    text(el('angle-mode'),'Russian segment')
+    text(el('angle-mode'),'Simulated')
     arrays.service.wings.forEach((pair,name)=>{
       if(name!=='Zarya')text(el('bearing-'+name),((pair.rotation.z/radians+360)%360).toFixed(1)+'°')
     })
@@ -163,17 +145,11 @@ export function updatePower(sim:Simulation){
   parkedButton.disabled=trackingButton.disabled=!!measured
   parkedButton.setAttribute('aria-pressed',String(!measured&&!radiators.auto))
   trackingButton.setAttribute('aria-pressed',String(!measured&&radiators.auto))
-  const mode=measured?'The banks follow the latest measured positions. Disconnect to change the simulation.':
-    radiators.auto?'The panels turn edge-on to the Sun in daylight and face Earth in eclipse.':
-    'The banks hold example angles from NASA’s thermal model ('+signed(parked.P1)+' port, '+signed(parked.S1)+' starboard).'
-  text(el('system-radiators'),mode+(!time.rate&&radiators.moving?' Resume time to see them turn.':''))
   const button=control('downlink')
   text(button.querySelector('span')!,downlink.active?'Disconnect':downlink.state==='unavailable'?'Retry':'Connect')
-  const msg=measured?'ISS Live · Readings from '+clock(downlink.epoch)+' UTC. The model follows all twelve joints.':
-    downlink.active&&!time.live?'Only the live clock uses telemetry. Return to current time to follow the feed.':
-    downlink.state==='connecting'?'Listening for twelve fresh readings from ISS Live. The simulation continues while you wait.':
-    downlink.state==='receiving'?'The last readings have expired. Using simulated angles while waiting for a new set.':
-    downlink.state==='unavailable'?'No fresh readings from ISS Live. Joint angles are simulated. Orbital tracking is independent.':
-    'Use the public ISS Live feed from Lightstreamer when available. Only the live clock uses these readings.'
+  const msg=measured?clock(downlink.epoch)+' UTC':
+    downlink.active&&!time.live?'Live time only':
+    downlink.state==='connecting'||downlink.state==='receiving'?'Waiting for readings':
+    downlink.state==='unavailable'?'No readings':''
   text(el('system-telemetry'),msg)
 }
