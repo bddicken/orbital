@@ -209,7 +209,7 @@ export function labSide(b:Build,r:Random,w:number,h:number,s:number,i:number){
       b.fitting('Nauka workshop lockers',[0,0,0],inner,h,()=>{
         panel(b,0,.93,inner,.2);panel(b,0,-.485,inner,.24);grille(b,-.16,-.485,.092,.34,.13)
         door(b,-inner*.25,-.822,inner*.5,.42,'131');door(b,inner*.25,-.822,inner*.5,.42,'132',{side:-1})
-        strip(b,.19,-.565,.092,.26,.03,'РАСХОДНЫЕ МАТЕРИАЛЫ');tag(b,.38,.93,.092,'313')
+        strip(b,.115,-.56,.092,.19,.022,'РАСХОДНЫЕ МАТЕРИАЛЫ');tag(b,.38,.93,.092,'313')
       })
     }
     else if(i===1)bags(b,r,inner,h,s,i)
@@ -406,7 +406,7 @@ function lightingPost(b:Build,w:number){
       box(b,[x,-.05,.049],[.044,.04,.008],0x2b3032,'rubber',.003);box(b,[x,-.05,.055],[.035,.031,.008],i===1?0x9dbb70:0xd6d5c9,'polymer',.003);legend(b,[x,-.082,.0456],.05,.012,t,'foil')
     }
     for(let i=0;i<2;i++)connector(b,u/2-.095+i*.05,-.055,.045,.0135,true,'Ш'+(i+1))
-    legend(b,[0,-.135,.0456],u*.62,.018,'ВВГК ВЫКЛЮЧАТЬ ТОЛЬКО ПО КОМАНДЕ ЦУП','yellow')
+    legend(b,[-.03,-.136,.0456],.24,.022,'БЕЗ КОМАНДЫ ЦУП НЕ ОТКЛЮЧАТЬ','yellow')
     for(let i=0;i<2;i++){
       const x=u/2-.095+i*.05
       b.cable([[x,-.055,.08],[x,-.075,.103],[x+.008,-.15,.095],[x+.01,-.185,.05],[x+.012,-.2,.012],[x+.012,-.205,-.01]],.0052,i?0xd9d5c6:0x24282a,'rubber',22,7)
