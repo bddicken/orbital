@@ -31,6 +31,12 @@ const swaps=new Map([
   ['194/JEM_EF.Payload',[1,[0]]],
   ['194/JEM_EF_Payload03',[12,[2,3,8,10,11]]],
   ['208/STP-H9',[44,[43]]],
+  // Covered equipment beside the spacewalk routes.
+  ['281/Truss',[2,[1]]],
+  ['281/MLI.Generic',[4,range(0,3)]],
+  ['300/MLI.Generic',[4,range(0,3)]],
+  ['505/ELC3_Payloads',[16,[3,8,11]]],
+  ['520/ELC3_Payloads',[16,[3,8,11]]],
   // End-ring connector bases, blanking caps and plugs on the three
   // nodes. Remove the flat ID quads floating above the Harmony sockets.
   // Quest's curved exit rail, five standoffs, diagonal strap and two Unity plates.
