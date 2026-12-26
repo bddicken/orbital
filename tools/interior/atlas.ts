@@ -32,22 +32,34 @@ export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):R
   return rect
 }
 const mapping:Rect[]=[]
+type Slot=[x:number,y:number,w:number,h:number]
+// Every maximal empty rectangle left on the sheet. A tile goes as low as
+// it can, so small tags fill the ends of rows and the gaps beside tall
+// cards. Plain shelves wasted one row in eight and had filled the sheet.
 function pack(primitives:Primitive[]){
-  const rows:{x:number,y:number,h:number}[]=[]
-  let usedHeight=0
+  let free:Slot[]=[[0,0,size,size]],usedHeight=0
+  const inside=(a:Slot,b:Slot)=>a[0]>=b[0]&&a[1]>=b[1]&&a[0]+a[2]<=b[0]+b[2]&&a[1]+a[3]<=b[1]+b[3]
   for(const {id,index,w,h,source:c} of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
-    let row=rows.filter(s=>s.h>=h&&s.x+w+4<=size).sort((a,b)=>a.h-b.h)[0]
-    if(!row){
-      row={x:0,y:usedHeight,h}
-      rows.push(row)
-      usedHeight+=h+4
+    const W=w+4,H=h+4
+    let best:Slot|undefined
+    for(const f of free)if(f[2]>=W&&f[3]>=H&&(!best||f[1]<best[1]||f[1]===best[1]&&f[0]<best[0]))best=f
+    if(!best)throw Error('Atlas out of space at '+id)
+    const [x,y]=best
+    usedHeight=Math.max(usedHeight,y+H)
+    const kept:Slot[]=[],cut:Slot[]=[]
+    for(const f of free){
+      const [u,v,a,d]=f
+      if(x>=u+a||x+W<=u||y>=v+d||y+H<=v){kept.push(f);continue}
+      if(x>u)cut.push([u,v,x-u,d])
+      if(x+W<u+a)cut.push([x+W,v,u+a-x-W,d])
+      if(y>v)cut.push([u,v,a,y-v])
+      if(y+H<v+d)cut.push([u,y+H,a,v+d-y-H])
     }
-    const {x,y}=row
-    if(usedHeight>size)throw Error('Atlas out of space at '+id)
-    g.drawImage(c,x,y,w+4,h+4)
+    free=[...kept,...cut.filter((s,i)=>s[2]>20&&s[3]>20&&!kept.some(k=>inside(s,k))&&
+      !cut.some((k,j)=>i!==j&&inside(s,k)&&(j<i||!inside(k,s))))]
+    g.drawImage(c,x,y,W,H)
     g.drawImage(c,x+2,y+2)
     mapping[index]=[(x+2.5)/size,(y+2.5)/size,(w-1)/size,(h-1)/size]
-    row.x+=w+4
   }
   mapLabels(primitives)
   console.log('Atlas',tiles.size,'entries,',usedHeight,'rows')
