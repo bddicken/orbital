@@ -1,5 +1,5 @@
 import {BufferGeometry,Float32BufferAttribute,Matrix4,Shape,Vector2} from 'three'
-import {Build,TAU,subdivide,type Finish,type Paint,type XYZ} from '../mesh'
+import {Build,TAU,subdivide,type Rect,type Finish,type Paint,type XYZ} from '../mesh'
 import type {SKRSContext2D} from '@napi-rs/canvas'
 import {tile} from '../atlas'
 import {cover,metal as m} from './mechanical'
@@ -294,11 +294,15 @@ export function stencil(lines:string[],w:number,h:number,bg='#eceae0',ink='#2328
   })
 }
 
-// Printed paper follows the curve of a can or a jar.
-export function wrapLabel(b:Build,p:XYZ,r:number,h:number,from:number,to:number,graphic:[number,number,number,number],n=14){
-  b.at(p,()=>sheet(b,n,1,(u,v)=>{
-    const a=from+(to-from)*u
-    return [r*Math.cos(a),r*Math.sin(a),h*(v-.5)]
+// Use the same angular cuts as the turned wall beneath the paper. An
+// independent polygon can cut into a can at its corners, even with a
+// larger radius. A tapered wall has a radius at each end of the label.
+export function wrapLabel(b:Build,p:XYZ,r:number|[number,number],h:number,from:number,to:number,graphic:Rect,sides:number){
+  const step=TAU/sides,start=Math.round(from/step),count=Math.round(to/step)-start
+  b.at(p,()=>sheet(b,count,1,(u,v)=>{
+    const a=(start+Math.round(count*u))*step
+    const radius=(typeof r==='number'?r:r[0]+(r[1]-r[0])*v)+.0006
+    return [radius*Math.cos(a),radius*Math.sin(a),h*(v-.5)]
   },0xffffff,'print',graphic))
 }
 
@@ -321,7 +325,7 @@ export function can(b:Build,p:XYZ,r:number,h:number,label:number,open?:Paint){
   b.at(p,()=>{
     const gold=0xcdb67c
     turned(b,[0,0,0],[[r*.96,0],[r,.002],[r*1.02,.004],[r,.006],[r,h-.005],[r*1.03,h-.003],[r*1.02,h],[r*.96,h],[r*.94,h-.004],[r*.94,open===undefined?h-.004:h*.35],[0,open===undefined?h-.004:h*.35],[0,0]],gold,'metal',22)
-    for(const s of [0,1])wrapLabel(b,[0,0,h*.49],r+.0006,h-.016,label+s*Math.PI,label+(s+1)*Math.PI,canLabel(label),9)
+    for(const s of [0,1])wrapLabel(b,[0,0,h*.49],r,h-.016,label+s*Math.PI,label+(s+1)*Math.PI,canLabel(label),22)
     if(open!==undefined){
       sheet(b,14,4,(u,v)=>{
         const a=TAU*u,q=1-v
@@ -372,16 +376,29 @@ export function squeezeTube(b:Build,p:XYZ,angle:XYZ,name:string,body:Paint,L=.13
   },angle)
 }
 
+// A ribbed band rolled into the cap. The two bevels tuck into the
+// smooth barrel so the same cap is intact without the fine fittings.
+export function capGrip(b:Build,z:number,r:number,h:number,color:Paint){
+  b.detail(()=>{
+    const n=36
+    b.loft([0,.09,.91,1].map(t=>Array.from({length:n},(_,i):XYZ=>{
+      const a=TAU*i/n,rad=r+(t===0||t===1?-.0006:i%2?.0002:.00085)
+      return [rad*Math.cos(a),rad*Math.sin(a),z+t*h]
+    })),color,'polymer')
+  })
+}
+
 // Screw-top dropper bottle for spice solutions.
 export function dropper(b:Build,p:XYZ,angle:XYZ,liquid:Paint,name:string,k=1){
   b.at(p,()=>b.local(new Matrix4().makeScale(k,k,k),()=>{
     turned(b,[0,0,0],[[.013,0],[.0155,.002],[.016,.006],[.016,.046],[.0145,.052],[.0095,.057],[.0095,.06],[0,.06],[0,0]],liquid,'polymer',18)
     turned(b,[0,0,.057],[[.0102,0],[.0102,.012],[.0085,.014],[.0055,.016],[.0032,.03],[.0022,.032],[0,.032],[0,0]],m.ceramic,'polymer',14)
-    wrapLabel(b,[0,0,.027],.0163,.028,.3,3.6,tile('Bottle '+name,130,70,g=>{
+    capGrip(b,.058,.0102,.01,m.ceramic)
+    wrapLabel(b,[0,0,.027],.016,.028,.3,3.6,tile('Bottle '+name,130,70,g=>{
       g.fillStyle='#f3f1e8';g.fillRect(0,0,130,70)
       g.fillStyle='#24272a';g.textAlign='center';g.font='bold 25px Helvetica';g.fillText(name,65,34,122)
       g.font='14px Helvetica';g.fillText('раствор 20 мл',65,55,118)
-    }),10)
+    }),18)
   }),angle)
 }
 

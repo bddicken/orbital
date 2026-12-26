@@ -225,7 +225,7 @@ export function elektron(b:Build,w:number,h:number){
     bezel(b,[x,-.29,z+.05],.6,1.4,.03,.024,.05,0x7f866a,'anodized',4)
     b.detail(()=>{for(let i=-6;i<=6;i++)for(const s of sides)screw(b,x+s*.288,-.29+i*.1,z+.05,.004)})
     vessel(b,[x,-.4,cz],.128,.72,[-.12,.12])
-    upright(b,[x,-.4,cz],()=>wrapLabel(b,[0,0,0],.1292,.062,-2.05,-1.09,stencil(['*ЭЛЕКТРОН-ВМ','БЛОК ЖИДКОСТНЫЙ','БЖ-9      2017'],.12,.062,'#b9b9ae'),8))
+    upright(b,[x,-.4,cz],()=>wrapLabel(b,[0,0,0],.128,.062,-2.05,-1.09,stencil(['*ЭЛЕКТРОН-ВМ','БЛОК ЖИДКОСТНЫЙ','БЖ-9      2017'],.12,.062,'#b9b9ae'),40))
     // Valve plate and its connectors
     b.at([x,.155,cz-.01],()=>{
       b.box([0,0,0],[.44,.2,.055],0xc2c0ae,'paint',.006)
@@ -268,9 +268,9 @@ export function elektron(b:Build,w:number,h:number){
     for(const s of sides)b.at([u+s*.215,-.06,z+.05],()=>{b.rod([0,-.14,.04],[0,.14,.04],.008,m.aluminum,'metal',12);for(const t of sides)b.rod([0,t*.14,-.05],[0,t*.14,.044],.008,m.aluminum,'metal',12)})
     // Nitrogen bottle strapped below, hoses joining the bay.
     b.at([u+.02,-.62,z+.082],()=>{
-      b.at([0,0,0],()=>turned(b,[0,0,0],[[.03,-.17],[.055,-.16],[.066,-.13],[.066,.12],[.055,.15],[.025,.165],[.018,.18],[0,.18],[0,-.17]],0x32363a,'paint',30),[0,Math.PI/2,0])
-      b.at([0,0,0],()=>annulus(b,[0,0,.012],.0668,.06,.024,0xc7b14a,'paint',30),[0,Math.PI/2,0])
-      sheet(b,1,6,(u,v)=>{const a=(v-.5)*.62;return [-.062+.08*u,.0668*Math.sin(a),.0668*Math.cos(a)]},0xffffff,'print',stencil(['*АЗОТ'],.08,.04,'#c9ccc8'))
+      b.at([0,0,0],()=>turned(b,[0,0,0],[[.03,-.17],[.055,-.16],[.066,-.13],[.066,.12],[.055,.15],[.025,.165],[.018,.18],[0,.18],[0,-.17]],0x32363a,'paint',40),[0,Math.PI/2,0])
+      b.at([0,0,0],()=>annulus(b,[0,0,.057],.0668,.06,.024,0xc7b14a,'paint',40),[0,Math.PI/2,0])
+      sheet(b,1,4,(u,v)=>{const a=(v-.5)*TAU/10;return [-.062+.08*u,.0666*Math.sin(a),.0666*Math.cos(a)]},0xffffff,'print',stencil(['*АЗОТ'],.08,.04,'#c9ccc8'))
       b.rod([.18,0,0],[.215,0,0],.012,0xb39a58,'metal',12)
       knurl(b,[.198,0,.02],.016,.016,18,0x7b2f26)
       for(const x of [-.105,.085]){
@@ -314,7 +314,7 @@ export function vozdukh(b:Build,w:number,h:number){
         turned(b,[0,0,0],[[r*.4,-L/2-.03],[r*.85,-L/2-.024],[r*.99,-L/2],[r,-L/2+.012],[r,L/2-.012],[r*.99,L/2],[r*.85,L/2+.024],[r*.4,L/2+.03],[0,L/2+.03],[0,-L/2-.03]],i===2?steel:0xd3d0c3,i===2?'metal':'soft',36)
         for(const t of [-.36,-.12,.12,.36]){turned(b,[0,0,t*L],[[r,-.009],[r+.004,-.007],[r+.004,.007],[r,.009]],i===2?0x7f807a:0xb0ada0,i===2?'metal':'soft',28);b.box([.012,-r-.006,t*L],[.034,.012,.02],m.nickel,'metal')}
       })
-      upright(b,[x,y,.175],()=>wrapLabel(b,[0,0,0],r+.0012,.044,-Math.PI/2-.52,-Math.PI/2+.52,stencil([['*АДСОРБЕР 1','СО2  вакуум'],['*АДСОРБЕР 2','СО2  вакуум'],['*ОСУШИТЕЛЬ','влага']][i],.09,.044),7))
+      upright(b,[x,y,.175],()=>wrapLabel(b,[0,0,0],r,.044,-Math.PI/2-.52,-Math.PI/2+.52,stencil([['*АДСОРБЕР 1','СО2  вакуум'],['*АДСОРБЕР 2','СО2  вакуум'],['*ОСУШИТЕЛЬ','влага']][i],.09,.044),36))
       // Motor valves above and below each bed.
       for(const s of sides){
         const vy=y+s*(L/2+.075)
@@ -325,7 +325,8 @@ export function vozdukh(b:Build,w:number,h:number){
         b.detail(()=>{
           b.box([x,vy,.2415],[.031,.006,.004],i===0&&s>0?0xd8b33c:m.ceramic,'polymer')
           for(const q of sides)for(const t of sides)screw(b,x+q*.037,vy+t*.027,.21,.0038)
-          inscription(b,[x-.0,vy-s*.047,.2105],.03,.011,['КВ'+(i*2+(s>0?1:2))],0x6d7563)
+          b.box([x,vy+s*.036,.204],[.04,.015,.013],0x6d7563,'paint',.002)
+          inscription(b,[x,vy+s*.036,.2111],.03,.011,['КВ'+(i*2+(s>0?1:2))],0x6d7563)
         })
       }
     }
@@ -349,7 +350,11 @@ export function vozdukh(b:Build,w:number,h:number){
         b.rod([x,.186,.084],[x,.197,.084],.0115,m.nickel,'metal',12)
         b.rod([x,.343,.084],[x,.354,.084],.0115,m.nickel,'metal',12)
         const f=[.262,.308,.232][i];b.rod([x,f,.084],[x,f+.012,.084],.0066,i===2?0xc0402c:0x2e72a6,'polymer',12)
-        b.detail(()=>{for(let j=0;j<9;j++)b.box([x+.018,.205+j*.016,.0755],[j%4===0?.012:.007,.0013,.001],m.ceramic,'paint');inscription(b,[x,.168,.0755],.045,.01,[['ВХОД','СО2','ВАКУУМ'][i]],0xa9adad)})
+        b.detail(()=>{
+          for(let j=0;j<9;j++)b.box([x+.018,.205+j*.016,.0755],[j%4===0?.012:.007,.0013,.001],m.ceramic,'paint')
+          b.box([x,.168,.072],[.049,.014,.006],0xa9adad,'metal')
+          inscription(b,[x,.168,.0755],.045,.01,[['ВХОД','СО2','ВАКУУМ'][i]],0xa9adad)
+        })
       }
       gauge(b,[-.05,.1,.07],.036,.15,100)
       gauge(b,[.05,.1,.07],.036,.55,100)
@@ -414,7 +419,7 @@ export function regeneration(b:Build,w:number,h:number){
       turned(b,[0,0,0],[[r*.6,-L/2-.02],[r*.95,-L/2-.012],[r*1.06,-L/2],[r*1.06,-L/2+.028],[r,-L/2+.032],[r,-.1],[r*1.03,-.094],[r*1.03,-.066],[r,-.06],[r,.09],[r*1.03,.096],[r*1.03,.124],[r,.13],[r,L/2-.032],[r*1.06,L/2-.028],[r*1.06,L/2],[r*.95,L/2+.012],[r*.6,L/2+.02],[0,L/2+.02],[0,-L/2-.02]],0xa7a8a3,'metal',42)
       b.detail(()=>{for(const s of sides)for(let i=0;i<20;i++){const a=TAU*i/20;b.rod([r*1.02*Math.cos(a),r*1.02*Math.sin(a),s*(L/2+.001)-.006],[r*1.02*Math.cos(a),r*1.02*Math.sin(a),s*(L/2+.001)+.008],.0042,m.silver,'metal',6)}})
     })
-    upright(b,[-.36,.05,.2],()=>wrapLabel(b,[0,0,.015],.1128,.085,-Math.PI/2-.55,-Math.PI/2+.55,stencil(['*БКО','КОЛОНКА ОЧИСТКИ','№ 0417'],.12,.085,'#c3c4be'),8))
+    upright(b,[-.36,.05,.2],()=>wrapLabel(b,[0,0,.015],.112,.085,-Math.PI/2-.55,-Math.PI/2+.55,stencil(['*БКО','КОЛОНКА ОЧИСТКИ','№ 0417'],.12,.085,'#c3c4be'),42))
     for(const y of [.25,-.15])b.box([-.36,y,.12],[.27,.036,.09],sm.olive,'anodized',.004)
     for(const [i,x] of [-.135,.035].entries()){
       upright(b,[x,.09,.165],()=>{
@@ -423,7 +428,7 @@ export function regeneration(b:Build,w:number,h:number){
         knurl(b,[0,0,L/2-.024],r*1.1,.02,24,0x3b4044)
         annulus(b,[0,0,-.03],r+.004,r-.002,.02,m.nickel,'metal',34)
       })
-      upright(b,[x,.09,.165],()=>wrapLabel(b,[0,0,.035],.0687,.052,-Math.PI/2-.52,-Math.PI/2+.52,stencil([['*ФГС-2','фильтр газо-','жидкостный'],['*БКВ','конденсат','15.11']][i],.07,.052),7))
+      upright(b,[x,.09,.165],()=>wrapLabel(b,[0,0,.035],.068,.052,-Math.PI/2-.52,-Math.PI/2+.52,stencil([['*ФГС-2','фильтр газо-','жидкостный'],['*БКВ','конденсат','15.11']][i],.07,.052),34))
       port(b,[x,.29,.12],.0125,'supply',i?1:-1)
     }
     // Pump unit with sight glass and pressure dial.
@@ -512,13 +517,14 @@ export function bucket(b:Build,p:XYZ,n:number,body:Paint=0xb9bdb8){
     b.cable([[-r*.7,0,L/2+.004],[-r*.68,0,L/2+.034],[-r*.4,0,L/2+.05],[r*.4,0,L/2+.05],[r*.68,0,L/2+.034],[r*.7,0,L/2+.004]],.0065,m.nickel,'metal',20,9)
     b.at([.03,-.055,L/2],()=>port(b,[0,0,.004],.014,'supply'))
   })
-  upright(b,p,()=>wrapLabel(b,[0,0,-.011],.1428,.075,-Math.PI/2-.52,-Math.PI/2+.52,paper('Zvezda bucket '+n,280,150,g=>{
+  const wall=(z:number)=>.142*(.985+.005*(z+.072)/.122)
+  upright(b,p,()=>wrapLabel(b,[0,0,-.011],[wall(-.0485),wall(.0265)],.075,-Math.PI/2-.52,-Math.PI/2+.52,paper('Zvezda bucket '+n,280,150,g=>{
     g.fillStyle='#eceae0';g.fillRect(0,0,280,150);g.fillStyle='#1f5f9b';g.fillRect(0,0,280,34)
     g.fillStyle='#f3f1e8';g.font='bold 24px Helvetica';g.textAlign='center';g.fillText('ЕДВ   №  '+(1180+n*4),140,26)
     g.fillStyle='#22282c';g.font='bold 29px Helvetica';g.fillText(['ПИТЬЕВАЯ ВОДА','ТЕХНИЧЕСКАЯ ВОДА'][n%2],140,72,262)
     g.font='19px Helvetica';g.fillText('объём 22 л    годен 06.27',140,100,262)
     for(let i=0,q=44;q<236;i++){const s=1+(n*3+i*7)%4;g.fillRect(q,112,s,28);q+=s+2+(i*5)%3}
-  }),9))
+  }),40))
 }
 
 // Pocketed roll for the medical kit, hung over the folded cabin door.

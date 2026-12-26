@@ -10,7 +10,7 @@ import {port,selector} from './ports'
 import {line,patch} from './lines'
 import {indicator} from '../indicators'
 import {scissors} from './tool-board'
-import {bead,bezel,caption,dropper,extrusion,flush,fuses,niche,page,paper,plate,pull,screw,slab,sm,spoon,squeezeTube,strap,switchboard,tapes,wrapLabel} from './zvezda-parts'
+import {bead,bezel,capGrip,caption,dropper,extrusion,flush,fuses,niche,page,paper,plate,pull,screw,slab,sm,spoon,squeezeTube,strap,switchboard,tapes,wrapLabel} from './zvezda-parts'
 
 const sides=[-1,1]
 
@@ -161,12 +161,34 @@ function timerBoard(b:Build,p:XYZ){
 
 function honey(b:Build,p:XYZ,angle:XYZ){
   b.at(p,()=>{
-    turned(b,[0,0,0],[[.022,0],[.026,.003],[.0275,.02],[.022,.045],[.024,.056],[.0265,.075],[.022,.094],[.014,.1],[.014,.103],[0,.103],[0,0]],0xb0691b,'polymer',24)
+    turned(b,[0,0,0],[[.022,0],[.0258,.003],[.026,.009],[.0275,.028],[.022,.045],[.024,.056],[.0265,.075],[.022,.094],[.014,.1],[.014,.103],[0,.103],[0,0]],0xb0691b,'polymer',24)
     turned(b,[0,0,.1],[[.0165,0],[.0165,.014],[.013,.018],[.006,.021],[.004,.032],[0,.032],[0,0]],0xe0b43a,'polymer',18)
-    wrapLabel(b,[0,0,.013],.0278,.018,.4,2.7,tile('Zvezda honey',128,46,g=>{
+    capGrip(b,.102,.0165,.011,0xe0b43a)
+    wrapLabel(b,[0,0,.0185],[.026,.0275],.019,.4,2.7,tile('Zvezda honey',128,46,g=>{
       g.fillStyle='#f4eccb';g.fillRect(0,0,128,46);g.fillStyle='#8a4313';g.font='bold 31px Georgia';g.textAlign='center';g.fillText('МЁД',64,34)
-    }),10)
+    }),24)
   },angle)
+}
+
+// Socketed tray on the sill. The two uprights take the load from a
+// single band across the honey bottle and the shoulders of the droppers.
+function condiments(b:Build){
+  b.box([-.38,-.005,.011],[.265,.011,.074],0x85857b,'metal',.003)
+  const seat=(x:number,z:number,r:number)=>{
+    b.at([x,0,z],()=>annulus(b,[0,0,.005],r+.003,r,.0055,m.iron,'rubber',18),[-Math.PI/2,0,0])
+  }
+  seat(-.456,.0117,.0268)
+  honey(b,[-.456,0,.0117],[-Math.PI/2,0,3.04])
+  for(const [i,x] of [-.393,-.345,-.297].entries()){
+    seat(x,.0184,.0178)
+    dropper(b,[x,0,.0184],[-Math.PI/2,0,[2.88,2.57,2.99][i]],
+      [0x74863a,0x3d2d29,0xd9d5c4][i],['УКРОП','ПЕРЕЦ','СОЛЬ'][i],1.1)
+  }
+  for(const x of [-.504,-.256]){
+    b.box([x,.031,.032],[.014,.064,.009],0x8b8c86,'metal',.002)
+    b.detail(()=>{for(const y of [.009,.053])screw(b,x,y,y>.03?.0405:.0365,.0034)})
+  }
+  strap(b,[-.504,.053,.0372],[-.256,.053,.0372],.011,0x242628,0,0)
 }
 
 // Straws and adapters in a zip bag.
@@ -247,14 +269,9 @@ export function galley(b:Build,w:number,h:number){
     // Sill
     const sy=-.4
     b.at([0,sy+.005,0],()=>{
-      const up=(p:XYZ):XYZ=>p
-      b.at([-.452,0,-.02],()=>honey(b,up([0,0,0]),[-Math.PI/2,0,.6]))
-      dropper(b,[-.392,.001,.012],[-Math.PI/2,0,-.4],0x74863a,'УКРОП',1.1)
-      dropper(b,[-.345,.001,-.02],[-Math.PI/2,0,.2],0x3d2d29,'ПЕРЕЦ',1.1)
-      dropper(b,[-.303,.001,.022],[-Math.PI/2,0,.9],0xd9d5c4,'СОЛЬ',1.1)
+      condiments(b)
       b.at([.075,.055,.035],()=>wallet(b,[0,0,0]),[-.32,0,.03])
     })
-    strap(b,[-.505,sy+.045,.05],[-.255,sy+.05,.05],.016,0x242628,.004,0)
     strawBag(b,[.134,.13,-.03],[0,-.3,.09])
     // Power box for the heater on the sill, with its white lead.
     b.at([-.2,sy+.052,.012],()=>{

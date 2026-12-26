@@ -228,15 +228,21 @@ function sack(b:Build,p:XYZ,w:number,h:number,d:number,seed:number,note:string){
     const neck=[[.004,.011],[.012,.01],[.026,.022],[.034,.03]].map(([y,r],j)=>Array.from({length:n},(_,i):XYZ=>{
       const a=TAU*i/n,k=r*(1+(j>1?.22:.05)*Math.sin(a*7+seed));return [k*Math.cos(a),h/2+y,-k*.8*Math.sin(a)]
     }))
-    b.loft([rows[0].map(():XYZ=>[0,-h/2,0]),...rows,...neck,rows[0].map(():XYZ=>[0,h/2+.024,0])],0xd9d7cc,'soft')
-    b.at([0,h/2+.008,0],()=>b.hoop([0,0,0],.0112,.0032,0x7b6a4a,'soft',16),[Math.PI/2,0,0])
-    const lw=w*.42,lh=Math.min(.092,h*.3)
-    sheet(b,10,4,(u,v)=>{
-      const x=(u-.5)*lw,y=.01+(v-.5)*lh,q=full(y/h+.5)
-      return [x,y,d/2*q*(1-Math.min(1,Math.abs(2*x/(w*q)))**2.7)**(1/2.7)*1.045+.0025]
-    },0xffffff,'print',paper('Sack '+note,220,96,g=>{
+    const fabric=[rows[0].map(():XYZ=>[0,-h/2,0]),...rows,...neck,rows[0].map(():XYZ=>[0,h/2+.024,0])]
+    const [u,v,du,dv]=paper('Sack '+note,220,96,g=>{
       g.fillStyle='#e8e6db';g.fillRect(0,0,220,96);g.fillStyle='#27324e';g.font='italic 31px Georgia';g.textAlign='center';g.save();g.rotate(-.03);const [a,c]=note.split('|');g.fillText(a,108,42,206);g.fillText(c,110,80,206);g.restore()
-    }))
+    })
+    // The tape is printed on the folds themselves. Split the materials
+    // only after the creases and their normals have been shared.
+    const height=Math.round(17*Math.min(.092/h,.3)),bottom=1+Math.round(17*(.5+.01/h)-height/2)
+    const left=n*3/4-3,clamp=(a:number)=>Math.max(0,Math.min(1,a))
+    const uv:number[]=[]
+    for(let j=0;j<fabric.length;j++)for(let i=0;i<n;i++){
+      uv.push(u+du*clamp((i-left)/6),v+dv*clamp(1-(j-bottom)/height))
+    }
+    b.loft(fabric,(j,i)=>i>=left&&i<left+6&&j>=bottom&&j<bottom+height?0xffffff:0xd9d7cc,
+      c=>c===0xffffff?'print':'soft',uv)
+    b.at([0,h/2+.008,0],()=>b.hoop([0,0,0],.0112,.0032,0x7b6a4a,'soft',16),[Math.PI/2,0,0])
   },[0,0,.05*Math.sin(seed*3)])
 }
 
@@ -304,7 +310,7 @@ export function shaftBay(b:Build,w:number,h:number,side:number,i:number){
     b.at([.36,-.04,.165],()=>{
       b.at([0,0,0],()=>turned(b,[0,0,0],[[.03,-.215],[.05,-.21],[.0575,-.195],[.0575,.128],[.0562,.142],[.0525,.156],[.0462,.169],[.0375,.179],[.028,.185],[.025,.189],[.024,.2],[0,.2],[0,-.215]],0xb02c1e,'paint',32),[-Math.PI/2,0,0])
       b.at([0,0,0],()=>turned(b,[0,0,0],[[.0578,-.02],[.0583,-.018],[.0583,.072],[.0578,.074]],0xe9e6da,'polymer',32),[-Math.PI/2,0,0])
-      upright(b,[0,0,0],()=>wrapLabel(b,[0,0,.026],.0587,.08,-2.25,-.89,stencil(['*ОКР-1','ОГНЕТУШИТЕЛЬ','пена, до 30 с'],.08,.08),8))
+      upright(b,[0,0,0],()=>wrapLabel(b,[0,0,.026],.0583,.08,-2.25,-.89,stencil(['*ОКР-1','ОГНЕТУШИТЕЛЬ','пена, до 30 с'],.08,.08),32))
       b.box([0,.225,.0],[.042,.05,.05],0x23262a,'metal',.006)
       b.cable([[.0,.24,.02],[.0,.262,.05],[.0,.25,.09]],.0085,0x23262a,'polymer',8,9)
       b.cable([[0,.215,.022],[.0,.215,.06],[.0,.2,.092]],.0062,m.nickel,'metal',8,9)
