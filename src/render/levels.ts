@@ -10,6 +10,7 @@ export const minIndices=6600
 // Layer 0 is the visible station, 1 is the helmet in first person.
 // The Sun can see the individual sections even in the distant view.
 export const castSections=2
+const stationCasterBudget=.25
 
 // The optional index sets refer to vertices in the *final* Meshopt GLBs.
 // Ignore stale data after an asset rebuild, even if the counts still match.
@@ -28,7 +29,7 @@ export function meshKey(geometry:BufferGeometry){
 export interface IndexSet {offset:number;bytes:number;count:number;error:number}
 export interface Section {bounds:number[];runs:number[];levels:IndexSet[]}
 export type Manifest=Record<string,Section[]>
-interface Span {index:BufferAttribute;start:number}
+interface Span {index:BufferAttribute;start:number;shadow:boolean}
 interface Level extends Reduction {span?:Span}
 interface Part {geometry:BufferGeometry;levels:Level[];runs:number[]}
 interface Batch {mesh:Mesh;items:Detail[];error:number;combined:boolean;matrix:Matrix4}
@@ -62,9 +63,10 @@ class Detail {
     const g=mesh.geometry,full=g.index!,normal=g.drawRange
     // A 2 mm texel in the suit depth pass can still use the finest
     // reduction. Keep a tighter tolerance for station shadows.
-    const caster=mesh instanceof SkinnedMesh||mesh.morphTargetInfluences?.length ? .68 : .25
+    const caster=mesh instanceof SkinnedMesh||mesh.morphTargetInfluences?.length ? .68 : stationCasterBudget
+    const shadowRange={start:0,count:0}
     const choose=(renderer:WebGLRenderer,camera:Camera,shadow:boolean)=>{
-      if(levels.length<2||normal.count<full.count)return
+      if(normal.count<full.count)return
       const fixed=camera.projectionMatrix.elements[15]===1
       let footprint=pixelScale(renderer,camera)
       if(!fixed){
@@ -74,7 +76,15 @@ class Detail {
       }
       const main=!shadow&&!fixed&&!auxiliaryView(camera,renderer.getRenderTarget())
       const budget=shadow?(fixed?caster:Math.max(caster,.55)):.5
-      g.index=this.pick(footprint,main,budget).index
+      const level=this.pick(footprint,main,budget)
+      if(shadow&&level.span?.shadow){
+        // The Sun needs one section even when the colour pass already
+        // joined its draw to the next one. Keep those two ranges separate.
+        g.index=level.span.index
+        shadowRange.start=level.span.start
+        shadowRange.count=level.index.count
+        g.drawRange=shadowRange
+      }else g.index=level.index
     }
     mesh.onBeforeRender=(renderer,_scene,camera,_geometry,material)=>{
       if(this.span){
@@ -94,39 +104,43 @@ class Detail {
   }
 }
 
-// Lay adjacent sections end-to-end for each reduction. Each individual
-// index is a view of the same CPU buffer. Merging consecutive ranges needs
-// no repacking or new data uploads as the camera moves. Full-resolution
-// indices stay independent because nearby handrails edit their own spans.
-function pack(parts:Part[],large:boolean){
-  const tiers:Level[][]=[]
-  for(const {levels} of parts){
-    const end=levels.length-1
-    for(let j=0;j<Math.max(1,end);j++){
-      const level=levels[end-j]
-      tiers[j]??=[]
-      tiers[j].push(level)
-    }
-  }
-  const array=large?Uint32Array:Uint16Array
-  let distant:Level|undefined
-  for(const tier of tiers){
-    const low=new array(tier.reduce((n,p)=>n+p.index.count,0))
-    const index=new BufferAttribute(low,1)
-    let start=0,error=0
-    for(const level of tier){
-      const end=start+level.index.count
-      low.set(level.index.array,start)
-      if(level.error>0){
-        level.index=new BufferAttribute(low.subarray(start,end),1)
-        level.span={index,start}
-      }
-      start=end
-      error=Math.max(error,level.error)
-    }
-    distant??={index,error}
-  }
-  return distant!
+function sectionSize(runs:number[]){
+  let count=0
+  for(let i=1;i<runs.length;i+=2)count+=runs[i]
+  return count
+}
+
+// A view into one index buffer per tier. Lay out the spans before
+// decoding so even a large truss needs only one copy of its indices.
+function layout(sections:Section[],source:BufferGeometry,sunStep:number){
+  const array=source.attributes.position.count>65535?Uint32Array:Uint16Array
+  const rails=!!source.attributes._mount
+  const sizes=new Map<number,number>(),mixed=new Set<number>()
+  let error=0
+  const rows=sections.map(({runs,levels})=>{
+    const all=[{error:0,count:sectionSize(runs)},...levels]
+    const last=levels.length,solar=reduction(all,sunStep,0,stationCasterBudget)
+    error=Math.max(error,all[last].error)
+    return all.map(({count},i)=>{
+      // Count from the orbit tier (0) so adjacent sections with
+      // different numbers of reductions can still draw together.
+      if(rails&&i===0&&last>0)return
+      const tier=i===last?0:i>0?last-i:solar===0?-1:-2
+      if(tier>0&&i!==solar)mixed.add(tier)
+      const start=sizes.get(tier)??0
+      sizes.set(tier,start+count)
+      return {tier,start}
+    })
+  })
+  const indices=new Map<number,BufferAttribute>()
+  for(const [tier,size] of sizes)indices.set(tier,new BufferAttribute(new array(size),1))
+  // At startup a shadow cast by one section should not upload a
+  // whole tier. Give full-resolution casters their own shared buffer
+  // and use individual views for reductions that only some casters need.
+  const spans=rows.map(row=>row.map(slot=>slot&&{
+    index:indices.get(slot.tier)!,start:slot.start,shadow:!mixed.has(slot.tier),
+  }))
+  return {spans,distant:{index:indices.get(0)!,error}}
 }
 
 export class ExteriorLevels {
@@ -149,7 +163,7 @@ export class ExteriorLevels {
     (this.source.get(a.object)??a.id)-(this.source.get(b.object)??b.id)||a.id-b.id
 
   private shells?:ShellOcclusion
-  constructor(private station?:Object3D){
+  constructor(private station?:Object3D,private sunStep=0){
     if(station)this.shells=new ShellOcclusion()
   }
   async load(){
@@ -196,41 +210,43 @@ export class ExteriorLevels {
     if(cached)return cached
     const sections=this.sections[meshKey(source)]??[]
     const array=source.attributes.position.count>65535?Uint32Array:Uint16Array
-    const parts=sections.map(({runs,bounds,levels})=>{
+    const packed=sections.length>1?layout(sections,source,this.sunStep):undefined
+    function target(span:Span|undefined,count:number){
+      return span?span.index.array.subarray(span.start,span.start+count):new array(count)
+    }
+    const parts=sections.map(({runs,bounds,levels},part)=>{
+      const spans=packed?.spans[part],full=spans?.[0]
       let geometry=source
       if(runs.length){
         geometry=new BufferGeometry()
         geometry.attributes={...source.attributes}
-        let count=0
-        for(let i=1;i<runs.length;i+=2)count+=runs[i]
-        const high=new array(count)
+        const high=target(full,sectionSize(runs))
         for(let i=0,j=0;i<runs.length;i+=2){
           high.set(source.index!.array.subarray(runs[i],runs[i]+runs[i+1]),j)
           j+=runs[i+1]
         }
-        geometry.index=new BufferAttribute(high,1)
+        // Close rail grips edit individual sections as they switch to
+        // instances. Keep their mutable lists out of all shared draws.
+        geometry.index=new BufferAttribute(source.attributes._mount&&full?high.slice():high,1)
         geometry.boundingBox=new Box3(new Vector3().fromArray(bounds),new Vector3().fromArray(bounds,3))
         geometry.boundingSphere=geometry.boundingBox.getBoundingSphere(new Sphere())
       }else if(!geometry.boundingBox)geometry.computeBoundingBox()
-      const choices:Level[]=[{index:geometry.index!,error:0}]
+      const choices:Level[]=[{index:geometry.index!,error:0,span:source.attributes._mount?undefined:full}]
       for(const {offset,bytes,count,error} of levels){
-        const reduced=new array(count)
-        MeshoptDecoder.decodeIndexBuffer(new Uint8Array(reduced.buffer),count,reduced.BYTES_PER_ELEMENT,
-          this.data!.subarray(offset,offset+bytes))
-        choices.push({index:new BufferAttribute(reduced,1),error})
+        const span=spans?.[choices.length],reduced=target(span,count)
+        const dest=new Uint8Array(reduced.buffer,reduced.byteOffset,reduced.byteLength)
+        MeshoptDecoder.decodeIndexBuffer(dest,count,reduced.BYTES_PER_ELEMENT,this.data!.subarray(offset,offset+bytes))
+        choices.push({index:new BufferAttribute(reduced,1),error,span})
       }
       return {geometry,levels:choices,runs}
     })
+    if(packed)this.distant.set(source,packed.distant)
     this.attached.set(source,parts)
     return parts
   }
-  private batch(mesh:Mesh,parts:Part[],items:Detail[]){
+  private batch(mesh:Mesh,items:Detail[]){
     const g=mesh.geometry,full=g.index!
-    let combined=this.distant.get(g)
-    if(!combined){
-      combined=pack(parts,g.attributes.position.count>65535)
-      this.distant.set(g,combined)
-    }
+    const combined=this.distant.get(g)!
     if(!g.boundingBox)g.computeBoundingBox()
     const {index,error}=combined
     mesh.castShadow=false
@@ -366,7 +382,7 @@ export class ExteriorLevels {
         sections.push(section)
         items.push(new Detail(section,levels))
       }
-      this.batch(mesh,parts,items)
+      this.batch(mesh,items)
       split?.(mesh,sections,parts.map(p=>p.runs))
     }
   }

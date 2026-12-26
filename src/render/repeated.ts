@@ -5,7 +5,7 @@ export interface Reduction {error:number;index:BufferAttribute}
 
 // A small drop in resolution should not switch a part back and forth
 // between levels. Only the main view advances the remembered level.
-export function reduction(levels:Reduction[],pixel:number,last:number,budget:number){
+export function reduction(levels:readonly {error:number}[],pixel:number,last:number,budget:number){
   for(let i=levels.length-1;i>0;i--){
     if(levels[i].error<=pixel*(last>=i?.62:budget))return i
   }

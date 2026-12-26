@@ -65,7 +65,7 @@ export class Exterior {
   readonly body=new Group()
   readonly nearby:LocalShadow
   readonly station=new Group()
-  readonly levels=new ExteriorLevels(this.station)
+  readonly levels:ExteriorLevels
   readonly filtering=new TextureFiltering()
   private railProfiles=new RailProfiles()
   private sockets=new ShieldHardware()
@@ -112,6 +112,7 @@ export class Exterior {
     shadow.camera.layers.enable(castSections)
     const size=Math.min(renderer.capabilities.maxTextureSize,limited?2048:4096)
     shadow.mapSize.set(size,size)
+    this.levels=new ExteriorLevels(this.station,(shadow.camera.top-shadow.camera.bottom)/size)
     // The filtered receiver computes bias in the actual triangle plane.
     shadow.normalBias=0
     shadow.autoUpdate=false

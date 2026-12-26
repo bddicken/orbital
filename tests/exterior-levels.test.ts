@@ -346,7 +346,8 @@ test('grouping fittings preserves every visible triangle and off-camera solar ca
   scene.updateMatrixWorld(true)
   const compressed=await readFile('public/models/exterior-levels.bin')
   const pack=new Uint8Array(inflateSync(compressed))
-  const levels=new ExteriorLevels(),control=new ExteriorLevels()
+  const map=new WebGLRenderTarget(4096,4096)
+  const levels=new ExteriorLevels(undefined,136/map.height),control=new ExteriorLevels()
   levels.read(pack.buffer)
   control.read(pack.buffer)
   const copy=scene.clone()
@@ -383,20 +384,24 @@ test('grouping fittings preserves every visible triangle and off-camera solar ca
   sun.layers.enable(castSections)
   const depth=new MeshDepthMaterial()
   const frustum=new Frustum(),clip=new Matrix4(),box=new Box3()
-  let merged=0,culled=0,lit=0
+  const shadowRenderer={getRenderTarget:()=>map} as unknown as WebGLRenderer
+  let merged=0,culled=0,lit=0,joinedHigh=0,savedBuffers=0
   function draw(node:Mesh,indices:number[],shadow=false){
     const g=node.geometry,full=g.index!,range=g.drawRange
     assert.ok(!Array.isArray(node.material))
     const args=[renderer,station,camera,g,node.material,group] as const
-    const cast=[renderer,station,camera,sun,g,depth,group] as const
+    const cast=[shadowRenderer,station,camera,sun,g,depth,group] as const
     if(shadow)node.onBeforeShadow(...cast)
     else node.onBeforeRender(...args)
-    const start=g.drawRange.start,end=Math.min(g.index!.count,start+g.drawRange.count)
+    const used=g.index!
+    const start=g.drawRange.start,end=Math.min(used.count,start+g.drawRange.count)
+    if(!shadow&&used.array.buffer===full.array.buffer&&end-start>full.count)joinedHigh++
     for(let j=start;j<end;j++)indices.push(g.index!.getX(j))
     if(shadow)node.onAfterShadow(...cast)
     else node.onAfterRender(...args)
     assert.equal(g.index,full)
     assert.equal(g.drawRange,range)
+    return used
   }
   for(const [i,d] of [.75,2,6,12,22,38,54,30,12,4,2].entries()){
     const part=assemblies[i%assemblies.length]
@@ -414,13 +419,15 @@ test('grouping fittings preserves every visible triangle and off-camera solar ca
     for(const mesh of assemblies){
       assert.ok(!camera.layers.test(mesh.layers))
       const other=copy.getObjectByName(mesh.name) as Mesh
+      const solarBuffers=new Map<ReturnType<typeof draw>,number>()
       const actual:number[]=[],expected:number[]=[]
       for(const [j,child] of mesh.children.entries()){
         const node=child as Mesh,ref=other.children[j] as Mesh
         assert.ok(sun.layers.test(node.layers))
         if(!i){
           const a:number[]=[],b:number[]=[]
-          draw(node,a,true)
+          const buffer=draw(node,a,true)
+          solarBuffers.set(buffer,(solarBuffers.get(buffer)??0)+a.length)
           draw(ref,b,true)
           assert.deepEqual(a,b)
           if(!camera.layers.test(node.layers))lit+=a.length
@@ -433,11 +440,23 @@ test('grouping fittings preserves every visible triangle and off-camera solar ca
         }
         if(camera.layers.test(node.layers))draw(node,actual)
       }
+      if(!i){
+        // Apart from the orbit draw, every index uploaded for the
+        // Sun should actually be used by a section of its shadow.
+        assert.ok(!Array.isArray(mesh.material))
+        const args=[renderer,station,camera,mesh.geometry,mesh.material,group] as const
+        mesh.onBeforeRender(...args)
+        for(const [index,n] of solarBuffers)if(index!==mesh.geometry.index)assert.equal(n,index.count)
+        mesh.onAfterRender(...args)
+        savedBuffers+=mesh.children.length-solarBuffers.size
+      }
       assert.equal(actual.length,expected.length,mesh.name+' from '+d+' m')
       assert.deepEqual(actual,expected)
     }
   }
   assert.ok(merged>4&&culled>10&&lit>0)
+  assert.ok(joinedHigh>0&&savedBuffers>0)
+  map.dispose()
 })
 
 test('close instances use the visible prefix only for the colour draw',()=>{
