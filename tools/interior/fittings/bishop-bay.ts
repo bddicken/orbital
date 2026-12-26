@@ -209,10 +209,19 @@ export function wiring(b:Build,boxes:{a:number;y:number;x:number}[]){
   b.fitting('Dome harness',[0,0,0],1.8,1.8,()=>{
     // The heavy bundle passes behind the four boxes on the forward side.
     for(const [i,[r,h]] of [[.893,.232],[.886,.196],[.868,.215],[.9,.168]].entries())
-      harness(b,arc(1.83+.03*i,4.33-.05*i,r,h,i*1.9),i===2?.0145:.0125,wrap,.075)
+      harness(b,[...arc(1.83+.03*i,4.33-.05*i,r,h,i*1.9),radial(4.47-.02*i,r+.003,h*.6+.092),radial(4.577+.033*(i%2),.892,.235)],i===2?.0145:.0125,wrap,.075)
+    // They leave a junction box and arrive at the couplings on the deck.
+    b.face(radial(1.845,.936,.2),V(radial(1.845,-1,0)),Z,()=>{
+      cover(b,[0,0,.1],.15,.115,.1,unit,'metal',.012)
+      b.detail(()=>{
+        for(const s of pair)for(const t of pair)screw(b,s*.06,t*.044,.1,.004)
+        legend(b,[0,.012,.1006],.1,.017,'J-BOX  2','foil')
+        stock(b,[0,-.018,.1006],.06,7)
+      })
+    })
     // A lighter run, and the camera lead over the crown.
-    harness(b,arc(-1.32,.86,.892,.226,.7),.0085,wrap,.11)
-    harness(b,arc(-.52,1.2,.88,.19,2.2),.0075,0xd6d6cf,.12)
+    harness(b,[radial(-1.47,.892,.235),radial(-1.4,.894,.232),...arc(-1.32,.86,.892,.226,.7)],.0085,wrap,.11)
+    harness(b,[radial(-1.437,.892,.235),radial(-1.2,.9,.19),radial(-.8,.895,.185),...arc(-.52,1.76,.88,.19,2.2)],.0075,0xd6d6cf,.12)
     harness(b,arc(.92,1.9,.885,.238,1.1,10),.0095,wrap,.08)
     // Each box end feeds the bundle through a bent backshell.
     for(const [i,{a,y,x}] of boxes.entries())for(const k of i%2?[-1,0,1]:[-1,1]){

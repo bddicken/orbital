@@ -190,7 +190,7 @@ export function storeDoor(b:Build,p:XYZ,w:number,h:number,serial:number,tint:Pai
           },[0,0,up?Math.PI/2:0])
         }
         if(wide){
-          for(const s of pair)bead(0,s*(Y-.012),w*.66,false)
+          for(const s of w<.68?[1]:pair)bead(0,s*(Y-.012),w*.66,false)
           for(const y of [-.18,.18])bead(w*.17,y*h,w*.27,false)
         }else{
           for(const s of pair)bead(s*(X-.012),0,h*.66,true)
