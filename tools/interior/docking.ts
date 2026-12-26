@@ -4,49 +4,68 @@ import {Build, type XYZ, Random, palette as p, TAU, X, Y, Z} from './mesh'
 import {loom} from './harness'
 import {duct} from './textiles'
 import {label} from './atlas'
-import {head,pin} from './fittings/small'
-import {inscription} from './fittings/markings'
+import {head,pin,stud} from './fittings/small'
+import {sheet} from './fittings/flexible'
 import {engrave} from './fittings/engraving'
 import {hooks,keeper,latch,plaque,pull} from './fittings/cabin-panels'
-import {clamps,cord,dish,drive,enamel,flat,grip,hook,land,mount,paddles,revolve,sensor,warm} from './fittings/hatchware'
+import {clamps,cord,dish,drive,enamel,flat,grip,hook,land,mount,paddles,revolve,sensor,warm,wrapped} from './fittings/hatchware'
 import type {Room} from '../../src/station/layout'
 
 const emerald=0x227048
 const dull=0x798387
 const light=0xdad9cc
 
+const revolveSmall=(b:Build,path:[number,number][],color:number,f:'rubber'|'metal',n=28)=>b.loft(path.map(([r,z])=>
+  Array.from({length:n},(_,i):XYZ=>[r*Math.cos(TAU*i/n),r*Math.sin(TAU*i/n),z])),color,f)
+
 // An insulated pressure hatch. The blanket has a drawstring at the stem,
 // a central release fitting and a visibly gathered perimeter.
 function blanket(b:Build,r:Random,probe:boolean){
   const seed=r.f()*TAU
-  const cloth=probe?0x55534d:0xe3dfd5
-  const cover=new ParametricGeometry((u,v,out)=>{
-    const a=u*TAU,d=.071+.355*(1-v)
+  const cloth=probe?0x55534d:0xe3dfd5,around=144,rows=18
+  // Height of the cloth. The folds die out where the hem is drawn tight.
+  const drape=(a:number,d:number)=>{
+    const v=1-(d-.071)/.355
     const ripple=.005*Math.sin(19*a+seed+v*6)+.003*Math.cos(35*a+Math.sin(13*v))+.004*Math.cos(54*a+seed+v*9)
-    const z=.129+.07*Math.sin(Math.PI*Math.pow(v,.8))+.056*v+ripple*(1+.48*Math.cos(a*6))
-    out.set(d*Math.cos(a),d*Math.sin(a),z)
-  },144,18)
+    return .129+.07*Math.sin(Math.PI*Math.pow(Math.max(0,v),.8))+.056*v+ripple*(1+.48*Math.cos(a*6))*Math.min(1,.12+v*5)
+  }
+  const over=(a:number,d:number,lift:number):XYZ=>[d*Math.cos(a),d*Math.sin(a),drape(a,d)+lift]
+  const cover=new ParametricGeometry((u,v,out)=>{
+    out.set(...over(u*TAU,.071+.355*(1-v),0))
+  },around,rows)
   b.piece(cover,new Matrix4(),cloth,'soft')
   b.hoop([0,0,.147],.417,.011,probe?0x3d3c38:0xbdbbab,'soft',72)
-  for(const radius of [.116,.358]){
-    b.hoop([0,0,radius<.16?.212:.184],radius,.0032,probe?0x8c8a80:0xd0caba,'soft',72)
-  }
-  // The hem is laced to hooks around the lid.
-  b.fitting('Blanket lacing',[0,0,.15],.9,.9,()=>b.detail(()=>{
-    const count=36,lace:XYZ[]=[]
-    for(let i=0;i<=count*2;i++){
-      const a=i*Math.PI/count,d=i%2?.402:.431
-      lace.push([d*Math.cos(a),d*Math.sin(a),i%2?.0035:-.0055])
-      if(i%2&&i<count*2)b.disc([.4305*Math.cos(a),.4305*Math.sin(a),-.0065],.0042,.006,p.alum,'metal',8)
+  // The hem is laced over its drawstring to studs on the rim of the lid.
+  b.fitting('Blanket lacing',[0,0,.15],.9,.9,()=>b.at([0,0,-.15],()=>b.detail(()=>{
+    // Quilting tapes are sewn along two rows of the cloth and follow
+    // every fold.
+    for(const row of [3,16]){
+      const d=.071+.355*(1-row/rows)
+      b.loft([-.0028,0,.0028].map(e=>Array.from({length:around},(_,i)=>over(TAU*i/around,d-e,e?.0006:.0014))),probe?0x77756c:0xcfc8b6,'soft')
     }
-    for(let k=0;k<4;k++)b.cable(lace.slice(k*count/2,(k+1)*count/2+1),.0016,probe?0xb9b6a9:0xb4895a,'soft',count,4)
-    if(probe)for(const s of [-1,1])b.at([s*.24,-.18,.044],()=>inscription(b,[0,0,0],.094,.032,s<0?['*КРЫШКА','ТГК']:['*НЕ','*НАЖИМАТЬ'],0x9b978a),[-.12,s*.12,0])
-  }))
+    const count=36,lace:XYZ[]=[]
+    for(let i=0;i<count;i++){
+      const a=TAU*i/count,step=TAU/count,over2=(q:number):XYZ=>[.4175*Math.cos(q),.4175*Math.sin(q),.1602]
+      lace.push(over(a,.4,.0014),over2(a+step*.25),[.4385*Math.cos(a+step/2),.4385*Math.sin(a+step/2),.1555],over2(a+step*.75))
+      stud(b,[.4395*Math.cos(a+step/2),.4395*Math.sin(a+step/2),.1525],.0046,.0055,p.alum,'metal',8,.7)
+    }
+    lace.push(lace[0])
+    for(let k=0;k<4;k++)b.cable(lace.slice(k*count,(k+1)*count+1),.0016,probe?0xb9b6a9:0xb4895a,'soft',count,4)
+    // Cloth tags sewn on across the folds.
+    const tags:[number,number,number,number,string][]=probe?[[-.235,-.185,.1,.032,'КРЫШКА ТГК'],[.235,-.185,.1,.032,'НЕ НАЖИМАТЬ']]:[[0,-.27,.13,.036,'ЛЮК ЗАКРЫТ']]
+    for(const [x,y,w,h,text] of tags){
+      const lift=probe?.0035:.003
+      sheet(b,14,4,(u,v)=>{
+        const e=x+(u-.5)*w,f=y+(v-.5)*h
+        return [e,f,drape(Math.atan2(f,e),Math.hypot(e,f))+lift]
+      },0xffffff,'print',label(text,'#d9d3c0','#4a2219',230,Math.round(230*h/w)))
+    }
+  })))
   revolve(b,[[.104,.14],[.104,.216],[.1015,.2205],[.096,.2222]],p.alum,'machined',72)
   revolve(b,[[.096,.2222],[.084,.2222]],p.alum,'machined',72)
   b.hoop([0,0,.223],.096,.007,p.bolt,'metal',56)
   b.disc([0,0,.23],.082,.024,p.dark,'rubber',48)
-  b.disc([0,0,.246],.052,.019,p.gray,'metal',10)
+  b.disc([0,0,.246],.052,.019,p.gray,'metal',36)
   for(let j=0;j<6;j++){
     const a=j*TAU/6
     b.disc([.098*Math.sin(a),.098*Math.cos(a),.227],.011,.018,p.alum,'metal',6)
@@ -92,13 +111,20 @@ function blanket(b:Build,r:Random,probe:boolean){
       b.box([.081,0,0],[.012,.026,.022],0x8b8478,'metal',.003)
       b.rod([.082,-.016,0],[.082,.016,0],.0042,p.silver,'metal',8)
     },[0,0,j*TAU/4+.4])
-    b.disc([-.337,.09,.196],.052,.017,0x6b6961,'soft',24)
-    b.disc([-.337,.09,.21],.016,.021,0x9a948a,'metal',6)
+    // Vent in the blanket, a rubber ring clamped through the cloth.
+    b.at([0,0,0],()=>b.at([.349,0,drape(2.88,.349)],()=>{
+      revolveSmall(b,[[.044,-.012],[.044,.01],[.0415,.0135],[.036,.0145],[.031,.0125],[.0295,.0035]],0x3a3936,'rubber')
+      b.disc([0,0,.002],.03,.004,0x6b6961,'soft',24)
+      for(let i=0;i<6;i++)b.at([0,0,0],()=>stud(b,[.0368,0,.0142],.003,.0016,p.silver,'metal',6),[0,0,i*TAU/6])
+      stud(b,[0,0,.0035],.0105,.007,0x9a948a,'metal',6,.9)
+    },[0,.46,0]),[0,0,2.88])
   }else{
     b.rod([0,0,.247],[.127,-.017,.294],.019,dull,'metal',16)
     b.rod([.127,-.017,.294],[.201,.002,.295],.023,p.black,'rubber',16)
     b.sphere([.201,.002,.295],[.023,.023,.023],p.black,'rubber')
-    b.disc([0,0,.265],.042,.022,0x1d2024,'metal',12)
+    b.disc([0,0,.265],.042,.022,0x1d2024,'metal',32)
+    b.disc([0,0,.2765],.03,.004,p.gray,'metal',28)
+    b.disc([0,0,.28],.012,.006,p.silver,'metal',6)
   }
 }
 /** A docking port seen from the cabin. The bore is lined by the sleeve of
@@ -110,7 +136,7 @@ export function russianPort(b:Build,r:Random,open:boolean,name:string,index=0,or
   revolve(b,[[.6385,.128],[.6375,.1385],[.633,.1448],[.626,.1465],[.612,.1412],[.596,.134],[.581,.1275],[.571,.1242],[.5672,.1222]],enamel,'paint')
   revolve(b,[[.5672,.1222],[.5556,.1222]],face,'machined')
   for(const c of [.552,.5385]){
-    revolve(b,[[c+.0036,.1222],[c+.0034,.1232],[c+.0018,.1249],[c,.1254],[c-.0018,.1249],[c-.0034,.1232],[c-.0036,.1222]],cord,'rubber')
+    revolve(b,[[c+.0036,.1222],[c+.0027,.1243],[c,.1254],[c-.0027,.1243],[c-.0036,.1222]],cord,'rubber')
     if(c>.55)revolve(b,[[c-.0036,.1222],[.5421,.1222]],face,'machined')
   }
   revolve(b,[[.5349,.1222],[.5285,.1222]],face,'machined')
@@ -139,13 +165,14 @@ export function russianPort(b:Build,r:Random,open:boolean,name:string,index=0,or
     mount(b,1.13,.6055,.1383,dish,()=>sensor(b,[[-.004,.085,.0115],[.002,.121,.006],[.009,.16,.0052],[.021,.196,.005],[.038,.224,-.002]]))
     for(const [x,y] of [[-.153,.021],[.153,.021],[-.153,-.021],[.153,-.021]])head(b,x,.591+y,.1701,.0032)
     if(open)for(const [a,text] of [[-.62,'ВЫРАВНИВАНИЕ ДАВЛЕНИЯ'],[1.96,'НЕ ЗАГРОМОЖДАТЬ ПРОХОД']] as const){
-      // Riveted to the bore, read by whoever is passing through.
-      const n=new Vector3(-Math.cos(a),-Math.sin(a),0)
-      b.face([.4778*Math.cos(a),.4778*Math.sin(a),.031],n,Z,()=>{
-        b.box([0,0,.0006],[.137,.0245,.0014],0xbfc0ba,'metal')
-        inscription(b,[0,0,.00145],.121,.0135,['*'+text],0xc9cac4)
-        for(const s of [-1,1])head(b,s*.0645,0,.0008,.0021)
-      })
+      // Rolled to the bore and riveted, to be read by whoever enters.
+      const d=.4776,z=.031
+      wrapped(b,a,z,d,.137,.0245,0xbfc0ba,'metal')
+      wrapped(b,a,z,d-.0006,.121,.0135,0xffffff,'print',label(text,'#c9cac4','#1b1e21',245,27))
+      for(const s of [-1,1]){
+        const q=a+s*.0645/d
+        b.face([(d-.0004)*Math.cos(q),(d-.0004)*Math.sin(q),z],new Vector3(-Math.cos(q),-Math.sin(q),0),Z,()=>head(b,0,0,0,.0021))
+      }
     }
   })))
   if(!open){

@@ -209,24 +209,28 @@ function valve(b:Build,x:number,y:number,r:number,w:number,color:number){
     })
   })
 }
-export function grille(b:Build,w:number,h:number){
+export function grille(b:Build,w:number,h:number,tint:Paint=0xc9c8bd){
   // Stamped return grille: sloping vanes in front of a dark filter.
   cap(b,[0,0,0],w,h,.0035,0x848b8b,'metal',.001)
   b.quad([-w/2+.007,-h/2+.007,.0038],[w/2-.007,-h/2+.007,.0038],[w/2-.007,h/2-.007,.0038],[-w/2+.007,h/2-.007,.0038],0x15181a,'rubber')
   const n=Math.max(3,Math.min(22,Math.round((h-.016)/.0125))),step=(h-.016)/n
   for(let i=0;i<n;i++){
     const y=step*(i-(n-1)/2)
-    b.quad([-w/2+.007,y-step*.44,.0118],[w/2-.007,y-step*.44,.0118],[w/2-.007,y+step*.36,.0042],[-w/2+.007,y+step*.36,.0042],0xc9c8bd,'paint')
-    b.quad([-w/2+.007,y-step*.52,.0106],[w/2-.007,y-step*.52,.0106],[w/2-.007,y-step*.44,.0118],[-w/2+.007,y-step*.44,.0118],0xb2b2a8,'paint')
+    b.quad([-w/2+.007,y-step*.44,.0118],[w/2-.007,y-step*.44,.0118],[w/2-.007,y+step*.36,.0042],[-w/2+.007,y+step*.36,.0042],tint,'paint')
+    b.quad([-w/2+.007,y-step*.52,.0106],[w/2-.007,y-step*.52,.0106],[w/2-.007,y-step*.44,.0118],[-w/2+.007,y-step*.44,.0118],new Color(tint).multiplyScalar(.84),'paint')
   }
   const bars=Math.max(2,Math.round(w/.13)+1)
   for(let i=0;i<bars;i++)cap(b,[(i/(bars-1)-.5)*(w-.012),0,.003],.007,h-.006,.0102,0xaeb0a6,'metal',.0012)
   b.fitting('Grille',[0,0,.013],w,h,()=>b.at([0,0,-.013],()=>b.detail(()=>{for(let i=0;i<bars;i++)for(const s of sides)head(b,(i/(bars-1)-.5)*(w-.012),s*(h/2-.011),.0132,.0027,i+s)})))
 }
 
-const commands=['НАСОС 1','НАСОС 2','ВЕНТ 1','ВЕНТ 2','ОСВЕЩ','ОБОГРЕВ','КЛАПАН','РЕЗЕРВ','ДАТЧИКИ']
+const commands=['НАСОС 1','НАСОС 2','ВЕНТ 1','ВЕНТ 2','ОСВЕЩ','ОБОГРЕВ','КЛАПАН','РЕЗЕРВ','ДАТЧИКИ','СВЯЗЬ','ТВ','ЗАПИСЬ','МАГИСТР 1','МАГИСТР 2','ПОДКАЧКА','ОСУШКА','ФИЛЬТР','ПИТАНИЕ']
 const states=['НОРМА','РАБОТА','РЕЗЕРВ','ПЕРЕГРЕВ','ДАВЛЕНИЕ','АВАРИЯ','УРОВЕНЬ','ФИЛЬТР','ОБЩИЙ']
-const legends=['ДЫМ','ПОЖАР','НЕТ ПИТАНИЯ','ПАДЕНИЕ ДАВЛ','ОТКАЗ ВЕНТ','ОТКАЗ НАСОСА','НЕТ СВЯЗИ','ПЕРЕГРЕВ','CO₂ ВЫСОК','НАСОС ВКЛ','РЕЗЕРВ ВКЛ','ЛЮК ОТКРЫТ']
+// Legend windows by meaning. Emergencies stay dark on a healthy station,
+// green ones report what is running and a few amber ones ask for notice.
+const alarms=['ПОЖАР','ДЫМ','РАЗГЕРМЕТИЗАЦИЯ','АММИАК']
+const cautions=['НЕТ ПИТАНИЯ','ПАДЕНИЕ ДАВЛ','ОТКАЗ ВЕНТ','ОТКАЗ НАСОСА','НЕТ СВЯЗИ','ПЕРЕГРЕВ','CO₂ ВЫСОК','ФИЛЬТР ЗАБИТ','ЛЮК ОТКРЫТ']
+const reports=['НАСОС ВКЛ','ВЕНТ ВКЛ','РЕЗЕРВ ВКЛ','СВЯЗЬ ЕСТЬ','ОСВЕЩ ВКЛ','ОБОГРЕВ ВКЛ','АВТОМАТ']
 const circuits=['ОСВЕЩ','ВЕНТ','СВЯЗЬ','РОЗЕТКИ','НАСОС','НАГРЕВ','ПРИБОРЫ','КАМЕРЫ','РЕЗЕРВ']
 
 function assemble(b:Build,w:number,h:number,mode:number,serial:number,style:Style,wired:boolean|'top'){
@@ -251,9 +255,9 @@ function assemble(b:Build,w:number,h:number,mode:number,serial:number,style:Styl
     }
   }})
   const keys=(list:string[],rows=1):Row=>({weight:1.15*rows,min:.036*rows,draw:(W,H)=>{
-    const n=fit(W,.047,3,10),dy=H/rows,tray=Math.min(dy*.82,.036)
+    const n=Math.min(fit(W,.047,3,10),Math.ceil(list.length/rows)),dy=H/rows,tray=Math.min(dy*.82,.036)
     for(let j=0;j<rows;j++){
-      const y=((rows-1)/2-j)*dy,pitch=Math.min(W/n,.052)
+      const y=((rows-1)/2-j)*dy,pitch=Math.min(W/n,.062)
       cap(b,[0,y,0],pitch*n+.006,tray+.006,.0012,0x202426,'rubber',.0005)
       for(const [i,x] of spread(n,pitch*n).entries()){
         const k=i+j*n
@@ -282,11 +286,15 @@ function assemble(b:Build,w:number,h:number,mode:number,serial:number,style:Styl
     const n=fit(W,.082,2,6),dx=W/n,dy=H/rows
     cap(b,[0,0,0],W,H,.0042,0x1d2123,'polymer',.0012)
     for(let j=0;j<rows;j++)for(const [i,x] of spread(n,W).entries()){
-      const k=i+j*n,y=((rows-1)/2-j)*dy,lit=hot(k)===4||hot(k)===9,alarm=k<2
-      const color=lit?(k%3?0xbfe58f:0xffd66b):alarm?0xa65b4c:0x9aa49a
+      const y=((rows-1)/2-j)*dy,low=Math.max(1,rows-1)
+      // Emergencies on top at the left, then cautions, running plant below.
+      const alarm=j===0&&i<2,report=j>=low||rows===1&&i>1,nth=report?i+(j-low)*n:i+j*n-2
+      const list=alarm?alarms:report?reports:cautions,k=alarm?i+serial%3:nth+serial
+      const lit=!alarm&&(report?(nth+serial)%7<4:nth===serial%29)
+      const color=lit?(report?0xbfe58f:0xffd66b):alarm?0xa65b4c:0x9aa49a
       cap(b,[x,y,.004],dx-.006,dy-.006,.0022,color,'polymer',.0008)
-      if(lit)b.signal([x,y,.0068],.006,k%3?green:amber)
-      b.detail(()=>engrave(b,[x,y,.0065],at(k,legends),color,.0088,dx-.014))
+      if(lit)b.signal([x,y,.0068],.006,report?green:amber)
+      b.detail(()=>engrave(b,[x,y,.0065],list[k%list.length],color,.0088,dx-.014))
     }
   }})
   const breakers=(rows:number):Row=>({weight:1.9*rows,min:.062*rows,draw:(W,H)=>{
@@ -335,7 +343,7 @@ function assemble(b:Build,w:number,h:number,mode:number,serial:number,style:Styl
   }}
   const readout:Row={weight:1.3,min:.044,draw:(W,H)=>{
     const wide=Math.min(W*.5,.15),tall=Math.min(H*.86,.045)
-    b.at([-W/2+wide/2+.002,0,0],()=>digits(b,[0,0,0],wide,tall,['22.4','27.6','0.752','19.8'][serial%4],0xe8542c))
+    b.at([-W/2+wide/2+.002,0,0],()=>digits(b,[0,0,0],wide,tall,['22.4','27.6','0.752','19.8','756','23.1','165','54.2'][(serial>>3)%8],0xe8542c))
     const n=fit(W-wide-.02,.05,1,4)
     for(const [i,x] of spread(n,W-wide-.02).entries()){
       key(b,wide/2+.008+x,-H*.06,Math.min(.034,(W-wide)/n*.8),Math.min(.026,H*.5),['ВЫБОР','СБРОС','▲','▼'][i])
