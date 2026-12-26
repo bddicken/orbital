@@ -39,6 +39,8 @@ export class Batch {
   colors:number[]=[]
   uv:number[]=[]
   indices:number[]=[]
+  /** Where each part added to this batch begins. */
+  readonly pieces:{vertex:number;index:number}[]=[]
   private panels:{first:number;count:number;size:[number,number]}[]=[]
   private charts:{first:number;count:number;id:number}[]=[]
   constructor(public finish:Finish){}
@@ -75,6 +77,7 @@ export class Batch {
   }
   push(g:BufferGeometry,m:Matrix4,shade:Paint,rect?:Rect){
     const base=this.positions.length/3
+    this.pieces.push({vertex:base,index:this.indices.length})
     const color=new Color(shade),tint=g.getAttribute('color')
     nm.getNormalMatrix(m)
     const pos=g.getAttribute('position'),norm=g.getAttribute('normal'),tex=g.getAttribute('uv')
@@ -99,6 +102,7 @@ export class Batch {
   }
   quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,paint:Paint,rect?:Rect){
     const base=this.positions.length/3
+    this.pieces.push({vertex:base,index:this.indices.length})
     const color=new Color(paint)
     const n=b.clone().sub(a).cross(d.clone().sub(a)).normalize()
     for(const p of [a,b,c,d]){

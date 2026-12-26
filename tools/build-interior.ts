@@ -11,6 +11,7 @@ import {MeshoptEncoder,MeshoptSimplifier} from 'meshoptimizer'
 import {distantModel} from './interior/distant'
 import {copyIllumination,illumination} from './interior/surface-pages'
 import {sections} from './interior/sections'
+import {separate} from './interior/layers'
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {cabins,modules,type RoomId} from '../src/station/layout'
@@ -117,6 +118,8 @@ for(const room of cabins){
     cupola(b)
     tunnel(b,room,room.openings[0])
   }else cabin(b,room)
+  const {pairs,raised}=separate(b)
+  if(pairs)console.log(room.id,'raised',raised,'flush faces')
   const hasDetail=b.bays.size>0
   const shutters=b.moving.filter(p=>!p.motion.behind&&!p.motion.travel).map(p=>p.motion.name)
   if(shutters.length>254||shutters.length!==new Set(shutters).size)throw Error('Ambiguous covers in '+room.id)
