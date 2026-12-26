@@ -31,7 +31,7 @@ function grid(b:Build,n:number,m:number,place:(u:number,v:number)=>XYZ,finish:Fi
 
 function face(b:Build,damaged=false){
   const seed=random.range(0,6.28)
-  const tone=random.pick([0xe9e9e6,0xeae9e6,0xe8e9e7,0xe9e8e3,0xe9eae9])
+  const tone=random.pick([0xefefea,0xdfdeda,0xe8e9e7,0xd6d5cd,0xe3e5e7,0xdedbd1])
   grid(b,12,14,(u,v)=>{
     const k=Math.sin(Math.PI*u)*Math.sin(Math.PI*v)
     const warp=.00185*Math.cos(u*11+v*3+seed)*Math.cos(v*8+seed)
