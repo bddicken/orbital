@@ -1,13 +1,13 @@
 import {Mesh,type Material,type Object3D} from 'three'
 
 // Copy the logical model once. The cabin renderer creates optional
-// draw-only children with the same index buffer as their parent. Those
+// draw-only children on the same vertices as their parent. Those
 // children are clipped to the pilot's view and do not belong in a feed.
 export function instrumentCopy(source:Object3D):Object3D{
   const target=source.clone(false)
   for(const part of source.children){
     if(part instanceof Mesh&&source instanceof Mesh&&Array.isArray(part.material)
-      &&part.geometry.index===source.geometry.index)continue
+      &&part.geometry.attributes===source.geometry.attributes)continue
     target.add(instrumentCopy(part))
   }
   return target

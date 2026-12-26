@@ -34,6 +34,7 @@ import {CabinPass} from '../render/cabin-pass'
 import {CabinDepth} from '../render/cabin-depth'
 import {TextureFiltering,type Quality} from '../render/graphics'
 import {cabinSections} from '../render/cabin-sections'
+import {cabinLevels,type CabinLevels} from '../render/cabin-levels'
 
 import {lightSurfaces} from './compartment-light'
 import {assembleCabin,yieldToView} from './cabin-stream'
@@ -80,6 +81,7 @@ function slidingLamp(position:Vector3,shift:Vector3){
   return (fraction:number)=>position.copy(base).addScaledVector(shift,fraction)
 }
 const roomFile=(id:RoomId,returning:boolean)=>cabinModel('./interior/rooms/'+id+'.glb',returning)
+const roomLevels=(id:RoomId)=>cabinLevels('./interior/rooms/'+id+'.glb')
 interface PreparingCabin {hull?:Hull;model?:Group}
 export class Interior {
   scene=new Scene()
@@ -191,7 +193,7 @@ export class Interior {
     this.changed(id)
     return true
   }
-  constructor(environment:Texture,private loadRoom=roomFile){
+  constructor(environment:Texture,private loadRoom=roomFile,private loadLevels:(id:RoomId)=>Promise<CabinLevels|undefined>=roomLevels){
     this.scene.environment=environment
     this.scene.environmentIntensity=.22
   }
@@ -294,7 +296,7 @@ export class Interior {
     this.finish=finish
     this.fittings=new CabinFittings(finish,limited,this.prepare,this.changed,id=>this.ready(id),()=>this.downloads.fittings)
   }
-  private *assemble(geometry:Group){
+  private *assemble(geometry:Group,levels?:CabinLevels){
     const {limited,finish}=this
     const moving=geometry.children.filter(o=>o.userData.motion)
     const doors=geometry.children.filter(o=>o.userData.leaf!==undefined)
@@ -383,10 +385,12 @@ export class Interior {
           bytes+=g.index.count/3*9
         }
       })
-      for(const buffer of geometryBuffers(model))bytes+=buffer.byteLength
       // Fittings retain this callback between visits. Keep the room buffers out of its scope.
       const throughHatch=this.sightlines.section.bind(this.sightlines,room.id)
-      cabinSections(fresh,throughHatch)
+      cabinSections(fresh,throughHatch,levels)
+      // Counted after the sections are set up: their reduced triangle
+      // lists are index buffers of this room too.
+      for(const buffer of geometryBuffers(model))bytes+=buffer.byteLength
       group.updateWorldMatrix(true,true)
       if(!previous){
         yield
@@ -424,11 +428,11 @@ export class Interior {
     const pending=this.requesting.get(id)
     if(pending)return pending
     this.fittings?.expect(id)
-    const task=Promise.all([this.loadRoom(id,this.resting.has(id)),this.assets]).then(async([geometry])=>{
+    const task=Promise.all([this.loadRoom(id,this.resting.has(id)),this.assets,this.loadLevels(id)]).then(async([geometry,,levels])=>{
       if(!geometry.children.some(o=>o.userData.id===id))throw Error('Expected module '+id)
       // Decode, attach hardware, and queue shaders in separate tasks.
       if(this.prepare)await yieldToView()
-      await assembleCabin(this.assemble(geometry))
+      await assembleCabin(this.assemble(geometry,levels))
     })
     this.requesting.set(id,task)
     try{await task}
