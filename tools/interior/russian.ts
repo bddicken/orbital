@@ -1,15 +1,15 @@
 import {Matrix4,Vector3} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
-import {fan,handle,vent,laptop,bag} from './equipment'
+import {fan,handle,vent} from './equipment'
 import {russianPort,sphericalFace} from './docking'
-import {loom,coiled} from './harness'
+import {loom} from './harness'
 import {label,listCard} from './atlas'
 import {russianControls as controls} from './fittings/controls'
+import {openBay,zaryaServices,zaryaWall} from './fittings/zarya-wall'
 import {tunnel} from './bulkheads'
 import {adapter,labSide,labDeck} from './nauka'
 import {serviceWall,mealTable,wardrobe,fittings} from './service'
 import {viewingPort} from './observatory'
-import {ratchet} from './textiles'
 import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
 
 const panelGreen=0xb1b498,ochre=0xd09636
@@ -189,60 +189,6 @@ function cupboard(b:Build,r:Random,w:number,h:number,side:number,i:number,paint:
     b.box([0,-h*.212,.093],[w*.29,.049,.006],r.pick([0x96866e,0xccc4ad,0xd5d8ca]),'soft')
   }
 }
-function cargoWall(b:Build,r:Random,w:number,h:number,side:number,i:number){
-  const left=side>0
-  const m=left?i:9-i
-  const cx=left?1:-1
-  const hue=m===2||m===7?0xd2a643:r.pick([0xd6d1b9,0xe6dec6,0xd9dabf,0xcdceb5,0xc0baa3])
-  const storage=left?[1,4,5,8].includes(i):[0,2,3,7,8].includes(i)
-  for(let j=0;j<3;j++){
-    const y=(1-j)*h/3
-    b.at([0,y,0],()=>cupboard(b,r,w,h/3,cx,j+3*i,hue))
-  }
-  if(storage){
-    const n=i%4===0?2:3
-    const step=h*.878/n
-    const span=w*r.range(.77,.95)
-    const depth=r.range(.268,.411)
-    for(let k=0;k<n;k++){
-      const y=step*(k-(n-1)*.5)
-      bag(b,r,[r.range(-.041,.032),y,.107],span,step-.013,depth+r.range(-.018,.038),r.range(-.106,.106))
-    }
-    for(const s of [-1,1]){
-      const x=span*s*.327
-      ratchet(b,[[x,-h*.477,.071],[x+.042,-h*.381,depth+.145],[x,-.113,depth+.14],
-        [x+.029,.18,depth+.162],[x,h*.36,depth+.145],[x,h*.48,.066]],.031,r.pick([0x525e52,0x8d755d,0x2e5167,0xa79e85]))
-    }
-    ratchet(b,[[-w*.48,.081,.113],[-w*.338,.079,depth+.177],[.018,.041,depth+.15],[w*.34,.021,depth+.181],[w*.486,.012,.091]],.038,0xb5b09f,true,.673)
-  }else{
-    if(m===6){
-      b.box([0,.313,.146],[w*.7,.469,.175],0x8c999a,'metal',.017)
-      controls(b,[0,.302,.235],w*.641,.417,3,'top')
-      laptop(b,[.071,-.011,.343],[.033,-.061,-.074],1,1.053)
-      notes(b,r,[-.165,-.342,.125],2)
-    }else if(m%3===0){
-      b.box([0,.061,.138],[w*.714,h*.306,.123],0x938e7d,'metal',.016)
-      controls(b,[0,.05,.204],w*.702,h*.286,i%6,true)
-      coiled(b,r,[-.344,-.289,.174],.108,p.black,4)
-    }else if(i%2===0)notes(b,r,[.014,.118,.094],2)
-    if(i%2===1){
-      bag(b,r,[.017,-h*.334,.113],w*.771,.443,.281,.068)
-      coiled(b,r,[.249,.435,.176],.127,p.padded,4)
-    }
-  }
-  for(const s of [-1,1]){
-    const x=s*(w-.023)/2
-    for(const y of [-h*.403,0,h*.403]){
-      b.rod([x,y,.027],[x,y,.169],.011,p.bolt)
-      b.box([x,y,.137],[.029,.047,.028],p.gray,'metal')
-    }
-    b.rod([x,-h*.451,.172],[x,h*.447,.172],.011,0xadb5a9)
-  }
-  const y=h*.396
-  b.rod([-w/2,y,.187],[w/2,y,.187],.015,ochre)
-  for(const s of [-1,1])b.rod([s*w*.364,y,.085],[s*w*.364,y,.187],.013,p.alum)
-}
-
 function section(b:Build,r:Random,part:Segment){
   const {a,b:end,width:x,height:y,count,room,design}=part
   const span=end-a,mid=(a+end)/2
@@ -259,8 +205,9 @@ function section(b:Build,r:Random,part:Segment){
         else lining(b,r,part,side,i,flatX,step)
       })
       b.face([side*x,0,z],X.clone().multiplyScalar(-side),Y,()=>{
-        b.box([0,0,-.033],[step+.002,flatY+.003,.067],0x55594e,'metal')
-        if(design==='cargo')cargoWall(b,r,step,flatY,side,i)
+        const open=design==='cargo'&&openBay(side,i)?.997:0
+        b.box([0,-open/2,-.033],[step+.002,flatY+.003-open,.067],0x55594e,'metal')
+        if(design==='cargo')zaryaWall(b,step,flatY,side,i)
         else if(design==='lab')labSide(b,r,step,flatY,side,i+(part.first??0))
         else if(design==='hab'||design==='console'){
           serviceWall(b,r,step,flatY,side,i,design==='hab')
@@ -282,7 +229,8 @@ function section(b:Build,r:Random,part:Segment){
           if(j%3===0&&up<0)vent(b,0,y,.031,.118,.306,10)
           b.box([0,y+span/count*.467,.048],[cut*1.37,.021,.074],0xa3a898,'metal')
         }
-        for(let i=0;i<(up>0?3:2);i++){
+        // Zarya's lower corners carry its air duct and coolant lines.
+        for(let i=0;i<(up>0?3:design==='cargo'?0:2);i++){
           const pts:XYZ[]=[],x=(i-1)*.056
           for(let k=0;k<=count;k++)pts.push([x+r.range(-.017,.017),span*(k/count-.5),r.range(.059,.106)])
           if(i===1&&up>0)loom(b,r,pts,.032,2,p.white)
@@ -297,6 +245,7 @@ export function zarya(b:Build,room:Room,r:Random){
   const end=room.length/2,width=1.048,height=1.126
   b.face([0,0,a],Z,Y,()=>flange(b,r,width,height,'РАССВЕТ  /  UNITY',true,0x7b9479))
   section(b,r,{a,b:end,width,height,count:10,design:'cargo',room})
+  zaryaServices(b,a,end,(end-a)/10)
   b.face([0,0,end],negative(Z),Y,()=>flange(b,r,width,height,'ЗВЕЗДА',true,0x71916a))
   for(const port of room.openings)tunnel(b,room,port)
 }
