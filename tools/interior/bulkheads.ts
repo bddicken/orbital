@@ -6,6 +6,7 @@ import {tunnelOwner,type Room,type Opening} from '../../src/station/layout'
 import {Build, Random, outline, palette as p, TAU, Y, Z} from './mesh'
 import {seal} from './crewlock'
 import {label} from './atlas'
+import {forwardEnd} from './harmony'
 import {controls} from './fittings/controls'
 import {fan,flag,handle,laptop,vent} from './equipment'
 
@@ -137,6 +138,7 @@ function closedHatch(b:Build,r:number,w:number,h:number,cut:number,name:string,r
 }
 export function sealed(b:Build,room:Room,end:boolean,rng:Random){
   const r=room.radius
+  if(room.id==='harmony'&&end)return forwardEnd(b,room)
   if(room.id==='kibo'&&end)return kiboEnd(b,rng,r)
   if(room.id==='columbus'&&end)return columbusEnd(b,rng,r)
   if(room.id==='zvezda'&&end){

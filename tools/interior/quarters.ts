@@ -1,8 +1,10 @@
 import {luminaire} from './luminaire'
 import {aisleHalf,berths,hatchX,hatchY,leaves,quarterWidth,type Berth} from '../../src/station/berths'
 import {Build,Random,TAU,X,Y,palette as p,type Paint,type XYZ} from './mesh'
-import {bag,bolts,handle,laptop,vent} from './equipment'
-import {label,listCard,patch} from './atlas'
+import {bolts,handle,laptop,vent} from './equipment'
+import {label} from './atlas'
+import {bedside,doorCard,headset,meshPocket,pinBoard,quilt} from './fittings/quarters-kit'
+import {write} from './fittings/thread'
 
 const half=quarterWidth/2
 const fabric=0xd9d8ce
@@ -97,26 +99,19 @@ function backWall(b:Build,r:Random,n:number){
     b.box([0,.652,-.089],[.528,.32,.104],0xe2dfd0,'soft',.041)
     sleepRestraint(b,r,[0x20589e,0x956347,0x657589,0x2f6581][n])
   },[0,-1.45,0])
-  for(const j of [-1,1]){
-    const y=-.486+.1*j
-    b.box([j*.187-.075,y,-1.108],[.262,.182,.103],0x8a8d81,'soft',.025)
-    bag(b,r,[j*.187-.075,y,-1.062],.335,.281,.146)
-  }
-  b.box([-.051,.328,-1.127],[.601,.448,.036],0x8b998e,'soft',.017)
-  for(let j=0;j<4;j++)for(const s of [-1,1]){
-    b.box([-.051+(j-1.5)*.127,.328+s*.11,-1.106],[.049,.046,.004],0xd6d8ca,'soft')
-  }
-  b.at([-.05,.314,-1.098],()=>{
-    b.box([0,0,0],[.224,.3,.005],0xe0e2d9,'soft')
-    b.decal([0,0,.0036],.212,.29,listCard(n%4))
-    b.box([.009,.153,.005],[.065,.019,.009],p.gold,'soft')
-  },[0,.014,.08])
-  b.decal([.158,.42,-1.101],.116,.116,patch(n+2))
+  b.fitting('Personal items',[-.051,0,-1.1],.7,1.7,()=>b.at([.051,0,1.1],()=>{
+    meshPocket(b,[-.09,-.45,-1.128],.46,.36,n)
+    b.box([-.051,.328,-1.127],[.601,.448,.036],[0x8b998e,0x7f8fa0,0xa09684,0x8f8b98][n],'soft',.017)
+    b.detail(()=>{for(let j=0;j<4;j++)for(const s of [-1,1])b.box([-.051+(j-1.5)*.135,.328+s*.2,-1.107],[.032,.024,.003],0xd6d8ca,'soft')})
+    b.at([-.051,.328,-1.109],()=>pinBoard(b,n))
+    bedside(b,[-.12,-.09,-1.146],n)
+    if(n%2)headset(b,[-.2,-.7,-1.05],[.3,.2,.4],[0x739383,0x46505c,0x739383,0x8a6a4c][n])
+  }))
   for(const x of [-.352,.231]){
     b.disc([x,.061,-1.156],.012,.107,p.silver,'metal',9)
     b.hoop([x,.061,-1.108],.014,.004,p.gray,'metal',12)
   }
-  b.cable([[-.352,.065,-1.115],[-.215,.042,-1.053],[.036,.037,-1.068],[.231,.058,-1.117]],.005,p.black,'rubber')
+  b.cable([[-.352,.065,-1.115],[-.215,.042,-1.08],[.036,.037,-1.085],[.231,.058,-1.117]],.005,p.black,'rubber')
   b.face([-.494,0,-.671],X,Y,()=>{
     b.box([0,0,-.021],[.739,1.526,.051],0x38577a,'soft',.023)
     for(const s of [-1,1]){
@@ -187,8 +182,7 @@ function front(b:Build,berth:Berth){
       handle(b,x,.421,.012,.212,accent,true,.011)
       b.decal([x,-.443,.007],.16,.035,label('AIR INLET','#f4ede4','#5c2825',156,36))
     }else{
-      b.box([x,.343,.014],[.131,.258,.022],0xdbd8cb,'paint',.007)
-      b.decal([x,.334,.027],.107,.191,listCard(2))
+      b.fitting('Door notice',[x,.343,0],.14,.26,()=>doorCard(b,[0,-.005,.004],berth.name==='Overhead'?'OVERHEAD 5':berth.name.toUpperCase()+' 5'))
       b.decal([x,.531,.009],.131,.04,label(berth.name.toUpperCase(),'#e9e7e2','#203146',128,32))
       for(const h of [-.29,-.218,-.014,.052])b.box([x+.009,h,.011],[.065,.046,.01],0x939891,'soft')
       for(const h of [-.291,.193])b.rod([x+.062,h,.015],[x+.033,h,.034],.009,p.gray)
@@ -221,19 +215,21 @@ export function quarters(b:Build,r:Random){
 // One left and one right panel are shared across all four installations.
 // Their origins are the two actual hinge axes.
 export function quarterLeaf(b:Build,i:number){
-  const sign=i===0?1:-1,w=leaves[i].width
-  b.box([sign*w/2,0,0],[w-.005,1.03,.041],0xa0a29c,'paint',.007)
+  const sign=i===0?1:-1,w=leaves[i].width,x=sign*w/2
+  b.box([x,0,0],[w-.005,1.03,.041],0xa0a29c,'paint',.007)
   for(const s of [-1,1]){
-    b.box([sign*w/2,0,s*.022],[w-.024,1.017,.019],s>0?0xd8d9d1:0xc7c6bb,'soft',.009)
-    b.box([sign*(w-.024),0,s*.032],[.017,1.012,.004],0xb1b3ad,'soft')
-    for(const a of [-1,1]){
-      b.box([sign*w/2,a*.464,s*.033],[w-.048,.028,.005],0xc5c6bc,'soft')
-      b.box([sign*w*.41,a*.314,s*.035],[.047,.048,.006],0xb7b6a9,'soft')
-    }
-    const dx=sign*(w-.068)
-    b.box([dx,0,s*.033],[.063,.119,.008],p.gray,'rubber',.004)
-    b.box([dx,0,s*.037],[.052,.106,.007],0x222c32,'rubber',.003)
-    b.box([dx+sign*.018,0,s*.044],[.021,.099,.01],p.gold,'metal',.003)
+    // Square pillows of white cloth inside a bound edge, as on the doors in
+    // ISS073-E-0982921. The hinge side keeps a plain strip of webbing.
+    quilt(b,[x-sign*.004,0,s*.0202],w-.046,.972,3,10,.0105,s>0?0xdedfd8:0xcfcec4,s<0)
+    for(const t of [-1,1])b.box([x,t*.5,s*.023],[w-.02,.02,.007],0xb9bab2,'soft',.002)
+    for(const t of [0,1])b.box([sign*(t?w-.012:.013),0,s*.023],[.016,1.012,.007],t?0xa9aba5:0xc5c6bc,'soft',.002)
+    const dx=sign*(w-.066)
+    b.box([dx,0,s*.031],[.075,.137,.006],0xb9bab2,'soft',.002)
+    b.box([dx,0,s*.0345],[.063,.119,.008],p.gray,'rubber',.004)
+    b.box([dx,0,s*.0385],[.052,.106,.007],0x222c32,'rubber',.003)
+    b.box([dx+sign*.018,0,s*.0455],[.021,.099,.01],p.gold,'metal',.003)
   }
-  b.decal([sign*w/2,.345,.034],.138,.036,label(i===0?'PUSH':'TO OPEN','#e4e4dd','#283c48',112,28))
+  b.box([x,.342,.0325],[.15,.044,.002],0xe9e8e0,'polymer',.0008)
+  write(b,[x,.342,.0337],.0175,i===0?'PUSH':'TO OPEN',0x22374a,{lift:.0002,weight:.18})
+  b.box([x,-.36,.0325],[.05,.05,.003],0xb7b6a9,'soft')
 }

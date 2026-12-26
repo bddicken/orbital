@@ -32,22 +32,36 @@ export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):R
   return rect
 }
 const mapping:Rect[]=[]
+// The free edge of the page runs in level steps from left to right. Set
+// each card on the lowest step that takes its width, so short cards fill
+// the space beside tall ones instead of leaving the rest of a shelf bare.
 function pack(primitives:Primitive[]){
-  const rows:{x:number,y:number,h:number}[]=[]
+  const steps=[{x:0,y:0,w:size}]
   let usedHeight=0
   for(const {id,index,w,h,source:c} of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
-    let row=rows.filter(s=>s.h>=h&&s.x+w+4<=size).sort((a,b)=>a.h-b.h)[0]
-    if(!row){
-      row={x:0,y:usedHeight,h}
-      rows.push(row)
-      usedHeight+=h+4
+    const W=w+4,H=h+4
+    let best:{at:number;x:number;y:number;waste:number}|undefined
+    for(let i=0;i<steps.length&&steps[i].x+W<=size;i++){
+      const x=steps[i].x
+      let y=0,covered=0
+      for(let j=i;j<steps.length&&steps[j].x<x+W;j++)y=Math.max(y,steps[j].y)
+      for(let j=i;j<steps.length&&steps[j].x<x+W;j++)
+        covered+=(y-steps[j].y)*(Math.min(x+W,steps[j].x+steps[j].w)-steps[j].x)
+      if(!best||y<best.y||y===best.y&&covered<best.waste)best={at:i,x,y,waste:covered}
     }
-    const {x,y}=row
-    if(usedHeight>size)throw Error('Atlas out of space at '+id)
-    g.drawImage(c,x,y,w+4,h+4)
+    if(!best||best.y+H>size)throw Error('Atlas out of space at '+id)
+    const {at,x,y}=best
+    g.drawImage(c,x,y,W,H)
     g.drawImage(c,x+2,y+2)
     mapping[index]=[(x+2.5)/size,(y+2.5)/size,(w-1)/size,(h-1)/size]
-    row.x+=w+4
+    usedHeight=Math.max(usedHeight,y+H)
+    let last=at
+    while(last<steps.length&&steps[last].x+steps[last].w<=x+W)last++
+    if(last<steps.length&&steps[last].x<x+W){
+      steps[last].w-=x+W-steps[last].x
+      steps[last].x=x+W
+    }
+    steps.splice(at,last-at,{x,y:y+H,w:W})
   }
   mapLabels(primitives)
   console.log('Atlas',tiles.size,'entries,',usedHeight,'rows')
