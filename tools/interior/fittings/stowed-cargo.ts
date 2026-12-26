@@ -203,7 +203,7 @@ export function storeDoor(b:Build,p:XYZ,w:number,h:number,serial:number,tint:Pai
       // Flush pull: a dished cup with a hinged bail.
       const k=Math.min(.186,small*.6,w*(wide?.235:.62)),size=Math.min(.05,small*.13,w*(wide?.19:.6)/(code.length*.72)),end=.055
       const doc:XYZ=wide?[-X+end+k/2,0,0]:[0,h*.33,0]
-      const pull:XYZ=wide?[w<.52?k/2:(k-size*code.length*.72)/2,0,0]:[0,h*.08,0]
+      const pull:XYZ=wide?[w<.68?k/2:(k-size*code.length*.72)/2,0,0]:[0,h*.08,0]
       b.at(pull,()=>{
         cover(b,[0,0,.0012],.156,.084,.003,m.nickel,'metal',.012)
         cover(b,[0,0,.0016],.132,.061,.002,0x2f3336,'rubber',.014)
@@ -220,7 +220,7 @@ export function storeDoor(b:Build,p:XYZ,w:number,h:number,serial:number,tint:Pai
         })
       })
       b.detail(()=>{
-        marker(b,wide?(u,v)=>[X-end-size*code.length*.36+u,v-(w<.52?h*.31:0),.0008]:(u,v)=>[u,-h*.4+v,.0008],code,size,0x26323e,.0044)
+        marker(b,wide?(u,v)=>[X-end-size*code.length*.36+u,v-(w<.68?h*.31:0),.0008]:(u,v)=>[u,-h*.4+v,.0008],code,size,0x26323e,.0044)
         for(const [x,y] of wide?[[.2,.36],[-.4,-.36],[-.06,-.37]]:[[-.34,.02],[.34,.02],[.3,-.42]])pad(b,[x*w,y*h,0],.046,.042,0xe6e3d7)
         if(serial%3===0)b.decal(wide?[w*.31,h*.33,.0006]:[-w*.2,-h*.22,.0006],.096,.06,cargoNotice(1+serial%2))
       })

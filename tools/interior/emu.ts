@@ -9,6 +9,7 @@ import type {Build,Finish} from './mesh'
 import {palette as p} from './mesh'
 import {label} from './atlas'
 import {flag} from './equipment'
+import {workstation} from './fittings/suit-room'
 
 const layers:{g:BufferGeometry;color:Color;finish:Finish}[]=[]
 const hand:BufferGeometry[]=[]
@@ -168,6 +169,7 @@ export function suit(b:Build,x:number,y:number,z:number,angle:number) {
       b.box([-.069+n*.044,-.031,.6],[.004,.018,.01],p.alum,'metal')
     }
     b.disc([-.102,.011,.585],.012,.008,p.gold)
+    workstation(b,angle<0?8:6)
     const loops=[[-.143,.5,.721,0xcac4b6],[.107,.498,.644,0x9c9b92],[.071,.499,.603,0x343438]]
     for(const [ax,az,h,tint] of loops){
       const sign=Math.sign(ax)

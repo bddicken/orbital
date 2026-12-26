@@ -5,7 +5,7 @@ import {legend} from './fittings/markings'
 import {avionics,basePlate,cornerLiner,rimLight,seatTrack,star,wiring,type Unit} from './fittings/bishop-bay'
 import {handle} from './equipment'
 
-const shell=0x958f89,seal=0x463b40,alum=0xaba7a0
+const shell=0xb9b2aa,seal=0x463b40,alum=0xaba7a0
 const radial=(a:number,r:number,z:number):XYZ=>[Math.cos(a)*r,Math.sin(a)*r,z]
 const ring=(r:number,z:number)=>outline(r,r,z,1,96)
 function fasteners(b:Build,r:number,z:number,count:number,size=.008){
@@ -98,6 +98,6 @@ export function bishop(b:Build,room:Room){
     b.decal([0,0,.0025],.15,.06,label('AFT','#d9d4c9','#201d1c',128,46))
   })
   b.face([.44,.52,start+.2],Z.clone().set(-.55,-.65,.52).normalize(),Z,()=>rimLight(b))
-  b.light([.117,.343,-.391],.695,[.972,.957,.973])
-  b.light([-.393,-.337,.054],.277,[.93,.951,1])
+  b.light([.117,.343,-.391],.86,[.972,.957,.973])
+  b.light([-.393,-.337,.054],.36,[.93,.951,1])
 }

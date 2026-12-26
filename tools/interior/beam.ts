@@ -2,6 +2,9 @@ import {Color, Vector3} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, Z, Y, outline} from './mesh'
 import {bag, bolts} from './equipment'
 import {label} from './atlas'
+import {port} from './fittings/ports'
+import {bungee} from './fittings/stowed-cargo'
+import {anchor,collars,hub,lattice,slotted,wallCode,wallSensor} from './fittings/beam-bay'
 import {hatch} from './bulkheads'
 import type {Room} from '../../src/station/layout'
 
@@ -37,7 +40,7 @@ function liner(b:Build){
     // Resolve the shortest folds, 11 cm apart along the module.
     b.lining(Array.from({length:131},(_,j)=>Array.from({length:15},(_,i)=>fold(i/14,j/130))),paint,'rubber',{open:true})
     const a=g*TAU/segments
-    for(const [width,inset,color] of [[.046,.026,0x765c36],[.041,.03,0x171d26]]){
+    for(const [width,inset,color] of [[.0475,.026,0xa8742a],[.041,.03,0x171d26]]){
       for(let j=0;j<28;j++){
         const l=half*(1-j/14),r=l-half/14
         b.quad(polar(a-width,l,inset),polar(a+width,l,inset),polar(a+width,r,inset),polar(a-width,r,inset),color,'soft')
@@ -46,14 +49,13 @@ function liner(b:Build){
     if(g%4===2){
       const pts:XYZ[]=[]
       for(let j=0;j<=27;j++)pts.push(polar(a,(j/27-.5)*2*half,.063))
-      b.cable(pts,.044,0x1c2126,'soft',30,9)
+      b.cable(pts,.044,0x1c2126,'soft',30,14)
+      collars(b,pts,.044)
     }
     if(g%2===0)continue
-    const at=a+TAU/32
-    b.face(polar(at,.84,.058),new Vector3(-Math.cos(at),-Math.sin(at),.13).normalize(),Z,()=>{
-      b.decal([0,0,0],.133,.062,label('B 1 W '+(1+(g>>1)),'#303843','#15191e',105,48))
-    })
+    wallCode(b,polar,a+TAU/32,.62,'B1W'+(1+(g>>1)))
   }
+  for(const [i,[g,z]] of [[1,.28],[3,-.42],[5,.1],[7,.42],[9,.3],[15,-.1],[6,-.5]].entries())wallSensor(b,polar,(g+.5)*TAU/16,z,i)
   for(const z of [-.794,.785]){
     b.hoop([0,0,z],radius(z)-.049,.009,0x515665,'rubber',104)
     b.hoop([0,0,z+.019],radius(z+.019)-.049,.006,0x202834,'soft',104)
@@ -85,14 +87,16 @@ function valveBank(b:Build,index:number){
     b.rod([x,.441,.27],[x,.455,.349],.012,p.gray)
     b.box([x,.497,.204],[.062,.073,.08],p.bolt,'metal',.01)
     b.box([x,.452,.203],[.024,.03,.025],p.gold,'metal')
-    b.rod([x,.456,.2],[x*.83,.364,.096],.008,p.bolt)
+    b.rod([x,.456,.2],[x*.9,.352,.022],.008,p.bolt)
+    b.disc([x*.9,.35,.024],.017,.01,p.silver,'metal',12)
   }
   for(const x of [-.228,0,.228]){
     b.disc([x,.54,.369],.014,.011,p.bolt,'metal',6)
     b.disc([x,.733,.376],.011,.01,p.silver,'metal',6)
   }
   b.box([0,.475,.286],[.044,.061,.069],p.dark,'metal',.004)
-  b.cable([[0,.439,.289],[.021,.416,.256],[.026,.417,.102],[.01,.359,.033],[.076,.239,.035],[.112,.12,.064]],.008,p.rubber)
+  b.cable([[0,.439,.289],[.05,.418,.25],[.112,.402,.11],[.128,.33,.045],[.118,.24,.04],[.108,.165,.085],[.112,.122,.09],[.112,.12,.06]],.008,p.rubber,'rubber',30,8)
+  b.fitting('Tank lead',[.112,.12,.02],.05,.05,()=>port(b,[0,0,0],.0145,'plug',index%2?1:-1))
   b.decal([.004,.343,.023],.177,.057,label(['OVHD','PORT','DECK','STBD'][index],'#314355','#fffff7',140,44))
 }
 function sensors(b:Build){
@@ -116,20 +120,17 @@ function sensors(b:Build){
     b.decal([-.148,s*.189,.05],.099,.039,label(s===1?'CW 1':'CW 4','#eca920','#282134',100,38))
   }
 }
-function handhold(b:Build,side:number){
-  const blue=0x157caa
-  b.at([side*.781,0,.33],()=>{
-    for(const s of [-1,1]){
-      b.box([s*.026,0,0],[.012,1.052,.021],blue,'metal',.005)
-      b.box([0,s*.531,0],[.078,.115,.034],blue,'metal',.008)
-      b.box([0,s*.491,.019],[.063,.054,.007],p.white,'soft')
-      b.rod([0,s*.558,-.012],[side*.104,s*.543,-.387],.014,p.bolt)
-    }
-    for(let i=-2;i<=2;i++){
-      b.box([0,.24*i,0],[.05,.085,.022],blue,'metal',.009)
-      if(Math.abs(i)<2)b.disc([0,.24*i,.013],.009,.006,0x0c4569,'metal',8)
-    }
-  },[0,0,side*.28])
+// Two blue beams are clamped across the open corners of the end ring.
+function handhold(b:Build){
+  b.at([.781,0,.345],()=>{
+    slotted(b,1.12,[-.36,.36])
+    for(const s of [-1,1])b.rod([s*.5,0,-.012],[s*.485,-.09,-.37],.013,p.bolt,'metal',12)
+  },[0,.12,Math.PI/2+.28])
+  b.at([-.42,.7,.375],()=>{
+    slotted(b,.86,[-.24,.2])
+    for(const s of [-1,1])b.rod([s*.36,0,-.012],[s*.35,.03,-.35],.013,p.bolt,'metal',12)
+    b.rod([-.24,.062,.047],[.2,.062,.047],.0145,p.blue,'metal',16)
+  },[0,0,.52])
 }
 function ventilation(b:Build){
   // Flexible fabric duct with one continuous spiral spring.
@@ -192,10 +193,13 @@ export function beam(b:Build,room:Room,r:Random){
     }
     sensors(b)
     ventilation(b)
-    handhold(b,1)
+    handhold(b)
+    hub(b)
+    lattice(b)
   })
   // Stowage is concentrated near the mouth to preserve access to the
-  // instrumentation. Elastic ties retain each transfer bag.
+  // instrumentation. Large white bags predominate, held by elastic cord.
+  const sack={kind:'large' as const,edge:0xc9c5b8,web:0xe9e7de,tape:0xf0efe9,ink:0x23242a}
   for(const i of [-3,-2,-1,0,1,2,3]){
     if(i===1||i===2)continue
     const a=i*.528
@@ -203,9 +207,15 @@ export function beam(b:Build,room:Room,r:Random){
     b.face([Math.sin(a)*1.235,-Math.cos(a)*1.235,-.28],normal,Z,()=>{
       const h=r.range(.48,.65)
       const y=r.range(-.136,.081)
-      bag(b,r,[0,y,.011],.586,h,.277,r.range(-.12,.12))
-      if(i<=0)bag(b,r,[0,y+h*.76+.13,.04],.553,.368,.218,r.range(-.07,.09))
-      for(const x of [-.17,.17])b.cable([[x,-.74,.114],[x,y-h*.39,.302],[x,y+.16,.323],[x,.728,.239],[x,.958,-.039]],.011,0x43454a,'soft',12,5)
+      const depth=(y:number)=>1.235-radius(y-.28)+.012
+      bag(b,r,[0,y,.011],.586,h,.277,r.range(-.12,.12),i===-1?undefined:{...sack,cloth:i%2?0xe4e1d6:0xebe9e2})
+      if(i<=0)bag(b,r,[0,y+h*.76+.13,.04],.553,.368,.218,r.range(-.07,.09),i===-2?{...sack,cloth:0xe8e5db}:undefined)
+      const top=i<=0?.8:.6
+      for(const x of [-.17,.17]){
+        const low=-.79
+        bungee(b,[[x,low+.03,depth(low)+.02],[x,-.6,.09],[x,y-h*.39,.302],[x,y+.16,.323],...(i<=0?[[x,.6,.27],[x,.76,.13]] as XYZ[]:[[x,y+h*.5,.2]] as XYZ[]),[x,top,depth(top)+.02]])
+        for(const t of [low,top+.02])anchor(b,[x,t,depth(t)],[0,(t<0?1:-1)*.12,1])
+      }
     })
   }
   // Compact work light, clipped to the upper retaining band.
