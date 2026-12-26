@@ -187,29 +187,54 @@ test('each panel of the Kibo noren clears the padded cuff up to its top hem',asy
   }
 })
 
+// Look all the way out to the edges of a print. A label can be clear
+// in the middle of each facet and cut into a corner of the next one.
+function printProbes(scene:Group,inRegion:(p:Vector3)=>boolean,inset:number){
+  scene.updateMatrixWorld()
+  const triangle=new Triangle(),center=new Vector3(),probes:{point:Vector3,inward:Vector3}[]=[]
+  scene.traverse(o=>{
+    if(!(o instanceof Mesh)||o.material.name!=='print')return
+    const {index,attributes}=o.geometry
+    for(let i=0;i<index.count;i+=3){
+      triangle.setFromAttributeAndIndices(attributes.position,index.getX(i),index.getX(i+1),index.getX(i+2))
+      const corners=[triangle.a,triangle.b,triangle.c]
+      for(const v of corners)v.applyMatrix4(o.matrixWorld)
+      if(!inRegion(triangle.getMidpoint(center)))continue
+      const inward=triangle.getNormal(new Vector3()).negate()
+      for(const v of corners)probes.push({point:v.clone().lerp(center,inset),inward})
+    }
+  })
+  return probes
+}
+
+test('the curved labels on the Zvezda galley bottles and nitrogen tank clear the metal and plastic',async()=>{
+  const room=await model('rooms/zvezda'),{levels}=await baked('rooms/zvezda')
+  const bottles=printProbes(room,({x,y,z})=>x>1.21&&x<1.274&&y>-.406&&y<-.344&&z>2.02&&z<2.26,.06)
+  const tank=printProbes(room,({x,y,z})=>x>1.04&&x<1.06&&Math.abs(y+.62)<.03&&Math.abs(z-.541)<.044,.06)
+  assert.ok(bottles.length>=150&&tank.length>=18)
+  const ray=new Raycaster(undefined,undefined,0,.003)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['polymer','metal','paint','rubber'])){
+    for(const {point,inward} of [...bottles,...tank]){
+      ray.ray.direction.copy(inward)
+      ray.ray.origin.copy(point).addScaledVector(inward,-.0005)
+      const hit=ray.intersectObjects(solids,false)[0]
+      assert.ok(hit&&hit.distance>.00075&&hit.distance<.0015,'paper clearance at '+point.toArray()+', detail '+tier)
+    }
+  }
+})
+
 // The oxygen dials on opposite walls of Poisk have their scales in
 // detail and their enamel, deep bezels and hands in the main room.
 // A single chord across a reduced bezel used to hide the graduations.
 test('the suit interface dial scales stay clear of the bezels at every reduction',async()=>{
   const room=await model('rooms/poisk'),detail=await model('detail/poisk')
   const {levels}=await baked('rooms/poisk')
-  detail.updateMatrixWorld()
-  const probes:Vector3[]=[],triangle=new Triangle(),p=new Vector3()
-  detail.traverse(o=>{
-    if(!(o instanceof Mesh)||o.material.name!=='print')return
-    const {index,attributes}=o.geometry
-    for(let i=0;i<index.count;i+=3){
-      triangle.setFromAttributeAndIndices(attributes.position,index.getX(i),index.getX(i+1),index.getX(i+2))
-      triangle.getMidpoint(p).applyMatrix4(o.matrixWorld)
-      if(Math.abs(Math.abs(p.x)-.956)<.002&&Math.hypot(p.y-.27,p.z-(p.x<0?1.115:.715))<.036)
-        for(const v of [triangle.a,triangle.b,triangle.c])
-          probes.push(v.clone().applyMatrix4(o.matrixWorld).lerp(p,.6))
-    }
-  })
-  for(const s of [-1,1])assert.ok(probes.filter(p=>s*p.x>0).length>=90)
+  const probes=printProbes(detail,({x,y,z})=>Math.abs(Math.abs(x)-.956)<.002&&Math.hypot(y-.27,z-(x<0?1.115:.715))<.036,.6)
+  for(const s of [-1,1])assert.ok(probes.filter(p=>s*p.point.x>0).length>=90)
   const ray=new Raycaster(undefined,undefined,0,.002)
   for(const {tier,solids} of surfaces(room,levels,['metal','paint'])){
-    for(const point of probes){
+    for(const {point} of probes){
       ray.ray.direction.set(Math.sign(point.x),0,0)
       ray.ray.origin.copy(point).addScaledVector(ray.ray.direction,-.0004)
       const face=ray.intersectObjects(solids,false)[0]
