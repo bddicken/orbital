@@ -18,11 +18,12 @@ import {exitRail} from './worksites/exit-rail'
 import {covers} from './worksites/port-cover'
 import {receptacles} from './worksites/receptacles'
 import {umbilicals,forwardBank} from './worksites/umbilicals'
+import {antennas} from './worksites/antennas'
 import {porch} from './worksites/porch'
 import {zenith} from './worksites/zenith'
 
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
