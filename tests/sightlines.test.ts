@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,CubeCamera,Frustum,Matrix4,PerspectiveCamera,Vector3,Vector4,WebGLCoordinateSystem,WebGLCubeRenderTarget,type Camera} from 'three'
+import {Box3,CubeCamera,Frustum,Group,Matrix4,PerspectiveCamera,Sphere,Vector3,Vector4,WebGLCoordinateSystem,WebGLCubeRenderTarget,type Camera} from 'three'
 import {cabins,deckWindows,labPitch,modules,poiskPorts} from '../src/station/layout'
 import {Sightlines} from '../src/station/sightlines'
 import {windowsOf} from '../src/station/window-layout'
@@ -23,7 +23,19 @@ test('cabin draws past two doors use the first opening and leave other cameras a
   const opening=sight.section('destiny',main)
   assert.equal(sight.section('unity',main),main)
   assert.notEqual(opening,main)
-  assert.deepEqual(sight.section('harmony',main),opening)
+  const through=sight.section('harmony',main)
+  assert.deepEqual(through.planes,opening.planes)
+  // The first opening admits both boxes, but Destiny's far bulkhead
+  // hides the one above the passage to Harmony. Keep protruding gear.
+  const next=modules.destiny.openings.find(o=>o.destination===modules.harmony)!
+  const point=next.center.clone().addScaledVector(room.up,.98).addScaledVector(next.normal,.35)
+  const sphere=new Sphere(point,.03),box=sphere.getBoundingBox(new Box3())
+  assert.ok(opening.intersectsBox(box)&&opening.intersectsSphere(sphere))
+  assert.ok(!through.intersectsBox(box)&&!through.intersectsSphere(sphere))
+  box.expandByPoint(point.clone().addScaledVector(next.normal,-.42))
+  assert.ok(through.intersectsBox(box))
+  point.addScaledVector(room.up,-.45)
+  assert.ok(through.intersectsSphere(sphere))
   const rim=door.connection.b.clone().addScaledVector(room.up,door.connection.radius)
   assert.ok(opening.containsPoint(rim))
   const side=new Vector3(.8,0,.99).unproject(camera)
@@ -36,6 +48,28 @@ test('cabin draws past two doors use the first opening and leave other cameras a
   const behind=volume(camera)
   sight.update(room,camera)
   assert.equal(sight.section('destiny',behind),behind)
+})
+
+test('a narrow look along the wide Unity end of PMA-1 still shows Zarya',()=>{
+  const room=modules.unity,door=room.openings.find(o=>o.destination===modules.zarya)!
+  const sight=new Sightlines(),camera=new PerspectiveCamera(76,.45,.021,200)
+  const near=door.center.clone().addScaledVector(room.across,.618)
+  const far=door.connection.b.clone().addScaledVector(room.across,.23)
+  camera.position.copy(near).lerp(far,-.3/door.connection.length)
+  camera.up.copy(room.up)
+  camera.lookAt(far)
+  camera.zoom=3.2
+  camera.updateProjectionMatrix()
+  // The cube probe's face cameras also have parent-relative positions.
+  const mount=new Group()
+  mount.position.copy(camera.position)
+  camera.position.set(0,0,0)
+  mount.add(camera)
+  mount.updateMatrixWorld()
+  const main=volume(camera)
+  assert.ok(sight.update(room,camera).has('zarya'))
+  const past=far.clone().lerp(near,-.25/door.connection.length)
+  assert.ok(sight.section('zarya',main).intersectsSphere(new Sphere(past,.02)))
 })
 
 test('a partial draw through a hatch keeps the restrictions of both views',()=>{
@@ -140,7 +174,13 @@ test('a ray anywhere inside both collars keeps the room beyond it visible, inclu
       camera.rotateZ(angle)
       camera.rotateY(.132)
       camera.updateMatrixWorld()
-      assert.ok(view.update(room,camera).has(door.destination.id),room.id+' / '+door.destination.id+' / '+k)
+      const name=room.id+' / '+door.destination.id+' / '+k
+      assert.ok(view.update(room,camera).has(door.destination.id),name)
+      const past=target.clone().lerp(near,-.2/connection.length)
+      const draw=view.section(door.destination.id,volume(camera))
+      const sphere=new Sphere(past,.008)
+      assert.ok(draw.intersectsBox(sphere.getBoundingBox(new Box3())),name)
+      assert.ok(draw.intersectsSphere(sphere),name)
     }
   }
 })

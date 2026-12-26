@@ -1,4 +1,5 @@
 import {Frustum,Matrix4,Sphere,Vector3,Vector4,type Camera} from 'three'
+import {DoorViews,hatchRadius,padding} from './door-view'
 import {windowsOf} from './window-layout'
 import {deckWindows,modules,poiskPorts,transitAt,tunnelOwner,type Room, type RoomId} from './layout'
 
@@ -8,7 +9,7 @@ const full:Bounds={left:-1.02,right:1.02,bottom:-1.02,top:1.02}
 // The two bores in Kibo's outboard bulkhead, in the plane of the end wall.
 const {kibo}=modules
 const ports=[-1,1].map(s=>kibo.world(s*kibo.radius/2,.756,kibo.length/2))
-const padding=.045,deckOpening=.44
+const deckOpening=.44
 const decks=(['destiny','zvezda','nauka'] as const).map(id=>{
   const room=modules[id],deck=deckWindows[id]!,height=deck.height??room.radius
   return {id,normal:room.up,radius:deck.radius,depth:deck.depth,mouth:room.world(0,-height,deck.offset),
@@ -49,6 +50,8 @@ function clip(src:Vector4[],dst:Vector4[],count:number,ax:number,ay:number,aw:nu
 // by depth so that a door crossing the eye plane cannot accidentally
 // admit the entire corridor when looking sideways at a rack.
 export class Sightlines {
+  private doors=new DoorViews()
+  private eye=new Vector3()
   private projection=new Matrix4()
   private lens=new Frustum()
   private crop=new Matrix4()
@@ -100,9 +103,9 @@ export class Sightlines {
     const entry=this.hatches.get(id)
     const clip=entry?.frame===this.tick?(this.partial?entry.region:entry.volume):
       this.partial?this.region:undefined
-    if(!clip)return view
+    if(!clip&&(!this.doors.needed(id)||!this.visible.has(id)))return view
     for(let i=0;i<6;i++)if(!this.lens.planes[i].equals(view.planes[i]))return view
-    return clip
+    return this.doors.view(id,this.eye,clip??view)
   }
   private through(bounds:Bounds,center:Vector3,normal:Vector3,halfWidth:number,halfHeight=halfWidth){
     if(Math.abs(normal.y)<.95)up.set(0,1,0)
@@ -142,13 +145,13 @@ export class Sightlines {
     for(const opening of room.openings){
       const {destination,connection,center,normal}=opening
       if(destination===previous)continue
-      const a=this.through(area,center,normal,connection.radius)
+      const a=this.through(area,center,normal,hatchRadius(connection,center))
       if(!a)continue
       // Show the near cuff even if the far bulkhead is out of frame.
       const owner=tunnelOwner(connection)
       this.visible.add(owner.id)
       const far=connection.from===room?connection.b:connection.a
-      const b=this.through(a,far,normal,connection.radius)
+      const b=this.through(a,far,normal,hatchRadius(connection,far))
       // Hardware on a second hatch may protrude ahead of the plane
       // used for visibility. Restrict all following rooms to the first
       // opening, including the near sleeve of its owner.
@@ -161,12 +164,14 @@ export class Sightlines {
   update(room:Room,camera:Camera){
     this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     this.tick++
+    this.eye.setFromMatrixPosition(camera.matrixWorld)
+    this.doors.set(room,this.eye)
     this.partial=false
     this.reversed=camera.reversedDepth
     this.lens.setFromProjectionMatrix(this.projection,camera.coordinateSystem,this.reversed)
     this.visible.clear()
     this.areas.clear()
-    const tube=transitAt(camera.position)
+    const tube=transitAt(this.eye)
     if(tube){
       this.walk(tube.from,tube.to,full)
       this.walk(tube.to,tube.from,full)
@@ -184,7 +189,7 @@ export class Sightlines {
       // At an oblique angle the screen rectangles can overlap even
       // when the well hides the pane. Project the glass onto the mouth
       // from the eye, keeping the same clearance as through() on both.
-      const eye=toEye.subVectors(camera.position,mouth),height=eye.dot(normal)
+      const eye=toEye.subVectors(this.eye,mouth),height=eye.dot(normal)
       if(height>padding){
         const {across,axis}=modules[id]
         const lateral=Math.max(Math.abs(eye.dot(across)),Math.abs(eye.dot(axis)))
