@@ -82,6 +82,7 @@ export class LocalShadow {
   private custom:{mesh:Mesh;original:Material|Material[]}[]=[]
   private prepared=new WeakSet<Material>()
   private moving:ShadowPose[]=[]
+  private partial=false
 
   constructor(private renderer:WebGLRenderer,private scene:Scene,private assembly:Group,
     private lamp:SpotLight,private limited:boolean,private lighting:Texture,sun:DirectionalLight) {
@@ -152,13 +153,23 @@ export class LocalShadow {
   // Materials are shared by many wings and sometimes by fixed hardware
   // as well. Give each rigid section its own transform uniforms while
   // sharing the shader programs, textures and geometry.
-  follow(joints:Object3D[]){
+  follow(joints:Object3D[],arm=false){
     const roots=new Set(joints)
     for(const joint of joints){
-      const pose=new ShadowPose(joint)
+      const pose=new ShadowPose(joint,arm)
       const materials=new Map<MeshStandardMaterial,MeshStandardMaterial>()
       const attach=(o:Object3D)=>{
         if(o!==joint&&roots.has(o))return
+        if(!arm&&o instanceof Mesh&&o.castShadow){
+          // On an arm-only refresh the other moving assemblies must cast
+          // exactly where they were in the last full map, even inside the
+          // scissor. Their receivers use this same transform below.
+          const before=o.onBeforeShadow
+          o.onBeforeShadow=(renderer,object,camera,light,g,m,group)=>{
+            before.call(o,renderer,object,camera,light,g,m,group)
+            if(this.partial)o.modelViewMatrix.multiplyMatrices(light.matrixWorldInverse,pose.toCast.value).multiply(o.matrixWorld)
+          }
+        }
         if(o instanceof Mesh&&o.receiveShadow&&this.prepared.has(o.material)){
           const source:MeshStandardMaterial=o.material
           let copy=materials.get(source)
@@ -185,11 +196,13 @@ export class LocalShadow {
         for(const child of o.children)attach(child)
       }
       attach(joint)
-      if(materials.size)this.moving.push(pose)
+      this.moving.push(pose)
     }
   }
-  track(camera:Camera,casting:boolean){
-    for(const pose of this.moving)pose.view(camera,casting,this.amount.value>0)
+  track(camera:Camera,casting:boolean,partial=false){
+    this.partial=partial
+    if(partial)this.stale.fill(true)
+    for(const pose of this.moving)pose.view(camera,casting&&(!partial||pose.arm),this.amount.value>0)
   }
   receive(m:MeshStandardMaterial,layer:'station'|'suit'='station') {
     if(this.prepared.has(m))return

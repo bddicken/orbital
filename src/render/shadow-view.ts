@@ -100,7 +100,7 @@ export class ShadowPose {
   private far=new Matrix4()
   private close=Array.from({length:tiles},()=>new Matrix4())
   private inverse=new Matrix4()
-  constructor(readonly joint:Object3D){}
+  constructor(readonly joint:Object3D,readonly arm=false){}
 
   captureLocal(map:ShadowView,tile=0){
     this.close[tile].multiplyMatrices(map.fromWorld,this.joint.matrixWorld)

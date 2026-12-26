@@ -30,6 +30,7 @@ import {RailProfiles} from './rail-profile'
 import {ShieldHardware,shields} from './shield-hardware'
 import {reflectors} from './reflectors'
 import {PortShadow} from './port-shadow'
+import {ArmShadow} from './arm-shadow'
 import {cabinSurface} from '../render/surfaces'
 
 export function model(path:string,revision?:number) {
@@ -77,6 +78,7 @@ export class Exterior {
   markings!:Texture
   readonly sun=new DirectionalLight(0xfff6ea,3.15)
   private portShadow=new PortShadow(this.sun)
+  private armShadow=new ArmShadow(this.sun,this.arm)
   readonly fill=new HemisphereLight(0xbdceef,0xbbdcff,1)
   readonly ambient=new AmbientLight(0xd5dffc,.05)
   readonly lamp=new SpotLight(0xfff6ed,0,38,Math.PI*.305,.84,2)
@@ -85,9 +87,7 @@ export class Exterior {
   readonly radiators=new Radiators(this.station)
   private lastGamma={P1:0,S1:0}
   private lastSun=new Vector3()
-  private lastArm=new Vector3()
   private lastCover=NaN
-  private lastSwivel=NaN
   // The IGOAL shell and the pane inserts are separate primitives and
   // can share a material name after compression. Suppress both from inside.
   private poisk:Mesh[]=[]
@@ -228,11 +228,13 @@ export class Exterior {
     const lenses=reflectors()
     this.nearby.receive(lenses.material)
     this.station.add(lenses)
+    this.levels.install(this.station,(mesh,sections,runs)=>this.railProfiles.split(mesh,sections,runs))
     this.nearby.follow([
       ...this.arrays.banks.values(),...this.arrays.betas.map(b=>b.group),
-      ...this.arrays.service.wings.values(),...this.radiators.pivots,...this.arm.links,this.arm.plate,
+      ...this.arrays.service.wings.values(),...this.radiators.pivots,
     ])
-    this.levels.install(this.station,(mesh,sections,runs)=>this.railProfiles.split(mesh,sections,runs))
+    this.nearby.follow([...this.arm.links,this.arm.plate],true)
+    this.armShadow.install()
     this.station.updateMatrixWorld(true)
     // World matrices are current here, including the robot arm. The first
     // render can be a visor face, a depth pass or a camera on the station.
@@ -247,8 +249,9 @@ export class Exterior {
       }
       if(renderer.shadowMap.enabled&&!scene.overrideMaterial){
         this.portShadow.view(camera.position,performance.now())
+        const partial=this.armShadow.view(this.portShadow.complete)
         if(this.sun.shadow.needsUpdate)this.nearby.disc.invalidate()
-        this.nearby.track(camera,this.sun.shadow.needsUpdate)
+        this.nearby.track(camera,this.sun.shadow.needsUpdate,partial)
       }
     }
   }
@@ -316,15 +319,12 @@ export class Exterior {
        this.arrays.shadowTravel>.00065||Math.abs(this.radiators.angles.P1-this.lastGamma.P1)>.0007||
        Math.abs(this.radiators.angles.S1-this.lastGamma.S1)>.0007||this.hideCupola!==insideCupola||
        this.hidePoisk!==insidePoisk||this.shutterState!==this.shutters.revision||
-       this.lastArm.distanceToSquared(this.arm.feet)>.012**2||Math.abs(this.lastSwivel-this.arm.swivel)>.02||
        this.lastCover!==this.cover.rotation.x)){
       this.sun.shadow.needsUpdate=true
       Object.assign(this.lastGamma,this.radiators.angles)
       this.arrays.shadowTravel=0
       this.lastSun.copy(key)
-      this.lastArm.copy(this.arm.feet)
       this.lastCover=this.cover.rotation.x
-      this.lastSwivel=this.arm.swivel
       this.shutterState=this.shutters.revision
       this.hideCupola=insideCupola
       this.hidePoisk=insidePoisk

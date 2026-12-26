@@ -124,3 +124,40 @@ test('the room mirror waits for a picture taken nearby and ignores the exterior'
   fine.begin(camera,true)
   assert.equal(strength(),0)
 })
+
+test('an arm-only cast keeps each rotating solar panel at the pose in the rest of the map',()=>{
+  const field=shadows(),wing=new Object3D(),arm=new Object3D()
+  const eye=new PerspectiveCamera(),light=new DirectionalLight().shadow.camera
+  light.position.set(43,62,-4)
+  light.lookAt(0,0,0)
+  light.updateMatrixWorld()
+  const attach=(joint:Object3D)=>{
+    const material=new MeshStandardMaterial()
+    field.receive(material)
+    const face=new Mesh(new PlaneGeometry(),material)
+    face.position.set(25,7,-12)
+    face.castShadow=face.receiveShadow=true
+    joint.add(face)
+    joint.updateMatrixWorld()
+    field.follow([joint],joint===arm)
+    return ()=>{
+      face.modelViewMatrix.multiplyMatrices(light.matrixWorldInverse,face.matrixWorld)
+      face.onBeforeShadow(renderer,new Scene(),eye,light,face.geometry,face.material,null as never)
+      return face.modelViewMatrix.clone()
+    }
+  }
+  const panel=attach(wing),boom=attach(arm)
+  field.track(eye,true)
+  const original=panel(),before=boom()
+  wing.rotation.y=.00045
+  arm.rotation.x=.61
+  wing.updateMatrixWorld()
+  arm.updateMatrixWorld()
+  field.track(eye,true,true)
+  const cropped=panel(),after=boom()
+  assert.ok(!after.equals(before))
+  for(const [i,value] of cropped.elements.entries())assert.ok(Math.abs(value-original.elements[i])<1e-11)
+  field.track(eye,true)
+  assert.ok(!panel().equals(original))
+  assert.ok(boom().equals(after))
+})

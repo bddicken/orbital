@@ -44,6 +44,8 @@ export class PortShadow {
     }
   }
 
+  get complete(){return !this.clipped&&!this.port}
+
   view(eye:Vector3,now:number){
     const port=this.clipped
     if(port){
