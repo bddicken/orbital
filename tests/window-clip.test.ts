@@ -3,8 +3,11 @@ import {test} from 'node:test'
 import {PerspectiveCamera,Plane,Vector3} from 'three'
 import {WindowClip} from '../src/render/window-clip'
 
-test('a port cuts away the hull without moving the image or losing distant station parts',()=>{
+for(const reversed of [false,true])test('a port cuts away the hull without moving the image or losing distant station parts'+(reversed?', with the depth range reversed':''),()=>{
   const lens=new PerspectiveCamera(76,1.84,.021,280),clip=new WindowClip()
+  // The far plane is at 0 and the near plane at 1, or -1 and 1 as usual.
+  const near=(z:number)=>reversed?z>1:z< -1,within=(z:number)=>reversed?z>=-1e-10:z<=1+1e-10
+  ;(lens as unknown as {_reversedDepth:boolean})._reversedDepth=reversed
   for(const [normal,offset] of [
     [new Vector3(0,0,-1),-13.48],
     [new Vector3(0,-1,0),-7.28],
@@ -21,6 +24,7 @@ test('a port cuts away the hull without moving the image or losing distant stati
     lens.setViewOffset(2160,1200,194,67,1750,996)
     const projection=lens.projectionMatrix.clone(),inverse=lens.projectionMatrixInverse.clone()
     const reference=lens.clone()
+    ;(reference as unknown as {_reversedDepth:boolean})._reversedDepth=reversed
     assert.ok(clip.clip(lens,plane))
     const forward=lens.getWorldDirection(new Vector3())
     let inside=0,outside=0
@@ -30,12 +34,12 @@ test('a port cuts away the hull without moving the image or losing distant stati
         const point=lens.position.clone().addScaledVector(ray,depth/forward.dot(ray))
         const image=point.clone().project(lens)
         assert.ok(Math.abs(image.x-x)<1e-10&&Math.abs(image.y-y)<1e-10)
-        assert.ok(image.z<=1+1e-10)
+        assert.ok(within(image.z))
         if(plane.distanceToPoint(point)>0){
-          assert.ok(image.z>=-1)
+          assert.ok(!near(image.z))
           outside++
         }else{
-          assert.ok(image.z< -1)
+          assert.ok(near(image.z))
           inside++
         }
         assert.ok(image.unproject(lens).distanceTo(point)<1e-7)

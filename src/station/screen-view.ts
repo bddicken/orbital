@@ -32,7 +32,8 @@ export class ScreenView {
   private samples=new WeakMap<Mesh,{eye:Vector3;at:number;visible:boolean}>()
 
   update(camera:PerspectiveCamera){
-    this.frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    this.frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),
+      camera.coordinateSystem,camera.reversedDepth)
   }
   visible(panel:Mesh,eye:Vector3,hull:Hull|undefined,now:number,hatch?:Passage){
     // Each panel is a unit plane scaled to its actual width and height.

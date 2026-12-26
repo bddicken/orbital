@@ -1,4 +1,5 @@
 import {screenSize} from './display-size'
+import type {ViewDepth} from './view-depth'
 import {
   Color,DepthTexture,HalfFloatType,MathUtils,Mesh,NearestFilter,OrthographicCamera,
   PerspectiveCamera,PlaneGeometry,RGFormat,Scene,ShaderMaterial,UnsignedIntType,Vector2,Vector3,
@@ -88,7 +89,8 @@ export class Optics {
   private camera?:PerspectiveCamera
   private cabin=false
   enabled:boolean
-  constructor(private renderer:WebGLRenderer,private limited:boolean) {
+  constructor(private renderer:WebGLRenderer,private limited:boolean,private depth:ViewDepth) {
+    this.full.depthTexture!.type=depth.type
     const context=renderer.getContext() as WebGL2RenderingContext
     this.available=!!context.getExtension('EXT_color_buffer_float')
     const samples:Int32Array=this.available?context.getInternalformatParameter(context.RENDERBUFFER,context.RGBA16F,context.SAMPLES):new Int32Array()
@@ -173,7 +175,7 @@ export class Optics {
     const u=this.uniforms
     u.uAOSize.value.set(aw,ah)
     u.uGlowSize.value.set(gw,gh)
-    u.uClip.value.set(camera.near,camera.far)
+    u.uClip.value.set(...this.depth.planes)
     const d=Math.tan(MathUtils.degToRad(camera.fov)*.5)/camera.zoom
     u.uFov.value.set(d*camera.aspect,d)
     u.uPixel.value.set(1/w,1/h)
@@ -194,7 +196,7 @@ export class Optics {
     }else u.uCrewSize.value=0
     renderer.setRenderTarget(this.full)
     renderer.setClearAlpha(0)
-    renderer.clear()
+    this.depth.clear(()=>renderer.clear())
   }
   end(background?:()=>void,reuse=false){
     const renderer=this.renderer

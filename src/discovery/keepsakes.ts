@@ -482,7 +482,8 @@ export class Keepsakes {
    * One that was just touched needs every frame. A slow drift can share
    * the reduced rate of the other moving equipment. */
   motion(camera:PerspectiveCamera,now:number):'lively'|'drifting'|undefined{
-    frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),
+      camera.coordinateSystem,camera.reversedDepth)
     this.drifting.length=0
     let result:'drifting'|undefined
     for(const k of this.all){

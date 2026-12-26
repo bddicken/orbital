@@ -116,7 +116,8 @@ export class StationCrew {
 
   frame(interior:Interior,pilot:Pilot,camera:PerspectiveCamera){
     this.visible.length=0
-    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),
+      camera.coordinateSystem,camera.reversedDepth)
     for(const [id,job] of this.assignments){
       if(!job.person)continue
       const {profile,rig}=job.person
