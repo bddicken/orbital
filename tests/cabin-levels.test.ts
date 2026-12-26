@@ -115,6 +115,27 @@ test('the metal lands and rubber seals in Zarya’s aft pressure ring meet at ev
   }
 })
 
+test('neither half of the Nauka sleeve opens at the exposed docking joint',async()=>{
+  const room=await model('rooms/zvezda'),{levels}=await baked('rooms/zvezda')
+  const host=modules.zvezda,door=host.openings.find(o=>o.destination===modules.nauka)!
+  const center=host.local(door.center),axis=door.normal.clone().transformDirection(host.inverse)
+  const ray=new Raycaster(new Vector3(),new Vector3(),0,.3),radial=new Vector3()
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['machined','soft','metal','rubber'])){
+    for(const side of [-1,1])for(let i=0;i<72;i++){
+      const a=(i+.17)*Math.PI/36
+      radial.set(Math.cos(a),0,Math.sin(a))
+      ray.ray.direction.copy(radial).addScaledVector(axis,-side*.56).normalize()
+      for(let j=0;j<17;j++){
+        const d=door.connection.length/2+side*(.03+j*.0006)
+        ray.ray.origin.copy(center).addScaledVector(axis,d).addScaledVector(radial,.497)
+          .addScaledVector(ray.ray.direction,-.143)
+        assert.ok(ray.intersectObjects(solids,false).length,'gap beside the docking joint at tier '+tier)
+      }
+    }
+  }
+})
+
 test('all six Prichal port flanges overlap the spherical liner at every reduction',async()=>{
   const room=await model('rooms/prichal'),{levels}=await baked('rooms/prichal')
   const ray=new Raycaster(new Vector3(),new Vector3(),.25,1.45)

@@ -175,11 +175,15 @@ export function sleeve(b:Build,length:number,r:number,{tint=0xb06a2b,joint=false
   }
   // The cloth is set back so that legs have the room the bore allows.
   const collar=Math.min(.041,l*.12),back=r+.0245
-  turn([[r+.0008,.0002],[r+.0008,-collar]],land)
+  turn([[r+.0008,0],[r+.0008,-collar]],land)
   turn([[r+.0008,-collar],[back,-collar-.001]],m.nickel,'metal')
   turn([[back,-l+collar+.001],[r+.0008,-l+collar]],m.nickel,'metal')
-  turn([[r+.0008,-l+collar],[r+.0008,-l-.0002]],land)
-  const spans:[number,number][]=joint?[[-collar,-l*.5+.031],[-l*.5-.031,-l+collar]]:[[-collar,-l+collar]]
+  turn([[r+.0008,-l+collar],[r+.0008,-l]],land)
+  // Each cut edge meets its own retaining land on the same ring
+  // of vertices. Even a submillimetre gap let a distant reduction
+  // replace one side with a longer chord and expose the far room.
+  const hem=collar+.001
+  const spans:[number,number][]=joint?[[-hem,-l*.5+.031],[-l*.5-.031,-l+hem]]:[[-hem,-l+hem]]
   const panels=8,columns=96
   for(const [k,[z0,z1]] of spans.entries()){
     const rows=Math.max(5,Math.round((z0-z1)/.034))
@@ -189,13 +193,17 @@ export function sleeve(b:Build,length:number,r:number,{tint=0xb06a2b,joint=false
         const a=TAU*i/columns,u=i/columns*panels%1
         const loft=Math.sin(Math.PI*u)**.4*Math.sin(Math.PI*Math.min(1,Math.max(0,v)))**.4
         const crease=.0011*Math.sin(41*a+9*v+k)+.0009*Math.sin(23*a-14*v)
-        const d=back-.0004-loft*(.0094+crease)
+        const d=j===0||j===rows?back:back-.0004-loft*(.0094+crease)
         return [d*Math.cos(a)+x,d*Math.sin(a)+y,z]
       })
     })
     b.lining(cloth,tint,'soft',{cuts:Array.from({length:panels},(_,i)=>i*columns/panels),stitched:true})
   }
   if(joint){
+    // The two ends slide beneath separately packed pressure rings.
+    // Turn the gasket outward under each of their shoulders.
+    turn([[back,.003],[r+.0008,0]],cord,'rubber')
+    turn([[r+.0008,-l],[back,-l-.003]],cord,'rubber')
     // The two docking rings meet here. Bolts and seal are left exposed.
     const c=-l*.5
     turn([[back,c+.031],[r+.0085,c+.029],[r+.0085,c+.0022]],land)
