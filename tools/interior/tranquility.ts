@@ -1,6 +1,7 @@
 import {crewPatch} from './fittings/crew-patches'
 import {clipboard} from './fittings/crew-notes'
-import {Build,Random,palette as p,TAU,Y,Z,type XYZ} from './mesh'
+import {hygiene} from './fittings/hygiene'
+import {Build,Random,palette as p,Y,Z,type XYZ} from './mesh'
 import {label,listCard} from './atlas'
 import {controls} from './fittings/controls'
 import {bag,bolts,fan,handle,laptop,vent} from './equipment'
@@ -81,61 +82,6 @@ function treadmill(b:Build,r:Random,w:number,h:number){
   distribution(b,r,-.568,h,.216)
   coiled(b,r,[.544,-.494,.294],.086,p.rubber,5)
 }
-
-function hygiene(b:Build,r:Random,w:number,h:number){
-  frame(b,w,h,'WASTE & HYGIENE','NOD3 F4')
-  const steel=0xa6a8a6
-  b.box([0,0,.076],[1.176,h-.199,.043],0xcac6ba,'paint',.012)
-  for(const s of [-1,1]){
-    b.box([s*.558,0,.395],[.046,1.741,.638],p.white,'paint',.017)
-    b.box([0,s*.849,.412],[1.123,.055,.672],s>0?p.cream:0x6c6b63,'metal')
-    b.box([s*.56,.082,.719],[.052,1.574,.022],blue,'metal')
-    handle(b,s*.559,.361,.727,.497,blue,true)
-    for(let i=-3;i<=3;i++)railBolt(b,s*.56,.216*i,.736,.006)
-    b.rod([s*.521,-.143,.491],[s*.546,-.143,.491],.013,p.alum)
-    b.cable([[s*.521,-.143,.491],[s*.416,-.418,.563],[s*.288,-.741,.561]],.005,0x2f2821)
-    b.rod([s*.293,-.737,.557],[s*.291,-.772,.443],.017,p.silver)
-  }
-  b.box([.056,-.779,.394],[.701,.086,.553],p.gray,'metal',.027)
-  for(const [lo,hi,rad] of [[-.742,-.697,.24],[-.698,-.66,.223],[-.66,-.325,.203],[-.325,-.289,.197],[-.289,-.27,.177]]){
-    b.rod([.047,lo,.407],[.047,hi,.407],rad,steel,'metal',34)
-  }
-  for(let j=0;j<9;j++){
-    const a=TAU*j/9
-    b.box([.047+.223*Math.cos(a),-.683,.407+.221*Math.sin(a)],[.043,.057,.034],p.bolt,'metal',.004)
-  }
-  b.box([.051,-.254,.394],[.332,.062,.407],p.white,'paint',.022)
-  b.box([.051,-.204,.392],[.288,.068,.356],0xe2deca,'paint',.027)
-  b.box([.051,-.221,.575],[.085,.03,.031],p.silver,'metal',.009)
-  duct(b,[[-.057,-.421,.366],[-.274,-.411,.388],[-.447,-.248,.349],[-.451,.145,.257],[-.425,.324,.163]],.044,0xa88155,.017)
-  b.box([-.419,.339,.109],[.153,.217,.094],p.white,'paint',.016)
-  fan(b,-.414,.364,.165,.051)
-  duct(b,[[.436,-.806,.316],[.451,-.237,.257],[.427,.054,.236],[.541,.271,.173]],.023,p.gray,.014)
-  clipboard(b,[.045,.445,.0975],.261,.365,listCard('supplies'))
-  b.box([.026,.756,.221],[.551,.054,.114],p.white,'paint',.016)
-  b.box([.026,.734,.253],[.462,.024,.097],0xf9f2de,'lamp')
-  b.light([.013,.484,.526],.452,[.995,.951,.854])
-  // The folding tan privacy screen is partly retracted, with blue seams.
-  for(let k=0;k<3;k++){
-    const x=-.489+k*.122
-    const a=(k%2?1:-1)*.703
-    b.at([x+.002,-.027,.753],()=>{
-      for(let j=0;j<4;j++){
-        const y=(j-1.5)*.415
-        b.box([0,y,0],[.159,.413,.041],0xb69b73,'soft',.017)
-        b.box([.076,y,0],[.012,.415,.047],0x20517a,'soft')
-        b.box([0,y+.204,.021],[.153,.009,.006],0xaa926e,'soft')
-        b.box([r.range(-.033,.031),y+r.range(-.09,.08),.024],[.036,.026,.008],0xd6d3c5,'soft')
-      }
-    },[0,a,0])
-  }
-  b.decal([.029,.79,.755],.323,.054,label('WHC   /   HYGIENE','#e8e3ce','#212a33',220,37))
-  b.box([.029,.79,.727],[.58,.086,.052],p.white)
-  b.box([0,.813,.73],[1.142,.032,.027],blue,'metal')
-  b.box([-.027,-.861,.741],[1.1,.034,.024],blue,'metal')
-  b.box([-.161,.013,.789],[.024,.342,.022],blue,'paint',.009)
-}
-
 
 export function resistance(b:Build,r:Random,w:number,h:number){
   b.box([0,0,-.037],[w,h,.091],0xb4b3a9,'metal')
@@ -272,7 +218,10 @@ export function nodeThreeRack(b:Build,r:Random,w:number,h:number,section:number,
   if(section>=2)return stowage(b,()=>logistics(b,r,w,h))
   if(side>0)air(b,r,w,h,section===0)
   else if(section===0)treadmill(b,r,w,h)
-  else hygiene(b,r,w,h)
+  else{
+    frame(b,w,h,'WASTE & HYGIENE','NOD3 F4')
+    hygiene(b,r,w,h)
+  }
 }
 
 export function nodeThreeSlab(b:Build,r:Random,span:number,length:number,section:number,up:boolean){

@@ -1,11 +1,12 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {BufferGeometry,CatmullRomCurve3,Float32BufferAttribute,Vector3} from 'three'
+import {BufferGeometry,CatmullRomCurve3,Float32BufferAttribute,Matrix4,Vector3} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {laptop} from '../tools/interior/fittings/notebook'
 import {ChainPath} from '../src/station/cable-carrier'
 import {Routing} from '../tools/interior/fittings/routing'
-import {Build} from '../tools/interior/mesh'
+import {Build,Random} from '../tools/interior/mesh'
+import {hygiene} from '../tools/interior/fittings/hygiene'
 import {annulus} from '../tools/interior/fittings/rings'
 
 test('the overhead carrier stays connected and takes up the slide travel without stretching',()=>{
@@ -109,5 +110,53 @@ test('the computer leads seat in the tray and dock without crossing the case or 
       return path
     })
     for(const p of a)for(const q of c)assert.ok(p.distanceToSquared(q)>.008**2)
+  }
+})
+
+// Work from physical pieces, not just their bounding boxes. A screw
+// hovering above a plate has no chain of triangle contacts to the wall.
+// Printing is a separate surface and cannot hold a fitting in place.
+function mounted(b:Build){
+  const geometry=new BufferGeometry(),points:number[]=[],indices:number[]=[],owner:number[]=[]
+  const components:number[]=[]
+  for(const batch of b.batches.values()){
+    if(batch.finish==='print')continue
+    const base=points.length/3
+    for(const coord of batch.positions)points.push(coord)
+    for(const id of batch.indices)indices.push(base+id)
+    for(const [j,part] of batch.pieces.entries()){
+      const end=batch.pieces[j+1]?.index??batch.indices.length
+      for(let k=part.index;k<end;k+=3)owner.push(components.length)
+      components.push(components.length)
+    }
+  }
+  geometry.setAttribute('position',new Float32BufferAttribute(points,3))
+  geometry.setIndex(indices)
+  const tree=new MeshBVH(geometry,{indirect:true})
+  const root=(i:number)=>{
+    while(i!==components[i]){components[i]=components[components[i]];i=components[i]}
+    return i
+  }
+  let left=components.length
+  tree.bvhcast(tree,new Matrix4(),{
+    intersectsTriangles:(a,c,i,j)=>{
+      const x=root(owner[i]),y=root(owner[j])
+      if(x!==y&&a.intersectsTriangle(c,undefined,true)){
+        components[y]=x
+        left--
+      }
+      return left===1
+    },
+  })
+
+  geometry.dispose()
+  assert.equal(left,1,'separate groups of hardware')
+}
+
+test('the hygiene compartment stays connected with or without fine fittings',()=>{
+  for(const full of [true,false]){
+    const b=new Build(full)
+    hygiene(b,new Random(41),1.3895,1.9536)
+    mounted(b)
   }
 })
