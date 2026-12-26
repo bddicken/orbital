@@ -9,6 +9,7 @@ import {tunnel} from './bulkheads'
 import {adapter,labSide,labDeck} from './nauka'
 import {serviceWall,mealTable,wardrobe,fittings} from './service'
 import {viewingPort} from './observatory'
+import {ceilingPanel,ceilingWing,deckPanel,integratedPanel,lampSurround} from './fittings/service-deck'
 import {ratchet} from './textiles'
 import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
 
@@ -113,7 +114,8 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
   b.box([0,0,-.021],[w,h,.048],0x3d433a,'metal')
   b.box([0,0,.021],[w-.014,h-.016,.043],paint,'paint',.007)
   const main=w*.567
-  if(deck){
+  if(d==='console'&&deck)deckPanel(b,w,h,i)
+  else if(deck){
     b.box([0,0,.045],[main,h-.09,.019],paint)
     for(const s of [-1,1]){
       for(const j of [-1,1]){
@@ -129,7 +131,8 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
     if(i%3===0)handle(b,0,0,.046,w*.25,d==='cargo'?0xad8036:p.gray)
     b.decal([main*.325,.34*h,.059],.097,.042,label('П '+(i+1),'#dfdbcf','#312b24',92,36))
   }else{
-    for(const s of [-1,1]){
+    if(d==='console')for(const s of [-1,1])ceilingWing(b,s*.345*w,.274*w,h,i*2+(s+1)/2)
+    else for(const s of [-1,1]){
       b.box([s*.345*w,0,.045],[.274*w,h*.926,.015],paint)
       b.box([s*.345*w,0,.056],[w*.24,.025,.019],0x8f927d,'metal')
       if((i+s+4)%3===0&&!aft)vent(b,s*.345*w,.181,.057,w*.198,.196,9)
@@ -150,7 +153,9 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
       const power=d==='cargo'?1.51:aft?1.41:lab?3.17:d==='console'?2.86:3.782
       b.diffuser([0,0,.171],sw*.861,.203,power*ballast,lab?[.958,.987,1]:[1,.955,.879])
       for(const t of [-1,1])b.box([t*sw*.468,0,.143],[.023,.244,.062],0xd7d2c2,'paint')
-    }else{
+      if(d==='console')lampSurround(b,w*.44,h,i)
+    }else if(d==='console')ceilingPanel(b,h,i)
+    else{
       b.box([0,0,.054],[.526,h*.876,.049],0xc7c5ac,'paint')
       controls(b,[0,.117,.082],.472,.357,5)
       handle(b,0,-.147,.081,.307,ochre)
@@ -330,8 +335,14 @@ export function zvezda(b:Build,room:Room,r:Random){
   const a=transfer(b,r,room),end=room.length*.5
   const split=a+4*(end-a)/10,aft=aftRing
   const f=.947,h=1.056,w=room.radius
-  b.face([0,0,a],Z,Y,()=>flange(b,r,f,h,'ЗАРЯ',true,0x595d39))
+  b.face([0,0,a],Z,Y,()=>{
+    flange(b,r,f,h,'ЗАРЯ',true,0x595d39)
+    integratedPanel(b,[0,-.9,0])
+  })
   section(b,r,{a,b:split,width:f,height:h,count:4,design:'console',room})
+  // The living quarters keep their own sequence of variations, whatever
+  // is added to the working compartment ahead of them.
+  r.seed=68882819
   b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,f,h,w,w))
   section(b,r,{a:split,b:aft,width:w,height:w,count:4,design:'hab',room})
   mealTable(b,r)

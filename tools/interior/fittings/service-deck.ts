@@ -1,0 +1,196 @@
+import {Build,TAU,type XYZ} from '../mesh'
+import {cover,grab,led,metal as m,studs} from './mechanical'
+import {inscription} from './markings'
+import {annulus,turned} from './rings'
+import {digits} from './digits'
+import {port,selector,toggle} from './ports'
+import {catchPlate,crossRail,dataPlate,dot,head,sides} from './service-wall'
+
+const olive=0x7a8556,edge=0x5b6642
+
+// Felt-faced floor panel with bound edges, sunk catches and foot rails
+// at the working positions. The last panel covers two deck windows.
+export function deckPanel(b:Build,w:number,h:number,i:number){
+  const main=w*.6,wing=(w-main)*.5
+  b.fitting('Deck panel',[0,0,.045],w,h,()=>{
+    b.box([0,0,.004],[main-.008,h-.012,.02],olive,'soft',.005)
+    for(const s of sides){
+      const x=s*(main+wing)*.5
+      b.box([x,0,.002],[wing-.012,h-.012,.018],olive,'soft',.004)
+      for(const t of sides){
+        catchPlate(b,x,t*(h*.5-.05),.011,t>0?Math.PI/2:-Math.PI/2)
+        catchPlate(b,s*(main*.5-.055),t*(h*.5-.075),.014,s>0?0:Math.PI)
+        b.box([s*(main*.5-.013),0,.0146],[.012,h-.03,.0012],edge,'soft')
+      }
+      b.box([0,s*(h*.5-.015),.0146],[main-.03,.012,.0012],edge,'soft')
+    }
+    b.at([0,h*.5-.085,.014],()=>dataPlate(b,.18,0,0,['*'+(201+i),'П '+(i+1)],.075))
+    b.detail(()=>{
+      for(const s of sides)for(let k=0;k<5;k++)dot(b,s*(main*.5+wing-.024),(k-2)*h*.22,.0112,.0052,m.nickel)
+    })
+    if(i===1)for(const s of sides){
+      // Inserts for the crew seat are capped while it is stowed.
+      annulus(b,[s*.17,-.05,.021],.036,.025,.008,m.nickel,'metal',28)
+      b.disc([s*.17,-.05,.017],.025,.008,m.iron,'metal',24)
+      b.box([s*.17,-.05,.0215],[.026,.005,.003],m.silver,'metal')
+    }
+  })
+  // Rails sit on brackets off the deck, clear of the catches.
+  b.at([0,0,.052],()=>{
+    if(i===3)return
+    crossRail(b,-.43,.43,i===1?.33:.4,.062,[.12,.88])
+    if(i===1)crossRail(b,-.43,.43,-.31,.062,[.5])
+  })
+  if(i===3)for(const s of sides)deckWindowCover(b,[s*.27,-.07,.058],s)
+}
+// Closed inner cover over a round deck window, with its hinge, seal and
+// two swing clamps on the bolted frame.
+function deckWindowCover(b:Build,at:XYZ,side:number){
+  const r=.142
+  b.fitting('Deck window cover',at,.36,.36,()=>{
+    turned(b,[0,0,0],[[r+.034,-.004],[r+.034,.012],[r+.03,.016],[r+.006,.016],[r+.002,.012],[r+.002,-.004]],m.aluminum,'metal',48)
+    turned(b,[0,0,0],[[r,0],[r,.022],[r-.006,.028],[r-.026,.028],[r-.034,.023],[.04,.023],[.036,.027],[.0001,.027],[.0001,0]],0x9aa28b,'paint',48)
+    b.hoop([0,0,.014],r+.001,.0035,m.seal,'rubber',48)
+    grab(b,[0,0,.027],.13,.034,.0065,m.nickel)
+    for(let k=0;k<3;k++){
+      const a=k*TAU/3+Math.PI/2
+      b.at([(r+.012)*Math.cos(a),(r+.012)*Math.sin(a),.016],()=>{
+        if(k===0){
+          for(const s of sides)b.box([s*.022,-.014,.01],[.012,.044,.018],m.nickel,'metal',.003)
+          b.rod([-.034,0,.013],[.034,0,.013],.007,m.silver,'metal',16)
+        }else{
+          b.disc([0,0,.008],.011,.016,m.nickel,'metal',16)
+          b.box([0,-.016,.017],[.017,.05,.007],m.silver,'metal',.002)
+          b.disc([0,0,.022],.0075,.005,m.gun,'metal',6)
+        }
+      },[0,0,a+Math.PI/2])
+    }
+    b.detail(()=>{
+      for(let k=0;k<16;k++){
+        const a=TAU*(k+.5)/16
+        if(k%5!==2)head(b,(r+.022)*Math.cos(a),(r+.022)*Math.sin(a),.016,.0046)
+      }
+    })
+    inscription(b,[0,.079,.0235],.11,.014,['ИЛЛЮМИНАТОР'],0x9aa28b)
+    inscription(b,[0,-.077,.0235],.034,.018,['*№ '+(side>0?7:8)],0x9aa28b)
+  })
+}
+
+// Ceiling panel between two lamps: fused distribution plate, a speaker
+// box and the grab rail that crosses the compartment.
+export function ceilingPanel(b:Build,h:number,i:number){
+  const plate=0x8fa8b6
+  b.fitting('Ceiling distribution',[0,0,.05],.58,h*.9,()=>{
+    cover(b,[0,0,.016],.56,h*.88,.016,0xc7c4b3,'paint',.012)
+    studs(b,[0,0,.016],.52,h*.84,false,.006)
+    b.at([0,.19,.016],()=>{
+      cover(b,[0,0,.012],.5,.4,.012,plate,'paint',.008)
+      studs(b,[0,0,.012],.476,.376,false,.0048)
+      inscription(b,[0,.166,.0127],.3,.016,['*РАСПРЕДЕЛИТЕЛЬНЫЙ ЩИТ'],plate)
+      inscription(b,[0,.139,.0127],.12,.0125,['РЩ-'+(i+3)],plate)
+      for(let j=0;j<4;j++)for(let k=0;k<5;k++){
+        if(j===0&&k===4)continue
+        const x=-.184+k*.092,y=.095-j*.066
+        // Finger recesses around each spring-loaded breaker tab.
+        cover(b,[x,y,.013],.066,.026,.002,m.gun,'metal',.004)
+        b.box([x-.014,y,.0155],[.024,.017,.008],(j*5+k)%9===4?0xb23f2c:m.ceramic,'polymer',.002)
+        b.detail(()=>{
+          b.box([x+.016,y,.0133],[.022,.015,.0008],m.black,'rubber')
+          inscription(b,[x,y+.0225,.0127],.06,.0105,[['СВЕТ','ВЕНТ','РОЗ','СВЯЗЬ','ТВ','СКВ'][(j*2+k)%6]+' '+(j+1)],plate)
+        })
+      }
+    })
+    b.at([-.12,-.19,.016],()=>{
+      b.box([0,0,.022],[.2,.17,.044],0x8f958d,'paint',.008)
+      for(let j=0;j<8;j++)for(let k=0;k<11;k++)if(j%2===0||k<10)
+        dot(b,-.07+k*.014+(j%2)*.007,-.048+j*.0137,.0443,.0042,0x23262a,'rubber',7)
+      led(b,.084,-.07,.044,true,0x7fbf5e,.004)
+      b.detail(()=>inscription(b,[-.02,-.071,.0447],.1,.0115,['ГРОМКОГОВОРИТЕЛЬ'],0x8f958d))
+    })
+    grab(b,[.15,-.19,.016],.2,.05,.0095,0xd8a02e)
+    inscription(b,[.15,-.275,.0168],.12,.014,['ПОРУЧЕНЬ'],0xc7c4b3)
+  })
+  b.at([0,0,.052],()=>crossRail(b,-.72,.72,-h*.5+.06,.075,[.2,.8]))
+}
+// Removable trim on either side of the lamp housing.
+export function lampSurround(b:Build,w:number,h:number,i:number){
+  const opening=h*.395,depth=(h-opening)*.5-.03
+  b.fitting('Lamp surround',[0,0,.045],w,h,()=>{
+    for(const s of sides){
+      const y=s*(opening+depth+.03)*.5
+      b.box([0,y,.007],[w-.02,depth,.016],0xc7c4b3,'soft',.004)
+      for(const t of sides)catchPlate(b,t*(w*.5-.065),y,.015,t>0?0:Math.PI)
+      b.at([0,y+s*.02,.015],()=>{
+        // Slotted return between the panels feeds the lamp ballast.
+        for(let k=-4;k<=4;k++){
+          b.box([k*.026,0,.0006],[.015,.064,.0012],0x2c302c,'rubber')
+          b.detail(()=>b.box([k*.026+.006,0,.0016],[.003,.064,.0022],m.nickel,'metal'))
+        }
+      })
+      if(s>0)b.at([0,0,.015],()=>dataPlate(b,.16,y-.07,0,['*СД1-7','№ '+(12+i)],.07))
+    }
+  })
+}
+export function ceilingWing(b:Build,x:number,w:number,h:number,serial:number){
+  b.fitting('Ceiling lining',[x,0,.045],w,h,()=>{
+    b.box([0,0,.009],[w-.012,h-.016,.018],0xc2bdac,'soft',.004)
+    for(const s of sides)for(const t of sides)catchPlate(b,s*(w*.5-.05),t*(h*.5-.05),.018,s>0?0:Math.PI)
+    b.at([0,0,.018],()=>dataPlate(b,-w*.5+.075,h*.5-.1,0,['*'+(301+serial)]))
+  })
+}
+
+// Integrated control panel below the hatch. The console slopes toward
+// the operator at the forward end of the central post.
+export function integratedPanel(b:Build,at:XYZ){
+  const green=0x73825a,face=0xaeb6b3
+  b.at(at,()=>{
+    const side=(x:number):XYZ[]=>[[x,.115,-.012],[x,.115,.03],[x,-.125,.15],[x,-.15,.15],[x,-.15,-.012]]
+    const a=side(-.46),c=side(.46)
+    b.strip(a,c,green,'paint')
+    for(const [ring,flip] of [[a,false],[c,true]] as [XYZ[],boolean][]){
+      const [p,q,r,s,t]=ring
+      const quad=(i:XYZ,j:XYZ,k:XYZ,l:XYZ)=>flip?b.quad(l,k,j,i,green):b.quad(i,j,k,l,green)
+      quad(p,q,r,s);quad(p,s,t,t)
+    }
+  })
+  b.at([at[0],at[1]-.005,at[2]+.0905],()=>b.fitting('Integrated control panel',[0,0,0],.9,.26,()=>{
+    cover(b,[0,0,.008],.88,.246,.01,face,'paint',.008)
+    studs(b,[0,0,.008],.856,.222,false,.005)
+    b.at([0,0,.008],()=>{
+      inscription(b,[-.2,.103,.0008],.36,.0135,['*ИНТЕГРИРОВАННЫЙ ПУЛЬТ УПРАВЛЕНИЯ'],face)
+      inscription(b,[.33,.103,.0008],.11,.012,['ИнПУ   17КС'],face)
+      // Numeric registers and their command keypad.
+      for(let j=0;j<2;j++)for(let k=0;k<3;k++){
+        const x=-.365+k*.105,y=.055-j*.052
+        cover(b,[x,y,.004],.098,.034,.004,m.iron,'metal',.003)
+        digits(b,[x,y,.0045],.088,.026,[['0412','1530','-027'],['8806','0091','2718']][j][k],0xe8402a)
+        b.detail(()=>inscription(b,[x,y+.0225,.0008],.08,.0085,[['КОМАНДА','МАССИВ','ПАРАМЕТР','АДРЕС','КАНАЛ','ВРЕМЯ'][j*3+k]],face))
+      }
+      for(let j=0;j<2;j++)for(let k=0;k<7;k++){
+        const x=-.4+k*.047,y=-.045-j*.038
+        cover(b,[x,y,.008],.04,.028,.008,k===6?(j?0xb3402d:0x7da36c):m.bone,'polymer',.002)
+        b.detail(()=>inscription(b,[x,y,.0086],.032,.0145,['*'+[['7','8','9','А','Б','В','ВВОД'],['4','5','6','1','2','3','СБРОС']][j][k]],k===6?(j?0xdf9d90:0xb5cda9):m.bone))
+      }
+      // Mode keys grouped by system, each group under one legend bar.
+      for(let g=0;g<4;g++){
+        const x=-.02+g*.108
+        cover(b,[x,.071,.003],.098,.016,.003,0x3c5563,'metal',.002)
+        inscription(b,[x,.071,.0036],.088,.0125,['*'+['СУДН','СЭС','СОЖ','СВЯЗЬ'][g]],0xb9cad2)
+        for(let j=0;j<3;j++)for(let k=0;k<2;k++){
+          const u=x-.0245+k*.049,v=.041-j*.035,lit=(g*5+j*2+k)%7===1
+          cover(b,[u,v,.008],.043,.026,.008,lit?0x9fbf7c:m.bone,'polymer',.002)
+          if(lit)b.box([u,v+.0085,.0083],[.024,.0025,.001],0xa9e07b,'lamp')
+          b.detail(()=>inscription(b,[u,v-.002,.0086],.036,.0105,[[['ОСН','РЕЗ'],['ВКЛ','ОТКЛ'],['АВТ','РУЧН']][j][k]],lit?0x9fbf7c:m.bone))
+        }
+      }
+      for(let k=0;k<6;k++)toggle(b,[-.05+k*.036,-.087,0],.006,k%4!==2,false)
+      inscription(b,[.04,-.068,.0008],.2,.009,['1        2        3        4        5        6'],face)
+      selector(b,[.205,-.083,0],.0165,.4,m.gun)
+      selector(b,[.26,-.083,0],.0165,-.8,m.gun)
+      port(b,[.345,-.06,0],.0135,'signal',1)
+      port(b,[.395,-.06,0],.0135,'plug',-1)
+      for(let k=0;k<5;k++)led(b,.335+k*.018,-.095,.0004,k!==1,k===4?0xe0ab34:0x7fbf5e,.0036)
+      b.detail(()=>{for(let k=0;k<3;k++)head(b,.418,.05-k*.04,0,.004)})
+    })
+  }),[-Math.atan2(.12,.24),0,0])
+}

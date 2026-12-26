@@ -1,10 +1,13 @@
-import {Build, type XYZ,Random,palette as p,TAU} from './mesh'
+import {Matrix4,Quaternion} from 'three'
+import {Build, type XYZ,Random,V,Z,palette as p,TAU} from './mesh'
 import {label} from './atlas'
 import {feed} from '../../src/station/lab-feed'
 import {annulus,ringBolts,turned} from './fittings/rings'
 import {hole,polygon,stamp} from './fittings/punch'
 import {stock,legend} from './fittings/markings'
 import {indicator} from './indicators'
+import {cover} from './fittings/mechanical'
+import {catchPlate,dataPlate} from './fittings/service-wall'
 import {matingBoard,simvol,keypad,tray} from './fittings/docking'
 import {laptop,bolts,vent} from './equipment'
 import {loom,terminal,coiled} from './harness'
@@ -92,6 +95,43 @@ function controller(b:Build,s:number){
       [s*.095,.044,-.103],[s*.043,.043,-.183]],.006,p.padded,'braid',22)
   })
 }
+// Bronze column that carries each armrest: a polished stem, a clamp
+// collar and a bellows over the spring.
+function gasStrut(b:Build,from:XYZ,to:XYZ){
+  const a=V(from),axis=V(to).sub(a),l=axis.length()
+  const turn=new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(Z,axis.normalize())).setPosition(a)
+  b.local(turn,()=>{
+    turned(b,[0,0,0],[[.017,0],[.017,l*.56],[.0001,l*.56],[.0001,0]],0xb9b6aa,'metal',22)
+    turned(b,[0,0,0],[[.029,l*.44],[.031,l*.45],[.031,l*.52],[.029,l*.53],[.0001,l*.53],[.0001,l*.44]],steel,'metal',26)
+    b.box([.034,0,l*.485],[.02,.022,.03],steel,'metal',.003)
+    b.disc([.046,0,l*.485],.009,.013,p.black,'polymer',12)
+    const folds:number[][]=[]
+    for(let i=0;i<=11;i++)folds.push([i%2?.041:.034,l*(.55+.034*i)])
+    turned(b,[0,0,0],[[.0001,l*.53],...folds,[.036,l*.945],[.036,l],[.0001,l]],bronze,'metal',28)
+  })
+}
+
+// Lower wall of the station: removable doors over the power units, each
+// with its frame, fasteners and number.
+function serviceDoors(b:Build,w:number){
+  const top=.347,bottom=-.869
+  b.box([0,(top+bottom)*.5,.066],[w,top-bottom,.041],0x5c625f,'metal')
+  b.fitting('Service doors',[0,0,.1025],w,top-bottom,()=>{
+    const doors:[number,number,number,number,number][]=[[-.507,.507,.31,.02,0xa3a7a2],[-.507,-.17,.012,-.36,0x9ba09b],[-.162,.162,.012,-.36,0xa3a7a2],[.17,.507,.012,-.36,0x9ba09b],
+      [-.507,.02,-.368,-.855,0xa3a7a2],[.028,.507,-.368,-.855,0x9ba09b]]
+    for(const [i,[x0,x1,y1,y0,tint]] of doors.entries()){
+      const x=(x0+x1)*.5,y=(y0+y1)*.5,ww=x1-x0,hh=y1-y0
+      cover(b,[x,y,0],ww,hh,.017,tint,'paint',.008)
+      for(const s of [-1,1])for(const t of [-1,1])catchPlate(b,x+s*(ww*.5-.034),y+t*(hh*.5-.03),0,s>0?0:Math.PI)
+      if(i>0)dataPlate(b,x+(i%2?-.04:.05),y0+.032,0,['*БП-'+i,'27 В'],.056)
+    }
+    // Finger recess and stay cord on the lower doors.
+    for(const x of [-.03,.27]){
+      cover(b,[x,-.44,.0025],.1,.03,.003,0x3c4141,'metal',.004)
+      b.box([x,-.4385,.0027],[.084,.017,.001],0x191b1b,'rubber')
+    }
+  })
+}
 function screen(b:Build,x:number,channel:number){
   b.at([x,.059,.188],()=>{
     b.box([0,0,.011],[.299,.212,.047],gray,'metal',.006)
@@ -106,7 +146,7 @@ export function toru(b:Build,r:Random,w:number){
   b.station('lev')
   b.box([0,0,.028],[w-.016,1.722,.046],0x8e8c7e,'soft')
   matingBoard(b)
-  b.box([0,-.261,.074],[w*.91,1.216,.057],0x979c9c,'metal')
+  serviceDoors(b,w*.91)
   b.at([0,.004,.031],()=>{
     b.box([0,.064,.114],[1.01,.33,.176],0x919491,'metal',.021)
     screen(b,-.238,2)
@@ -123,8 +163,7 @@ export function toru(b:Build,r:Random,w:number){
   for(const s of [-1,1]){
     controller(b,s)
     b.box([s*.318,-.159,.165],[.16,.183,.361],0x5b6365,'metal',.016)
-    b.rod([s*.254,-.296,.309],[s*.248,-.733,.181],.025,bronze)
-    b.rod([s*.254,-.563,.235],[s*.248,-.752,.181],.044,bronze)
+    gasStrut(b,[s*.254,-.296,.309],[s*.248,-.741,.179])
     b.rod([s*.248,-.741,.184],[s*.225,-.789,.077],.027,steel)
     b.rod([s*.254,-.53,.241],[s*.405,-.503,.098],.014,steel)
     b.box([s*.303,-.339,.41],[.168,.03,.292],0xa7abad,'metal',.012)
@@ -142,7 +181,8 @@ export function toru(b:Build,r:Random,w:number){
   vent(b,-.394,-.558,.111,.203,.312)
   terminal(b,[.4,-.396,.104],.027)
   terminal(b,[.4,-.55,.104],.027)
-  loom(b,r,[[.386,-.397,.163],[.47,-.456,.244],[.471,-.688,.302],[.385,-.801,.284],[.121,-.741,.176],[.008,-.82,.138]],.026,4,p.black)
+  loom(b,r,[[.386,-.397,.163],[.47,-.456,.244],[.471,-.688,.302],[.385,-.801,.284],[.121,-.741,.176],[.03,-.79,.17],[.008,-.8,.158]],.026,4,p.black)
+  terminal(b,[.008,-.8,.104],.024,p.gray)
   coiled(b,r,[.022,-.563,.142],.128,p.white,6)
   for(let i=0;i<4;i++){
     const s=i%2?1:-1

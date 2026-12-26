@@ -1,7 +1,6 @@
-import {timePanel,localControl} from './fittings/service-clock'
-import {files} from './fittings/procedures'
-import {toolBoard,pouchCase} from './fittings/tool-board'
-import {toru,utilityCamera,arm} from './toru'
+import {localControl} from './fittings/service-clock'
+import {centralPost} from './central-post'
+import {arm} from './toru'
 import {Build,type XYZ,Random,palette as p,TAU,Z,Y} from './mesh'
 import {handle,vent,flag,laptop,bag} from './equipment'
 import {loom,serviceLoop,coiled,terminal} from './harness'
@@ -9,7 +8,7 @@ import {label} from './atlas'
 import {russianControls as controls} from './fittings/controls'
 import {telephoto} from './observatory'
 
-const drab=0x979471,aluminium=0xb7bbae
+const drab=0x979471
 const amber=0xe3b32e,dark=0x24231f,cyan=0x32698a
 
 // Camera bodies and removable lenses are carried independently. Each
@@ -110,29 +109,12 @@ function avionics(b:Build,r:Random,w:number,h:number,light:boolean){
 }
 
 export function serviceWall(b:Build,r:Random,w:number,h:number,side:number,i:number,hab:boolean){
-  const paint=hab?0xb5ab86:0xaaa791
+  if(!hab)return centralPost(b,r,w,h,side,i)
+  const paint=0xb5ab86
   b.box([0,0,.017],[w-.013,h-.004,.045],paint)
   for(const t of [-1,1]){
-    b.box([0,h*t*.341,.049],[w-.025,h*.299,.025],hab?0xb3ab96:0xa7a89e)
-    b.box([t*(w*.5-.041),0,.058],[.037,h-.017,.041],hab?0xb5ac92:aluminium,'metal')
-  }
-  if(!hab){
-    if(i===0&&side<0)communications(b,r,w)
-    if(i===1&&side<0)toru(b,r,w)
-    if(i===1&&side>0)portableGear(b,r,w,h)
-    if(i===2&&side>0)communications(b,r,w*.97)
-    if(i===3&&side>0)avionics(b,r,w,h,true)
-    if((i===0&&side>0)||(i===3&&side<0))cameraBoard(b,r,w,h)
-    if(i===2&&side<0){
-      b.box([.106,.279,.091],[.689,.779,.126],0x556059,'metal',.012)
-      controls(b,[.112,.328,.157],.602,.441,1)
-      b.box([.086,-.177,.182],[.647,.447,.236],0xc6c4b2,'paint',.018)
-      laptop(b,[.018,.069,.342],[.067,-.213,-.047],3,1.132)
-      coiled(b,r,[-.358,-.233,.186],.105,p.white,6)
-      bag(b,r,[.025,-.609,.066],.682,.39,.238,-.098)
-    }
-    if(i===(side<0?0:2))bag(b,r,[.039,-.607,.067],.678,.365,.194,.021)
-    return
+    b.box([0,h*t*.341,.049],[w-.025,h*.299,.025],0xb3ab96)
+    b.box([t*(w*.5-.041),0,.058],[.037,h-.017,.041],0xb5ac92,'metal')
   }
   if(i===0&&side<0)cameraBoard(b,r,w,h)
   else if(i===1&&side>0)avionics(b,r,w,h,true)
@@ -267,40 +249,6 @@ export function wardrobe(b:Build,r:Random){
   coiled(b,r,[-.562,.471,.162],.118,0xd2c9ad,5)
 }
 
-function portableGear(b:Build,r:Random,w:number,h:number){
-  b.box([0,0,.057],[w*.934,h*.952,.108],0x888679,'metal',.017)
-  b.box([0,.328,.123],[w*.902,.834,.032],0xc5c6bf,'soft',.012)
-  toolBoard(b,[-.207,.325,.152],'zvezda')
-  timePanel(b,[.234,.312,.157])
-  files(b,[.212,-.344,.199])
-  for(let i=0;i<7;i++){
-    const x=-.36+i*.042
-    const len=r.range(.105,.177),color=r.pick([0x252a30,0x216499,0xf2c742,0xe65742,0x2f78b9,0x363834])
-    b.rod([x,-.471,.164],[x,-.471+len,.164],.009,color,'rubber')
-    b.rod([x,-.451+len,.164],[x,-.436+len,.164],.01,0xd4ccb5,'paint')
-    b.rod([x,-.469,.164],[x,-.48,.164],.005,p.bolt)
-  }
-  b.box([-.256,-.448,.174],[.321,.164,.028],0x252723,'soft',.011)
-  b.box([-.256,-.385,.188],[.325,.021,.011],0x5a574c,'soft')
-  b.fitting('Repair kit',[-.222,-.19,.161],.226,.128,()=>{
-    pouchCase(b,[0,0,0],.226,.128,.098)
-  })
-  for(const s of [-1,1]){
-    b.rod([-.5,s*h*.431,.166],[.5,s*h*.431,.166],.014,p.alum)
-    for(let j=-1;j<=1;j++){
-      b.box([j*.451,s*h*.431,.169],[.028,.061,.046],0x65615a,'metal')
-      b.disc([j*.451,s*h*.431,.196],.008,.009,p.dark,'metal',6)
-    }
-  }
-  // The lower rail carries the camera so neither the base of its arm
-  // nor the hanging data lead obscures the clock and breakers.
-  arm(b,[[.451,-h*.431,.202],[.381,-.652,.281],[.132,-.717,.364]])
-  telephoto(b,[.122,-.635,.372],[.091,2.21,.061],.281)
-  b.box([.132,-.714,.364],[.139,.016,.084],p.black,'metal',.008)
-  b.cable([[.18,-.633,.355],[.211,-.733,.292],[.278,-.788,.269],[.319,-.72,.115]],.004,p.rubber)
-  coiled(b,r,[.45,.097,.128],.071,p.black,6)
-  b.decal([.206,.712,.14],.249,.036,label('ИНСТРУМЕНТЫ','#e6e2d9','#242223'))
-}
 function equipmentPouch(b:Build,at:XYZ,w:number,h:number,color:number,caption:string){
   b.at(at,()=>{
     b.box([0,0,.056],[w,h,.154],color,'soft',.037)
@@ -312,32 +260,18 @@ function equipmentPouch(b:Build,at:XYZ,w:number,h:number,color:number,caption:st
 }
 export function fittings(b:Build,r:Random,side:number,i:number,hab:boolean,h:number){
   const y=h/2-.157
-  if(!hab&&i===1&&side<0){
-    for(let j=0;j<4;j++){
-      const x=(j-1.5)*.222
-      equipmentPouch(b,[x,y+.011,.07],.202,.242,j===0?0xc75021:0x315194,['ТОРУ','СБ','ЭКИПАЖ','СВЯЗЬ'][j])
-    }
-    b.rod([-.505,.283,.155],[-.505,.82,.155],.014,p.alum)
-    b.rod([-.505,.247,.207],[-.505,.555,.207],.05,0x994731,'paint',18)
-    b.rod([-.505,.337,.207],[-.505,.455,.207],.052,0xece1d0,'soft',18)
-    b.rod([-.505,.555,.207],[-.505,.599,.207],.026,p.bolt)
-  }else if(i===0||i===2){
+  if(!hab)return
+  if(i===0||i===2){
     const x=side*.406
-    const base=hab?.226:.184
-    const tip=hab?.343:.265
+    const base=.226
+    const tip=.343
     loom(b,r,[[x*.111,y+.072,.141],[x*.7,y,.293],[x,.364,tip],[x*.95,.188,tip+.046],[x,.037,base+.07],[x,-.359,base+.113],[x*.912,-.621,base+.049],[x*.792,-y,.073]],.026,3,p.padded)
-    if(side<0&&i===2)utilityCamera(b,[.149,.439,.095],1)
   }
-  if(hab&&i===1&&side<0){
+  if(i===1&&side<0){
     b.box([-.182,.699,.265],[.594,.266,.069],0x888a84,'metal',.011)
     localControl(b,[-.182,.697,.306],.578,.251)
     arm(b,[[.356,.236,.228],[.389,.401,.397],[.195,.481,.425]])
     laptop(b,[.168,.509,.486],[.231,-.127,.087],2,.899)
   }
-  if(hab&&i===2&&side>0)equipmentPouch(b,[-.355,.719,.181],.218,.379,0xbc532b,'СМ  22')
-  if(!hab&&i===0&&side>0){
-    const pos:XYZ=[.079,.594,.277]
-    laptop(b,pos,[.311,-.26,-.042],1,.926)
-    arm(b,[[.387,.501,.101],[.334,.348,.144],[.151,.475,.226]])
-  }
+  if(i===2&&side>0)equipmentPouch(b,[-.355,.719,.181],.218,.379,0xbc532b,'СМ  22')
 }
