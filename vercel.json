@@ -1,12 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "npx tsc --noEmit && npx vite build --outDir dist/iss --emptyOutDir",
+  "buildCommand": "npx tsc --noEmit && npx vite build --outDir dist/orbital --emptyOutDir",
   "outputDirectory": "dist",
-  "redirects": [{ "source": "/", "destination": "/iss/", "permanent": false }],
+  "redirects": [{ "source": "/", "destination": "/orbital/", "permanent": false }],
+  "rewrites": [{ "source": "/iss/(.*)", "destination": "/orbital/$1" }],
   "headers": [
     {
-      "source": "/iss/assets/(.*)",
+      "source": "/orbital/assets/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ]
