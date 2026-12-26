@@ -2,9 +2,7 @@ import {Matrix4} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
 import {handle,vent,laptop,bag} from './equipment'
 import {russianPort} from './docking'
-import {ribs,tanFace} from './prichal'
-import {label} from './atlas'
-import {russianControls as controls} from './fittings/controls'
+import {hug,plugs,ribs,seat,tanFace} from './prichal'
 import {arm} from './toru'
 import {ratchet} from './textiles'
 import {workshop} from './fittings/workshop'
@@ -13,8 +11,8 @@ import {digits} from './fittings/digits'
 import {plumbing} from './fittings/lines'
 import {selector,toggle} from './fittings/ports'
 import {telephoto} from './observatory'
-import {airHose,alloy,amber,box,connector,cover,cream,deckGreen,dial,door,laced,lathe,legend,mount,paddle,panel,primer,rail,slate,strip,stud,studRow,tag,velcro,webbing} from './fittings/nauka-panels'
-import {computerPost,softCase,hygienePost,medicalPost,safetyPost} from './fittings/nauka-bays'
+import {airHose,alloy,amber,box,connector,cover,cream,deckGreen,dial,door,laced,lathe,legend,mount,paddle,panel,primer,rail,rib,slate,strip,stud,studRow,tag,velcro,webbing} from './fittings/nauka-panels'
+import {cargoTag,computerPost,softCase,hygienePost,medicalPost,safetyPost} from './fittings/nauka-bays'
 import {isolationPlatform,labGlovebox,thermostats,vacuumFurnace} from './fittings/nauka-science'
 import {crewCabin,oxygenSupply,toilet,valve,waterPlant,waterStore} from './fittings/nauka-systems'
 import {eraConsole} from './fittings/era-console'
@@ -45,7 +43,7 @@ function adapterWindow(b:Build){
     b.box([s*.377,-.326,.061],[.224,.081,.075],p.silver,'metal',.009)
     b.rod([s*.43,-.376,.116],[s*.43,-.067,.116],.021,0x302c28)
   }
-  b.decal([0,.476,.042],.354,.068,label('ОКНО   •   МЛМ','#d6c093','#343022'))
+  b.fitting('Nauka window plate',[0,.476,.038],.3,.04,()=>strip(b,0,0,0,.27,.036,'ОКНО  •  МЛМ'))
 }
 
 // Status and valve panel of the experiment airlock on this node.
@@ -63,7 +61,7 @@ function airlockPost(b:Build){
       toggle(b,[x,-.035,.05],.0078,i!==1,false);legend(b,[x,.0,.0506],.056,.011,t,'foil');led(b,x,-.068,.05,i!==1)
     }
     selector(b,[.175,-.035,.05],.021,.8);legend(b,[.175,.0,.0506],.07,.011,'РЕЖИМ','foil')
-    for(let i=0;i<5;i++)connector(b,-.17+i*.07,-.13,.05,.0145,i!==3,'Ш'+(i+1))
+    for(let i=0;i<5;i++)connector(b,-.17+i*.07,-.13,.05,.0145,i!==4,'Ш'+(i+1))
     legend(b,[.18,-.13,.0506],.07,.02,'БУ-ШК','dark')
     studRow(b,.46,.36,.05,.14)
   })
@@ -95,10 +93,16 @@ function cameraPost(b:Build){
   cover(b,[0,.02,.05],.76,.66,.06,cream,'paint',.05)
   studRow(b,.76,.66,.05,.16,.02)
   strip(b,-.05,.322,.05,.34,.034,'ФОТОАППАРАТУРА  •  ОКНО');tag(b,.3,.31,.05,'502',{w:.07})
-  box(b,[0,.1,.058],[.68,.36,.016],0x3a413b,'soft',.006)
+  box(b,[0,.1,.058],[.68,.36,.016],0x8a8360,'soft',.006)
   telephoto(b,[.05,.165,.115],[0,Math.PI/2,0],.29)
-  telephoto(b,[.2,-.01,.112],[0,Math.PI/2+.12,.04],.15)
-  for(const [x,y,q] of [[-.04,.165,.07],[-.17,.165,.074],[.09,.0,.065]])arch(b,x,y,.067,q+.012,q*1.62)
+  // A wide zoom lies beside it with both caps on.
+  b.at([.1,.0,.112],()=>{
+    lathe(b,[0,0,0],[[0,-.012],[.03,-.012],[.034,-.004],[.034,.03],[.0375,.036],[.0375,.085],[.035,.09],[.035,.1],[.041,.112],[.041,.146],[.038,.15],[0,.15]],0x25282a,'polymer',28)
+    rib(b,.032,.0355,.0014,0xa48745);rib(b,.095,.0355,.0012,0xb9bcb8)
+    b.detail(()=>{for(let i=0;i<26;i++){const a=TAU*i/26;b.disc([.0378*Math.cos(a),.0378*Math.sin(a),.061],.0016,.042,0x33373a,'rubber',4)}})
+    b.at([0,0,.1508],()=>legend(b,[0,0,0],.05,.014,'16 – 35','foil'))
+  },[0,Math.PI/2,0])
+  for(const [x,y,q] of [[-.04,.165,.07],[-.17,.165,.074],[.19,.0,.05]])arch(b,x,y,.067,q+.012,q*1.62)
   for(const x of [-.27,-.18])b.at([x,-.02,.066],()=>{
     lathe(b,[0,0,0],[[.038,0],[.038,.034],[.035,.038],[.0,.038],[0,0]],0x1c1f21,'polymer')
     b.detail(()=>{for(let i=0;i<20;i++){const a=TAU*i/20;b.disc([.0382*Math.cos(a),.0382*Math.sin(a),.026],.0018,.014,0x2c3033,'polymer',5)}})
@@ -139,14 +143,25 @@ export function adapter(b:Build,room:Room,r:Random){
         })
       })
     }
-    b.fitting('Nauka adapter duct',[0,.3,0],.4,.4,()=>airHose(b,[[-.349,.139,-.812],[-.432,.274,-.476],[-.566,.404,-.126],[-.548,.33,.389],[-.433,.278,.659]],.083,0xddd7c4))
+    const wall=Math.hypot(span,.628)
+    // Round air outlets in two corners. A duct along this wall would stand
+    // in the light of the airlock hatch.
+    for(const f of [-1,1])b.fitting('Nauka adapter outlet '+f,[-.5,.5,f*.5],.3,.3,()=>b.at([.5,-.5,-f*.5],()=>seat(b,[-1,1,f],Y,()=>{
+      lathe(b,[0,0,0],[[.105,-.01],[.105,.018],[.098,.026],[.082,.028],[.074,.012],[.074,-.004]],0xcfc4a0,'paint')
+      b.disc([0,0,-.002],.074,.004,0x15191a,'rubber',24)
+      for(let k=-2;k<3;k++)b.at([0,k*.024,.01],()=>box(b,[0,0,0],[2*Math.sqrt(.0056-(k*.024)**2),.017,.0025],0xbfb591,'paint'),[-.6,0,0])
+      b.detail(()=>{for(let k=0;k<6;k++){const a=TAU*k/6;stud(b,.09*Math.cos(a),.09*Math.sin(a),.027,.0042)}})
+    },wall)))
     ribs(b,Math.hypot(span,.628))
-    for(const s of [-1,1])b.fitting('Nauka adapter harness',[s*.5,-.5,0],.4,.4,()=>b.at([-s*.5,.5,0],()=>
-      laced(b,[[.404*s,-.456,-.705],[s*.528,-.456,-.449],[s*.626,-.588,.156],[s*.49,-.534,.482],[s*.444,-.296,.712]],.019,[.18,.5,.82],0xdedbd0)))
+    for(const s of [-1,1])b.fitting('Nauka adapter harness',[s*.5,-.5,0],.4,.4,()=>b.at([-s*.5,.5,0],()=>{
+      // Along the rib, ending in a connector on the lining at either hatch.
+      const run:XYZ[]=[[s*.53,-.6,-.6],[s*.6,-.63,-.5],[s*.68,-.66,-.24],[s*.67,-.68,.02],[s*.69,-.65,.26],[s*.6,-.63,.5],[s*.53,-.6,.6]]
+      laced(b,hug(run,.058,true,wall),.018,[.2,.5,.8],0xdedbd0);plugs(b,run,.0175,wall)
+    }))
   })
   const z=room.length*.5
-  b.fitting('Nauka hatch duct',[.5,.3,z-.8],.4,.4,()=>b.at([-.5,-.3,-(z-.8)],()=>airHose(b,[[.935,.5,z-1.789],[.84,.497,z-1.786],[.66,.4,z-1.72],[.312,.189,z-1.546],[.53,.38,z-1.14],
-    [.536,.312,z-.837],[.521,.328,z-.484],[.303,.216,z-.075],[.306,.195,z+.345],[.31,.199,z+.655]],.072)))
+  b.fitting('Nauka hatch duct',[.5,.3,z-.8],.4,.4,()=>b.at([-.5,-.3,-(z-.8)],()=>airHose(b,[[.935,.5,z-1.789],[.84,.497,z-1.786],[.66,.4,z-1.72],[.312,.189,z-1.546],[.46,.42,z-1.14],
+    [.47,.5,z-.837],[.46,.45,z-.484],[.303,.216,z-.075],[.306,.195,z+.345],[.31,.199,z+.655]],.072)))
   return offset-span
 }
 
@@ -194,7 +209,7 @@ export function labSide(b:Build,r:Random,w:number,h:number,s:number,i:number){
       b.fitting('Nauka workshop lockers',[0,0,0],inner,h,()=>{
         panel(b,0,.93,inner,.2);panel(b,0,-.485,inner,.24);grille(b,-.16,-.485,.092,.34,.13)
         door(b,-inner*.25,-.822,inner*.5,.42,'131');door(b,inner*.25,-.822,inner*.5,.42,'132',{side:-1})
-        strip(b,.27,-.485,.092,.26,.03,'РАСХОДНЫЕ МАТЕРИАЛЫ');tag(b,.38,.93,.092,'313')
+        strip(b,.19,-.565,.092,.26,.03,'РАСХОДНЫЕ МАТЕРИАЛЫ');tag(b,.38,.93,.092,'313')
       })
     }
     else if(i===1)bags(b,r,inner,h,s,i)
@@ -231,8 +246,8 @@ function bags(b:Build,r:Random,w:number,h:number,side:number,i:number){
   })
   if(i===5){
     // Mixed load: a bag of spares, a padded case and a rolled blanket.
-    bag(b,r,[0,-h*.27,.12],w*.8,h*.32,.25,.03)
-    bag(b,r,[-w*.215,h*.29,.1],w*.5,h*.29,.22,-.05)
+    bag(b,r,[0,-h*.27,.12],w*.8,h*.32,.25,.03,cargoTag('ЗИП  СРВ-У','МЛМ   панель 313','0062-118','#2c5f8f'))
+    bag(b,r,[-w*.215,h*.29,.1],w*.5,h*.29,.22,-.05,cargoTag('БЕЛЬЁ','Комплект 4, чистое','0071-204','#4a7d57'))
     b.fitting('Nauka mixed stowage',[0,0,0],w,h,()=>{
       softCase(b,w*.26,h*.28,.094,w*.38,h*.25,.17,0x1f2b46,['УКЛАДКА  КИНО','Штатив, 2 опоры','Крепление ВЧК','Инв. 0094417'],.03)
       b.at([0,.05,.24],()=>{
@@ -255,8 +270,17 @@ function bags(b:Build,r:Random,w:number,h:number,side:number,i:number){
     })
     return
   }
-  for(const s of [-1,1])bag(b,r,[0,s*h*.17,.176],w*.84,h*.298,.28,s*.061)
-  for(const s of [-1,1])ratchet(b,[[s*.31,-h*.389,.071],[s*.254,-h*.27,.458],[s*.272,.134,.459],[s*.313,h*.271,.452],[s*.321,h*.409,.075]],.034,0x676951)
+  // One wall carries two full bags, the other a full bag below two halves.
+  const [low,high]=side>0?[cargoTag('РАЦИОН  ПИТАНИЯ','Контейнеры 14 – 20','0058-331','#c08a24'),cargoTag('ОДЕЖДА','Экипаж, комплект 2','0058-347','#4a7d57')]:
+    [cargoTag('ОБОРУДОВАНИЕ  НЭ','Эксперимент «Каскад»','0066-015','#a33b2c'),cargoTag('ФИЛЬТРЫ  ВОЗДУХА','СОА, 6 шт.','0066-027','#2c5f8f')]
+  bag(b,r,[0,-h*.17,.176],w*.84,h*.298,.28,-.061,low)
+  if(side>0)bag(b,r,[0,h*.17,.176],w*.84,h*.298,.28,.061,high)
+  else{
+    bag(b,r,[-w*.222,h*.175,.18],w*.43,h*.31,.26,.03,high)
+    bag(b,new Random(5113),[w*.222,h*.165,.18],w*.42,h*.285,.27,-.04,cargoTag('САЛФЕТКИ','Гигиена, 12 уп.','0066-040','#c08a24'))
+  }
+  const k=side>0?1:1.3
+  for(const s of [-1,1])ratchet(b,[[s*k*.31,-h*.389,.071],[s*k*.254,-h*.27,.458],[s*k*.272,.134,.459],[s*k*.313,h*.271,.452],[s*k*.321,h*.409,.075]],.034,0x676951)
 }
 
 // Gloss green deck plates either side of an aluminium seat track. Every
@@ -296,11 +320,12 @@ export function labDeck(b:Build,w:number,h:number,i:number){
     }
     // A foot loop is buckled to the track beside the busiest posts.
     if([2,4,6].includes(i))for(const s of [-1,1])b.at([s*.17,-.16,.0675],()=>{
-      const n=14,at=(k:number,v:number):XYZ=>{const t=k/n*2-1;return [t*.095,v,.002+.062*Math.sqrt(Math.max(0,1-t*t))]}
-      for(let k=0;k<n;k++){
-        b.quad(at(k,-.021),at(k+1,-.021),at(k+1,.021),at(k,.021),0x2d3b5c,'soft')
-        b.quad(at(k+1,-.021),at(k,-.021),at(k,.021),at(k+1,.021),0x394a70,'soft')
-      }
+      // Doubled webbing standing in an arch.
+      const n=14
+      b.loft(Array.from({length:n+1},(_,k):XYZ[]=>{
+        const a=Math.PI*(1-k/n),x=Math.cos(a),y=Math.sin(a),at=(v:number,o:number):XYZ=>[(.095+o)*x,v,.002+(.062+o)*y]
+        return [at(.021,0),at(.021,.0032),at(0,.0042),at(-.021,.0032),at(-.021,0)]
+      }),0x40558a,'soft')
       for(const k of [-1,1])box(b,[k*.1,0,.003],[.03,.052,.006],alloy,'metal',.002)
     },[0,0,s*.1])
   })
@@ -361,6 +386,33 @@ function grille(b:Build,x:number,y:number,z:number,w:number,h:number){
     b.detail(()=>{for(const i of [-1,1])for(const j of [-1,1])stud(b,i*(w/2+.008),j*(h/2+.008),.004,.0045)})
   })
 }
+// Switches for the luminaires and ducts of the laboratory.
+function lightingPost(b:Build,w:number){
+  b.at([0,.2,.05],()=>{
+    const u=w*.8,x0=-u/2+.055
+    cover(b,[0,0,.045],u,.34,.045,slate,'paint',.012);studRow(b,u,.34,.045,.17)
+    legend(b,[-u*.19,.142,.0456],u*.52,.024,'ПУЛЬТ  ОСВЕЩЕНИЯ','dark');legend(b,[u*.33,.142,.0456],u*.22,.024,'ПО-7','foil')
+    for(let i=0;i<5;i++){
+      const x=x0+i*.056
+      toggle(b,[x,.062,.045],.0092,i!==3,false);legend(b,[x,.101,.0456],.048,.014,'СД-'+(i+1),'foil');led(b,x,.024,.045,i!==3,0x5fd07c,.004)
+    }
+    selector(b,[u/2-.075,.066,.045],.024,.45);legend(b,[u/2-.075,.108,.0456],.09,.014,'ЯРКОСТЬ','foil')
+    for(let i=0;i<5;i++)stud(b,u/2-.075+.036*Math.cos(2.6-i*.52),.066+.036*Math.sin(2.6-i*.52),.045,.003,0xe4e2d6)
+    // Fan speed and its readout below a raised rule.
+    box(b,[0,-.006,.0465],[u*.92,.004,.003],alloy,'metal')
+    digits(b,[x0+.044,-.054,.045],.13,.052,'0.18',0x9fd43f);legend(b,[x0+.044,-.092,.0456],.13,.016,'ПОТОК, м/с','foil')
+    for(const [i,t] of ['МАЛЫЙ','СРЕДНИЙ','ПОЛНЫЙ'].entries()){
+      const x=x0+.15+i*.056
+      box(b,[x,-.05,.049],[.044,.04,.008],0x2b3032,'rubber',.003);box(b,[x,-.05,.055],[.035,.031,.008],i===1?0x9dbb70:0xd6d5c9,'polymer',.003);legend(b,[x,-.082,.0456],.05,.012,t,'foil')
+    }
+    for(let i=0;i<2;i++)connector(b,u/2-.095+i*.05,-.055,.045,.0135,true,'Ш'+(i+1))
+    legend(b,[0,-.135,.0456],u*.62,.018,'ВВГК ВЫКЛЮЧАТЬ ТОЛЬКО ПО КОМАНДЕ ЦУП','yellow')
+    for(let i=0;i<2;i++){
+      const x=u/2-.095+i*.05
+      b.cable([[x,-.055,.08],[x,-.075,.103],[x+.008,-.15,.095],[x+.01,-.185,.05],[x+.012,-.2,.012],[x+.012,-.205,-.01]],.0052,i?0xd9d5c6:0x24282a,'rubber',22,7)
+    }
+  })
+}
 function overheadUnit(b:Build,i:number,w:number,h:number){
   if(i===1||i===7){
     // Adjustable air outlet fed from the duct behind the lining.
@@ -374,7 +426,7 @@ function overheadUnit(b:Build,i:number,w:number,h:number){
     })
     strip(b,0,-.09,.05,.22,.028,'ПРИТОК ВОЗДУХА');grille(b,0,-.29,.05,w*.6,.22)
   }else if(i===3){
-    controls(b,[0,.19,.056],w*.8,.36,5)
+    lightingPost(b,w)
     // Panorama camera on a ball mount, watching the workstations.
     b.at([.0,-.22,.05],()=>{
       cover(b,[0,0,.014],.16,.12,.014,alloy,'metal',.01);b.disc([0,0,.026],.028,.026,0x3b4143,'metal',22);b.sphere([0,0,.047],[.021,.021,.021],0x262b2d,'polymer')

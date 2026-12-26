@@ -48,7 +48,7 @@ export function oxygenSupply(b:Build,w:number,h:number){
         for(let i=1;i<=9;i++){const a=i*Math.PI/18;prof.push([r*Math.sin(a),-.4-.1*Math.cos(a)])}
         for(let i=0;i<=8;i++){const a=i*Math.PI/18;prof.push([r*Math.cos(a),.4+.1*Math.sin(a)])}
         prof.push([.026,.5],[.026,.525],[0,.525])
-        const rows=prof.map(([q,v]):XYZ[]=>Array.from({length:40},(_,i)=>[Math.max(q,.0004)*Math.cos(TAU*i/40),v,-Math.max(q,.0004)*Math.sin(TAU*i/40)] as XYZ))
+        const rows=prof.map(([q,v]):XYZ[]=>Array.from({length:32},(_,i)=>[Math.max(q,.0004)*Math.cos(TAU*i/32),v,-Math.max(q,.0004)*Math.sin(TAU*i/32)] as XYZ))
         b.loft(rows,j=>j===0?0x7f8b92:0x93a0a7,'paint')
         b.at([0,0,0],()=>{
           for(const v of [.235,-.235])b.disc([0,0,v],r+.0008,.03,ink,'paint',40)
@@ -161,6 +161,7 @@ export function waterPlant(b:Build,w:number,h:number){
     laced(b,[[-.49,.55,.1],[-.36,.575,.125],[-.12,.56,.145],[.1,.58,.13],[.3,.565,.12],[.49,.57,.1]],.018,[.12,.36,.63,.9],undefined,
       [[[-.3,.57,.13],[-.34,.53,.16],[-.37,.45,.185],[-.36,.37,.18],[-.355,.352,.16]],[[-.17,.565,.14],[-.13,.52,.17],[-.1,.45,.19],[-.112,.37,.18],[-.115,.352,.16]],
         [[.1,.575,.135],[.09,.5,.17],[.1,.3,.15],[.12,.18,.13],[.15,.09,.12]]])
+    for(const [x,y] of [[-.476,.553],[.476,.572],[.489,.47]])box(b,[x,y,.1],[.044,.056,.034],0x3a4043,'polymer',.004)
     laced(b,[[.497,.5,.09],[.485,.3,.12],[.49,.05,.115],[.485,-.18,.125],[.43,-.24,.135]],.013,[.3,.7],undefined,
       [[[.45,-.23,.135],[.475,-.3,.15],[.478,-.46,.16],[.4,-.57,.19],[.2,-.575,.21],[.09,-.545,.205],[.08,-.495,.176]],[[.45,-.23,.135],[.485,-.3,.145],[.488,-.44,.15],[.42,-.55,.18],[.28,-.56,.2],[.17,-.54,.2],[.16,-.495,.176]]])
     flexHose(b,[[-.4,-.02,.12],[-.44,-.08,.16],[-.46,-.2,.16],[-.45,-.32,.14],[-.44,-.38,.13],[-.48,-.44,.1]],.0105)
@@ -332,7 +333,7 @@ export function crewCabin(b:Build,w:number,h:number){
     sleepingBag(b,.15,-.16)
     // Lamp, vent, books and photographs-free wall of small stowage.
     b.at([.2,.66,.062],()=>{box(b,[0,0,.018],[.3,.07,.036],0xd9d9cf,'polymer',.01);box(b,[0,-.004,.037],[.25,.04,.004],0xfff3dc,'polymer',.0018);b.disc([.128,.0,.04],.009,.012,m.gun,'polymer',14)})
-    b.at([.395,.4,.06],()=>{vent(b,[0,0,.004],.09,.1);legend(b,[0,-.066,.004],.1,.013,'ВОЗДУХ','foil')})
+    b.at([.395,.4,.086],()=>{box(b,[0,-.012,-.008],[.112,.14,.02],0xd9d9cf,'polymer',.005);vent(b,[0,0,.004],.09,.1);legend(b,[0,-.066,.004],.1,.013,'ВОЗДУХ','foil')})
     b.at([-.06,.5,.062],()=>{
       // Net pocket with a paperback, a torch and a folded shirt.
       box(b,[0,-.02,.03],[.19,.13,.05],0x9c3b2b,'soft',.006);box(b,[.012,-.012,.052],[.17,.122,.012],0xe9e5d8,'soft',.002)
@@ -342,8 +343,8 @@ export function crewCabin(b:Build,w:number,h:number){
       b.cable([[-.108,.0,.06],[0,-.002,.07],[.108,.0,.06]],.004,0x20252a,'soft',10,6)
     })
     softCase(b,.37,-.3,.062,.13,.17,.05,0x25395c,['ЛИЧНЫЕ ВЕЩИ','КЭ-1'],.04)
-    speaker(b,.37,.56,.062,.036,0xd9d9cf)
-    hank(b,.395,-.07,.062,.035,0x2b2f32,4,5)
+    speaker(b,.385,.56,.086,.036,0xd9d9cf)
+    hank(b,.395,-.07,.082,.035,0x2b2f32,4,5)
     cloth(b,.36,-.45,.09,.13,.24,0x5f7f9b,4)
     rail(b,w/2-.043,.05,.2,.4,true,.05,.0115);velcro(b,-w/2+.045,.3,.2,.03,.05);velcro(b,-w/2+.045,-.35,.2,.03,.05)
   })
@@ -356,7 +357,7 @@ function sleepingBag(b:Build,x:number,y:number){
     const crease=.004*Math.sin(23*v+5*t)+.004*Math.sin(9*t+31*v)
     return [x+t*half+.004*Math.sin(v*17),y+(v-.5)*L,.068+dome**.7*(.062+quilt+crease+.012*Math.sin(v*4+1))+lift]
   }
-  sheet(b,20,54,(u,v)=>at(u,v),u=>Math.abs(u-.5)<.02?0x3c4a37:0x5c7350,'canvas')
+  sheet(b,16,42,(u,v)=>at(u,v),u=>Math.abs(u-.5)<.02?0x3c4a37:0x5c7350,'canvas')
   sheet(b,8,9,(u,v)=>{const p=at(.5+(u-.5)*.62*v,.7+.265*v,.004);return [p[0],p[1],p[2]+.006*Math.sin(Math.PI*v)*Math.abs(u*2-1)]},0xd9d3c2,'canvas')
   b.cable(Array.from({length:14},(_,i)=>at(.5,.04+.72*i/13,.002)),.0032,0xc9cac2,'polymer',30,5)
   b.detail(()=>box(b,at(.5,.76,.004),[.012,.02,.008],m.nickel,'metal',.002))
@@ -364,7 +365,7 @@ function sleepingBag(b:Build,x:number,y:number){
     const strap:XYZ[]=[];for(let i=0;i<=12;i++){const p=at(i/12,v,.004);strap.push(p)}
     for(let i=0;i<12;i++){const [p,q]=[strap[i],strap[i+1]];b.quad([p[0],p[1]-.018,p[2]],[q[0],q[1]-.018,q[2]],[q[0],q[1]+.018,q[2]],[p[0],p[1]+.018,p[2]],0x2a2f33,'soft')}
     box(b,[strap[7][0],strap[7][1],strap[7][2]+.004],[.05,.044,.009],0x1c1f22,'polymer',.003)
-    for(const s of sides)box(b,[x+s*.2,y+(v-.5)*L,.066],[.03,.04,.014],alloy,'metal',.003)
+    for(const s of sides)box(b,[x+s*.2,y+(v-.5)*L,.085],[.03,.04,.014],alloy,'metal',.003)
   }
   // Pillow roll at the head.
   const rows:XYZ[][]=[];for(let i=0;i<=16;i++){const t=i/16*2-1,q=Math.sqrt(Math.max(0,1-Math.abs(t)**5));rows.push(Array.from({length:18},(_,k):XYZ=>{const a=TAU*k/18;return [x+t*.135,y+L*.435+.052*q*Math.cos(a)*(1+.05*Math.sin(9*t+2*a)),.128+.03*q*Math.sin(a)*(1+.09*Math.sin(7*t+a))]}))}

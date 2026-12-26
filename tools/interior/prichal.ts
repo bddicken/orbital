@@ -1,10 +1,10 @@
-import {Vector3} from 'three'
+import {CatmullRomCurve3,Vector3} from 'three'
 import {Build,Random,TAU,X,Y,Z,type Paint,type XYZ} from './mesh'
 import {russianPort,sphericalFace} from './docking'
 import {led,vent} from './fittings/mechanical'
 import {digits} from './fittings/digits'
 import {selector,toggle} from './fittings/ports'
-import {speaker,softCase} from './fittings/nauka-bays'
+import {cargoTag,speaker,softCase} from './fittings/nauka-bays'
 import {bag} from './textiles'
 import {valve} from './fittings/nauka-systems'
 import {airHose,alloy,annulus,band,box,connector,cover,cream,dial,laced,lathe,legend,mount,paddle,rail,ringBolts,slate,strip,stud,studRow,tag,velcro,webbing} from './fittings/nauka-panels'
@@ -36,19 +36,20 @@ export function ribs(b:Build,radius:number,reach=.6,axes=[2]){
   }
 }
 // Draw in a frame seated on the sphere in the given direction.
-const seat=(b:Build,d:XYZ,up:Vector3,run:()=>void)=>{
+export const seat=(b:Build,d:XYZ,up:Vector3,run:()=>void,radius=R)=>{
   const n=new Vector3(...d).normalize()
-  b.face(n.clone().multiplyScalar(R-.018).toArray(),n.negate(),up,run)
+  b.face(n.clone().multiplyScalar(radius-.018).toArray(),n.negate(),up,run)
 }
 // Follow the wall between directions. Both ends dive into a connector.
-const hug=(points:XYZ[],lift=.05,plug=false)=>points.map((p,i)=>new Vector3(...p).normalize().multiplyScalar(R-(plug&&(i===0||i===points.length-1)?.052:lift)).toArray() as XYZ)
-const ends=(b:Build,points:XYZ[],r:number)=>{for(const p of [points[0],points[points.length-1]])seat(b,p,Y,()=>connector(b,0,0,0,r,true))}
+export const hug=(points:XYZ[],lift=.05,plug=false,radius=R)=>points.map((p,i)=>new Vector3(...p).normalize().multiplyScalar(radius-(plug&&(i===0||i===points.length-1)?.052:lift)).toArray() as XYZ)
+export const plugs=(b:Build,points:XYZ[],r:number,radius=R)=>{for(const p of [points[0],points[points.length-1]])seat(b,p,Y,()=>connector(b,0,0,0,r,true),radius)}
 // Clamp that carries a duct on a stalk from the wall.
-function hanger(b:Build,at:XYZ,axis:XYZ,r:number){
-  const c=new Vector3(...at),wall=c.clone().normalize().multiplyScalar(R-.012),d=wall.clone().sub(c).normalize(),t=new Vector3(...axis).normalize().multiplyScalar(.013)
+export function hanger(b:Build,path:XYZ[],at:number,r:number,radius=R){
+  const curve=new CatmullRomCurve3(path.map(p=>new Vector3(...p)))
+  const c=curve.getPointAt(at),wall=c.clone().normalize().multiplyScalar(radius-.012),d=wall.clone().sub(c).normalize(),t=curve.getTangentAt(at).multiplyScalar(.013)
   band(b,c.clone().sub(t),c.clone().add(t),r+.004,alloy,'metal',24)
   b.rod(c.clone().addScaledVector(d,r).toArray(),wall.toArray(),.009,alloy,'metal',10)
-  seat(b,wall.toArray(),Y,()=>{b.disc([0,0,-.002],.028,.01,0x7a7d76,'metal',14);for(let i=0;i<3;i++)stud(b,.02*Math.cos(i*2.1),.02*Math.sin(i*2.1),.003,.0045)})
+  seat(b,wall.toArray(),Y,()=>{b.disc([0,0,-.002],.028,.01,0x7a7d76,'metal',14);for(let i=0;i<3;i++)stud(b,.02*Math.cos(i*2.1),.02*Math.sin(i*2.1),.003,.0045)},radius)
 }
 
 // Tube lamp in a wire-guarded reflector. It keeps the emitting area and
@@ -93,12 +94,14 @@ function equaliser(b:Build){
 function distribution(b:Build){
   b.at([-.01,-.04,.05],()=>{
     cover(b,[0,0,.056],.36,.2,.056,slate,'metal',.012)
-    for(let j=0;j<2;j++)for(let i=0;i<5;i++)connector(b,-.13+i*.065,.045-j*.075,.056,.0135,(i+j*2)%3!==1,'Х'+(1+i+j*5))
+    for(let j=0;j<2;j++)for(let i=0;i<5;i++)connector(b,-.13+i*.065,.045-j*.075,.056,.0135,j===1&&i%2===0||(i+j*2)%3!==1,'Х'+(1+i+j*5))
     legend(b,[-.09,.084,.0566],.12,.016,'РАСПРЕДЕЛИТЕЛЬ','dark');led(b,.13,.084,.056);led(b,.15,.084,.056,false)
     for(const i of sides)for(const j of sides)stud(b,i*.168,j*.088,.056,.0055)
     for(let k=0;k<3;k++){
       const x=-.13+k*.13
-      b.cable([[x,-.03,.092],[x,-.05,.12],[x+.015,-.12,.085],[x+.02,-.155,.0],[x+.03,-.19,-.03]],.0058,[0x23282a,0xdad6c8,0x23282a][k],'rubber',16,6)
+      const y=-.03
+      b.cable([[x,y,.092],[x,y-.02,.12],[x+.012,-.12,.1],[x+.022,-.165,.04],[x+.028,-.205,.012],[x+.03,-.235,-.014],[x+.03,-.237,-.03]],.0058,[0x23282a,0xdad6c8,0x23282a][k],'rubber',26,7)
+      b.at([x+.03,-.237,-.058],()=>connector(b,0,0,0,.0125,true))
     }
   })
 }
@@ -157,13 +160,13 @@ export function prichal(b:Build,room:Room,r:Random){
   }
   ribs(b,R,.6,[0,1,2])
   // Duct from Nauka to a mixing box overhead and on to the far hatch.
-  airHose(b,[[.31,.199,-1.296],[.347,.287,-.916],[.591,.485,-.632],[.662,.66,-.333],[.502,.891,-.124],[.36,1.0,-.02]],.072)
-  airHose(b,[[.37,.985,.1],[.36,.93,.271],[.426,.856,.462],[.5,.68,.68],[.597,.42,.841]],.065,0xd3cfc0)
+  const near:XYZ[]=[[.31,.199,-1.296],[.347,.287,-.916],[.591,.485,-.632],[.662,.66,-.333],[.502,.891,-.124],[.36,1.0,-.02]],far:XYZ[]=[[.37,.985,.1],[.36,.93,.271],[.426,.856,.462],[.5,.68,.68],[.597,.42,.841]]
+  airHose(b,near,.072);airHose(b,far,.065,0xd3cfc0)
   b.at([.335,1.03,.035],()=>{
     box(b,[0,0,0],[.2,.17,.22],0x9aa09a,'metal',.02);for(const s of sides)b.box([s*.105,.03,0],[.012,.2,.05],alloy,'metal')
     b.at([0,-.087,0],()=>{annulus(b,[0,0,.006],.05,.036,.01);b.disc([0,0,.002],.036,.004,0x1a1e20,'rubber',18);legend(b,[0,.072,.0006],.1,.016,'СМЕСИТЕЛЬ')},[Math.PI/2,0,0])
   })
-  hanger(b,[.6,.415,.835],[.3,-.8,.5],.069);hanger(b,[.458,.79,.56],[.15,-.75,.62],.067);hanger(b,[.655,.62,-.39],[.2,.6,.76],.075)
+  hanger(b,far,.985,.069);hanger(b,far,.55,.067);hanger(b,near,.6,.074)
   const low=[fan,equaliser,distribution,stowed],high=[intercom,camera,status,detector]
   let l=0,u=0,index=0
   for(const x of sides)for(const y of sides)for(const z of sides){
@@ -178,15 +181,15 @@ export function prichal(b:Build,room:Room,r:Random){
   for(const s of sides){
     const upper:XYZ[]=[[s*.84,.58,-.44],[s*.87,.61,-.35],[s*.93,.68,-.16],[s*.93,.68,.16],[s*.87,.61,.35],[s*.84,.58,.44]]
     const lower:XYZ[]=[[s*.4,-.54,-1],[s*.48,-.53,-1],[s*.66,-.38,-.95],[s*.92,-.42,-.6],[s*.95,-.66,-.3],[s*.95,-.66,.3],[s*.92,-.42,.6],[s*.66,-.38,.95],[s*.48,-.53,1],[s*.4,-.54,1]]
-    laced(b,hug(upper,.066,true),.0155,[.25,.5,.75],0xdedbd0,[],.075);ends(b,upper,.016)
-    laced(b,hug(lower,.062,true),.0135,[.16,.33,.5,.67,.84],0xc9612a,[],.075);ends(b,lower,.014)
+    laced(b,hug(upper,.066,true),.0155,[.25,.5,.75],0xdedbd0,[],.075);plugs(b,upper,.016)
+    laced(b,hug(lower,.062,true),.0135,[.16,.33,.5,.67,.84],0xc9612a,[],.075);plugs(b,lower,.014)
     for(const [k,lift] of [[.0,.05],[.05,.053]]){
       const run:XYZ[]=[[s*(.5+k),.66,-.86],[s*(.53+k),.72,-.76],[s*(.58+k),.92,-.45],[s*(.62+k),.96,0],[s*(.58+k),.92,.45],[s*(.53+k),.72,.76],[s*(.5+k),.66,.86]]
-      b.cable(hug(run,lift,true),.0065,k?0x2b3033:0xd9d5c7,'rubber',36,7);ends(b,run,.011)
+      b.cable(hug(run,lift,true),.0065,k?0x2b3033:0xd9d5c7,'rubber',36,7);plugs(b,run,.011)
     }
     // Soft bag lashed to the rib below each side port.
     seat(b,[s,-1,0],Z,()=>{
-      bag(b,new Random(s>0?4021:777),[0,0,.03],.44,.31,.15,0)
+      bag(b,new Random(s>0?4021:777),[0,0,.03],.44,.31,.15,0,s>0?cargoTag('УПЛОТНЕНИЯ','Стыковочные узлы, 8 шт.','0083-012','#a33b2c'):cargoTag('ВОЗДУХОВОДЫ','УМ, комплект 2','0083-026','#2c5f8f'))
       for(const x of [-.13,.13]){
         const n=12,at=(i:number,u:number):XYZ=>{const t=i/n*2-1;return [x+u,.19*t,.02+.178*Math.sqrt(Math.max(0,1-Math.abs(t)**5))]}
         for(let i=0;i<n;i++)b.quad(at(i,-.015),at(i,.015),at(i+1,.015),at(i+1,-.015),0x676951,'soft')

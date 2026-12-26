@@ -53,6 +53,19 @@ export function softCase(b:Build,x:number,y:number,z:number,w:number,h:number,d:
   },[0,0,angle])
 }
 
+/** Stowage tag of a cloth cargo bag as marked on board: contents,
+ * inventory number and bar code. */
+export function cargoTag(contents:string,place:string,number:string,tint:string){
+  return tile('Nauka cargo '+number,184,115,g=>{
+    g.fillStyle='#f4f2e8';g.fillRect(0,0,184,115);g.fillStyle=tint;g.fillRect(0,0,184,25)
+    g.fillStyle='#fff';g.font='bold 15px Helvetica';g.fillText('УКЛАДКА  ГРУЗОВАЯ',8,18,168)
+    g.fillStyle='#20262a';g.font='bold 18px Helvetica';g.fillText(contents,8,46,168)
+    g.font='13px Helvetica';g.fillText(place,8,63,168);g.fillText('Инв. № '+number,8,79,168)
+    const r=new Random(+number.replace(/\D/g,''))
+    for(let u=8;u<166;){const s=r.pick([1,1,2,3]);g.fillRect(u,85,s,24);u+=s+r.pick([1,2,2])}
+  })
+}
+
 // Loudspeaker and warning lamp of the intercom, behind a pressed grille.
 export function speaker(b:Build,x:number,y:number,z:number,r=.055,tint:Paint=butter){
   b.at([x,y,z],()=>{
@@ -240,10 +253,44 @@ function dispenserBox(b:Build,x:number,y:number,z:number,name:string,tint:Paint)
   b.at([x,y,z],()=>{
     box(b,[0,0,.036],[.15,.105,.072],tint,'polymer',.008)
     box(b,[0,.0,.0725],[.09,.026,.003],0x2f3431,'rubber',.0013)
-    sheet(b,6,5,(u,v)=>[(u-.5)*(.07-.02*v)+.006*v,.004*Math.sin(u*6)+.012*v,.071+.034*v+.006*Math.sin(u*9+v*3)],0xf2f1ea,'soft')
+    // The next tissue stands out of the slot in a soft fold.
+    for(const back of [false,true])sheet(b,10,6,(u,v)=>{const q=(u-.5)*2;return [q*(.034+.006*v)+.004*Math.sin(v*4),(back?0:.0008)-.012*v*v*q*q+.02*v**1.5+.003*Math.sin(u*11)*v,.07+.036*v+.007*Math.sin(u*7+1)*v]},0xf2f1ea,'soft',undefined,!back)
     legend(b,[0,-.036,.0725],.12,.018,name)
     webbing(b,[0,.036,.074],.156,.014,0,0x2a2e31,.003)
   })
+}
+
+// Brushes, comb, razor, tube and scissors on a pile-faced board.
+function washKit(b:Build){
+  box(b,[0,0,.006],[.27,.34,.012],slate,'metal',.012);box(b,[0,0,.0135],[.245,.315,.006],0x3b4650,'soft',.0025)
+  const z=.024
+  for(const [x,tint] of [[-.1,0x2f6fa6],[-.072,0xb8473a]] as const){
+    // Toothbrush in a clear travel cap.
+    b.rod([x,-.09,z],[x,.045,z],.0042,tint,'polymer',9);box(b,[x,.068,z],[.0095,.05,.005],0xe9e9e2,'polymer',.002)
+    b.detail(()=>{for(let k=0;k<4;k++)box(b,[x,.053+k*.0095,z+.0068],[.008,.007,.009],k%2?0xf3f3ee:tint,'soft')})
+    box(b,[x,.07,z+.003],[.016,.06,.021],0xcfe2e4,'instrumentGlass')
+  }
+  b.at([-.024,-.012,z],()=>{
+    // Toothpaste, its foot flattened and rolled.
+    const rows:XYZ[][]=[];for(const [y,w,d] of [[-.075,.021,.0015],[-.05,.0205,.006],[0,.019,.0125],[.045,.0165,.0145],[.052,.009,.009]])rows.push(Array.from({length:14},(_,k):XYZ=>{const a=-TAU*k/14;return [w*Math.cos(a),y,d*Math.sin(a)]}))
+    b.loft(rows,0xecece6,'polymer');b.rod([0,.051,0],[0,.068,0],.0085,0x2c639d,'polymer',12);b.rod([-.021,-.077,0],[.021,-.077,0],.0042,0xdededa,'polymer',8)
+    legend(b,[0,.005,.0133],.026,.012,'ПАСТА','blue')
+  })
+  b.at([.036,0,z],()=>{
+    box(b,[-.008,0,0],[.012,.17,.005],0x24282b,'polymer',.002)
+    b.detail(()=>{for(let k=0;k<26;k++)box(b,[.007,-.08+k*.0064,0],[.02,.0032,.0026],0x24282b,'polymer')})
+  })
+  b.at([.092,-.01,z],()=>{
+    // Safety razor and its guard.
+    b.rod([0,-.085,0],[0,.045,0],.0062,m.silver,'grip',12);b.rod([0,.045,0],[0,.058,.004],.0042,m.nickel,'metal',8)
+    b.at([0,.062,.006],()=>{box(b,[0,0,0],[.042,.022,.006],0x2b3136,'polymer',.002);b.detail(()=>{for(const q of [-.0045,.0005,.0055])box(b,[0,q,.0035],[.036,.0016,.0012],m.silver,'metal')})},[-.35,0,0])
+  })
+  for(const y of [-.045,.028]){
+    webbing(b,[0,y,z+.014],.246,.013,0,0x7b8794,.003)
+    for(const x of [-.123,-.05,.008,.066,.123])box(b,[x,y,z+.004],[.006,.017,.022],0x59646f,'soft')
+  }
+  for(const s of sides)box(b,[s*.108,-.128,.021],[.022,.03,.012],0x3b4650,'soft',.004)
+  legend(b,[0,-.128,.0168],.13,.018,'ЛИЧНЫЕ  •  БИ-1')
 }
 
 /** Washing and personal items opposite the toilet compartment. */
@@ -256,13 +303,9 @@ export function hygienePost(b:Build,w:number,h:number){
     panel(b,0,.03,w,.74)
     door(b,-w*.25,-.605,w*.5,.52,'217')
     door(b,w*.25,-.605,w*.5,.52,'218',{side:-1})
-    // Polished steel mirror in a sprung frame.
-    b.at([-.35,.13,.092],()=>{
-      cover(b,[0,0,.011],.25,.34,.012,slate,'metal',.012)
-      box(b,[0,0,.0112],[.214,.302,.002],0xeef0ef,'metal')
-      for(const i of sides)for(const j of sides)box(b,[i*.088,j*.158,.013],[.032,.02,.007],m.nickel,'metal',.002)
-    })
-    legend(b,[-.35,-.063,.0925],.1,.016,'ЗЕРКАЛО','foil')
+    // Everyday things under elastic loops on a padded board.
+    b.at([-.35,.13,.092],()=>washKit(b))
+    legend(b,[-.35,-.067,.0925],.12,.016,'НАБОР  УХОДА','foil')
     dispenserBox(b,-.105,.245,.092,'САЛФЕТКИ СУХИЕ',0xe4e4db)
     dispenserBox(b,-.105,.105,.092,'САЛФЕТКИ ВЛАЖНЫЕ',0xb9cfd6)
     // Rubber-lined toothed clips hold two towels below the rod.

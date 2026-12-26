@@ -166,7 +166,7 @@ export function paddle(b:Build,x:number,y:number,z:number,angle=0,r=1,ring=false
     b.detail(()=>{
       for(const i of sides)for(const j of sides)stud(b,i*w*.41,j*h*.36,.0021,.0026*r,m.nickel)
       if(ring)b.cable([[-w*.2,-h*.2,.006],[-w*.46,-h*.55,.007],[-w*.76,-h*.2,.004],[-w*.76,h*.24,.004],[-w*.44,h*.5,.007],[-w*.2,h*.2,.006]],
-        .0009,m.nickel,'metal',6,3)
+        .0009,m.nickel,'metal',8,3)
     })
   },[0,0,angle])
 }
@@ -407,17 +407,25 @@ export function powerBoard(b:Build,x:number,y:number,z:number,name='БПС-2',se
 // the frame at intervals and breaking out to pale leads at its ends.
 export function laced(b:Build,path:XYZ[],r=.017,clamps:number[]=[],tint:Paint=lacing,fan:XYZ[][]=[],pitch=.06){
   const curve=new CatmullRomCurve3(path.map(V)),length=curve.getLength()
-  b.cable(path,r,tint,'soft',Math.ceil(length*11),8)
+  // The long corner runs are straight. The others turn within a hand's
+  // width, and their rings fall between the ties, which would shade them.
+  const n=Math.floor(length/pitch)
+  b.cable(path,r,tint,'soft',pitch<.1?n*3:Math.ceil(length*11),8)
   const wrap=(t:number,w:number,rad:number,c:Paint,f:Finish='soft')=>{
     const p=curve.getPointAt(t),a=curve.getTangentAt(t).multiplyScalar(w/2)
     band(b,p.clone().sub(a),p.add(a),rad,c,f)
   }
   b.detail(()=>{
-    const n=Math.floor(length/pitch)
     for(let i=0;i<n;i++)wrap((i+.5)/n,.006,r*1.1,0x8d3b16)
   })
   for(const t of clamps)wrap(t,.014,r*1.17,0xb7b495,'metal')
-  for(const run of fan)b.cable(run,.0046,0xdcdacd,'rubber',10,6)
+  for(const run of fan)b.cable(run,.0046,0xdcdacd,'rubber',26,6)
+  // Shrink boots close the serving where the leads leave it.
+  if(pitch<.1)for(const e of [0,1]){
+    const p=curve.getPointAt(e),t=curve.getTangentAt(e).multiplyScalar(e?1:-1)
+    b.rod(p.clone().addScaledVector(t,-.022).toArray(),p.clone().addScaledVector(t,.012).toArray(),r*1.16,0x2b2f31,'rubber',12)
+    b.rod(p.toArray(),p.clone().addScaledVector(t,.024).toArray(),r*.72,0x2b2f31,'rubber',10)
+  }
 }
 
 // Steel-braided hose with white serving and a gilt ring at both ferrules.
@@ -435,18 +443,19 @@ export function flexHose(b:Build,path:XYZ[],r=.0095){
   }
 }
 
-// Smooth convoluted air duct. Each ridge keeps two rows on either flank
-// with normals that lean along the hose, so it stays round up close.
-export function airHose(b:Build,path:XYZ[],r=.07,tint:Paint=0xdcd8ca,pitch=.061,sides=13,cuffs=true){
+// Convoluted air duct with a fine wire pitch. A ridge has one row on its
+// crest and one on either side of the crease, whose normals lean along the
+// hose, so it stays round up close.
+export function airHose(b:Build,path:XYZ[],r=.07,tint:Paint=0xdcd8ca,pitch=.041,sides=14,cuffs=true){
   const curve=new CatmullRomCurve3(path.map(V)),n=Math.ceil(curve.getLength()/pitch)
-  const rows=n*4,frame=curve.computeFrenetFrames(rows,false)
+  const rows=n*3,frame=curve.computeFrenetFrames(rows,false)
   const pos:number[]=[],nor:number[]=[],idx:number[]=[]
   for(let i=0;i<=rows;i++){
-    const u=Math.min(1,(Math.floor(i/4)+[.06,.42,.58,.94][i%4])/n),k=i%4
+    const k=i%3,u=Math.min(1,(Math.floor(i/3)+[.08,.5,.92][k])/n)
     const c=curve.getPointAt(u),t=curve.getTangentAt(u)
     // Interpolate the parallel transported frame at the uneven station.
-    const f=Math.min(rows,Math.round(u*rows)),lean=[-.62,.62,.5,-.5][k]
-    const rad=k<2?r*1.035:r*.955
+    const f=Math.min(rows,Math.round(u*rows)),lean=[-.8,0,.8][k]
+    const rad=k===1?r*1.03:r*.955
     for(let j=0;j<sides;j++){
       const a=TAU*j/sides
       const ray=frame.normals[f].clone().multiplyScalar(Math.cos(a)).addScaledVector(frame.binormals[f],Math.sin(a))
@@ -461,10 +470,7 @@ export function airHose(b:Build,path:XYZ[],r=.07,tint:Paint=0xdcd8ca,pitch=.061,
       }
     }
   }
-  const g=new BufferGeometry()
-  g.setAttribute('position',new Float32BufferAttribute(pos,3))
-  g.setAttribute('normal',new Float32BufferAttribute(nor,3))
-  g.setIndex(idx)
+  const g=shape(pos,nor,idx)
   b.piece(g,new Matrix4(),tint,'polymer')
   g.dispose()
   if(cuffs)for(const e of [0,1]){

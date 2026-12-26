@@ -187,7 +187,7 @@ function airPlant(b:Build){
     b.disc([0,0,.053],.013,.01,0x2b3032,'polymer',14)
     b.detail(()=>{for(const r of [.02,.031,.041])rib(b,.059,r,.0011,m.silver,'metal');for(let i=0;i<3;i++)b.at([0,0,.059],()=>box(b,[0,0,0],[.09,.002,.002],m.silver,'metal'),[0,0,i*Math.PI/3])})
   })
-  for(const s of sides)airHose(b,[[s*.385,.735,.17],[s*.44,.73,.172],[s*.452,.66,.17],[s*.425,.575,.168],[s*.4,.512,.168]],.029,0x9da29c,.019,16,false)
+  for(const s of sides)airHose(b,[[s*.385,.735,.17],[s*.44,.73,.172],[s*.452,.66,.17],[s*.425,.575,.168],[s*.4,.512,.168]],.029,0x9da29c,.019,12,false)
   for(const s of sides)collar(b,[s*.4,.517,.168],.04)
 }
 function collar(b:Build,at:XYZ,r:number){
@@ -312,8 +312,8 @@ function freezer(b:Build,y:number,w:number){
       legend(b,[.16,.074,.0046],.15,.018,'КРИОГЕМ-03','dark')
     })
     // Supply leads run along the front to the frame.
-    b.cable([[.275,-.29,.236],[.28,-.3,.262],[.36,-.36,.262],[.44,-.33,.23],[.462,-.2,.2],[.468,.1,.16]],.0062,0x24282a,'rubber',26,7)
-    b.cable([[.35,-.29,.236],[.36,-.3,.255],[.4,-.32,.25],[.448,-.26,.235],[.474,-.12,.19],[.479,.12,.15]],.0048,0xd9d7cb,'rubber',26,7)
+    b.cable([[.275,-.29,.236],[.28,-.3,.262],[.36,-.36,.262],[.44,-.33,.23],[.462,-.2,.2],[.468,.1,.16]],.0062,0x24282a,'rubber',46,7)
+    b.cable([[.35,-.29,.236],[.36,-.3,.255],[.4,-.32,.25],[.448,-.26,.235],[.474,-.12,.19],[.479,.12,.15]],.0048,0xd9d7cb,'rubber',46,7)
   })
 }
 function inventory(b:Build,x:number,y:number,z:number,frozen:boolean){
@@ -361,8 +361,9 @@ export function vacuumFurnace(b:Build,w:number,h:number){
           for(const s of sides){b.disc([0,s*.018,.02],.0085,.022,0xe8e4d8,'polymer',12);b.disc([0,s*.018,.034],.0045,.012,0xb88a43,'metal',8)}
           b.detail(()=>legend(b,[-.034,0,.004],.02,.013,'З'+(i+1),'foil'))
         },[0,.55,0])
-        b.cable([[.072,y+.018,.13],[.115,y+.016,.148],[.17,y+.005,.12],[.225,y*.86+.05,.06],[.262,y*.8+.09,.044]],.0052,[0xe2ddcd,0xb8402c,0xe2ddcd,0x36474e,0xe2ddcd][i],'soft',20,7)
-        b.cable([[.072,y-.018,.13],[.108,y-.026,.142],[.165,y-.03,.112],[.222,y*.86+.02,.054],[.262,y*.8+.065,.04]],.0052,[0x36474e,0xe2ddcd,0x4c6a52,0xe2ddcd,0xb8402c][i],'soft',20,7)
+        box(b,[.258,y*.93+.019,-.03],[.014,.07,.034],0x2f3638,'polymer',.003)
+        b.cable([[.072,y+.018,.13],[.115,y+.016,.148],[.17,y+.01,.1],[.222,y*.93+.03,.03],[.262,y*.93+.034,-.03]],.0052,[0xe2ddcd,0xb8402c,0xe2ddcd,0x36474e,0xe2ddcd][i],'soft',20,7)
+        b.cable([[.072,y-.018,.13],[.108,y-.026,.142],[.165,y-.03,.088],[.215,y*.93-.004,.022],[.262,y*.93+.004,-.03]],.0052,[0x36474e,0xe2ddcd,0x4c6a52,0xe2ddcd,0xb8402c][i],'soft',20,7)
       }
     })
     // Inspection port at the crown and turbopump at the foot.
@@ -377,7 +378,7 @@ export function vacuumFurnace(b:Build,w:number,h:number){
     flexHose(b,[[cx-.056,-.5,z+.03],[cx-.12,-.51,z+.05],[cx-.19,-.43,z],[cx-.21,-.28,.11],[cx-.2,-.1,.09],[cx-.205,.2,.08],[cx-.17,.38,.09]],.011)
     // Guard rods in front of the vessel keep sleeves off the hot shell.
     for(const x of [-.105,.0,.105])b.rod([cx+x,-.335,z+.135-(x?.028:0)],[cx+x,.425,z+.135-(x?.028:0)],.0045,m.silver,'metal',8)
-    for(const y of [-.335,.045,.425])b.cable([[cx-.142,y,z+.02],[cx-.105,y,z+.107],[cx,y,z+.136],[cx+.105,y,z+.107],[cx+.142,y,z+.02]],.005,m.silver,'metal',14,8)
+    for(const y of [-.335,.105,.425])b.cable([...y===.105?[[cx-.15,y,z-.105] as XYZ]:[],[cx-.142,y,z+.02],[cx-.105,y,z+.107],[cx,y,z+.136],[cx+.105,y,z+.107],[cx+.142,y,z+.02],...y===.105?[[cx+.15,y,z-.105] as XYZ]:[]],.005,m.silver,'metal',22,8)
     warning(b,[cx,.565,.0625],.1,'hot')
     power(b,.245)
   })
