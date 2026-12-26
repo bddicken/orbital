@@ -1,5 +1,11 @@
 import {Build, outline, palette as p, TAU, type XYZ} from './mesh'
-import {label} from './atlas'
+import {label,tile} from './atlas'
+import {dots,fasteners,stowageCard,type Spot} from './fittings/closeout'
+import {legend,stock,warning} from './fittings/markings'
+import {annulus} from './fittings/rings'
+import {port} from './fittings/ports'
+import {pad} from './fittings/restraints'
+import {page} from './fittings/pages'
 import {controls} from './fittings/controls'
 import {handle,vent} from './equipment'
 import {deckWindows,type Room} from '../../src/station/layout'
@@ -43,6 +49,52 @@ export function telephoto(b:Build,at:XYZ,rot:XYZ,length=.302){
   },rot)
 }
 
+// The research rack around the pane: utility strip, sun warning, and
+// perforated outlets that blow dry air over the glass to keep it clear.
+function worfSide(b:Build,x:number,s:number,h:number){
+  b.fitting('Window rack trim',[x,0,0],.372,h,()=>{
+    const z=.1425
+    fasteners(b,.366,h-.034,z,.12,.013,.0052)
+    warning(b,[-.055,-.262,z+.0006],.15,'vent')
+    vent(b,-.055,-.426,z+.01,.2,.14,9)
+    for(let i=0;i<2;i++){
+      const y=-.392-i*.066
+      port(b,[.108,y,z],.0185,i?'blank':'signal',s)
+      legend(b,[.108,y+.031,z+.0006],.046,.0105,'J'+(s>0?3+i:1+i),'foil')
+    }
+    stowageCard(b,[-.02+.04*s,.468,z],s>0?31:18,.02*s,.078)
+    pad(b,[-.12,.468,z],.044,.04)
+    if(s>0){
+      // Reminder on yellow tape, a roll of film tape and a swivel hook.
+      b.at([.112,.455,z],()=>{
+        b.box([0,0,.0006],[.1,.062,.0012],0xe8c437,'soft')
+        b.decal([0,0,.0015],.094,.056,tile('Shutter reminder',176,105,g=>{
+          g.fillStyle='#fff';g.fillRect(0,0,176,105);g.fillStyle='#23262b';g.textAlign='center'
+          g.font='30px "Bradley Hand","Marker Felt",Helvetica,sans-serif'
+          g.fillText('LAB shutter',88,44,164);g.fillText('OPEN',88,82,164)
+        }),0xe8c437)
+      },[0,0,-.06])
+      b.at([.128,-.262,z],()=>{
+        annulus(b,[0,0,.026],.041,.029,.025,0x7e3b1f,'polymer',36)
+        annulus(b,[0,0,.0255],.0292,.0268,.0245,0xcdb48a,'soft',30)
+        b.box([-.022,.036,.0135],[.026,.0016,.022],0x8a451f,'polymer')
+      })
+    }else{
+      stock(b,[.105,-.262,z+.0006],.08,20)
+      b.at([.12,.455,z],()=>page(b,[0,0,0],'activation',{w:.095,hold:'none',curl:.004}))
+    }
+  })
+  for(const t of [-1,1])b.fitting('Purge outlet',[s*.432,t*.429,0],.07,.07,()=>{
+    // Turned foot with a perforated cap, open enough to read as a grille.
+    b.disc([0,0,.144],.034,.05,0x23272b,'metal',36)
+    annulus(b,[0,0,.18],.0375,.0305,.03,0x3a3f43,'metal',36)
+    b.disc([0,0,.1745],.031,.004,0x8d9294,'metal',36)
+    const holes:Spot[]=[[0,0]]
+    for(const [n,q] of [[6,.0085],[12,.0168],[18,.0248]])for(let i=0;i<n;i++)holes.push([q*Math.cos(TAU*i/n),q*Math.sin(TAU*i/n)])
+    b.detail(()=>dots(b,holes,.177,.0031,0x08090a))
+  })
+}
+
 export function viewingPort(b:Build,room:Room,w:number,h:number){
   const us=room.id==='destiny'
   const {radius,depth}=deckWindows[room.id]!
@@ -72,19 +124,16 @@ export function viewingPort(b:Build,room:Room,w:number,h:number){
       const strip=s*(w*.25+mouth*.5+.041)
       b.box([strip,0,.069],[.372,h-.03,.146],0xd2d3cb,'paint',.014)
       controls(b,[strip,.108,.144],.344,h*.536,s===1?1:3)
-      b.decal([strip,-.297,.144],.245,.056,label('CAUTION   /   WORF','#f5c637','#302822',239,45))
-      vent(b,strip,-.426,.153,.266,.14,9)
-      for(const t of [-1,1]){
-        b.disc([s*.432,t*.429,.144],.033,.062,p.black,'rubber')
-        b.disc([s*.432,t*.429,.177],.019,.011,p.gray)
-      }
+      worfSide(b,strip,s,h)
     }else{
       vent(b,s*.639,.108,.043,.239,.351)
       handle(b,s*.629,-.256,.026,.26,p.gray)
     }
   }
-  b.box([0,h*.44,.055],[.462,.079,.106],p.cream,'paint',.009)
-  b.decal([0,h*.44,.11],.449,.061,label(us?'WORF   /   LAB1D3':'ИЛЛЮМИНАТОР','#273841','#edece5',320,48))
+  // Destiny's window box stands taller, so its name sits behind the frame.
+  const name=us?[h*.5-.036,.081,.158]:[h*.44,.055,.106]
+  b.box([0,name[0],name[1]],[.462,us?.064:.079,name[2]],p.cream,'paint',.009)
+  b.decal([0,name[0],name[1]+name[2]*.5+.002],.449,us?.055:.061,label(us?'WORF   /   LAB1D3':'ИЛЛЮМИНАТОР','#273841','#edece5',320,48))
   if(us){
     b.cable([[.453,-.305,.152],[.5,-.31,.216],[.364,-.509,.243],[-.12,-.506,.21],[-.513,-.493,.178],[-.521,-.23,.123]],.022,0x2e3036,'soft',25)
     telephoto(b,[-.345,-.247,.214],[-.12,-.189,.335],.231)

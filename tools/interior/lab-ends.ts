@@ -1,8 +1,20 @@
-import {Build,Random,TAU,outline,palette as p} from './mesh'
+import {Build,Random,TAU,outline,palette as p,type XYZ} from './mesh'
 import {handle,fan,laptop,vent} from './equipment'
 import {coiled,terminal,loom,serviceLoop} from './harness'
-import {label,listCard} from './atlas'
+import {label,tile} from './atlas'
 import {controls} from './fittings/controls'
+import {cover,grab,screw} from './fittings/mechanical'
+import {legend,warning} from './fittings/markings'
+import {closeout,perforated,seatTrack} from './fittings/closeout'
+import {handrail} from './fittings/handrail'
+import {cargoBag} from './fittings/cargo-bag'
+import {page} from './fittings/pages'
+import {pen} from './fittings/stationery'
+import {scissors,handTorch} from './fittings/tool-board'
+import {line} from './fittings/lines'
+import {pad} from './fittings/restraints'
+import {sheet} from './fittings/flexible'
+import {flagLine,jemAirlock} from './fittings/airlock'
 import {plate} from './instruments'
 import {bag} from './textiles'
 import {telephoto} from './observatory'
@@ -28,7 +40,11 @@ export function columbusEnd(b:Build,r:Random,radius:number){
   }
   for(const [x,y,w,h,d,angle] of [[-.49,-.508,.445,.319,.232,-.061],[-.468,-.131,.48,.381,.248,.014],
     [-.231,.56,.396,.351,.268,-.11],[.468,.604,.465,.382,.248,-.099],[.421,.014,.445,.238,.263,.034]]){
-    bag(b,r,[x,y,.16],w,h,d,angle)
+    const k=Math.round(97*(x+1.3*y+3))
+    b.fitting('Forward stowage',[x,y,.133],w,h,()=>{
+      cargoBag(b,[0,0,0],w*.95,h*.95,d*.97,{seed:k,angle,quilt:.09,marks:x>0&&y<.3?['0263']:x>0?['Towels']:y>.3?['Exercise']:y<-.3?['1042']:['Incubator','S/N 7'],
+        bands:[-.24,.24].map(t=>({x:t*w,tint:0x31537f,reach:h*.53,foot:.02}))})
+    })
   }
   // Rack-integrated video and audio equipment.
   b.box([-.059,.234,.194],[.443,.412,.147],0x8c9395,'metal')
@@ -44,23 +60,33 @@ export function columbusEnd(b:Build,r:Random,radius:number){
   b.at([-.567,.41,.484],()=>laptop(b,[0,0,0],[.046,.315,-.015],1,1.03))
   b.rod([-.702,.392,.186],[-.638,.391,.416],.022,p.silver)
   b.rod([-.632,.422,.414],[-.552,.377,.441],.024,p.gray)
-  // Blue experiment pennant, communications lead and the red emergency kit.
-  b.at([.353,.303,.472],()=>{
-    b.box([0,0,0],[.469,.251,.023],0x1e436d,'soft',.014)
-    b.decal([0,.037,.013],.391,.091,label('COLUMBUS','#1e436d','#f0f2ed',215,48))
-    b.decal([.001,-.061,.013],.409,.04,label('EUROPEAN   SPACE   AGENCY','#1e436d','#d6e4ef',250,25))
-  },[.013,.034,-.081])
-  b.box([.448,-.572,.292],[.401,.28,.316],0xb33225,'soft',.065)
-  b.box([.448,-.519,.447],[.407,.036,.014],0x8f2a24,'soft')
-  b.decal([.448,-.586,.452],.219,.044,label('EMERGENCY','#f4e7d7','#942919',157,32))
-  handle(b,.448,-.441,.428,.193,p.rubber,false,.016)
-  b.box([.422,-.224,.28],[.45,.249,.168],0x2a5073,'soft',.021)
-  b.decal([.422,-.226,.369],.236,.052,label('ESA   /   COL','#203e62','#f9f5ea',172,37))
-  loom(b,r,[[.014,.775,.156],[.061,.632,.481],[.124,.454,.496],[.099,.098,.49],[.214,-.099,.464],[.41,-.281,.401]],.023,3,p.black)
-  for(const s of [-1,1]){
+  // A cloth banner hangs from three grommets over the forward stowage.
+  b.at([.353,.303,.466],()=>banner(b),[.013,.034,-.081])
+  // Medical bag in red cloth, and a soft case for the ground-link radio.
+  b.fitting('Emergency equipment',[.448,-.572,.134],.42,.3,()=>{
+    cargoBag(b,[0,0,0],.4,.275,.3,{seed:19,tint:0xb52f22,quilt:.4,fill:1.4,bands:[{x:0,tint:0xe9e5d8,reach:.15,foot:.04}]})
+    b.box([.092,-.052,.3215],[.158,.047,.004],0xf1ebdd,'soft')
+    b.decal([.092,-.052,.324],.148,.036,label('MEDICAL','#f1ebdd','#a5281a',157,38))
+    b.box([-.11,-.052,.322],[.062,.0185,.0035],0xf1ebdd,'soft')
+    b.box([-.11,-.052,.3224],[.0185,.062,.0035],0xf1ebdd,'soft')
+    grab(b,[0,.139,.21],.16,.044,.0085,0x24262a)
+    b.box([0,.137,.19],[.19,.02,.06],0x8c2219,'soft',.006)
+  })
+  b.fitting('Radio case',[.422,-.224,.196],.45,.25,()=>{
+    cargoBag(b,[0,0,0],.44,.24,.165,{seed:23,tint:0x274a72,quilt:.12,bands:[-.13,.13].map(x=>({x,tint:0x8b98a6,reach:.128,foot:.02}))})
+    b.box([0,0,.185],[.17,.047,.003],0xe9e6db,'soft')
+    b.decal([0,0,.187],.16,.038,label('HAM RADIO','#e9e6db','#23416a',172,41))
+  })
+  loom(b,r,[[.014,.775,.156],[.061,.632,.451],[.114,.454,.503],[.097,.158,.5],[.121,.028,.462],[.119,-.033,.408]],.023,3,p.black)
+  terminal(b,[.119,-.033,.355],.021)
+  b.fitting('Elastic ties',[0,0,0],.3,1.7,()=>{for(const s of [-1,1]){
     const x=s<0?.008:.089
-    b.cable([[s*.039,-.691,.414],[s*.044,-.212,.414],[x,.11,.422],[x,.399,.431],
-      [s*.076,.691,.421]],.0048,p.black,'rubber',18,6)
+    // Elastic ties cross the stowage and hook over the two blue rails.
+    line(b,[[s*.039,-.829,.248],[s*.041,-.78,.33],[s*.044,-.512,.392],[s*.044,-.212,.414],[x,.11,.422],[x,.399,.431],[s*.076,.691,.4],[s*.077,.829,.248]],
+      .0044,{jacket:'braid',color:0x33363a,ties:[.07,.93]})
+    for(const t of [-1,1])b.box([s*(t<0?.039:.077),t*.829,.242],[.026,.018,.018],p.silver,'metal',.004)
+  }})
+  for(const s of [-1,1]){
     serviceLoop(b,r,s*.814,-.396,.254,.288,-s,3)
     coiled(b,r,[s*.676,.66,.341],.113,s>0?p.cream:p.black,5)
   }
@@ -89,11 +115,13 @@ function workbench(b:Build,r:Random){
     b.rod([x,-.211,.641],[x+.009,y,.634],.008,[0x2b66be,p.red,p.gold,p.white,0x115681,p.black][i])
     b.rod([x+.008,y-.015,.635],[x+.009,y,.634],.008,p.silver)
   }
-  b.at([-.134,-.232,.548],()=>{
-    b.box([0,0,0],[.268,.331,.012],p.white,'soft')
-    b.decal([0,0,.007],.253,.314,listCard(7))
-    b.box([0,.151,.014],[.121,.026,.013],p.bolt,'metal')
-  },[-Math.PI/2,.059,.134])
+  // Notes held flat by two elastic bands, with a pen tucked under one.
+  b.at([-.134,-.2405,.548],()=>{
+    cover(b,[0,0,.004],.262,.325,.005,0x35506d,'rubber',.01)
+    page(b,[0,-.004,.0045],'notes',{w:.224,hold:'none',curl:.012,spare:3})
+    for(const y of [.128,-.137])b.box([0,y,.0105],[.27,.0065,.0022],0x24282d,'rubber')
+    pen(b,[.052,.128,.0175],0x1f4e8c,.03)
+  },[-Math.PI/2,.0,.134])
   b.box([-.366,-.205,.341],[.136,.071,.204],p.silver,'metal',.012)
   b.box([-.366,-.167,.341],[.09,.024,.181],p.blue,'metal')
   b.rod([-.371,-.139,.343],[-.371,.015,.343],.017,p.gray)
@@ -102,71 +130,137 @@ function workbench(b:Build,r:Random){
 }
 
 export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:boolean){
-  if(!side){
-    b.box([0,0,.021],[w,h,.048],0xbebfbb)
-    const m=Math.ceil(h/.749)
-    for(let i=0;i<m;i++){
-      const y=(i+.5-m*.5)*h/m
-      b.box([0,y,.042],[w-.035,h/m-.018,.026],0xdedcd6,'paint',.009)
-      if(top||i<2)handle(b,0,y-.238,.068,.719,p.blue)
-      for(const s of [-1,1])b.box([s*.898,y,.057],[.045,h/m-.047,.023],p.silver,'metal')
-      if(top)controls(b,[0,y+.091,.057],.782,.281,i+9)
-    }
-    return
-  }
-  b.box([0,0,.02],[h,w,.047],0xd4d4ce,'paint')
-  for(let i=-1;i<=1;i++){
-    b.at([i*h*.331,0,0],()=>{
-      b.box([0,0,.067],[h*.327,w-.018,.055],0xd8d8d2,'paint',.017)
-      for(const s of [-1,1])b.box([s*h*.154,0,.121],[.023,w-.038,.072],0xb2b5af,'metal')
-      plate(b,i===1?'interfaces':'power',[0,-.727,.1],h*.302,.262)
-      if(i===0)controls(b,[0,.407,.096],h*.298,.528,side>0?2:3)
-      else if(i===side){
-        plate(b,'control',[0,.441,.099],h*.294,.794)
-        terminal(b,[.261,.494,.103],.033)
-        terminal(b,[.166,.494,.103],.033)
-        b.cable([[.261,.494,.157],[.292,.506,.24],[.307,.757,.242],[.039,.877,.246],[-.265,.89,.187],[-.367,.828,.117]],.009,0xe2e0d6)
+  if(!side)return jemSlab(b,w,h,top)
+  const rack=['JPM1F7','JPM1F8','JPM1F9'],pitch=h*.331,cw=h*.302
+  b.box([0,0,.02],[h,w,.047],0x787d7c,'metal')
+  b.fitting('Outboard wall',[0,0,0],h,w,()=>{
+    for(let i=-1;i<=1;i++)b.at([i*pitch,0,0],()=>{
+      const code=(side>0?rack[i+1].replace('F','A'):rack[1-i]),near=i===-side
+      const tint=near?0xd2cec1:0xcdcfcc,z=.097
+      const plain=(y:number,ph:number,k:number,extra={})=>closeout(b,[0,y,z],cw,ph-.005,{code:code+'_'+'ABCD'[k],seed:(i+2)*17+k*5+side,tint,cards:2,pads:4,...extra})
+      if(i===0){
+        plain(.84,.33,0,{hinge:-1,cards:2});plain(-.06,.36,1,{track:[-.18,.02,-.22],cards:2});plain(-.415,.34,2,{port:[.26,0],hinge:1,cards:3})
+      }else if(!near){
+        plain(.925,.16,0,{cards:1,pads:2,flags:false});plain(-.13,.32,1,{track:[-.3,0,.18]});plain(-.44,.29,2,{port:[.26,0]})
       }else{
-        b.box([0,.457,.117],[.797,.739,.047],p.cream,'paint',.015)
-        b.decal([-.207,.594,.146],.283,.381,listCard(7))
-        controls(b,[.148,.622,.142],.343,.301,4)
-        handle(b,.052,.235,.147,.493,0x999994)
+        plain(.735,.54,0,{cards:1,pads:3,hinge:1});plain(.2,.52,1,{track:[-.25,-.02,-.26],cards:3,pads:4});plain(-.33,.53,2,{port:[.27,.04],cards:3,pads:5,hinge:1})
       }
-      terminal(b,[-.187,.022,.101],.031)
-      serviceLoop(b,r,.287,.077,.097,.239,-1,2)
     })
-  }
+  })
+  for(let i=-1;i<=1;i++)b.fitting('Outboard equipment',[i*pitch,0,0],pitch,w,()=>{
+    for(const s of [-1,1]){
+      b.box([s*h*.154,0,.107],[.023,w-.038,.044],0xb2b5af,'metal')
+      seatTrack(b,[s*h*.154,0,.134],w-.05,true,.022)
+    }
+    plate(b,i===1?'interfaces':'power',[0,-.727,.1],h*.302,.262)
+    if(i===0)controls(b,[0,.407,.101],h*.298,.5,side>0?2:3)
+    else if(i===side){
+      plate(b,'control',[0,.441,.104],h*.294,.794)
+      terminal(b,[.261,.494,.103],.033)
+      terminal(b,[.166,.494,.103],.033)
+      b.cable([[.261,.494,.157],[.292,.506,.24],[.307,.757,.242],[.039,.877,.246],[-.265,.89,.187],[-.367,.828,.117]],.009,0xe2e0d6)
+    }else{
+      controls(b,[.148,.69,.098],.343,.255,4)
+      const x=side<0?-.23:-.26
+      page(b,[x,.7,.098],side<0?'timeline':'robotics',{w:.225,angle:side*.03,hold:side<0?'clip':'tape',curl:.026,spare:2})
+      handrail(b,[-.03,.433,.099],.4)
+      if(side<0){
+        // Small tools stay on hook tape beside the bench.
+        b.box([.13,.235,.0995],[.17,.2,.005],0x2d3b47,'soft')
+        scissors(b,[.086,.242,.1065],.12)
+        handTorch(b,[.14,.24,.119],.04,true)
+        pen(b,[.192,.242,.11],0xa62a20,1.53,true)
+      }else page(b,[.27,.205,.098],'stowage',{w:.18,angle:-.05,hold:'sleeve'})
+    }
+    terminal(b,[-.187,.022,.101],.031)
+    serviceLoop(b,r,.287,.077,.101,.239,-1,2)
+  })
   if(side===-1){
-    b.at([.603,0,0],()=>workbench(b,r))
+    b.fitting('Maintenance bench',[.603,0,0],1,.8,()=>workbench(b,r))
     for(const k of [-1,1]){
       const x=.27+k*.303,y=.379+k*.121
       b.rod([x,.106,.111],[x,.106,.374],.021,p.alum)
       b.rod([x,.106,.373],[x,y,.377],.017,p.bolt)
       laptop(b,[x,y,.407],[.112,-.213*k,.014*k],k===1?1:2,1.004)
     }
-    bag(b,r,[-.938,.048,.11],.449,.579,.256,.049)
+    b.fitting('Lens bag',[-.938,.048,.1],.43,.55,()=>cargoBag(b,[0,0,0],.43,.55,.24,{seed:61,angle:.049,marks:['Spare lens','J1177'],bands:[-.12,.12].map(x=>({x,tint:0x2b5488,reach:.31,foot:.03}))}))
     b.rod([-.928,.436,.135],[-.935,.436,.308],.022,p.gray)
     coiled(b,r,[-.947,.427,.311],.146,p.black,4)
-    handle(b,1.146,-.008,.134,.946,p.blue,true)
+    b.fitting('Outboard handrail',[1.222,-.008,0],.1,1,()=>handrail(b,[0,0,.138],.946,true))
   }else{
-    b.box([-.58,-.162,.307],[.718,.093,.421],0x1f2529,'metal',.012)
-    b.box([-.574,-.098,.316],[.625,.045,.397],0x272b31,'rubber',.008)
+    b.fitting('Arm control desk',[0,0,0],.8,.5,()=>{
+    // Folding control desk on two brackets, lipped so nothing drifts off.
+    b.box([-.58,-.135,.307],[.7,.03,.405],0x4c5359,'metal',.006)
+    b.at([-.58,-.1185,.307],()=>{
+      cover(b,[0,0,.012],.694,.4,.014,0x2a3036,'rubber',.016)
+      for(const t of [-1,1]){
+        b.rod([-.33,t*.192,.021],[.33,t*.192,.021],.0075,p.silver,'metal',12)
+        b.rod([t*.338,-.184,.021],[t*.338,.184,.021],.0075,p.silver,'metal',12)
+        for(const u of [-1,1])b.sphere([u*.334,t*.188,.021],[.0105,.0105,.0105],p.silver,'metal')
+        cover(b,[t*.221,-.006,.02],.13,.16,.009,0x6d7579,'metal',.01)
+        for(const u of [-1,1])for(const q of [-1,1])screw(b,t*.221+u*.053,-.006+q*.067,.02,.0042)
+      }
+      pad(b,[0,.03,.012],.16,.115,0x56616b)
+      b.box([0,-.145,.016],[.12,.034,.008],0x1c2024,'rubber',.003)
+      for(let k=0;k<4;k++)b.box([-.041+k*.0275,-.145,.021],[.018,.018,.004],[0xb23a2c,0xd8d5ca,0xd8d5ca,0x3f7d54][k],'paint',.0015)
+      legend(b,[0,-.112,.0125],.12,.0145,'ARM CONTROL')
+    },[-Math.PI/2,0,0])
+    for(const t of [-1,1]){
+      const x=-.58+t*.24
+      b.box([x,-.2,.118],[.045,.17,.02],p.silver,'metal',.004)
+      b.rod([x,-.262,.125],[x,-.155,.42],.0125,p.alum,'metal',14)
+      b.rod([x-.02,-.155,.42],[x+.02,-.155,.42],.011,p.bolt,'metal',12)
+    }
     for(const s of [-1,1]){
       const x=-.583+s*.221
-      b.rod([x,-.083,.437],[x+.042*s,.041,.476],.025,p.gray)
-      b.rod([x+.042*s,.041,.476],[x+.049*s,.095,.457],.035,p.black,'rubber')
+      b.rod([x,-.1,.36],[x,-.083,.4],.034,0x23272b,'rubber',20)
+      b.rod([x,-.09,.39],[x+.042*s,.041,.476],.022,p.gray,'metal',18)
+      b.rod([x+.042*s,.041,.476],[x+.049*s,.095,.457],.031,p.black,'rubber',22)
+      b.detail(()=>{for(let k=0;k<4;k++)b.rod([x+(.0425+.0015*k)*s,.047+.012*k,.4742-.0042*k],[x+(.0428+.0015*k)*s,.0505+.012*k,.473-.0042*k],.0325,0x2c3035,'rubber',22)})
       b.box([x+.049*s,.108,.453],[.044,.021,.053],p.rubber,'rubber',.008)
       b.box([x+.048*s,.122,.471],[.018,.009,.017],p.red)
       b.rod([x,.151,.123],[x,.307,.279],.021,p.gray)
     }
+    })
     laptop(b,[-.589,.369,.301],[.15,.188,.034],2,1.18)
-    bag(b,r,[.684,.047,.126],.595,.784,.268,.061)
+    b.fitting('Satellite case',[.684,.047,.1],.57,.74,()=>cargoBag(b,[0,0,0],.57,.74,.26,{seed:67,angle:.061,marks:['Satellite case','ZERO G ONLY'],bands:[-.17,.17].map(x=>({x,tint:0xcbb27c,reach:.41,foot:.03}))}))
     b.rod([.831,.509,.122],[.809,.672,.36],.017,p.bolt)
     telephoto(b,[.826,.633,.378],[.062,-.819,.137],.267)
-    handle(b,.001,.021,.146,.773,p.blue,true)
+    b.fitting('Outboard handrail',[.001,-.1,0],.1,.7,()=>handrail(b,[0,0,.1],.7,true))
   }
 }
 
+
+// Deck and overhead between the last rack and the end cone. The airlock
+// covers the far half of the deck, so the crew floats over these plates.
+function jemSlab(b:Build,w:number,h:number,top:boolean){
+  b.box([0,0,.02],[w,h,.047],0x787d7c,'metal')
+  b.fitting('Outboard closeouts',[0,0,0],w,h,()=>{
+    const m=Math.ceil(h/.749),row=h/m,z=.055
+    for(const s of [-1,1]){
+      b.box([s*.965,0,.048],[.032,h-.02,.036],p.silver,'metal')
+    }
+    for(let i=0;i<m;i++){
+      const y=(i+.5-m*.5)*row,cuts=[[.5,.5],[.3,.4,.3],[.62,.38],[.34,.33,.33]][(i+(top?1:0))%4]
+      let x=-.944
+      for(const [k,share] of cuts.entries()){
+        const pw=share*1.888,cx=x+pw*.5;x+=pw
+        if(top&&i<2&&k===(cuts.length>2?1:0)){
+          closeout(b,[cx,y+.09-row*.02,z],pw-.005,.3,{code:'JPM1O'+(7+i),seed:i*3+k,cards:0,pads:0,flags:false})
+          controls(b,[cx,y+.09-row*.02,z+.002],Math.min(.7,pw-.07),.25,i+9)
+          closeout(b,[cx,y-row*.29,z],pw-.005,row*.38,{code:'JPM1O'+(7+i)+'_B',seed:i*3+k+40,cards:2,pads:3,hinge:1})
+          closeout(b,[cx,y+row*.415,z],pw-.005,row*.13,{code:'JPM1O'+(7+i)+'_C',seed:i*3+k+60,cards:0,pads:1,flags:false})
+        }else closeout(b,[cx,y,z],pw-.005,row-.036,{code:'JPM1'+(top?'O':'D')+(7+i)+'_'+'ABC'[k],seed:i*7+k*3+(top?50:0),tint:(i+k)%2?0xd2cec1:0xcdcfcc,
+          cards:3,pads:4,port:k===cuts.length-1&&i%2===0?[0,-row*.3]:undefined,hinge:k===0&&i%2?1:undefined,track:k===0&&i%2===0?[0,.1,.2]:undefined})
+      }
+      if(i)seatTrack(b,[0,y-row*.5,z+.006],1.88,false,.03)
+      // No rail beside the rack bay: feet swing through here on the way
+      // down from the logistics module.
+      if(top||i===1||i===2)handrail(b,[(i%2?.22:-.18),y-row*.5+(i?0:.1),z+.01],.72)
+    }
+    if(!top)perforated(b,[.52,-h*.5+row*.72,z+.0006],.42,.13,0xb4b7b3)
+  })
+}
 
 export function kiboEnd(b:Build,r:Random,rad:number){
   const seat=.756
@@ -197,57 +291,63 @@ export function kiboEnd(b:Build,r:Random,rad:number){
   b.disc([0,.643,.13],.031,.046,p.black,'metal')
   b.decal([0,.536,.099],.187,.058,label('JEM   A/L','#2b4d6c','#e9eeec',166,50))
   // The experiment lock projects into the work bay. Its inner hatch
-  // has a small inspection port, a pressure dial and an offset locking lever.
+  // has a small inspection port, a pressure dial and an offset crank.
   b.at([0,-.387,.016],()=>{
-    b.disc([0,0,.641],.684,1.281,0xe1e0d9,'paint',64)
-    b.box([0,-.653,.591],[1.311,.413,1.179],0xe3e0da,'paint',.032)
-    for(const z of [.104,.396,.946,1.179]){
-      b.hoop([0,0,z],.68,.016,p.alum,'metal',64)
-      b.hoop([0,0,z+.023],.68,.006,p.gray,'metal',64)
-    }
-    b.disc([0,0,1.251],.716,.103,0xc4c4bb,'metal',72)
-    b.disc([0,0,1.308],.678,.029,p.white,'paint',72)
-    b.hoop([0,0,1.31],.611,.032,p.silver,'metal',72)
-    b.hoop([0,0,1.321],.585,.014,p.rubber,'rubber',72)
-    b.disc([0,0,1.332],.574,.035,0xe4e4dc,'paint',72)
-    for(let i=0;i<32;i++){
-      const a=i*TAU/32,c=Math.cos(a),s=Math.sin(a)
-      b.disc([c*.623,s*.623,1.344],.008,.011,p.gray,'metal',6)
-      if(i%4===2)b.at([.645*c,.645*s,1.34],()=>{
-        b.box([0,0,0],[.073,.126,.036],0xc3c5c5,'metal',.006)
-        b.box([0,0,.019],[.027,.101,.008],i%8===2?0xe2bb51:0x958f7f)
-      },[0,0,a])
-    }
-    b.disc([0,.326,1.352],.145,.029,p.alum,'metal',32)
-    b.disc([0,.326,1.37],.111,.019,0x1f3051,'visor',32)
-    b.disc([-.218,.42,1.366],.048,.031,p.bolt)
-    b.disc([-.218,.42,1.381],.038,.004,p.white)
-    b.rod([-.218,.42,1.387],[-.201,.441,1.387],.002,p.black)
-    for(let i=0;i<12;i++)b.disc([.128*Math.cos(i*TAU/12),.326+.128*Math.sin(i*TAU/12),1.371],.006,.009,p.bolt,'metal',6)
-    b.disc([0,0,1.362],.059,.027,p.alum)
-    for(const k of [-1,1]){
-      b.rod([k*.214,.135,1.346],[k*.312,.236,1.349],.016,0xd9dad7,'paint')
-      b.rod([k*.238,-.138,1.346],[k*.351,-.223,1.349],.015,0xdbdcd7,'paint')
-      b.disc([k*.144,-.256,1.351],.023,.006,p.alum)
-    }
-    b.decal([.314,-.179,1.355],.119,.035,label('CAUTION','#dfc34b','#342c23',86,24))
-    b.rod([0,0,1.388],[-.392,.242,1.393],.015,p.silver)
-    b.rod([-.26,.161,1.392],[-.412,.257,1.396],.022,0xb6b4a7)
-    b.disc([0,0,1.399],.031,.034,p.gray)
-    b.rod([0,0,1.38],[.218,.072,1.382],.009,p.bolt)
-    for(const t of [-1,1]){
-      b.box([.56,t*.223,1.356],[.127,.062,.078],p.alum,'metal',.007)
-      b.rod([.592,t*.223-.05,1.39],[.592,t*.223+.05,1.39],.017,p.gray)
-    }
-    b.decal([-.337,-.075,1.352],.164,.212,listCard(7))
-    b.decal([.238,.001,1.351],.206,.033,label('EXPERIMENT   LOCK','#efeee9','#373c3e',165,27))
-    b.decal([0,-.341,1.355],.117,.04,label('JEM','#dbddda','#393d3e',70,22))
-    b.cable([[.551,-.131,1.371],[.508,-.204,1.399],[.379,-.19,1.428],[.247,-.116,1.411],[.094,-.089,1.427],[.013,-.172,1.441],[-.152,-.226,1.391],[-.201,-.187,1.354]],.004,0x252729,'rubber',29)
-    b.at([-.644,.316,1.274],()=>handle(b,0,0,0,.194,p.blue,true),[0,0,-.393])
-    b.rod([-.245,.682,1.031],[.066,.704,1.181],.024,p.gray)
-    b.box([.053,.717,1.184],[.142,.106,.111],p.black,'rubber',.012)
-    b.disc([.043,.722,1.264],.032,.069,p.dark)
-    b.cable([[.084,.71,1.133],[.106,.692,.901],[.187,.681,.468],[.095,.754,.141],[0,.813,.029]],.009,p.black)
+    jemAirlock(b)
+    // Mesh-sided soft case strapped on top, between the two windows.
+    b.at([.012,.775,.98],()=>{
+      b.box([0,0,0],[.3,.17,.24],0xddd8c8,'soft',.014)
+      for(const s of [-1,1])b.box([s*.074,0,.119],[.118,.118,.006],0x9b7c55,'soft',.002)
+      for(const x of [-.142,0,.142])b.box([x,0,.1205],[.019,.168,.006],0xe9e5d8,'soft')
+      for(const y of [-.073,.073])b.box([0,y,.1205],[.298,.02,.006],0xe9e5d8,'soft')
+      b.box([0,.088,0],[.31,.006,.05],0x31537f,'soft')
+      b.decal([.03,.073,.1238],.07,.015,label('A/L TABLE KIT','#f0efe5','#171b20',185,28))
+    },[-.05,0,0])
+    b.cable([[.17,.73,1.09],[.2,.7,.901],[.187,.7,.468],[.12,.754,.141],[0,.813,.029]],.009,p.black)
   })
+  flagLine(b,[0,1.19,.01],1.72)
+  for(const sign of [-1,1]){
+    // Shutter knobs, and the brackets that hold the window covers.
+    const x=sign*rad/2
+    b.fitting('Shutter knob',[x+sign*.3,seat-.31,.004],.07,.07,()=>{
+      b.disc([0,0,.012],.014,.024,p.alum,'metal',20)
+      turnedKnob(b)
+    })
+    b.fitting('Window bracket',[x-sign*.17,seat-.375,.02],.12,.08,()=>b.at([0,0,0],()=>{
+      cover(b,[0,0,.012],.12,.075,.02,0xb9b6ac,'metal',.01)
+      warning(b,[0,.004,.0126],.075,'impact')
+      for(const s of [-1,1])for(const t of [-1,1])screw(b,s*.048,t*.026,.012,.0048)
+    },[0,0,sign*.12]))
+  }
+}
+function turnedKnob(b:Build){
+  b.disc([0,0,.032],.031,.02,0xa8747a,'paint',28)
+  b.disc([0,0,.043],.024,.004,0xb98389,'paint',28)
+  b.detail(()=>{for(let i=0;i<14;i++)b.disc([.031*Math.cos(TAU*i/14),.031*Math.sin(TAU*i/14),.032],.0045,.0195,0x98656b,'paint',8)})
+  screw(b,0,0,.045,.0062)
 }
 
+// Printed cloth sewn round the edge, bellied out by the air behind it.
+function banner(b:Build){
+  const w=.469,h=.251
+  const at=(u:number,v:number):XYZ=>{
+    const x=2*u-1,y=2*v-1,s=(1-x*x)*(1-y*y*.6)
+    return [(u-.5)*w,(v-.5)*h-.004*(1-Math.cos(6.28*u))*v,.004+.019*s+.004*Math.sin(5*x+3*y)*(1-v)+.0025*Math.sin(11*x-4*y)]
+  }
+  const print=tile('Columbus banner',470,250,g=>{
+    g.fillStyle='#1d3f70';g.fillRect(0,0,470,250)
+    g.strokeStyle='#6d86a8';g.lineWidth=2;g.setLineDash([7,4]);g.strokeRect(9,9,452,232);g.setLineDash([])
+    g.fillStyle='#f0f2ed';g.textAlign='center'
+    g.font='bold 62px Helvetica, sans-serif';g.fillText('COLUMBUS',235,112,420)
+    g.fillStyle='#d9b84c';g.fillRect(60,136,350,3)
+    g.fillStyle='#d6e4ef';g.font='26px Helvetica, sans-serif';g.fillText('European Laboratory',235,180,400)
+    g.font='20px Helvetica, sans-serif';g.fillText('Europe\u2019s home in orbit since 2008',235,214,400)
+  })
+  sheet(b,18,10,at,0xffffff,'print',print)
+  sheet(b,18,10,(u,v)=>{const q=at(u,v);return [q[0],q[1],q[2]-.0024]},0x17335c,'soft',undefined,true)
+  for(const u of [.04,.5,.96]){
+    const q=at(u,.95)
+    b.hoop([q[0],q[1],q[2]+.001],.0062,.0018,p.gold,'metal',18)
+    b.cable([[q[0],q[1],q[2]],[q[0]+.003,q[1]+.025,q[2]-.012],[q[0],q[1]+.05,-.06]],.0016,0xe4e0d4,'soft',8,5)
+  }
+}
