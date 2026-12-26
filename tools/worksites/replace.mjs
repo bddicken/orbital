@@ -41,6 +41,8 @@ const swaps=new Map([
   ['572/Zvezda.SM',[86,[26,27,28]]],
   ['579/Zvezda.SM',[21,[...range(2,5),7,8,...range(11,16),18,19,20]]],
   ['581/Zvezda.SM',[475,range(428,449)]],
+  // Plates of Nauka's deployed radiator.
+  ['251/Node.MLM1',[4,range(0,2)]],
   // End-ring connector bases, blanking caps and plugs on the three
   // nodes. Remove the flat ID quads floating above the Harmony sockets.
   // Quest's curved exit rail, five standoffs, diagonal strap and two Unity plates.

@@ -21,11 +21,12 @@ import {umbilicals,forwardBank} from './worksites/umbilicals'
 import {antennas} from './worksites/antennas'
 import {stowage} from './worksites/stowage'
 import {zvezda} from './worksites/zvezda'
+import {nauka} from './worksites/nauka'
 import {porch} from './worksites/porch'
 import {zenith} from './worksites/zenith'
 
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
