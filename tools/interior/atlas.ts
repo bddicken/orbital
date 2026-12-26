@@ -1,6 +1,7 @@
 import type {Primitive} from '@gltf-transform/core'
 import {createCanvas, type Canvas, type SKRSContext2D} from '@napi-rs/canvas'
 import {Random,type Rect} from './mesh'
+import {placeCards} from './atlas-layout'
 import sharp from 'sharp'
 const size=4096
 const atlas=createCanvas(size,size)
@@ -33,21 +34,12 @@ export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):R
 }
 const mapping:Rect[]=[]
 function pack(primitives:Primitive[]){
-  const rows:{x:number,y:number,h:number}[]=[]
   let usedHeight=0
-  for(const {id,index,w,h,source:c} of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
-    let row=rows.filter(s=>s.h>=h&&s.x+w+4<=size).sort((a,b)=>a.h-b.h)[0]
-    if(!row){
-      row={x:0,y:usedHeight,h}
-      rows.push(row)
-      usedHeight+=h+4
-    }
-    const {x,y}=row
-    if(usedHeight>size)throw Error('Atlas out of space at '+id)
+  for(const {card:{index,w,h,source:c},x,y} of placeCards(cards,size)){
+    usedHeight=Math.max(usedHeight,y+h+4)
     g.drawImage(c,x,y,w+4,h+4)
     g.drawImage(c,x+2,y+2)
     mapping[index]=[(x+2.5)/size,(y+2.5)/size,(w-1)/size,(h-1)/size]
-    row.x+=w+4
   }
   mapLabels(primitives)
   console.log('Atlas',tiles.size,'entries,',usedHeight,'rows')
