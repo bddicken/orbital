@@ -226,6 +226,22 @@ test('Dragon windows, insulation and markings stay joined across independent mat
   }
 })
 
+test('the perimeter of every flag and name patch stays sewn to the Russian thermal covers',async()=>{
+  const {scene,levels}=await materialEdges('visitors')
+  for(const name of ['soyuz','progress95','progress96','progress97']){
+    const model=scene.getObjectByName(name)!
+    const edges=(finish:string)=>{
+      const mesh=model.children.find(o=>o instanceof Mesh&&o.material.name==='craft-'+finish)
+      assert.ok(mesh instanceof Mesh)
+      return levels(mesh)
+    }
+    const [seam,...rest]=edges('print'),cloth=edges('soft')
+    assert.ok(seam.size>100)
+    for(const layer of [...rest,...cloth])
+      assert.ok([...seam.keys()].every(edge=>layer.has(edge)),name+' opens a seam')
+  }
+})
+
 test('all exterior index sets match their source and restore full geometry after drawing',async()=>{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   loader.register(parser=>{

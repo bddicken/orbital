@@ -1,54 +1,62 @@
 import {Build,palette as p,Random,TAU} from '../interior/mesh'
-import {flag,wingSheet,plaque,polar,port,radial,shell,skin,strap,thruster,type Profile} from './shell'
+import {orbitalModule} from './blankets'
+import {wingSheet,polar,port,radial,shell,strap,thruster,type Profile} from './shell'
 
-const foil=0x393a3d
 const sand=0xaf9866
 const wrap=0x2e2d2a
 
-function kurs(b:Build){
-  // Approach radar dishes, booms, optical targets and the probe collar.
-  for(const s of [-1,1]){
-    b.at([s*.877,.185,.657],()=>{
-      b.rod([0,0,0],[s*.41,.144,-.218],.045,p.silver)
-      b.at([s*.414,.138,-.215],()=>{
-        shell(b,[[-.058,.253],[.003,.196],[.052,.098],[.063,.002]],0xcecebe,'metal',18)
-        b.hoop([0,0,-.058],.253,.011,p.gray)
-        b.rod([0,0,0],[0,0,-.164],.013,p.alum)
-        b.disc([0,0,-.173],.038,.057,p.bolt)
-      },[.06,-s*.14,0])
-    })
-  }
-  b.rod([0,.79,.682],[.072,1.342,.48],.04,p.gray)
-  b.rod([.072,1.342,.48],[.072,1.342,.229],.047,p.silver)
-  b.disc([.072,1.342,.198],.114,.119,p.white)
-  b.hoop([-.4,-.97,.735],.117,.013,p.silver)
-  b.rod([-.4,-.97,.715],[-.31,-.79,.649],.013,p.silver)
-}
-function ferry(b:Build,cargo:boolean){
-  const rng=new Random(cargo?41:123)
-  b.disc([0,0,.045],.649,.178,p.gray,'metal',48)
-  for(const z of [.05,.139,.251])b.hoop([0,0,z],.68,.025,p.silver)
-  shell(b,[[.117,.621],[.258,.722],[.444,.707],[.66,.819],[.75,.897]],p.silver,'metal')
+// ISS075-E-0280136 and ISS074-E-0814100 show the forward end of
+// Progress and Soyuz from the docking port. Leave the probe retracted.
+function dockingAdapter(b:Build,cargo:boolean){
+  const rows=[
+    [-.044,.646,p.bolt],[.077,.646,p.alum],[.096,.678,p.silver],[.122,.678,p.gray],
+    [.131,.669,p.gray],[.215,.686,p.alum],[.225,.709,p.silver],[.26,.709,p.gray],
+    [.274,.691,p.gray],[.439,cargo?.705:.72,p.gray],
+  ]
+  const rings=rows.map(([z,r])=>Array.from({length:96},(_,i)=>polar(r,i*TAU/96,z)))
+  b.loft(rings,i=>rows[i][2],'metal')
+  b.disc([0,0,.099],.648,.058,p.gray,'metal',48)
   for(let k=0;k<8;k++){
     const a=k*TAU/8
-    b.rod(polar(.654,a,.12),polar(.782,a,.602),.034,0xb7b8b4)
+    b.rod(polar(.651,a,.09),polar(.712,a,.369),.028,p.silver,'metal',7)
+    radial(b,.697,a,.367,()=>{
+      b.box([0,0,.015],[.138,.119,.056],p.bolt,'metal')
+      b.box([0,0,.042],[.107,.061,.016],k%2?p.gray:0x9c7146,'metal')
+    })
   }
-  const vessel=cargo?[[.439,.705],[.601,.913],[.792,1.012],[1.13,1.059],[1.514,1.067],[2.31,1.07],[2.672,1.068],[2.772,1.034],[2.923,.956]] as [number,number][]:
-    [[.439,.72],[.599,.819],[.8,.991],[1.066,1.091],[1.399,1.138],[1.67,1.112],[1.901,1.032],[2.137,.865],[2.34,.544],[2.394,.493]] as [number,number][]
-  const n=16
-  shell(b,vessel,cargo?0x39393c:0x515255,'soft',64,.019,n)
-  for(let k=0;k<n;k++){
-    const a=k*TAU/n
-    strap(b,vessel,a,k%4?0x5b5b5a:0x888987)
-    if(k%4===0)b.cable(vessel.map(([z,r])=>polar(r+.018,a+.037,z)),.008,p.alum,'metal',19,6)
-    if(cargo&&k%2===1)radial(b,1.08,a,.987,()=>{
-      b.disc([0,0,.035],.124,.082,p.silver,'metal',18)
-      b.disc([0,0,.086],.091,.028,k===5?0x99773c:p.bolt,'metal',16)
-    },.113)
-  }
-  kurs(b)
+}
+
+function antenna(b:Build,bottom:boolean){
+  const reach=bottom?1.53:1.652
+  b.at([0,0,0],()=>{
+    b.rod([.81,0,.611],[reach,0,.523],.036,p.alum,'metal',8)
+    b.box([.99,0,.564],[.158,.133,.122],p.gray,'metal')
+    for(const s of [-1,1]){
+      b.rod([.741,s*.24,.564],[1.12,s*.026,.571],.021,p.silver,'metal',6)
+      b.rod([1.024,s*.052,.602],[1.263,s*.009,.565],.015,p.bolt,'metal',6)
+    }
+    b.rod([1.112,0,.578],[1.174,0,.571],.055,0x484541,'metal',8)
+    b.cable([[.74,.139,.617],[.983,.103,.613],[1.064,.092,.568],[1.192,.041,.61],
+      [reach-.153,.052,.558],[reach,.033,.523]],.009,0x2e2d2b,'rubber',10,5)
+    b.at([reach,0,.453],()=>{
+      // One curved surface, turned lip and a bridge across the focus.
+      shell(b,[[-.044,.251],[-.055,.25],[-.043,.236],[.004,.177],[.045,.098],[.06,.021]],0xd2d2c8,'metal',24)
+      b.disc([0,0,.056],.046,.043,p.gray,'metal',12)
+      b.box([0,0,-.061],[.029,.509,.016],p.silver,'metal')
+      b.box([0,-.008,-.074],[.068,.087,.026],bottom?p.bolt:p.alum,'metal')
+      b.rod([0,0,-.062],[0,0,-.145],.011,p.gray,'metal',6)
+      b.disc([0,0,-.149],.025,.018,p.dark,'metal',9)
+    },[0,-.09,0])
+  },[0,0,bottom?-Math.PI/2:0])
+}
+
+function ferry(b:Build,cargo:boolean){
+  const rng=new Random(cargo?41:123)
+  dockingAdapter(b,cargo)
+  orbitalModule(b,cargo)
+  antenna(b,false)
+  antenna(b,true)
   if(!cargo){
-    for(const a of [0,Math.PI])radial(b,1.138,a,1.367,()=>port(b,[0,0,.016],.167))
     b.disc([0,0,2.398],.572,.209,0x83878b)
     b.hoop([0,0,2.383],.571,.053,p.gray)
     const capsule:Profile=[[2.421,.589],[2.49,.696],[2.659,.838],[2.95,.98],[3.3,1.037],[3.69,1.101],[4.271,1.13],[4.392,1.119]]
@@ -62,22 +70,7 @@ function ferry(b:Build,cargo:boolean){
       for(const s of [-1,1])b.box([s*.12,0,.077],[.015,1.79,.042],p.gray)
     },.233)
     for(const a of [0,Math.PI])radial(b,1.073,a,3.491,()=>port(b,[0,0,0],.17),.13)
-    for(const a of [-Math.PI*.5,Math.PI*.5]){
-      // The identification strip is between the flag and the round cover.
-      // Conform each to the vessel instead of spanning a porthole in air.
-      skin(b,vessel,a,1.137,.806,.232,.036,0x4e4d4c,'soft',undefined,.016)
-      skin(b,vessel,a+.178,1.137,.321,.177,.041,0xffffff,'print',flag())
-      skin(b,vessel,a-.154,1.137,.364,.167,.041,0xffffff,'print',plaque('МС-29','#20242d'))
-      skin(b,vessel,a,1.414,.666,.235,.036,0x4a4947,'soft',undefined,.016)
-      skin(b,vessel,a,1.414,.624,.194,.041,0xffffff,'print',plaque('СОЮЗ','#98291e'))
-      radial(b,1.037,a,1.91,()=>{
-        b.disc([0,0,.004],.301,.076,foil,'soft',40)
-        b.hoop([0,0,.057],.284,.023,p.silver,'metal',40)
-        b.disc([0,0,.044],.255,.031,0x898884,'soft',40)
-        b.hoop([0,0,.064],.102,.008,0x69696c,'soft',20)
-        b.box([0,-.206,.063],[.127,.047,.018],0xb5b4b0,'metal')
-      },-.448)
-    }
+
   }else{
     b.hoop([0,0,2.932],1.036,.039,p.dark)
     const middle:Profile=[[2.893,1.018],[3.121,1.043],[3.553,1.06],[3.853,1.08],[4.27,1.081],[4.341,1.116]]
@@ -86,12 +79,7 @@ function ferry(b:Build,cargo:boolean){
       const a=k*TAU/12
       strap(b,middle,a,k%3?0x484847:0xb3ab88)
     }
-    for(const a of [Math.PI*.46,Math.PI*1.46]){
-      skin(b,vessel,a,2.37,.777,.274,.036,0x4c4c4d,'soft',undefined,.016)
-      skin(b,vessel,a,2.37,.728,.223,.041,0xffffff,'print',plaque('ПРОГРЕСС','#8e2229'))
-      skin(b,vessel,a,2.079,.394,.218,.036,0x4c4c4d,'soft',undefined,.016)
-      skin(b,vessel,a,2.079,.351,.191,.041,0xffffff,'print',flag())
-    }
+
   }
   // Unpressurized equipment and propulsion bay.
   b.disc([0,0,4.429],1.105,.119,p.gray,'metal',48)

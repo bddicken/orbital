@@ -125,6 +125,24 @@ export function wingSheet(reverse=false){
   })
 }
 
+// The red stencils are tall, narrow capitals which extend almost to
+// the sewn edge. Fit their ink bounds, ignoring the font's descenders.
+export function nameTape(cargo:boolean){
+  const label=cargo?'ПРОГРЕСС':'СОЮЗ',w=cargo?400:288
+  return tile(label,w,100,c=>{
+    c.fillStyle='#e7e1d5'
+    c.fillRect(0,0,w,100)
+    c.font='bold 100px Arial, sans-serif'
+    const m=c.measureText(label)
+    c.translate(13,14)
+    c.scale((w-26)/(m.actualBoundingBoxLeft+m.actualBoundingBoxRight),72/(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent))
+    c.fillStyle=c.strokeStyle='#992523'
+    c.lineWidth=3
+    c.fillText(label,m.actualBoundingBoxLeft,m.actualBoundingBoxAscent)
+    c.strokeText(label,m.actualBoundingBoxLeft,m.actualBoundingBoxAscent)
+  })
+}
+
 export function agency(brand:'roscosmos'|'rkk'){
   return tile(brand,192,128,c=>{
     c.fillStyle='#e9e4d9'

@@ -12,8 +12,13 @@ export class Fairing {
   private cells=new Set<number>()
   readonly step:number
   constructor(private b:Build,private columns:number,private rows:number[],
-    readonly radius:(angle:number,z:number)=>number,private options:{refine?:(a:number)=>boolean;inside?:boolean}={}){
+    readonly radius:(angle:number,z:number)=>number,private options:{refine?:(a:number)=>boolean;inside?:boolean;cloth?:boolean}={}){
     this.step=TAU/columns
+  }
+  planar(axis:number,z:number,slope:number,u:number,v:number,depth:number):XYZ{
+    const dz=v/Math.hypot(1,slope),distance=this.radius(axis,z)+depth+slope*dz
+    const a=axis+Math.atan2(u,distance),t=z+dz
+    return [a,t,Math.hypot(distance,u)-this.radius(a,t)]
   }
   private cell(i:number,j:number){
     return j*this.columns+(i+this.columns)%this.columns
@@ -62,11 +67,31 @@ export class Fairing {
     const inset=([a,t]:XYZ):XYZ=>[
       a+(a===left*this.step?bevel:a===right*this.step?-bevel:0)/this.radius(a,t),
       t+(t===from?bevel:t===to?-bevel:0),rise]
-    this.strip(edge,edge.map(inset),this.options.inside?0x393b3c:ink?0xb3b1a7:0xb9bab8,'metal')
-    this.panel(left,right,rows,color,this.options.inside?'soft':ink?'hardware':'paint',ink,inset)
+    // On the blanket a tile is a sewn patch. Its hem descends to
+    // the next panel, with no extra layer underneath the print.
+    if(this.options.cloth){
+      this.strip(edge,edge.map(inset),ink?0xada797:0x4a4543,'soft')
+      this.panel(left,right,rows,color,ink?'print':'soft',ink,inset)
+    }else{
+      this.strip(edge,edge.map(inset),this.options.inside?0x393b3c:ink?0xb3b1a7:0xb9bab8,'metal')
+      this.panel(left,right,rows,color,this.options.inside?'soft':ink?'hardware':'paint',ink,inset)
+    }
+  }
+  // Fold the adjoining edges together between two full meridians.
+  // Only the ridge is raised. The cloth beside it shares the same
+  // end and side vertices with the rest of the blanket.
+  seam(column:number,color:Paint,from=this.rows[0],to=this.rows.at(-1)!){
+    const left=column-1,right=column+1,axis=column*this.step
+    const rows=this.mark(left,right,from,to)
+    const edge=this.boundary(left,right,rows)
+    const fold=([a,z]:XYZ):XYZ=>[
+      axis+Math.sign(a-axis)*.005,
+      z+(z===from?.027:z===to?-.027:0),a===axis?.005:-.002]
+    this.strip(edge,edge.map(fold),color,'soft',true)
+    this.panel(left,right,rows,0x6c594d,'soft',undefined,fold)
   }
   cover(color:Paint){
-    this.panel(0,this.columns,this.rows,color,'paint')
+    this.panel(0,this.columns,this.rows,color,this.options.cloth?'soft':'paint')
   }
   private panel(left:number,right:number,rows:number[],color:Paint,finish:Finish,ink?:Rect,inset?:(v:XYZ)=>XYZ){
     const points:Outline=[],uv:number[]=[],indices:number[]=[]
@@ -117,10 +142,13 @@ export class Fairing {
     this.surface([...from,...to],index,color,finish,smooth)
     return to
   }
-  close(edge:Outline,center:XYZ,color:Paint,finish:Finish='paint',smooth=false){
+  close(edge:Outline,center:XYZ,color:Paint,finish:Finish='paint',smooth=false,label?:{rect:Rect;width:number;height:number}){
     const n=edge.length,index:number[]=[]
     for(let i=0;i<n;i++)index.push(i,(i+1)%n,n)
-    this.surface([...edge,center],index,color,finish,smooth)
+    const points=[...edge,center]
+    const uv=label&&points.flatMap(([a,z,d])=>[
+      .5-Math.sin(a-center[0])*(this.radius(a,z)+d)/label.width,.5-(z-center[1])/label.height])
+    this.surface(points,index,color,finish,smooth,label?.rect,uv)
   }
 }
 
@@ -161,10 +189,18 @@ export class Opening {
     }
     return anchors
   }
+  // A rigid circular flange sits in a tangent plane even on a steep
+  // shoulder. Convert back to shell coordinates to connect its reveal.
+  private slope?:number
+  plane(slope=0){this.slope=slope;return this}
   rim(w:number,h:number,depth:number,color:Paint,finish:Finish='paint',smooth=false){
     const {axis,z,r,tilt}=this,c=Math.cos(tilt),s=Math.sin(tilt)
     let anchors=this.rays.length?undefined:this.angles(w,h)
-    const ring:Outline=this.rays.map(([x,y])=>[axis+(w*c*x-h*s*y)/r,z+h*c*y+w*s*x,depth])
+    const ring:Outline=this.rays.map(([x,y])=>{
+      const u=w*c*x-h*s*y,v=h*c*y+w*s*x
+      if(this.slope===undefined)return [axis+u/r,z+v,depth]
+      return this.body.planar(axis,z,this.slope,u,v,depth)
+    })
     // A long chord from the offset latch to the jamb would flatten
     // the middle of the curved hatch. Keep the sag below 2 mm.
     if(smooth&&anchors){
@@ -182,6 +218,9 @@ export class Opening {
       }
     }
     this.outer=this.body.strip(this.outer,ring,color,finish,smooth,anchors)
+  }
+  print(depth:number,w:number,h:number,rect:Rect){
+    this.body.close(this.outer,[this.axis,this.z,depth],0xffffff,'print',false,{rect,width:w,height:h/Math.hypot(1,this.slope??0)})
   }
   close(depth:number,color:Paint,finish:Finish='paint',smooth=false){
     this.body.close(this.outer,[this.axis,this.z,depth],color,finish,smooth)

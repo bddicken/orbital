@@ -162,18 +162,27 @@ test('a pick on a visiting solar array clips to the frame of the same spacecraft
   }
 })
 
-test('the Soyuz flag, name strip and cover are separately visible on both sides',async()=>{
-  const model=(await vehicles).getObjectByName('soyuz')!
-  const origin=new Vector3(...visiting.find(s=>s.id==='soyuz')!.origin)
-  for(const side of [-1,1]){
-    const at=(z:number,lateral=0)=>{
-      const eye=origin.clone().add(new Vector3(side*3,-z,lateral))
-      const ray=new Raycaster(eye,new Vector3(-side,0,0))
-      const hit=ray.intersectObject(model,true)[0]
-      return ((hit.object as Mesh).material as Material).name
+test('Soyuz and Progress markings replace the blanket on both sides of the vessel',async()=>{
+  const scene=await vehicles
+  for(const ship of visiting.filter(s=>s.id==='soyuz'||s.id.startsWith('progress'))){
+    const model=scene.getObjectByName(ship.id)!
+    const cargo=ship.id!=='soyuz'
+    const axis=new Vector3(...ship.axis),up=new Vector3(...ship.vertical),x=up.clone().cross(axis)
+    for(const side of [-1,1]){
+      const surface=(z:number,offset:number,name:string)=>{
+        const eye=new Vector3(...ship.origin).addScaledVector(axis,z).addScaledVector(x,offset).addScaledVector(up,side*2)
+        const ray=new Raycaster(eye,up.clone().multiplyScalar(-side),0,2)
+        const hits=ray.intersectObject(model,true)
+        assert.equal(hits.length,1,ship.id+' behind '+name+' at '+z)
+        assert.equal(((hits[0].object as Mesh).material as Material).name,'craft-'+name)
+      }
+      for(const sign of [-1,1]){
+        surface(cargo?1.263:1.137,sign*.15,'print')
+        surface(cargo?1.384:1.105,sign*(cargo?.592:.419),'print')
+      }
+      surface(cargo?1.735:1.414,.011,'print')
+      // Clear the handle at the centre of the lower cover.
+      surface(cargo?2.282:1.91,.111,'soft')
     }
-    for(const d of [-.15,.15])assert.equal(at(1.137,d),'craft-print')
-    assert.equal(at(1.414),'craft-print')
-    assert.equal(at(1.91),'craft-soft')
   }
 })
