@@ -170,6 +170,23 @@ test('BEAM’s flexible liner meets the rigid hatch plate through the folds',asy
   }
 })
 
+test('each panel of the Kibo noren clears the padded cuff up to its top hem',async()=>{
+  const room=await model('rooms/harmony'),{levels}=await baked('rooms/harmony')
+  const node=modules.harmony,door=node.openings.find(p=>p.destination===modules.kibo)!
+  const center=node.local(door.center)
+  const ray=new Raycaster(new Vector3(),new Vector3(1,0,0),0,.4)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['print','metal','paint','soft','rubber'])){
+    for(const panel of [-1,0,1])for(let i=-6;i<=6;i++)for(let j=0;j<=13;j++){
+      const y=.49+j*.01,z=panel*.305+i*.02
+      ray.ray.origin.copy(center).add(new Vector3(-.25,y,z))
+      const hit=ray.intersectObjects(solids,false)[0]
+      assert.ok(hit&&hit.object instanceof Mesh&&hit.object.material.name==='print'&&hit.distance<.24,
+        'fold hidden at '+y+', '+z+', detail '+tier)
+    }
+  }
+})
+
 // The oxygen dials on opposite walls of Poisk have their scales in
 // detail and their enamel, deep bezels and hands in the main room.
 // A single chord across a reduced bezel used to hide the graduations.

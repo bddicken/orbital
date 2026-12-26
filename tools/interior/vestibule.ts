@@ -1,3 +1,4 @@
+import {sheet} from './fittings/flexible'
 import {nameplate} from './fittings/nameplate'
 import type {Opening,Room} from '../../src/station/layout'
 import {Build,TAU,cornered,outline,subdivide,palette as p,type XYZ,type Paint,type Finish,Random} from './mesh'
@@ -237,28 +238,52 @@ function coupler(b:Build,r:number,length:number,side:number){
   }
 }
 
-function blueCurtain(b:Build,r:number,z:number){
+function blueCurtain(b:Build,r:number){
   // Blue noren at the entrance to the Japanese laboratory, seen in
-  // ISS073-E-0424048. Its three suspended panels hang unevenly.
+  // ISS073-E-0424048. Hang it on the room side of the padded lip so
+  // the cuff can't cover the lettering when looking up from Harmony.
   const banner=kiboCurtain()
-  const width=.914,h=.158,base=r+.009
-  const sh=1/3
-  b.rod([-.47,base+.017,z],[.47,base+.017,z],.008,gray,'metal',10)
+  const width=.914,h=.15,pole=r+.018,z=.062
+  b.rod([-.5,pole,z],[.5,pole,z],.006,gray,'metal',16)
+  for(const s of both){
+    const x=s*.478
+    b.box([x,pole,.048],[.037,.039,.044],aluminum,'metal',.003)
+    for(const t of both)b.disc([x,pole+.011*t,.0705],.0035,.002,dull,'metal',10)
+    b.rod([s*.496,pole,z],[s*.503,pole,z],.01,chrome,'metal',14)
+  }
+  const m=24,k=10
   for(let i=0;i<3;i++){
     const wave=(u:number,v:number):XYZ=>{
-      const t=(u+i)*sh
-      return [width*(t-.5)+.005*(.5-u)+.003*Math.sin(3.2*v+2*i),base+(v-1)*h+
-        .007*(1-v)*Math.sin(5*t+6.33)+.004*v*Math.cos(27*t),z-.008+
-        (.018-.009*v)*Math.sin(22*t-1.6*v)+.004*Math.sin(59*t+v)+.007*Math.sin(7*t+4*v)+.021*(1-v)*Math.cos(9*t)]
+      const t=(u+i)/3,loose=1-v
+      return [width*(t-.5)+.007*(.5-u)+.004*loose*(i-1)+.002*loose*Math.sin(3.2*v+2*i),
+        pole-.024-loose*h+.006*loose*Math.sin(5*t+6.33)-.004*v*Math.sin(Math.PI*u)+.001*v*Math.cos(27*t),
+        z+(.004+.016*loose)*Math.sin(22*t-1.6*v)+.003*loose*Math.sin(59*t+v)+
+          .003*Math.sin(7*t+4*v)+.018*loose*Math.cos(9*t)]
     }
-    const m=14,k=6
-    for(let u=0;u<m;u++)for(let v=0;v<k;v++){
-      b.quad(wave(u/m,v/k),wave((u+1)/m,v/k),wave((u+1)/m,(v+1)/k),wave(u/m,(v+1)/k),0xffffff,'print',[
-        banner[0]+banner[2]*(i+u/m)*sh,banner[1]+banner[3]*(k-1-v)/k,banner[2]*sh/m,banner[3]/k])
+    sheet(b,m,k,wave,0xffffff,'print',[banner[0]+banner[2]*i/3,banner[1],banner[2]/3,banner[3]])
+    // The rolled edges follow the same vertices as the fabric.
+    for(const side of [false,true])for(const edge of [0,1]){
+      const steps=side?k:m,radius=!side&&edge?.0022:.00125
+      b.loft(Array.from({length:steps+1},(_,j)=>{
+        const [x,y,d]=side?wave(edge,j/steps):wave(j/steps,edge)
+        return Array.from({length:6},(_,l):XYZ=>{
+          const a=l*TAU/6,offset=radius*Math.cos(a)
+          return [side?x+offset:x,side?y:y+offset,d+(side?-1:1)*radius*Math.sin(a)]
+        })
+      }),0x163a5b,'soft')
     }
-    for(const u of [.068,.946]){
-      const [x,y,d]=wave(u,1)
-      b.box([x,y+.011,d],[.027,.043,.006],0x22405d,'soft')
+    // Both ends of each loop enter the upper hem.
+    for(const center of [2,m-2]){
+      sheet(b,2,14,(u,v)=>{
+        const [x,y,d]=wave((center+2*u-1)/m,1)
+        const j=v*14
+        if(j<3||j>11){
+          const t=Math.min(j,14-j)/3
+          return [x,y+(pole-y)*t,d+(z-d)*t+(j<3?1:-1)*(.0014+.0063*t)]
+        }
+        const a=(j-3)*Math.PI/8
+        return [x,pole+.0077*Math.sin(a),z+.0077*Math.cos(a)]
+      },0x1b4770,'canvas')
     }
   }
 }
@@ -301,5 +326,5 @@ export function vestibule(b:Build,port:Opening){
       b.rod([-.009,-.012,-.028],[.028,-.012,-.028],.008,aluminum,'metal',8)
     },[0,0,t])
   }
-  if(to.id==='kibo')blueCurtain(b,r,-.034)
+  if(to.id==='kibo')blueCurtain(b,r)
 }
