@@ -22,8 +22,8 @@ function card(b:Fixture,w:number,h:number){
   })
   b.detail(()=>{
     for(const s of both)for(const t of both){
-      b.disc([s*w*.27,t*h*.3,.005],.0072,.003,silver,'metal',8)
-      b.disc([s*(w/2-.02),t*(h/2-.02),.0045],.0042,.002,steel,'metal',6)
+      b.stud([s*w*.27,t*h*.3,.005],.0072,.003,silver)
+      b.stud([s*(w/2-.02),t*(h/2-.02),.0045],.0042,.002,steel)
     }
     b.turn([0,0,.0042],[[.158,0],[.158,.0007],[.1565,.0007],[.1565,0]],0x8d8f8c,56,'paint')
   })
@@ -53,7 +53,7 @@ function lid(b:Fixture){
       b.panel([.585,0,.0095],[.034,.04,.005],0xa9a493,.005,.001,'metal')
       b.box([.585,0,.0135],[.006,.03,.004],steel,'metal')
     },[0,0,tau*i/gores])
-    for(let i=0;i<40;i++){const a=tau*(i+.5)/40;b.disc([.602*Math.cos(a),.602*Math.sin(a),.001],.0062,.005,brass,'metal',6)}
+    for(let i=0;i<40;i++){const a=tau*(i+.5)/40;b.stud([.602*Math.cos(a),.602*Math.sin(a),.001],.0062,.005,brass)}
     b.turn([0,0,.066],[[.088,-.003],[.086,.0035],[.03,.0055],[0,.0055]],0x9c6d35,36,'soft')
   })
   // Two loops for lifting the cover off by hand.
@@ -65,7 +65,7 @@ function antenna(b:Fixture){
   b.turn([0,0,0],[[0,-.012],[.05,-.012],[.052,-.008],[.119,-.004],[.1225,0],[.1225,.018],[.119,.023],[.058,.029],[.054,.033]],0xdfddd4,40,'paint')
   b.turn([0,0,0],[[.054,.031],[.052,.05],[.036,.108],[.021,.165],[.0125,.2],[.009,.213],[0,.216]],0xe5e2d8,28,'paint')
   b.detail(()=>{
-    for(let i=0;i<8;i++)b.disc([.09*Math.cos(tau*i/8),.09*Math.sin(tau*i/8),.0275],.0048,.004,silver,'metal',6)
+    for(let i=0;i<8;i++)b.stud([.09*Math.cos(tau*i/8),.09*Math.sin(tau*i/8),.0275],.0048,.004,silver)
     b.turn([0,0,.07],[[.049,-.006],[.0505,-.004],[.0475,.006],[.045,.007]],champagne,24)
     b.turn([0,0,-.012],[[.028,-.03],[.031,-.027],[.031,-.004],[.036,0]],0x6d7375,20,'machined')
   })

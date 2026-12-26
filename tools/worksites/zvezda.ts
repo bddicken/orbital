@@ -22,7 +22,7 @@ function sensor(b:Fixture,r:number,filter:number){
   b.turn([0,0,0],[[r-.0135,.0045],[r*.72,.003]],0x2f2a26,48,'anodized')
   b.turn([0,0,0],[[r*.72,.003],[r*.715,.0055],[r*.69,.0062],[r*.35,.0075],[0,.0082]],filter,48,'machined')
   b.detail(()=>{
-    spread(r>.1?16:8,r+.02,(x,y)=>b.disc([x,y,.0092],.0052,.004,silver,'metal',6))
+    spread(r>.1?16:8,r+.02,(x,y)=>b.stud([x,y,.0092],.0052,.004,silver))
     b.turn([0,0,0],[[r*.735,.0052],[r*.735,.0085],[r*.7,.0088],[r*.7,.006]],brass,40)
   })
 }
@@ -30,7 +30,7 @@ function beacon(b:Fixture){
   b.turn([0,0,0],[[.094,-.03],[.094,.003],[.091,.006],[.07,.006]],0xd9d6cc,32,'paint')
   b.turn([0,0,0],[[.07,.004],[.07,.012],[.066,.016],[.064,.03],[.055,.052],[.04,.068],[.02,.077],[0,.079]],0x9a5b2c,32,'machined')
   b.detail(()=>{
-    spread(8,.081,(x,y)=>b.disc([x,y,.007],.0046,.004,silver,'metal',6))
+    spread(8,.081,(x,y)=>b.stud([x,y,.007],.0046,.004,silver))
     b.turn([0,0,0],[[.0712,.008],[.0735,.009],[.0735,.0125],[.071,.0135]],steel,28)
   })
 }
@@ -53,6 +53,24 @@ function dipole(b:Fixture){
   b.detail(()=>b.tube([[-.1,-.07,.031],[-.1,-.07,.048],[-.045,-.035,.055],[-.03,-.02,.07]],.0052,0xc9c3b1,.02,'soft',7))
 }
 
+// Enamelled cover over a fluid connector, with a lanyard ring on its latch.
+function cover(b:Fixture){
+  b.panel([0,0,-.006],[.37,.415,.03],0xd6d3c9,.05,.004,'paint')
+  b.panel([0,0,.01],[.325,.37,.018],0x47653f,.042,.004,'paint')
+  for(const s of both)b.panel([s*.095,.02,.0195],[.022,.24,.006],0x405c39,.006,.002,'paint')
+  b.panel([0,-.135,.021],[.088,.066,.01],0x8b8468,.008,.002,'anodized')
+  b.turn([0,-.135,.026],[[.02,-.001],[.02,.007],[.017,.01],[.008,.01],[.006,.006],[0,.006]],steel,20,'machined')
+  b.hoop([0,-.092,.03],.026,.0032,brass,'metal',20)
+  b.detail(()=>{
+    for(const s of both)for(const t of both){
+      b.turn([s*.134,t*.156,.019],[[.013,-.001],[.013,.003],[.0105,.005],[0,.005]],silver,14,'machined')
+      b.box([s*.134,t*.156,.0245],[.018,.0028,.0012],0x34373a,'anodized')
+    }
+    b.cable([[.02,-.075,.029],[.04,-.02,.024],[.01,.03,.024],[-.03,.06,.024],[-.075,.1,.021]],.0022,0xb7a77d,'braid',14,5)
+    b.corners([0,-.135,.026],.066,.046,.0042)
+  })
+}
+
 // Z leaves the front of the drum. The origin is the centre of its face.
 function drum(b:Fixture){
   const R=.592,skirt=.522,back=-.7
@@ -61,7 +79,7 @@ function drum(b:Fixture){
   b.loft([[.553,.0035],[.5,.012],[.4,.022],[.28,.029],[.15,.0335],[.04,.035],[.0002,.035]].map(([r,z])=>ring(()=>r,z,64)),0xcdc7b7,'paint')
   b.turn([0,0,0],[[skirt,-.128],[.55,-.05],[R-.004,-.043],[R,-.038],[R,.002],[R-.004,.007],[.558,.007],[.554,.004]],0xe0ddd3,72,'paint')
   b.detail(()=>{
-    spread(32,.575,(x,y)=>b.disc([x,y,.008],.006,.005,silver,'metal',6))
+    spread(32,.575,(x,y)=>b.stud([x,y,.008],.006,.005,silver))
     b.turn([0,0,0],[[.098,.0348],[.096,.0365],[.072,.0372],[.07,.0355]],0x7c8794,44,'paint')
     b.turn([0,0,0],[[.03,.0352],[.028,.0378],[0,.0382]],0x7c8794,24,'paint')
     for(const r of [.27,.42])b.turn([0,0,0],[[r+.003,.0375-(r*r*.115)-.0045],[r,.0375-(r*r*.115)-.0028],[r-.003,.0375-(r*r*.115)-.0045]],0xb9b3a3,60,'paint')
@@ -78,7 +96,7 @@ function drum(b:Fixture){
     slab(b,chamfer(-.2,.2,-.2,.2,.035),-.002,.012,aluminum,{bevel:.002,finish:'paint'})
     b.detail(()=>{
       for(const s of both)for(let i=-2;i<=2;i++){b.bolt(i*.088,s*.184,.01,.0055);if(Math.abs(i)<2)b.bolt(s*.184,i*.088,.01,.0055)}
-      spread(24,.455,(x,y)=>b.disc([x,y,.002],.0068,.005,silver,'metal',6))
+      spread(24,.455,(x,y)=>b.stud([x,y,.002],.0068,.005,silver))
     })
     for(let i=0;i<8;i++)b.at([0,0,0],()=>b.panel([.33,0,.008],[.2,.016,.018],0xc7c2b1,.003,.0014,'paint'),[0,0,tau*(i+.5)/8])
     for(const s of both){
@@ -111,7 +129,7 @@ function array(b:Fixture){
     const x=(i-1.5)*.043,y=(j-3)*.077
     b.panel([x*1.6,y,.0165],[.058,.066,.006],0xc5c2b8,.008,.001,'paint')
     b.detail(()=>{
-      b.disc([x*1.6-.009,y+.011,.0202],.0052,.0025,brass,'metal',8)
+      b.stud([x*1.6-.009,y+.011,.0202],.0052,.0025,brass)
       b.panel([x*1.6,y,.0197],[.034,.04,.001],0xd6d3ca,.005,.0004,'paint')
     })
   }
@@ -122,7 +140,7 @@ function array(b:Fixture){
     b.loft([[.187,.016],[.185,.022],[.172,.031],[.145,.043],[.105,.053],[.06,.0585],[.02,.06],[.0002,.06]].map(([r,z])=>ring(r,z)),0xe4e2da,'paint')
     b.detail(()=>{
       b.turn([0,0,0],[[.2,.0175],[.199,.0215],[.188,.0225],[.186,.02]],0xaeb1b0,44)
-      spread(16,.2055,(x,y)=>b.disc([x,y,.0195],.0045,.004,silver,'metal',6))
+      spread(16,.2055,(x,y)=>b.stud([x,y,.0195],.0045,.004,silver))
     })
   })
 }
@@ -133,6 +151,7 @@ export function zvezda(){
     radial(b,-33.605,2.081,-2.135,.559,()=>sensor(b,.17,0xb98147))
     radial(b,-33.6,2.08,-6.16,-.491,()=>sensor(b,.17,0xb98147))
     radial(b,-33.665,2.081,-5.039,-1.876,()=>sensor(b,.074,0x4b5560))
+    for(const s of both)radial(b,-30.634,2.096,axis+2.082,s*.237,()=>cover(b))
     for(const s of both)radial(b,-33.265,2.074,axis+s*2.156,-s*.104,()=>beacon(b))
     for(const [y,z] of [[1.732,.916],[1.884,-.539],[.353,-1.926],[-.213,1.947],[-1.855,.624],[-1.78,-.814]])
       radial(b,-33.3,2.074,axis+y,z,()=>dipole(b))

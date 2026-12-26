@@ -87,7 +87,7 @@ function radiator(b:Fixture){
       // Manifold tube and its fittings at each end of the panel.
       const y=s*(h/2-.004)
       b.rod([-w/2+.1,y,z],[w/2-.1,y,z],.0155,silver,'metal',10)
-      b.detail(()=>{for(let i=0;i<7;i++)b.box([(w-.35)*(i/6-.5),y,z],[.05,.044,.046],champagne,'metal',.003)})
+      b.detail(()=>{for(let i=0;i<7;i++)b.box([(w-.35)*(i/6-.5),y,z],[.05,.044,.046],champagne,'metal')})
       for(const t of both)b.panel([t*(w/2-.09),y,z],[.1,.05,.056],0x8d9193,.006,.0016,'metal')
     }
     // Hinges alternate between the sides of the stack.
@@ -106,11 +106,11 @@ function radiator(b:Fixture){
       b.panel([0,s*(h/2-.045),.0022],[w-.14,.035,.005],0xcfcec7,.004,.001,'metal')
     }
     b.detail(()=>{
-      for(let i=1;i<22;i++)b.box([w*.95*(i/22-.5),0,.0006],[.012,h-.14,.0014],0xe2e1db,'paint')
+      for(let i=1;i<22;i++)b.box([w*.95*(i/22-.5),0,.0015],[.012,h-.14,.004],0xe2e1db,'paint')
       for(const s of both){
-        for(let i=0;i<=26;i++)b.disc([s*(w/2-.055),(h-.12)*(i/26-.5),.0052],.0055,.0024,silver,'metal',6)
-        for(let i=1;i<20;i++)b.disc([(w-.12)*(i/20-.5),s*(h/2-.045),.0052],.0055,.0024,silver,'metal',6)
-        b.box([s*w*.177,0,.0009],[.004,h-.12,.0016],0x9a9b98,'metal')
+        for(let i=0;i<=26;i++)b.stud([s*(w/2-.055),(h-.12)*(i/26-.5),.0052],.0055,.0024,silver)
+        for(let i=1;i<20;i++)b.stud([(w-.12)*(i/20-.5),s*(h/2-.045),.0052],.0055,.0024,silver)
+        b.box([s*w*.177,0,.0015],[.004,h-.12,.0045],0x9a9b98,'metal')
       }
     })
     for(const x of both)for(const y of [-1.1,1.1]){

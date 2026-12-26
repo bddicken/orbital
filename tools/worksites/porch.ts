@@ -119,8 +119,8 @@ function cooler(b:Fixture,w:number,h:number){
   b.panel([0,0,-.003],[w,h,.038],coat,.012,.0018,'paint')
   b.detail(()=>{
     const n=Math.max(2,Math.round(w/.11)),m=Math.max(2,Math.round(h/.11))
-    for(let i=0;i<=n;i++)for(const s of both)b.disc([(w-.036)*(i/n-.5),s*(h/2-.018),.0166],.0052,.0018,silver,'metal',8)
-    for(let j=1;j<m;j++)for(const s of both)b.disc([s*(w/2-.018),(h-.036)*(j/m-.5),.0166],.0052,.0018,silver,'metal',8)
+    for(let i=0;i<=n;i++)for(const s of both)b.stud([(w-.036)*(i/n-.5),s*(h/2-.018),.0166],.0052,.0018,silver)
+    for(let j=1;j<m;j++)for(const s of both)b.stud([s*(w/2-.018),(h-.036)*(j/m-.5),.0166],.0052,.0018,silver)
   })
 }
 
@@ -363,7 +363,7 @@ function gedi(site:Worksite){
       b.disc([0,0,.0026],.362,.002,0x202a33,'machined',56)
       for(let i=0;i<3;i++)b.at([0,0,.018],()=>b.box([.225,0,0],[.29,.012,.02],charcoal,'paint'),[0,0,tau*(i+.25)/3])
       b.turn([0,0,0],[[.082,.004],[.082,.05],[.076,.056],[0,.056]],charcoal,32,'paint')
-      b.detail(()=>{for(let i=0;i<24;i++){const a=tau*i/24;b.disc([.38*Math.cos(a),.38*Math.sin(a),.0368],.0052,.003,silver,'metal',6)}})
+      b.detail(()=>{for(let i=0;i<24;i++){const a=tau*i/24;b.stud([.38*Math.cos(a),.38*Math.sin(a),.0368],.0052,.003,silver)}})
     })
   }))
 }

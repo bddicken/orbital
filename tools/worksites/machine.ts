@@ -46,6 +46,11 @@ export class Fixture extends Build {
     const q=new Quaternion().setFromUnitVectors(Z,v.normalize())
     this.local(new Matrix4().makeRotationFromQuaternion(q).setPosition(...a),()=>draw(len))
   }
+  // Head of a small rivet or screw. A shallow cone reads as a dome at this
+  // size and takes a quarter of the triangles of a closed disc.
+  stud([x,y,z]:XYZ,r:number,h:number,paint:Paint){
+    this.turn([x,y,z],[[r,-h*.5],[0,h*.5]],paint,7)
+  }
   // Sharp shoulders get separate normals. The rounded parts of the
   // profile share normals along the circumference of the turned piece.
   turn(p:XYZ,profile:[number,number][],paint:Paint,steps=24,finish:Finish='metal'){

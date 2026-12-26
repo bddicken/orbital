@@ -29,7 +29,7 @@ function dish(b:Fixture,R:number,heel:number){
   b.detail(()=>{
     for(let i=0;i<24;i++){
       const a=tau*(i+.5)/24,r=hub+.013
-      b.face([r*Math.cos(a),r*Math.sin(a),back(hub)-.033],V([0,0,-1]),X,()=>b.disc([0,0,.002],.0058,.005,silver,'metal',6))
+      b.face([r*Math.cos(a),r*Math.sin(a),back(hub)-.033],V([0,0,-1]),X,()=>b.stud([0,0,.002],.0058,.005,silver))
     }
     b.turn([0,0,0],[[hub*.8+.001,heel+.05],[hub*.8+.006,heel+.052],[hub*.8+.006,heel+.068],[hub*.8+.001,heel+.07]],champagne,40)
   })
@@ -37,7 +37,7 @@ function dish(b:Fixture,R:number,heel:number){
   const root=front(0)
   b.turn([0,0,root],[[.124,.004],[.124,.016],[.12,.02],[.101,.02],[.098,.026],[.094,.06],[.052,.3],[.055,.304],[.055,.33],[.052,.334],[.045,.334],[.03,.25],[0,.25]],0xcfccc3,36,'paint')
   b.detail(()=>{
-    for(let i=0;i<10;i++){const a=tau*i/10;b.disc([.111*Math.cos(a),.111*Math.sin(a),root+.021],.0055,.004,silver,'metal',6)}
+    for(let i=0;i<10;i++){const a=tau*i/10;b.stud([.111*Math.cos(a),.111*Math.sin(a),root+.021],.0055,.004,silver)}
     for(const z of [.09,.17,.245])b.turn([0,0,root+z],[[.094-(z-.06)*.175-.001,-.005],[.094-(z-.06)*.175+.003,-.0035],[.094-(z-.06)*.175+.002,.0035],[.094-(z-.06)*.175-.002,.005]],aluminum,28)
     b.disc([0,0,root+.3335],.0445,.0006,charcoal,'paint',24)
   })
@@ -90,7 +90,7 @@ function amplifier(b:Fixture,boom:number){
 }
 
 export function antennas(){
-  const zenith=new Worksite('Z1 dishes'),spare=new Worksite('Spare dish')
+  const zenith=new Worksite('Ku-band dishes'),spare=new Worksite('Spare dish')
   const mount=(site:Worksite,id:number,at:XYZ,axis:Vector3,up:Vector3,R:number,heel:number)=>
     site.add(id,b=>b.face(at,axis,up,()=>dish(b,R,heel)))
   mount(zenith,558,[-4.445,4.967,1.006],Y,X,.9345,-.552)

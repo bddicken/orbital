@@ -134,7 +134,7 @@ function relay(b:Fixture){
     b.turn([0,0,.09],[[.152,-.002],[.156,.002],[.156,.07],[.15,.078],[.14,.078],[.137,.072],[.137,.012],[0,.012]],0xdad8d0,40,'paint')
     b.turn([0,0,.1],[[.098,.002],[.096,.016],[.072,.034],[.03,.045],[0,.047]],0x34383c,32,'machined')
     b.detail(()=>{
-      for(let i=0;i<12;i++){const a=(i+.5)*Math.PI/6;b.disc([.118*Math.cos(a),.118*Math.sin(a),.1035],.0052,.004,silver,'metal',6)}
+      for(let i=0;i<12;i++){const a=(i+.5)*Math.PI/6;b.stud([.118*Math.cos(a),.118*Math.sin(a),.1035],.0052,.004,silver)}
       for(const x of both)for(const y of both)b.bolt(x*.086,y*.134,.09,.0052)
     })
   })

@@ -33,15 +33,15 @@ function face(b:Fixture,tone:number,seed:number){
       for(const y of [-1.05,-.35,.35,1.05])for(let i=0;i<lanes;i++){
         const x=x0+s*gap*i
         b.box([x,y,z+.0052],[.05,.019,.0105],0xcac7bd,'metal')
-        for(const k of both)b.disc([x+k*.0185,y,z+.0112],.0042,.002,steel,'metal',5)
+        for(const k of both)b.stud([x+k*.0185,y,z+.0112],.0042,.002,steel)
       }
     })
   }
   b.detail(()=>{
     const m=15,n=22
     for(const s of both){
-      for(let i=0;i<=m;i++)b.disc([(width-.05)*(i/m-.5),s*(height/2-.025),.0312],.0062,.0032,silver,'metal',6)
-      for(let i=1;i<n;i++)b.disc([s*(width/2-.025),(height-.05)*(i/n-.5),.0312],.0062,.0032,silver,'metal',6)
+      for(let i=0;i<=m;i++)b.stud([(width-.05)*(i/m-.5),s*(height/2-.025),.0312],.0062,.0032,silver)
+      for(let i=1;i<n;i++)b.stud([s*(width/2-.025),(height-.05)*(i/n-.5),.0312],.0062,.0032,silver)
       // Corner gussets carry the hoisting eyes.
       for(const t of both){
         b.panel([s*(width/2-.075),t*(height/2-.075),.0325],[.13,.13,.005],aluminum,.03,.001,'metal')

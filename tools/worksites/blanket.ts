@@ -173,7 +173,7 @@ export class Blanket {
       for(const s of this.seams[u])runs('v',s,edge(v))
       const stud=(x:number,y:number)=>{
         if(!skip(x,y))this.on(b,axis,sign,x,y,()=>{
-          b.turn([0,0,0],[[.0098,-.001],[.0092,.0028],[.0046,.0034],[0,.0008]],silver,8)
+          b.turn([0,0,0],[[.0098,-.001],[.008,.0032],[0,.0012]],silver,7)
         })
       }
       const border=.034
