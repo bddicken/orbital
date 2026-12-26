@@ -9,6 +9,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {CabinLevels,levelTolerances,minLevelIndices} from '../src/render/cabin-levels'
 import {cabinSections,sectionDetail} from '../src/render/cabin-sections'
 import {instrumentCopy} from '../src/station/instrument-scene'
+import {modules} from '../src/station/layout'
 import {meshKey} from '../src/render/levels'
 
 const root=new URL('../public/interior/',import.meta.url)
@@ -80,13 +81,46 @@ test('the reductions beside every cabin were baked from the build that is there 
   assert.ok(full>18_000_000&&far<.4*full,far+' of '+full)
 })
 
+function* surfaces(room:Group,levels:CabinLevels,finishes:string[]){
+  room.updateMatrixWorld()
+  const solids:Mesh[]=[],choose:((tier:number)=>void)[]=[]
+  room.traverse(o=>{
+    if(!(o instanceof Mesh)||!finishes.includes(o.material.name))return
+    const g=o.geometry,found=levels.attach(g,g.userData.sections?g.userData.sections.length/7:1)
+    if(found)choose.push(tier=>g.setIndex(found.tiers[tier]))
+    o.raycast=acceleratedRaycast
+    solids.push(o)
+  })
+  assert.ok(choose.length)
+  for(let tier=-1;tier<levelTolerances.length;tier++){
+    if(tier>=0)for(const set of choose)set(tier)
+    for(const {geometry} of solids)geometry.boundsTree=new MeshBVH(geometry,{indirect:true})
+    yield {tier,solids}
+  }
+}
+
+test('the metal lands and rubber seals in Zarya’s aft pressure ring meet at every detail level',async()=>{
+  const room=await model('rooms/zarya'),{levels}=await baked('rooms/zarya')
+  const ray=new Raycaster(new Vector3(),new Vector3(0,0,1),0,.5)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['metal','machined','paint','rubber'])){
+    for(let i=0;i<60;i++){
+      const a=(i+.33)*Math.PI/30
+      for(let j=0;j<79;j++){
+        const r=.482+j*.00185
+        ray.ray.origin.set(r*Math.cos(a),r*Math.sin(a),modules.zarya.length/2-.25)
+        assert.ok(ray.intersectObjects(solids,false).length,'gap at radius '+r+', detail '+tier)
+      }
+    }
+  }
+})
+
 // The oxygen dials on opposite walls of Poisk have their scales in
 // detail and their enamel, deep bezels and hands in the main room.
 // A single chord across a reduced bezel used to hide the graduations.
 test('the suit interface dial scales stay clear of the bezels at every reduction',async()=>{
   const room=await model('rooms/poisk'),detail=await model('detail/poisk')
   const {levels}=await baked('rooms/poisk')
-  room.updateMatrixWorld()
   detail.updateMatrixWorld()
   const probes:Vector3[]=[],triangle=new Triangle(),p=new Vector3()
   detail.traverse(o=>{
@@ -101,19 +135,8 @@ test('the suit interface dial scales stay clear of the bezels at every reduction
     }
   })
   for(const s of [-1,1])assert.ok(probes.filter(p=>s*p.x>0).length>=90)
-  const solids:Mesh[]=[],ray=new Raycaster(undefined,undefined,0,.002)
-  const choose:((tier:number)=>void)[]=[]
-  room.traverse(o=>{
-    if(!(o instanceof Mesh)||!['metal','paint'].includes(o.material.name))return
-    const g=o.geometry,found=levels.attach(g,g.userData.sections?g.userData.sections.length/7:1)
-    if(found)choose.push(tier=>g.setIndex(found.tiers[tier]))
-    o.raycast=acceleratedRaycast
-    solids.push(o)
-  })
-  assert.ok(choose.length)
-  for(let tier=-1;tier<levelTolerances.length;tier++){
-    if(tier>=0)for(const set of choose)set(tier)
-    for(const {geometry} of solids)geometry.boundsTree=new MeshBVH(geometry,{indirect:true})
+  const ray=new Raycaster(undefined,undefined,0,.002)
+  for(const {tier,solids} of surfaces(room,levels,['metal','paint'])){
     for(const point of probes){
       ray.ray.direction.set(Math.sign(point.x),0,0)
       ray.ray.origin.copy(point).addScaledVector(ray.ray.direction,-.0004)

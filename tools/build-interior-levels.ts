@@ -102,7 +102,59 @@ function backing(mesh:Mesh,areas:ReturnType<typeof marks>,locks:Uint8Array[]){
   }
 }
 
-function build(copies:Mesh[],areas:ReturnType<typeof marks>){
+// Material, normal and UV splits can give one physical edge several
+// indices. Two sections or finishes simplify independently, so keep
+// the vertices at their common seams. Quantised primitives under one
+// transform use the same signed 16-bit position grid.
+function jointLocks(scene:Group){
+  const groups=new Map<string,Set<BufferGeometry>>()
+  scene.traverse(o=>{
+    if(!(o instanceof Mesh)||!o.geometry.index)return
+    const position=o.geometry.attributes.position
+    if(!position.normalized||!(position.array instanceof Int16Array))return
+    const frame=o.matrixWorld.elements.join()
+    if(!groups.has(frame))groups.set(frame,new Set())
+    groups.get(frame)!.add(o.geometry)
+  })
+  const result=new Map<BufferGeometry,Uint8Array>()
+  for(const group of groups.values()){
+    const [first]=group
+    if(group.size===1&&!first.userData.sections)continue
+    const seen=new Map<number,number>()
+    let owner=0
+    for(const g of group){
+      const p=g.attributes.position,index=g.index!,ranges=g.userData.sections
+      const n=ranges?ranges.length/7:1
+      let offset=0
+      for(let i=0;i<n;i++){
+        owner++
+        const end=offset+(ranges?ranges[7*i]:index.count)
+        for(;offset<end;offset++){
+          const k=index.getX(offset),key=address(p,k)
+          const prior=seen.get(key)
+          if(!prior)seen.set(key,owner)
+          else if(prior!==owner&&prior!==-1)seen.set(key,-1)
+        }
+      }
+    }
+    for(const g of group){
+      if(g.index!.count<minLevelIndices)continue
+      const p=g.attributes.position
+      let lock=result.get(g)
+      if(!lock)result.set(g,lock=new Uint8Array(p.count))
+      for(let k=0;k<p.count;k++)if(seen.get(address(p,k))===-1)lock[k]=1
+    }
+  }
+  return result
+}
+
+function address(p:BufferGeometry['attributes'][string],k:number){
+  // Three signed grid coordinates fit exactly in 48 bits.
+  const x=Math.round(p.getX(k)*32767),y=Math.round(p.getY(k)*32767),z=Math.round(p.getZ(k)*32767)
+  return x+65536*(y+65536*z)
+}
+
+function build(copies:Mesh[],areas:ReturnType<typeof marks>,joints:ReturnType<typeof jointLocks>){
   const mesh=copies[0],geometry:BufferGeometry=mesh.geometry
   const p=geometry.attributes.position
   const index=new Uint32Array(geometry.index!.array)
@@ -129,10 +181,10 @@ function build(copies:Mesh[],areas:ReturnType<typeof marks>){
     }
     assert.equal(start,index.length,'Bad draw ranges in '+mesh.name)
   }else ranges.push({start:0,count:index.length})
-  // Two sections can change level independently. A vertex they share
-  // must stay in both, or a crack opens along the seam between them.
   const lock=new Uint8Array(p.count)
-  if(ranges.length>1){
+  // For an unquantised mesh we can still detect indices shared
+  // between sections, even without the common position grid.
+  if(!joints.has(geometry)&&ranges.length>1){
     const owner=new Int32Array(p.count).fill(-1)
     ranges.forEach(({start,count},r)=>{
       for(let i=start;i<start+count;i++){
@@ -141,6 +193,10 @@ function build(copies:Mesh[],areas:ReturnType<typeof marks>){
         else if(owner[k]!==r)lock[k]=1
       }
     })
+  }
+  for(const copy of copies){
+    const bits=joints.get(copy.geometry)
+    if(bits)for(let i=0;i<bits.length;i++)lock[i]|=bits[i]
   }
   const locks=levelTolerances.map(()=>lock.slice())
   for(const copy of copies)backing(copy,areas,locks)
@@ -205,6 +261,7 @@ for(const [name,folders] of files){
   for(const {folder,scene} of models){
     const manifest:CabinLevelManifest={version:1,tolerances:[...levelTolerances],meshes:{}}
     const chunks:Buffer[]=[]
+    const joints=jointLocks(scene)
     const sources=new Map<string,Mesh[]>()
     let all=0
     const kept=levelTolerances.map(()=>0)
@@ -233,7 +290,7 @@ for(const [name,folders] of files){
         kept.forEach((_,i)=>kept[i]+=count)
         continue
       }
-      const result=build(copies,areas)
+      const result=build(copies,areas,joints)
       result.kept.forEach((n,i)=>kept[i]+=n*copies.length)
       if(!result.reduced)continue
       manifest.meshes[key]=result.rows
