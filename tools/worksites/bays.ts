@@ -3,6 +3,7 @@
 // folded stack with its plates and KSC-2010-4175 the slotted panel edges.
 import {Matrix4} from 'three'
 import {Worksite,V,X,Y,Z,tau,aluminum,silver,steel,champagne,type Fixture,type XYZ} from './machine'
+import type {Finish} from '../interior/mesh'
 import {harness} from './blanket'
 import {slab,inset,chamfer} from './zenith'
 
@@ -62,6 +63,8 @@ function shelf(b:Fixture,outline:Point[],[u,v]:Point,tie:number){
 }
 const s0=(u:number)=>u<0?'S0 / BAY 4 Z':'S0 / BAY 4 N'
 
+// Leaves the thin lines on a panel out of the occlusion bake.
+const tape='tape' as Finish
 function radiator(b:Fixture){
   // X is the short side of a panel and Z leaves the carrier.
   const w=2.62,h=3.32,pitch=.0775,first=.215,thick=.05,count=8
@@ -106,11 +109,11 @@ function radiator(b:Fixture){
       b.panel([0,s*(h/2-.045),.0022],[w-.14,.035,.005],0xcfcec7,.004,.001,'metal')
     }
     b.detail(()=>{
-      for(let i=1;i<22;i++)b.box([w*.95*(i/22-.5),0,.0015],[.012,h-.14,.004],0xe2e1db,'paint')
+      for(let i=1;i<22;i++)b.box([w*.95*(i/22-.5),0,.0015],[.012,h-.14,.004],0xd3d2cb,tape)
       for(const s of both){
         for(let i=0;i<=26;i++)b.stud([s*(w/2-.055),(h-.12)*(i/26-.5),.0052],.0055,.0024,silver)
         for(let i=1;i<20;i++)b.stud([(w-.12)*(i/20-.5),s*(h/2-.045),.0052],.0055,.0024,silver)
-        b.box([s*w*.177,0,.0015],[.004,h-.12,.0045],0x9a9b98,'metal')
+        b.box([s*w*.177,0,.0015],[.004,h-.12,.0045],0x9a9b98,tape)
       }
     })
     for(const x of both)for(const y of [-1.1,1.1]){
