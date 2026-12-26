@@ -24,13 +24,14 @@ test('moving parts use the current hatch opening and keep their own visibility t
   assert.equal(drawer.intersectsFrustum(pilot),true)
 })
 
-test('all section boxes contain every corner of the indexed triangles they cover',async()=>{
+test('room and fitting section boxes contain every corner of their indexed triangles',async()=>{
   const layout=await source.distant()
   const point=new Vector3(),box=new Box3()
   let total=0
   for(const cabin of layout.children){
     const id=cabin.userData.id
     const scene=await source.room(id)
+    if(scene.children.some(o=>o.userData.hasDetail))scene.add(await source.detail(id))
     scene.traverse(o=>{
       if(!(o instanceof Mesh))return
       const g=o.geometry,sections=g.userData.sections
@@ -53,7 +54,7 @@ test('all section boxes contain every corner of the indexed triangles they cover
       assert.equal(start,g.index.count)
     })
   }
-  assert.ok(total>2_000_000)
+  assert.ok(total>8_000_000)
 })
 
 test('drawing a shadow or a reflection cannot change the colour pass ranges or the collision geometry',async()=>{

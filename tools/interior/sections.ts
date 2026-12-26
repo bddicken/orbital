@@ -49,18 +49,24 @@ function partition(p:Primitive,scale:number){
     cell.maxZ=Math.max(cell.maxZ,zhi)
   }
   if(cells.size<2)return
+  // Meshopt deduplicates the indices of pieces with identical
+  // topology, even on opposite walls. Their spatial order can differ.
+  // Sorting one in place must not invalidate another's section boxes.
+  const shared=index.listParents().some(other=>other!==p&&other.propertyType==='Primitive')
+  const sorted=shared?index.clone():index
+  const dst=sorted.getArray()!
   // Preserve triangle order inside each section. Adjacent sections
   // have consecutive index ranges, so visible runs share one draw.
   const sections:number[]=[]
   let offset=0
   for(const key of [...cells.keys()].sort((a,b)=>a-b)){
     const {faces:local,minX,minY,minZ,maxX,maxY,maxZ}=cells.get(key)!
-    faces.set(local,offset)
+    dst.set(local,offset)
     sections.push(local.length,minX,minY,minZ,maxX,maxY,maxZ)
     offset+=local.length
   }
   if(offset!==faces.length)throw Error('Incomplete interior partitions')
-  p.setExtras({...p.getExtras(),sections})
+  p.setIndices(sorted).setExtras({...p.getExtras(),sections})
 }
 
 export function sections(doc:Document){

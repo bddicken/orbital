@@ -14,6 +14,7 @@ export function cabinAssets(root:URL){
   return {
     distant:()=>load('cabins.glb'),
     room:(id:RoomId)=>load('rooms/'+id+'.glb'),
+    detail:(id:RoomId)=>load('detail/'+id+'.glb'),
     async all(){
       const layout=await this.distant(),scene=new Group()
       for(const item of layout.children){
