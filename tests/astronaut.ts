@@ -13,13 +13,13 @@ import {Harness} from '../src/flight/harness'
 import {TetherFittings} from '../src/flight/tether-fittings'
 import {ArmRide,articulation} from '../src/flight/robotics'
 import {type Pilot,sorties,type Sortie} from '../src/flight/pilot'
-import {cabins,accessible} from '../src/station/layout'
+import {cabins,accessible,type Opening} from '../src/station/layout'
 import type {Controls} from '../src/flight/controls'
 import type {Canadarm} from '../src/station/canadarm'
 import {railChecker} from './rail-contact'
 
 export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspect:number,crew:Operator[],
-  manual?:{input:Controls,offset:number}){
+  manual?:{input:Controls,offset:number},only?:Opening){
   const rig=new CrewRig(scene)
   const space=new FlightSpace(),chase=new ChaseCamera(),body=new FloatBody(rig)
   const camera=new PerspectiveCamera(76+Math.max(0,1-aspect)*21,aspect,.021,800)
@@ -60,6 +60,7 @@ export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspe
     assert.ok(eyes.z<1&&Math.abs(eyes.x)<1&&Math.abs(eyes.y)<1,id+' eyes in frame')
   }
   for(const room of cabins)for(const door of room.openings){
+    if(only&&door!==only)continue
     const id=room.id+' to '+door.destination.id
     pilot.enter(room.id)
     if(manual){

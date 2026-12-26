@@ -73,7 +73,12 @@ export class TransferTurn {
         this.knee=.92*t
       }else this.hip=this.knee=0
       const lead=clamp(.136*velocity.dot(n),-.212,.224)
-      const angle=clamp((u+lead)*(room.isRussian?1.65:1.4),0,Math.PI/2)
+      // When the feet trail into PMA-1 the adapter slopes down away
+      // from the junction. Spread the turn over a full body length so
+      // the heels clear the stowage and handrails before they rise.
+      const inAdapter=room===modules.zarya&&this.side>0
+      const radiansPerMetre=inAdapter?1:room.isRussian?1.65:1.4
+      const angle=clamp((u+lead)*radiansPerMetre,0,Math.PI/2)
       out.copy(room.axis).multiplyScalar(Math.cos(angle)*this.side)
         .addScaledVector(n,Math.sin(angle))
       return true

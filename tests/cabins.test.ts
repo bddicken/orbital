@@ -814,6 +814,13 @@ for(const [hz,aspect,offset] of [
     }finally{pilot.crew.clear()}
   })
 }
+test('both heels clear the PMA-1 packs while turning into Rassvet at high refresh rates',async()=>{
+  const door=modules.zarya.openings.find(h=>h.destination===modules.rassvet)!
+  for(const hz of [60,90,144]){
+    cabinTravel(await crewModel('flight'),pilot,idle,hz,1.6,[],undefined,door)
+  }
+})
+
 test('the combustion chamber can be inspected and its cover stops before contact',()=>{
   const {destiny}=modules
   const hull=pilot.fixtures.get('destiny')!,actuators=interior.mechanisms
