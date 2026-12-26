@@ -17,7 +17,8 @@ import {port} from './fittings/ports'
 import {polygon,stamp} from './fittings/punch'
 import {annulus,turned} from './fittings/rings'
 import {webbing} from './fittings/restraints'
-import {write} from './fittings/thread'
+import {quilt} from './fittings/quarters-kit'
+import {script,write} from './fittings/thread'
 
 // Harmony is lined with bare white closeouts between the two rows of
 // hatches. What the crew keeps on each wall follows ISS073-E-0982921 (the
@@ -263,7 +264,7 @@ export function harmonySlab(b:Build,w:number,h:number,section:number,up:boolean)
         firePort(b,[s*.24,h*.33,0],serial+'-F'+(s>0?1:2),-s)
         stowTag(b,-s*.18,h*.33,0,'02'+(21+n*2+(s>0?1:0)+(up?6:0)))
         hooks(b,pads.map(([x,y],i)=>[(x*.7+(i%3-1)*.05)+.02*Math.sin(i+n*3+s),(y>.2?y*.55:y)*h*.9-.03] as [number,number])
-          .filter(([u,v])=>!bore.length||Math.hypot(u-.16,v-.03)>.13),0)
+          .filter(([u,v])=>n===2&&s<0?Math.abs(v+.05)>.05||Math.abs(u)>.26:!bore.length||Math.hypot(u-.16,v-.03)>.13),0)
         if(bore.length)valvePort(b,[.16,0,0],.058,(up?'OVHD':'DECK')+' AFT IMV VALVE')
       })
       if(n!==1)rail(b,[s*(w/2-.026),0,z],h*.62)
@@ -351,6 +352,30 @@ export function quarterCorners(b:Build){
     for(const [x,y] of inner)stud(b,x*.96+sx*.043,y*.96+sy*.043,.0035,.0065,x*7)
     for(const t of [-.09,.09])b.box([sx*(1.0+t),sy*(1.0-t),.006],[.05,.05,.005],0x8f9593,'soft')
   })
+  // Quilts lie over the bare ends of the cabins, beside the racks.
+  for(const [i,name] of ['PORT','OVERHEAD','STARBOARD','DECK'].entries())b.at([0,0,half5*-1+quarterWidth+.0005],()=>{
+    b.fitting('Cabin end quilt',[.945,0,0],.32,1.4,()=>{
+      quilt(b,[0,0,0],.3,1.34,2,8,.012,0xd6d4ca)
+      for(const s of pair){
+        b.box([s*.149,0,.006],[.012,1.352,.009],0x8f9695,'soft');b.box([0,s*.67,.006],[.3,.012,.009],0x8f9695,'soft')
+        for(const t of [-.4,0,.4])b.box([s*.149,t,.012],[.022,.05,.006],0xb9b4a5,'soft')
+      }
+      const turn=[0,-Math.PI/2,Math.PI,Math.PI/2][i]
+      b.at([0,i===3?-.42:.42,.0135],()=>{
+        b.box([0,0,0],[.17,.062,.003],0xf0eee4,'polymer',.001)
+        b.detail(()=>{write(b,[0,.011,.0016],Math.min(.0165,.15/script(name).width),name,0x1f4f7d,{lift:.0002,weight:.19});write(b,[0,-.014,.0016],.0085,'CREW QUARTERS  NOD2',0x20262b,{lift:.0002})})
+      },[0,0,turn])
+      if(i===0||i===2){
+        // A slip pocket for papers and a lamp, sewn on at waist height.
+        const y=i?-.16:.05
+        b.at([0,y,.012],()=>{
+          cover(b,[0,0,.012],.2,.2,.013,i?0x5d7688:0x7c8576,'soft',.012);b.box([0,.098,.015],[.2,.014,.013],0x3b4348,'soft',.004)
+          b.at([-.03,.1,.004],()=>b.box([0,0,0],[.1,.1,.006],0xeceae0,'soft',.001),[0,0,.06]);b.at([.055,.1,.006],()=>b.box([0,0,0],[.036,.11,.012],0x23282c,'polymer',.004),[0,0,-.05])
+          webbing(b,[0,-.03,.0135],.2,.022,0,0x36424a,.002)
+        },[0,0,turn])
+      }
+    })
+  },[0,0,i*Math.PI/2])
   // The raceways stop short of these cabins. Plain panels carry on in the
   // corners behind them, as far as the hatch into Destiny.
   const depth=2.94-(half5+.004),at=1.28*.87

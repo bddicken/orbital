@@ -13,7 +13,7 @@ import {arch,write} from './thread'
 // its door, S133-E-008319 the carbon dioxide scrubber behind the other, and
 // ISS026-E-025142 the slotted white doors.
 const pair=[-1,1]
-const hazard=0xe2ae24,purple=0x65508c,foam=0x25282b,sage=0x9db08a,slate=0x98a4b1
+const hazard=0xe2ae24,purple=0x65508c,foam=0x3b3f42,sage=0x9db08a,slate=0x98a4b1
 
 /** White door with a sunburst of slots, or a plain one. Local z = 0 is its face. */
 export function rackDoor(b:Build,p:XYZ,w:number,h:number,burst?:XYZ,serial='AR1 D2'){
@@ -62,10 +62,10 @@ export function rackDoor(b:Build,p:XYZ,w:number,h:number,burst?:XYZ,serial='AR1 
 
 /** Dark, framed cavity where a door has been taken off. */
 function cavity(b:Build,w:number,h:number,deep:number){
-  b.box([0,0,-deep-.005],[w,h,.01],0x7e8485,'metal')
+  b.box([0,0,-deep-.005],[w,h,.01],0xa9aeae,'paint')
   for(const s of pair){
-    b.box([s*(w/2+.004),0,-deep/2+.03],[.008,h+.016,deep+.06],0x8b9091,'metal')
-    b.box([0,s*(h/2+.004),-deep/2+.03],[w,.008,deep+.06],0x8b9091,'metal')
+    b.box([s*(w/2+.004),0,-deep/2+.03],[.008,h+.016,deep+.06],0xb6bab9,'paint')
+    b.box([0,s*(h/2+.004),-deep/2+.03],[w,.008,deep+.06],0xb6bab9,'paint')
     cover(b,[s*(w/2+.001),0,.07],.03,h+.03,.022,0xa7aaa8,'metal',.003)
     b.box([s*w*.33,0,-deep+.012],[.03,h,.024],m.tungsten,'metal')
   }
@@ -154,10 +154,10 @@ export function oxygenBay(b:Build,w:number,h:number){
     const wrap=0xe6e3da,ties=[.12,.27,.42,.57,.72,.87]
     line(b,[[-.17,h/2-.05,-.02],[-.14,.47,.02],[.0,.3,.035],[.02,.17,.02],[-.05,.155,-.012]],.0205,{jacket:'fabric',color:wrap,ties,tie:0x34383b})
     line(b,[[-.05,h/2-.06,-.02],[.0,.48,.03],[.1,.22,.04],[.16,.135,.0],[.2,.13,-.02]],.018,{jacket:'fabric',color:wrap,ties:[.15,.33,.5,.68,.85],tie:0x34383b})
-    line(b,[[-.24,.47,-.05],[-.235,.2,.01],[-.21,.13,.015],[-.15,.155,-.012]],.0125,{jacket:'braid',ties:[.4]})
+    line(b,[[-.235,h/2-.05,-.03],[-.245,.42,-.02],[-.235,.2,.01],[-.21,.13,.015],[-.15,.155,-.012]],.0125,{jacket:'braid',ties:[.4]})
     line(b,[[.235,h/2-.06,-.02],[.265,.3,.015],[.262,-.05,.03],[.268,-.33,.04],[.2,-.44,.05]],.0125,{jacket:'loom',ties:[.2,.42,.63,.83]})
     plumbing(b,[[.105,.47,-.02],[.105,.56,-.02],[-.02,.56,-.05],[-.02,.6,-.05]],.0065,m.silver)
-    plumbing(b,[[-.27,.1,-.04],[-.27,-.2,.02],[-.27,-.36,.02],[-.262,-.41,.02],[-.19,-.44,-.01]],.0065,m.silver)
+    plumbing(b,[[-.272,h/2-.05,-.1],[-.272,.14,-.1],[-.27,.06,.02],[-.27,-.2,.02],[-.27,-.36,.02],[-.262,-.41,.02],[-.19,-.44,-.01]],.0065,m.silver)
     plumbing(b,[[.157,.47,-.02],[.157,.53,.0],[.22,.53,.0],[.22,.5,-.06]],.0052,0xc6a05a)
   }))
 }
@@ -174,8 +174,8 @@ export function scrubberBay(b:Build,w:number,h:number){
     for(const [i,[x,y,u,v,name]] of beds.entries()){
       const z=.01+.018*(i%2)-.02*(i>>1)
       b.box([x,y,z-.1],[u,v,.2],foam,'soft',.022)
-      b.box([x,y+v*.36,z-.098],[u+.005,.03,.2],0x34383b,'soft',.005)
-      b.box([x-u*.3,y,z-.098],[.028,v+.005,.2],0x34383b,'soft',.005)
+      b.box([x,y+v*.36,z-.098],[u+.005,.03,.2],0x4d5255,'soft',.005)
+      b.box([x-u*.3,y,z-.098],[.028,v+.005,.2],0x4d5255,'soft',.005)
       b.detail(()=>{
         b.box([x+.01,y+v*.05,z+.0008],[.128,.044,.0016],0xeceae0,'soft')
         write(b,[x+.01,y+v*.05+.009,z+.0017],Math.min(.0112,.114/name.length*1.1),name,printed,{lift:.0002,weight:.18})
@@ -220,7 +220,7 @@ export function scrubberBay(b:Build,w:number,h:number){
     sleeve([[.245,.0,-.02],[.262,-.09,.0],[.24,-.2,.012],[.2,-.27,.02]],.026,[.3,.7])
     // Thin process lines and the harness hang in front.
     plumbing(b,[[-.12,h/2,-.0],[-.12,.5,.0],[-.06,.5,.0],[-.06,.345,.0],[.12,.345,.0],[.12,h/2,.0]],.0065,0xcfc7ab)
-    plumbing(b,[[-.27,h/2,.02],[-.27,.3,.02],[-.275,.24,.02]],.0052,0xcfc7ab)
+    plumbing(b,[[-.27,h/2,.02],[-.27,.3,.02],[-.268,.245,.0],[-.262,.2,-.02]],.0052,0xcfc7ab)
     line(b,[[.0,h/2,.03],[-.01,.42,.04],[-.07,.31,.03],[-.088,.21,.02],[-.05,.158,.018],[-.021,.166,.02]],.0078,{jacket:'loom',ties:[.25,.5,.75]})
     line(b,[[.0,h/2,.04],[.02,.45,.045],[.09,.32,.035],[.104,.215,.02],[.14,.168,.012],[.174,.18,.01]],.0062,{jacket:'braid',ties:[.4,.7],tags:[[.55,'P102']]})
     cover(b,[-.06,.6,-.03],.09,.1,.09,0xb7bab6,'metal',.005);b.detail(()=>{for(const s of pair)for(const t of pair)screw(b,-.06+s*.035,.6+t*.04,-.03,.004)})

@@ -181,7 +181,7 @@ export function pma(b:Build,dx:number,dy:number,l:number){
       })
     }
     mouth(route[0],route[1],side>0?.065:.041);mouth(route[16],route[15],side>0?.065:.041)
-    if(side>0)duct(b,route,.065,0x9c5236,.022)
+    if(side>0)duct(b,route,.065,0x8a5a44,.022)
     else{
       duct(b,route,.041,0x96999a,.024)
       // A power lead follows the sleeve between two sockets on the wall.

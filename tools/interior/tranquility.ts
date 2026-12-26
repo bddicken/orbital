@@ -234,7 +234,7 @@ function air(b:Build,r:Random,w:number,h:number,first:boolean){
     controls(b,[s*x,-.667,.198],span*.413,.086,first?1:6)
   }
   b.at([x,.063,.075],()=>first?oxygenBay(b,half-.022,1.316):scrubberBay(b,half-.022,1.316))
-  handle(b,-x-.188,.014,first?.13:.21,.771,blue,true,.016)
+  handle(b,-x-.243,.014,.13,.771,blue,true,.016)
   distribution(b,r,span*.477,h,.199,true)
   if(first){
     b.fitting('Oxygen rack door',[-x,.063,.11],half,1.34,()=>{
@@ -250,7 +250,7 @@ function air(b:Build,r:Random,w:number,h:number,first:boolean){
     return
   }
   b.fitting('Air rack door',[-x,.063,.11],half,1.34,()=>{
-    rackDoor(b,[0,.268,0],half-.02,.795,[.02,.02,.17],'AR1 D2');rackDoor(b,[0,-.402,0],half-.02,.53,undefined,'AR1 D4')
+    rackDoor(b,[0,.268,0],half-.02,.795,[.045,.02,.165],'AR1 D2');rackDoor(b,[0,-.402,0],half-.02,.53,undefined,'AR1 D4')
     hooks(b,[[.2,.54],[.16,.54],[-.2,-.62],[.2,-.6]],.0005)
     // Brown hook tape in rows, where the crew parks what it is using.
     b.detail(()=>{for(const [x,y,w] of [[-.1,.61,.2],[-.13,.0,.15],[.07,-.02,.16]])b.box([x,y,.0012],[w,.026,.0024],0x8f6f4c,'soft')})

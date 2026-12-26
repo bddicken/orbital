@@ -217,7 +217,7 @@ export function belt(b:Build){
         const path=Math.exp(-(((Math.abs(x)-.1)/.075)**2))*(.5+.25*Math.sin(i*1.7+phase)+.12*Math.sin(x*61+i*3))
         const mark=smudge[2]*Math.exp(-(((x-smudge[0])/.03)**2)-((t-smudge[1])/.4)**2)
         const c=(a:number,d:number,worn:number)=>Math.min(1,Math.max(0,((a+(d-a)*warm)*(1-.2*path)+worn*.2*path)*(1+tone)*(1-mark)))
-        return new Color().setRGB(c(.43,.49,.62),c(.6,.61,.66),c(.41,.37,.55),SRGBColorSpace)
+        return new Color().setRGB(c(.49,.54,.66),c(.63,.64,.68),c(.47,.43,.58),SRGBColorSpace)
       }
       sheet(b,26,3,(u,v)=>[(u-.5)*.688,(v-.5)*2*(half-.002),.0165],tint,'anodized')
     })
