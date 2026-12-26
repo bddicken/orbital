@@ -72,7 +72,7 @@ function heater(b:Build){
       b.loft(Array.from({length:n+1},(_,j)=>{
         const u=j/n,x=a[0]+dx*u,y=a[1]+dy*u,k=Math.min(1,(1-u)*7,.35+u*8)
         return [[x+nx*k,y+ny*k,-.0005],[x+nx*.45*k,y+ny*.45*k,.0052*k],[x-nx*.45*k,y-ny*.45*k,.0052*k],[x-nx*k,y-ny*k,-.0005]] as XYZ[]
-      }).reverse(),skin,'paint')
+      }),skin,'paint')
     }
     turned(b,[0,-.075,0],[[.077,-.001],[.074,.0048],[.069,.006],[.066,.004],[0,.004],[0,-.001]],skin,'paint',40)
     b.detail(()=>inscription(b,[0,-.075,.0046],.09,.062,['СРВ-К2М','*БРП-М','№  255'],skin))
