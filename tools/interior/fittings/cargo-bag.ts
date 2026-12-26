@@ -59,10 +59,11 @@ export function cargoBag(b:Build,at:XYZ,w:number,h:number,d:number,spec:Cargo){
   for(let i=0;i<ny;i++)border.push(corner(-w*.5,h*(.5-crowd(i/ny))))
   let around=0
   const walk=border.map(([x,y],i)=>{const [u,v]=border[i?i-1:0];return around+=Math.hypot(x-u,y-v)})
-  const crown=(x:number,y:number)=>{
-    const u=2*x/w,v=2*y/h,slack=Math.max(0,(1-u**4)*(1-v**4))
+  // The lid may only rise inside its own edge, or it lifts off the wall.
+  const crown=(x:number,y:number,p=2*x/w,q=2*y/h)=>{
+    const u=2*x/w,v=2*y/h,slack=Math.max(0,1-p**4)*Math.max(0,1-q**4)
     return d*(.93+.07*fill*slack)+.0045*seam(x+.013)*seam(y+.021)*slack+
-      .006*slack*Math.sin(5*u+3*v+a)+.004*Math.sin(9*v-4*u+c)*slack+.0035*Math.sin(14*u+6*v+c)*(1-slack)
+      .006*slack*Math.sin(5*u+3*v+a)+.004*Math.sin(9*v-4*u+c)*slack+.009*Math.sin(14*u+6*v+c)*(1-slack)*slack
   }
   b.at(at,()=>{
     const levels=Math.max(4,Math.round(d/.045)),rows:XYZ[][]=[]
@@ -86,7 +87,7 @@ export function cargoBag(b:Build,at:XYZ,w:number,h:number,d:number,spec:Cargo){
       const s=edge(i),n=edge(2*nx+ny-i),w0=edge(-j),e=edge(nx+j)
       const corners=part(part(edge(0),edge(nx),u) as XYZ,part(edge(2*nx+ny),edge(nx+ny),u) as XYZ,v)
       const ns=part(s,n,v),we=part(w0,e,u),q=ns.map((c,a)=>c+we[a]-corners[a])
-      return [q[0],q[1],q[2]+Math.max(0,crown(q[0],q[1])-d*.93)]
+      return [q[0],q[1],q[2]+Math.max(0,crown(q[0],q[1],2*u-1,2*v-1)-d*.93)]
     }
     sheet(b,nx,ny,smooth,tint,'canvas')
     const surface=facets(smooth,nx,ny),lid=(u:number,v:number,lift=0):XYZ=>{const q=surface(spread(u),spread(v));return [q[0],q[1],q[2]+lift]}

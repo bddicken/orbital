@@ -16,12 +16,23 @@ import {page} from './fittings/pages'
 import {pen} from './fittings/stationery'
 import {scissors,handTorch} from './fittings/tool-board'
 import {line} from './fittings/lines'
+import {port} from './fittings/ports'
 import {pad} from './fittings/restraints'
 import {sheet} from './fittings/flexible'
 import {flagLine,jemAirlock} from './fittings/airlock'
 import {plate} from './instruments'
 import {bag} from './textiles'
 import {telephoto} from './observatory'
+
+// Lead the free end of a laptop's cable to an outlet on the wall behind.
+function outlet(b:Build,at:XYZ,angle:XYZ,scale:number,plug:XYZ){
+  let end:XYZ=[0,0,0]
+  b.at(at,()=>{end=b.point([-.2576*scale,-.2684*scale,-.149]).toArray()},angle)
+  const [x,y,z]=b.point([0,0,0]).fromArray(end).applyMatrix4(b.matrix.clone().invert()).toArray()
+  b.fitting('Laptop outlet',plug,.05,.05,()=>port(b,[0,0,0],.0125,'plug'))
+  const top=plug[2]+.034
+  b.cable([[x,y+.004,z],[x+(plug[0]-x)*.12,y-.035,z-.035],[x+(plug[0]-x)*.75,Math.min(y,plug[1])-.05,top+.05],[plug[0],plug[1]-.012,top+.03],[plug[0],plug[1],top]],.005,p.black,'rubber',26,8)
+}
 
 // The starboard end of Columbus contains crew-accessible controls and
 // stowage. No berthing or transfer hatch passes through this end cone.
@@ -62,6 +73,7 @@ export function columbusEnd(b:Build,r:Random,radius:number){
   controls(b,[.022,-.213,.356],.246,.288,4)
   vent(b,.022,-.423,.359,.173,.085,5)
   b.at([-.567,.41,.484],()=>laptop(b,[0,0,0],[.046,.315,-.015],1,1.03))
+  outlet(b,[-.567,.41,.484],[.046,.315,-.015],1.03,[-.93,.065,.1755])
   b.rod([-.702,.392,.186],[-.638,.391,.416],.022,p.silver)
   b.rod([-.632,.422,.414],[-.552,.377,.441],.024,p.gray)
   // A cloth banner hangs from three grommets over the forward stowage.
@@ -109,7 +121,16 @@ function workbench(b:Build,r:Random){
   }
   for(const s of [-1,1]){
     const x=s*.386
-    b.rod([x,-.552,.172],[x,-.317,.669],.021,p.silver)
+    // Folding brace: a clevis on the wall, a tube, and a clevis on the table.
+    cover(b,[x,-.553,.108],.066,.082,.012,p.alum,'metal',.008)
+    for(const t of [-1,1]){
+      b.box([x+t*.0245,-.553,.128],[.006,.05,.052],p.silver,'metal',.002)
+      b.box([x+t*.0245,-.327,.672],[.006,.05,.046],p.silver,'metal',.002)
+    }
+    b.rod([x-.033,-.553,.137],[x+.033,-.553,.137],.0075,p.bolt,'metal',16)
+    b.rod([x-.033,-.337,.672],[x+.033,-.337,.672],.0075,p.bolt,'metal',16)
+    b.rod([x,-.553,.137],[x,-.337,.672],.0185,p.silver,'metal',24)
+    b.detail(()=>{for(const [i,k] of [[1,1],[-1,1],[1,-1],[-1,-1]])screw(b,x+i*.022,-.553+k*.032,.108,.0042)})
     b.rod([x,-.316,.139],[x,-.316,.804],.019,p.alum)
     b.box([x,-.341,.58],[.073,.074,.111],p.dark,'metal',.011)
     b.rod([x,-.318,.746],[x,-.232,.746],.016,0xc3c8bb)
@@ -176,8 +197,10 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
         pen(b,[.192,.242,.11],0xa62a20,1.53,true)
       }else page(b,[.27,.205,.098],'stowage',{w:.18,angle:-.05,hold:'sleeve'})
     }
-    terminal(b,[-.187,.022,.101],.031)
-    serviceLoop(b,r,.287,.077,.101,.239,-1,2)
+    // The bags beside the end cone cover the middle of their panels.
+    const bagged=i===side
+    if(!bagged)terminal(b,[-.187,.022,.101],.031)
+    serviceLoop(b,r,bagged?.35:.287,.077,.101,bagged?.14:.239,-1,2)
   })
   if(side===-1){
     b.fitting('Maintenance bench',[.603,0,0],1,.8,()=>workbench(b,r))
@@ -185,6 +208,7 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
       const x=.27+k*.303,y=.379+k*.121
       b.fitting('Laptop arm',[x,.106,.099],.1,.3,()=>elbowArm(b,[0,0,0],[k*.035,(y-.211)*.45,.125],[-.056,y-.211,.205]))
       laptop(b,[x,y,.407],[.112,-.213*k,.014*k],k===1?1:2,1.004)
+      outlet(b,[x,y,.407],[.112,-.213*k,.014*k],1.004,k>0?[.17,.083,.098]:[-.34,-.1,.098])
     }
     b.fitting('Lens bag',[-.938,.048,.1],.43,.55,()=>cargoBag(b,[0,0,0],.43,.55,.24,{seed:61,angle:.049,marks:['Spare lens','J1177'],bands:[-.12,.12].map(x=>({x,tint:0x2b5488,reach:.31,foot:.03}))}))
     b.fitting('Cable hook',[-.93,.436,.1],.1,.1,()=>hook(b,.2))
@@ -224,6 +248,7 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
     elbowArm(b,[-.6,.135,.099],[-.56,.225,.2],[-.65,.262,.213])
     })
     laptop(b,[-.589,.369,.301],[.15,.188,.034],2,1.18)
+    outlet(b,[-.589,.369,.301],[.15,.188,.034],1.18,[-.93,.0,.098])
     b.fitting('Satellite case',[.684,.047,.1],.57,.74,()=>cargoBag(b,[0,0,0],.57,.74,.26,{seed:67,angle:.061,marks:['Satellite case','ZERO G ONLY'],bands:[-.17,.17].map(x=>({x,tint:0xcbb27c,reach:.41,foot:.03}))}))
     b.rod([.831,.509,.122],[.809,.672,.36],.017,p.bolt)
     telephoto(b,[.826,.633,.378],[.062,-.819,.137],.267)

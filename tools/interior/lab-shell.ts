@@ -145,7 +145,11 @@ function endPanels(b:Build,r:Random,w:number,h:number,side:number,top:boolean,fr
   terminal(b,[.02,.591,.07],.029)
   const x=side*-.016
   b.rod([x,.579,.062],[x,.642,.335],.019,p.gray)
-  b.rod([x,.642,.33],[x,.529,.334],.023,p.rubber)
+  // Ball head and shoe plate on top of the camera.
+  b.sphere([x,.642,.334],[.027,.027,.027],p.rubber,'rubber')
+  b.rod([x,.64,.334],[x,.53,.334],.0155,p.gray,'metal',22)
+  b.rod([x,.545,.334],[x,.517,.334],.025,p.rubber,'rubber',28)
+  b.box([x,.5125,.332],[.052,.012,.058],p.bolt,'metal',.003)
   telephoto(b,[x,.426,.329],[.154,front?-.918*side:side*.874,-.069],.223)
   coiled(b,r,[-.062,-.639,.131],.125,p.black,5,true)
 }
