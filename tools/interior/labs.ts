@@ -1,7 +1,7 @@
 import type {Room} from '../../src/station/layout'
 import {Build, Random, palette as p} from './mesh'
 import {label} from './atlas'
-import {bag} from './equipment'
+import {softStowage} from './fittings/soft-stowage'
 import {drawerRack} from './fittings/drawer-rack'
 import {mares} from './fittings/mares'
 import {jemRobot,jemWorkstation} from './fittings/jem-console'
@@ -110,9 +110,8 @@ export function labRack(b:Build,r:Random,total:number,height:number,section:numb
   else if(title==='MELFI')freezer(b,w,h,room.id==='destiny'?3:2)
   else if(title==='EXPRESS 4'||title==='EXPRESS 7'||title==='EXPRESS 8')
     expressRack(b,w,h,title==='EXPRESS 4'?4:title==='EXPRESS 7'?7:8)
-  else if(title==='PAYLOAD STORAGE'){
-    for(let i=0;i<3;i++)bag(b,r,[0,(i-1)*h/3,.074],w-.012,h/3-.01,.261,i*.018)
-  }else{
+  else if(title==='PAYLOAD STORAGE')softStowage(b,w,h,room.id==='kibo')
+  else{
     const missing:never=title
     throw Error('Missing rack '+missing)
   }

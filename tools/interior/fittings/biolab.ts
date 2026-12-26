@@ -14,7 +14,7 @@ const pale=0xd8d8d1,gray=0xb0b0ac,bronze=0xa58969
 function cap(b:Build,p:XYZ,size:number,captive=true){
   b.at(p,()=>{
     const r=size
-    b.disc([0,0,.004],r,.011,m.tungsten,'metal',28)
+    b.disc([0,0,.004],r*.985,.011,m.tungsten,'metal',28)
     annulus(b,[0,0,.014],r,.872*r,.0096,m.aluminum,'machined',36)
     turned(b,[0,0,.011],[[.922*r,-.004],[.919*r,.002],[.856*r,.009],[.743*r,.009],
       [.711*r,.006],[.383*r,.006],[.228*r,.008],[.011,.008],[.011,-.004]],gray,'machined',40)

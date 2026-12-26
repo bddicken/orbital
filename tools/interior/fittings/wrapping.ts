@@ -42,7 +42,9 @@ export function blackout(b:Build,sign:number){
   const tan=0xc1a577,edge=0xa68e61
   const point=(u:number,v:number):XYZ=>{
     const drape=Math.pow(Math.max(0,(1-u*u)*(1-v*v)),.63)
-    const crease=.0022*Math.sin(17*u-6*v)+.00138*Math.cos(23*v+8*u)+
+    // Folding for launch leaves one soft crease each way.
+    const fold=-.0034*Math.exp(-(((u-.12*sign)*9)**2))-.0028*Math.exp(-(((v+.18)*11)**2))
+    const crease=fold+.0036*Math.sin(5.2*u+3.1*v+sign)*Math.cos(3.7*v)+.0022*Math.sin(17*u-6*v)+.00138*Math.cos(23*v+8*u)+
       .0013*Math.sin(41*u+13*v)*(Math.abs(v)**3)+.00073*Math.sin(u*47+v*27)
     return [width*u*.5,height*v*.5,.0069+.006*drape+crease*(.33+.67*drape)]
   }

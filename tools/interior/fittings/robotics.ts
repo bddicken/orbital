@@ -1,5 +1,6 @@
 import {Build,type XYZ} from '../mesh'
-import {label,listCard,tile} from '../atlas'
+import {label,tile} from '../atlas'
+import {page} from './pages'
 import {laptop} from '../equipment'
 import {cover,grab,led,metal as m,screw,studs,vent} from './mechanical'
 import {legend,stock,warning} from './markings'
@@ -173,29 +174,10 @@ function screenBank(b:Build,y:number,z:number){
   }
 }
 
+// Two procedures hang from the front edge of the control box.
 function cueSheets(b:Build){
-  for(const [i,a] of [-.078,.052].entries()){
-    b.at([i?.192:-.276,-.363,.528],()=>{
-      const h=.223,w=.183
-      const u=listCard(i+3)
-      // Two separate sheets folded over the edge of the control box.
-      for(let k=0;k<9;k++){
-        const edge=(j:number,s:number):XYZ=>{
-          const t=j/9
-          return [.5*w*s,(.5-t)*h,.013*t*t+s*Math.sin(t*4.2)*.006]
-        }
-        b.quad(edge(k+1,-1),edge(k+1,1),edge(k,1),edge(k,-1),m.tape,'print',
-          [u[0],u[1]+u[3]*k/9,u[2],u[3]/9])
-      }
-      for(const s of pair){
-        const x=s*.052
-        b.box([x,.119,-.006],[.02,.028,.021],m.tungsten,'metal')
-        b.rod([x-.012,.122,.006],[x+.012,.122,.005],.0048,m.nickel,'metal',7)
-        b.cable([[x-.006,.121,.009],[x-.005,.133,.014],[x,.137,.014],[x+.005,.133,.014],[x+.006,.121,.009]],
-          .0011,m.aluminum,'metal',9,5)
-      }
-    },[-.023,-.022,a])
-  }
+  for(const [i,a] of [-.078,.052].entries())b.at([i?.192:-.276,-.363,.528],()=>
+    page(b,[0,0,0],i?'timeline':'robotics',{w:.183,curl:.012,spare:2}),[-.023,-.022,a])
 }
 
 export function robotDesk(b:Build,w:number,h:number){

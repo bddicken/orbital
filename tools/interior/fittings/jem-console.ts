@@ -1,5 +1,5 @@
 import {Build,type XYZ} from '../mesh'
-import {listCard} from '../atlas'
+import {page} from './pages'
 import {cover,grab,latch,led,metal as m,screw,studs,vent} from './mechanical'
 import {inscription,legend,stock} from './markings'
 import {port,selector,toggle} from './ports'
@@ -179,9 +179,8 @@ function sideBox(b:Build,p:XYZ){
 
 function kneeBoard(b:Build,x:number,y:number,z:number){
   b.at([x,y,z],()=>{
-    b.box([0,0,0],[.173,.233,.006],m.tape,'soft')
-    b.decal([0,0,.00376],.166,.227,listCard(3))
-    pad(b,[0,.108,.004],.061,.013,m.tape)
+    b.box([0,0,0],[.173,.233,.006],0x3c4147,'polymer',.0024)
+    page(b,[0,-.003,.0032],'robotics',{w:.164,curl:.007})
     pad(b,[-.071,-.074,.004],.018,.029,m.tape)
   },[-.071,-.023,-.102])
 }
