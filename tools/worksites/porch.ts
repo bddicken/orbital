@@ -49,7 +49,7 @@ function attachment(b:Fixture,length=.124){
 
 // Drilled side rails, end plates and a pocketed deck below the cover.
 // Solid bays carry the instruments that look down through the base.
-function base(b:Fixture,length:number,width:number,bottom:number,solid=(_x:number)=>false,height=.088){
+function base(b:Fixture,length:number,width:number,bottom:number,solid=(_x:number)=>false,height=.071){
   const top=bottom+height,y=width*.5-.014,x1=length-.012
   const count=Math.round(length/.3),pitch=(x1-.012)/count,pockets:[number,number][][]=[]
   for(let i=0;i<count;i++){

@@ -2,6 +2,7 @@
 // skin with rolled edges, so no face can part from its neighbour. Quilting
 // draws the cloth in along the seams and loose creases run between them.
 import {BufferGeometry,Float32BufferAttribute,Matrix4,Vector3} from 'three'
+import type {Finish} from '../interior/mesh'
 import {V,aluminum,brass,silver,steel,type Fixture,type XYZ} from './machine'
 
 export const cloth=0xdcd9cf
@@ -14,6 +15,9 @@ export interface Cut {
   // Pull the finished box into the shape of the equipment under it.
   warp?:(p:Vector3)=>void
 }
+// Tape lies on the cloth. It has its own finish so the occlusion bake can
+// leave it out instead of drawing a dark line under every seam.
+const tapeFinish='tape' as Finish
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 const ease=(t:number)=>{const x=Math.min(1,Math.max(0,t));return x*x*(3-2*x)}
 function hash(x:number,y:number,z:number){
@@ -143,7 +147,7 @@ export class Blanket {
     for(let i=1;i<=n;i++){
       const q:[XYZ,XYZ,XYZ,XYZ]=[left[i-1],left[i],right[i],right[i-1]]
       if((along==='u')!==(sign>0))q.reverse()
-      b.quad(...q,color,'soft')
+      b.quad(...q,color,tapeFinish)
     }
   }
   // Seam tapes over every quilted line of one face, and the lacing buttons
