@@ -1,11 +1,12 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {BufferGeometry,CatmullRomCurve3,Float32BufferAttribute,Matrix4,Vector3} from 'three'
+import {BufferGeometry,CatmullRomCurve3,DoubleSide,Float32BufferAttribute,Matrix4,Ray,Vector3} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {laptop} from '../tools/interior/fittings/notebook'
 import {ChainPath} from '../src/station/cable-carrier'
 import {Routing} from '../tools/interior/fittings/routing'
 import {Build,Random} from '../tools/interior/mesh'
+import {bag} from '../tools/interior/textiles'
 import {hygiene} from '../tools/interior/fittings/hygiene'
 import {annulus} from '../tools/interior/fittings/rings'
 
@@ -149,8 +150,8 @@ function mounted(b:Build){
     },
   })
 
-  geometry.dispose()
   assert.equal(left,1,'separate groups of hardware')
+  return tree
 }
 
 test('the hygiene compartment stays connected with or without fine fittings',()=>{
@@ -158,5 +159,26 @@ test('the hygiene compartment stays connected with or without fine fittings',()=
     const b=new Build(full)
     hygiene(b,new Random(41),1.3895,1.9536)
     mounted(b)
+  }
+})
+
+test('bag straps, zipper and inventory pocket stay sewn to the fabric across different loads',()=>{
+  const ray=new Ray(new Vector3(),new Vector3(0,0,-1))
+  for(const [seed,w,h,d] of [[23,.234,.52,.17],[31,1.156,.61,.145],[17,.45,.238,.26],[5,.94,.56,.444]]){
+    const b=new Build()
+    bag(b,new Random(seed),[0,0,0],w,h,d,.37)
+    const tree=mounted(b)
+    const {positions,indices}=b.batch('print')
+    assert.ok(indices.length)
+    const p=new Vector3()
+    for(let i=0;i<indices.length;i+=3){
+      const center=ray.origin.set(0,0,0)
+      for(let k=0;k<3;k++)center.add(p.fromArray(positions,3*indices[i+k]))
+      center.multiplyScalar(1/3)
+      const z=center.z
+      center.z=1
+      const hit=tree.raycastFirst(ray,DoubleSide)
+      assert.ok(hit&&z-hit.point.z>.003&&z-hit.point.z<.016,'inventory card clears and follows the lid')
+    }
   }
 })
