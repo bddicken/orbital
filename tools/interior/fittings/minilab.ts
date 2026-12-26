@@ -57,7 +57,7 @@ export function strap(b:Build,a:XYZ,c:XYZ,w=.021,tint:Paint=dacron,lift=.012){
       for(const s of pair)b.at([s*half,0,0],()=>{
         b.box([s*.004,0,lift],[.03,w+.007,.0075],m.gun,'metal')
         b.box([s*.004,0,lift+.0046],[.014,w-.004,.0022],m.iron,'metal')
-        for(const k of pair)b.rod([s*.016,k*w*.5,lift],[s*.043,k*.003,lift-.004],.0013,m.silver,'metal',4)
+        for(const k of pair)b.rod([s*.016,k*w*.5,lift],[s*.043,k*.003,lift>.02?.009:lift-.004],.0013,m.silver,'metal',4)
         b.disc([s*.046,0,.005],.0066,.011,m.tungsten,'metal',6)
       })
     })
@@ -207,7 +207,7 @@ export function handwheel(b:Build,at:XYZ,r:number,text:string,turn=0,tint:Paint=
       for(const s of pair)for(let i=0;i<4;i++)b.at([0,0,.0089],()=>
         b.quad([s*r*1.13,0,0],[s*r*1.19,0,0],[s*r*1.19,r*.11,0],[s*r*1.13,r*.11,0],0x1d1f20,'print',spot()),[0,0,s*(.75+i*.13)])
     })
-    b.disc([0,0,.017],r*.42,.018,m.nickel,'metal',10)
+    b.disc([0,0,.026],r*.42,.034,m.nickel,'metal',10)
     const lobes:XYZ[][]=[]
     for(const [k,z] of [[.86,.024],[.98,.028],[1,.036],[.93,.043],[.7,.046]])
       lobes.push(Array.from({length:32},(_,i)=>{

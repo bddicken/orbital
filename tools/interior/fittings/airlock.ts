@@ -1,11 +1,11 @@
 import {Build,TAU,type Paint,type XYZ} from '../mesh'
-import {fan} from '../equipment'
 import {rocker} from './controls'
 import {digits} from './digits'
 import {cover,metal as m,vent} from './mechanical'
 import {annulus,turned} from './rings'
+import {sheet} from './flexible'
 import {blank,write} from './lettering'
-import {bakelite,connector,dacron,fuses,guard,handwheel,lamps,lead,lever,manometer,number,pin,plate,strap,tag} from './minilab'
+import {bakelite,connector,dacron,fuses,guard,handwheel,lamps,lead,lever,manometer,number,pin,plate,pouch,strap,tag} from './minilab'
 
 // Spacewalk hardware of the Poisk airlock: the panels that serve the
 // Orlan suits, the depressurisation controls and the hatch placards.
@@ -63,7 +63,7 @@ export function exitPanel(b:Build){
   b.box([0,0,0],[w,h,.028],0x9aa9ae,'paint',.008)
   cover(b,[0,.226,z+.004],w-.03,.05,.004,0x2c3336,'metal',.004)
   for(const s of pair){
-    manometer(b,[s*.205,.115,z],.07,s<0?.745:.02,s<0?
+    manometer(b,[s*.205,.115,z],.07,s<0?.745:1,s<0?
       {unit:'мм рт.ст.',top:1000,name:'ОТСЕК',low:.3}:{unit:'мм рт.ст.',top:20,name:'ВАКУУМ',red:.75},0x33393c)
   }
   b.box([0,.125,z+.005],[.17,.075,.01],0x23292b,'polymer')
@@ -114,8 +114,8 @@ export function tank(b:Build,R:number){
       }
     })
   })
-  b.box([0,-R*.62,R*.36],[.2,.05,R*.74],plate,'metal',.006)
-  b.box([0,R*.66,R*.3],[.2,.045,R*.6],plate,'metal',.006)
+  b.box([0,-R*.62,R*.02],[.2,.05,R*1.42],plate,'metal',.006)
+  b.box([0,R*.66,-R*.04],[.2,.045,R*1.28],plate,'metal',.006)
 }
 
 // Ion fan experiment in its black case, with louvres over the duct.
@@ -144,7 +144,7 @@ export function powerSide(b:Build){
   number(b,.115,.095,0,'403',12,.1)
   for(let i=0;i<2;i++)fuses(b,[-.0,-.015-i*.14,0],.42,.105,i?'СВЕТ  •  НАГРЕВ':'ПИТАНИЕ  СИСТЕМ',i*3+1,'switch')
   guard(b,[0,-.085,0],.4,.27,.062,8)
-  lead(b,[.075,.24,.044],[.155,.2,.044],[[.07,.2,.12],[.1,.13,.13],[.15,.14,.12]],.0042,dacron,18)
+  lead(b,[.0854,.2237,.0195],[.1446,.1763,.0195],[[.075,.2,.1],[.09,.14,.11],[.14,.13,.1]],.0042,dacron,18)
 }
 // Instrument side console: a system display, valves and test sockets.
 export function valveSide(b:Build){
@@ -184,9 +184,16 @@ export function scienceRack(b:Build){
     b.detail(()=>{for(let i=0;i<7;i++)b.disc([s*(w/2-.011),(i-3)*.05,d+.001],.0042,.002,0x25282a,'metal',7)})
   }
   b.box([0,0,-.03],[w,h,.012],0x5d6466,'metal')
-  b.at([-.09,.082,d-.115],()=>veterok(b))
+  b.at([-.09,.0445,d-.115],()=>veterok(b))
+  // Spare slot over the fan unit, closed by a vented blank
+  cover(b,[-.09,.136,d-.002],.345,.057,.1,0x3a4043,'metal',.004)
+  vent(b,[-.03,.136,d-.0015],.16,.03,true)
+  b.detail(()=>{
+    tag(b,[-.19,.136,d-.0014],.075,.013,'РЕЗЕРВ','#3a4043','#e2e1d6')
+    for(const s of pair)pin(b,-.09+s*.163,.136,d-.002,.0045)
+  })
   // Plasma monitor with a perforated cover
-  b.box([.185,.082,d-.06],[.17,.155,.11],0xc4c1ae,'metal',.004)
+  b.box([.185,.0775,d-.06],[.17,.182,.11],0xc4c1ae,'metal',.004)
   b.detail(()=>{
     for(let i=0;i<9;i++)for(let j=0;j<6;j++)b.disc([.118+i*.0165+(j&1)*.008,.05+j*.015,d-.0045],.0046,.0014,0x2b2d2c,'metal',6)
     tag(b,[.185,.026,d-.0045],.13,.016,'ОБСТАНОВКА','#d9d8cc')
@@ -206,7 +213,9 @@ export function scienceRack(b:Build){
   })
   lead(b,[-.075,-.075,d-.005],[.17,-.075,d-.005],[[-.05,-.1,d+.07],[.02,-.16,d+.08],[.12,-.15,d+.08]],.0045,dacron,22)
   lead(b,[.222,-.127,d-.005],[.185,.05,d-.005],[[.26,-.1,d+.06],[.285,-.03,d+.05],[.24,.02,d+.07]],.004,0x5b6a74,20)
-  strap(b,[-w/2-.02,.17,d*.6],[-w/2-.02,-.17,d*.6],.02)
+  b.at([-w/2,0,d*.5],()=>strap(b,[0,-.15,0],[0,.15,0],.02),[0,-Math.PI/2,0])
+  // Feet that carry the rack off the curved wall
+  for(const s of pair)for(const y of [-.14,.14])b.box([s*(w/2-.03),y,-.085],[.05,.045,.115],m.aluminum,'metal')
 }
 
 const steps={
@@ -242,6 +251,80 @@ export function floorGrille(b:Build,at:XYZ,w:number,h:number){
   })
 }
 
-export function twinFan(b:Build,at:XYZ,pitch:number,r:number){
-  for(const s of pair)fan(b,at[0]+s*pitch/2,at[1],at[2],r)
+// Stores for the suits, kept on the lining by the two end hatches.
+export function dome(b:Build){
+  b.detail(()=>{
+    turned(b,[0,0,0],[[.031,0],[.029,.005],[.022,.0115],[.012,.0155],[.0045,.0165],[.004,.012],[0,.012],[0,0]],0x7a4a30,'metal',20)
+    b.disc([0,0,.0125],.0042,.001,m.black,'rubber',8)
+  })
+}
+export function medicalKit(b:Build){
+  cover(b,[0,0,0],.29,.29,.03,plate,'metal',.014)
+  pouch(b,[0,0,0],[.2,.26,.06],0x23559b,131,'УКЛАДКА МЕДИЦИНСКАЯ')
+  b.detail(()=>{
+    b.disc([0,.052,.0655],.027,.0022,0xf0efe9,'soft',24)
+    for(const [w,h] of [[.036,.012],[.012,.036]])b.box([0,.052,.0672],[w,h,.0014],0xc22f2a,'soft')
+    tag(b,[.03,-.093,.0615],.09,.018,'ВКД  МИМ2','#eceade')
+  })
+  for(const v of pair)strap(b,[-.135,v*.075-.008,0],[.135,v*.075-.008,0],.018,dacron,.07)
+}
+export function flightBook(b:Build){
+  const w=.19,h=.25
+  cover(b,[0,0,.002],.27,.28,.03,plate,'metal',.014)
+  b.box([0,0,.004],[w,h,.004],0x24496f,'polymer',.0015)
+  b.box([.004,0,.0165],[w-.02,h-.014,.021],0xe9e6da,'soft')
+  b.box([0,0,.029],[w,h,.004],0x24496f,'polymer',.0015)
+  b.box([-w/2+.002,0,.0165],[.006,h,.027],0x1e3d5d,'polymer',.002)
+  b.detail(()=>{
+    for(let i=0;i<6;i++)b.box([w/2-.0055,h*.4-i*.028,.0165],[.011,.02,.0012+.003*(i%3)],[0xd8b13c,0xb9402f,0x4a8a57][i%3],'soft')
+    b.box([.008,.045,.0313],[.14,.075,.0008],0xf2f0e7,'soft')
+    write(b,'БОРТОВАЯ',(x,y)=>[x+.008,y+.062,.032],.12,.0115,0xf2f0e7)
+    write(b,'ДОКУМЕНТАЦИЯ',(x,y)=>[x+.008,y+.045,.032],.12,.0115,0xf2f0e7)
+    write(b,'ВКД  •  ПОИСК',(x,y)=>[x+.008,y+.026,.032],.12,.0095,0xf2f0e7)
+    for(let i=0;i<5;i++)b.box([-w/2+.012,h*.36-i*h*.18,.0318],[.012,.004,.0014],m.silver,'metal')
+  })
+  strap(b,[-.125,-.045,0],[.125,-.045,0],.018,0xb8702e,.036)
+  strap(b,[-.125,-.09,0],[.125,-.09,0],.018,0xb8702e,.036)
+}
+// Lithium hydroxide cartridge that scrubs the suit's air.
+export function absorber(b:Build){
+  const r=.066,l=.27
+  b.at([0,0,r+.022],()=>{
+    b.rod([-l/2,0,0],[l/2,0,0],r,0xb9bdb9,'metal',28)
+    for(const s of pair){
+      b.rod([s*(l/2-.013),0,0],[s*(l/2+.004),0,0],r+.004,m.aluminum,'metal',28)
+      b.rod([s*l/2,0,0],[s*(l/2+.014),0,0],r*.5,0x2d3133,'polymer',18)
+    }
+    b.detail(()=>{
+      for(const s of pair)for(let i=0;i<9;i++){
+        const a=TAU*i/9;b.rod([s*l/2,r*.76*Math.cos(a),r*.76*Math.sin(a)],[s*(l/2+.0055),r*.76*Math.cos(a),r*.76*Math.sin(a)],.0055,0x23282a,'rubber',7)
+      }
+      const on=(x:number,y:number,k:number):XYZ=>[x,(r+k)*Math.sin(y/r),(r+k)*Math.cos(y/r)]
+      sheet(b,1,8,(u,v)=>on((u-.5)*.13,(v-.5)*.075,.0007),0xf0eee4,'soft')
+      write(b,'ПАТРОН  ЛП-9',(x,y)=>on(x,y+.017,.0012),.115,.0125,0xf0eee4)
+      write(b,'ДЛЯ СКАФАНДРА ОРЛАН',(x,y)=>on(x,y-.002,.0012),.115,.0075,0xf0eee4)
+      write(b,'ГОДЕН ДО 09.27',(x,y)=>on(x,y-.018,.0012),.115,.0075,0xf0eee4)
+    })
+  })
+  for(const s of pair){
+    b.box([s*.098,0,.004],[.03,.13,.056],m.aluminum,'metal',.003)
+    const band=(k:number)=>Array.from({length:28},(_,i):XYZ=>{const a=TAU*i/28;return [s*.098+k*.012,(r+.0022)*Math.sin(a),r+.022+(r+.0022)*Math.cos(a)]})
+    b.loft(s>0?[band(-1),band(1)].reverse():[band(-1),band(1)].reverse(),0xb8702e,'soft')
+    b.detail(()=>b.box([s*.098,-.03,r*1.95],[.03,.03,.008],m.nickel,'metal',.002))
+  }
+}
+// Rechargeable silver-zinc battery of the Orlan backpack.
+export function battery(b:Build){
+  b.box([0,0,.052],[.28,.125,.1],0xaeb4b2,'metal',.007)
+  b.box([0,0,.053],[.286,.03,.104],0x7e8686,'metal',.003)
+  b.cable([[-.07,.0,.104],[-.066,0,.13],[-.04,0,.14],[.04,0,.14],[.066,0,.13],[.07,0,.104]],.006,m.black,'rubber',16,7)
+  connector(b,[.112,.036,.102],.0135,'steel')
+  b.detail(()=>{
+    b.box([-.03,.0405,.1026],[.16,.03,.001],0xf0eee4,'soft')
+    write(b,'БЛОК 825М3',(x,y)=>[x-.03,y+.0405,.1035],.14,.0165,0xf0eee4)
+    tag(b,[-.03,-.04,.1025],.16,.018,'ЗАРЯЖЕН  28 В','#2d6a44','#eef0e6')
+    for(const s of pair)for(const k of pair)pin(b,s*.128,k*.05,.102,.0045)
+  })
+  for(const s of pair)b.box([s*.1,0,-.008],[.035,.15,.046],m.aluminum,'metal',.003)
+  for(const s of pair)strap(b,[s*.1,-.092,-.002],[s*.1,.092,-.002],.018,dacron,.11)
 }

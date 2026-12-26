@@ -4,11 +4,12 @@ import {fan,handle} from './equipment'
 import {closure,bulkheadPlugs,circle,driveCover,steel,stickers} from './minilab-ends'
 import {ratchet} from './textiles'
 import {gathered,hook,orlan} from './orlan'
-import {cage,connector,dacron,felt,fuses,handwheel,hank,manometer,number,orange,pin,plate,pouch,rail,strap,tag,blower} from './fittings/minilab'
-import {coupling,exitPanel,floorGrille,interfaceUnit,powerSide,procedure,scienceRack,tank,valveSide} from './fittings/airlock'
+import {cage,connector,dacron,torch,felt,fuses,handwheel,hank,manometer,number,orange,pin,plate,pouch,rail,strap,tag,blower} from './fittings/minilab'
+import {absorber,battery,coupling,dome,exitPanel,flightBook,medicalKit,floorGrille,interfaceUnit,powerSide,procedure,scienceRack,tank,valveSide} from './fittings/airlock'
 import {cover,metal as m} from './fittings/mechanical'
 import {annulus} from './fittings/rings'
 import {label} from './atlas'
+import {tapeRoll} from './fittings/rassvet-lab'
 import {plaque} from './fittings/lettering'
 import {poiskHatchZ,type Room} from '../../src/station/layout'
 
@@ -66,7 +67,7 @@ function evaPanel(b:Build,side:number){
   }
   b.box([0,.364,.091],[.331,.032,.034],0xa2946d,'metal',.006)
   b.box([0,.297,.087],[.341,.08,.016],0x4e6161,'paint',.009)
-  b.decal([0,.294,.099],.332,.064,label('ВЫХОД  /  EVA','#e2dfcb','#4a3025',221,41))
+  b.decal([0,.294,.0955],.332,.064,label('ВЫХОД  /  EVA','#e2dfcb','#4a3025',221,41))
   // The blue face is conical, so plates stand on it with a square edge.
   const stand=(x:number,y:number,w:number,h:number,turn:number,run:()=>void)=>b.at([x,y,.0815],()=>{
     b.box([0,0,-.012],[w,h,.024],0x5f828f)
@@ -208,7 +209,7 @@ export function poisk(b:Build,room:Room){
     b.rod(end(-.05),end(.05),.0245,m.silver,'metal',18)
     b.rod(end(-.006),end(.006),.028,m.gun,'metal',18)
     for(const t of [-.034,.026])b.rod(end(t),end(t+.014),.0252,s>0?0xb32c29:0x2558a5,'paint',18)
-    b.fitting('Suit hose',k,.2,.2,()=>b.detail(()=>{
+    b.fitting('Suit hose',[0,0,0],.2,.2,()=>b.detail(()=>{
       b.cable(path.map(([x,y,z],j):XYZ=>[x+.017*Math.cos(j*1.9),y+.017*Math.sin(j*1.9),z+.009*Math.sin(j)]),.0032,0x6a7378,'rubber',34,5)
     }))
   }
@@ -231,7 +232,7 @@ function hatchRails(b:Build,s:number){
       rows.push([on(a,1.028,-.018),on(a,1.028,.018),on(a,1.041,.018),on(a,1.041,-.018)])
     }
     b.loft(s>0?rows:rows.reverse(),tint,'metal')
-    b.fitting('Hatch hand rail '+s+y,[s,0,z(0)],.1,1.3,()=>{
+    b.fitting('Hatch hand rail '+s+y,[0,0,0],.1,1.3,()=>{
       for(const a of [-half,-.33,0,.33,half]){
         b.rod(on(a,1.035),on(a,1.128),.013,m.aluminum,'metal',10)
         b.detail(()=>b.rod(on(a,1.012),on(a,1.028),.0085,m.nickel,'metal',8))
@@ -251,9 +252,9 @@ function hatchRails(b:Build,s:number){
         path.push(on(a,1.022+.006*Math.sin(j*2+k),.045+.0145*k+.004*Math.cos(j*1.7+k*2)))
       }
       path.push(on(half+.035,1.06,.05+.012*k),on(half+.045,1.16,.05))
-      b.cable(path,.0072,[dacron,0x3b4348,0xb9b5a5][k],'rubber',34,6)
+      b.cable(path,.0072,[dacron,0x3b4348,0xb9b5a5][k],'rubber',28,5)
     }
-    b.fitting('Rail loom ties '+s+y,[s,0,z(0)+.05],.1,1.3,()=>b.detail(()=>{
+    b.fitting('Rail loom ties '+s+y,[0,0,0],.1,1.3,()=>b.detail(()=>{
       for(let k=0;k<7;k++){const a=(k/6-.5)*1.24;b.box(on(a,1.022,.06),[.022,.022,.05],k%3?p.black:0xc9b98c,'soft')}
     }))
   }
@@ -275,6 +276,9 @@ function sideWall(b:Build,s:number,feed:(point:{at:Vector3;n:Vector3})=>void){
     else{
       b.fitting('Pressurant tank',[.14,-.01,.0],.36,.4,()=>tank(b,.155))
       b.fitting('Tool bag',[-.18,-.02,0],.26,.32,()=>{
+        // Shelf the bag is strapped to
+        cover(b,[0,0,-.008],.29,.32,.012,plate,'metal',.012)
+        for(const v of pair)b.box([0,v*.12,-.07],[.22,.04,.12],m.aluminum,'metal')
         pouch(b,[0,-.015,-.01],[.24,.31,.16],0x5f6b4e,64,'ИНСТРУМЕНТ ВКД',true)
         ratchet(b,[[-.15,.05,-.03],[-.13,.05,.07],[-.08,.05,.15],[0,.05,.168],[.08,.05,.15],[.13,.05,.07],[.15,.05,-.03]],.024,0xc17a33,true,.6)
       })
@@ -341,7 +345,7 @@ function deckSide(b:Build,s:number){
     }
     b.cable(path,k===0?.013:.0075,[0x98a3a0,dacron,0x4b555b,dacron][k],k===0?'metal':'rubber',44,k===0?9:6)
   }
-  b.fitting('Deck pipe clips '+s,[s*.75,-.75,0],.1,3,()=>b.detail(()=>{
+  b.fitting('Deck pipe clips '+s,[0,0,0],.1,3,()=>b.detail(()=>{
     for(const z of [-1.3,-1.02,-.7,.98,1.28]){
       const q=cone(z)*.965,a=-.8
       b.at([s*q*Math.cos(a),q*Math.sin(a),z],()=>b.box([0,0,0],[.036,.1,.02],m.aluminum,'metal'),[0,0,s>0?a:-a+Math.PI])
@@ -352,7 +356,7 @@ function deckSide(b:Build,s:number){
 function floor(b:Build){
   b.face([0,-1.02,.193],Y,Z,()=>{
     b.box([0,0,-.037],[.893,2.321,.145],0xc3b89e,'soft',.03)
-    b.fitting('Floor covering',[0,0,.036],.88,2.3,()=>{
+    b.fitting('Floor covering',[0,0,0],.88,2.3,()=>{
       for(const [y,h] of [[-.845,.58],[.44,.5],[.94,.42]])cover(b,[0,y,.043],.86,h-.01,.012,0x77794f,'soft',.018)
       b.detail(()=>{
         for(const y of [-1.0,-.7,.44,.94])for(const s of pair)b.box([s*.38,y,.0435],[.05,.032,.0016],0x505233,'soft')
@@ -383,7 +387,7 @@ function overhead(b:Build){
       b.rod([x,-1.233,.12],[x,1.31,.12],.016,p.alum,'metal',14)
       for(let k=-2;k<=2;k++)b.box([x,k*.48,.074],[.041,.043,.183],0x8e866b,'metal',.005)
     }
-    b.fitting('Overhead ladder',[0,0,.12],.3,2.5,()=>{
+    b.fitting('Overhead ladder',[0,0,0],.3,2.5,()=>{
       for(const y of [-1.12,-.84,-.62,-.1,.13]){
         b.rod([-.131,y,.12],[.131,y,.12],.0125,0x9ba1a1,'metal',12)
         for(const s of pair)b.box([s*.131,y,.12],[.05,.036,.042],p.alum,'metal',.006)
@@ -392,20 +396,20 @@ function overhead(b:Build){
         for(const [x,y] of [[-.131,-.98],[.131,-.36],[-.131,.26],[.131,1.12]])b.rod([x,y-.022,.12],[x,y+.022,.12],.0172,0xbd6a22,'soft',14)
         for(const x of pair)b.at([x*.131,-.25,.1365],()=>b.at([0,0,0],()=>tag(b,[0,0,.0008],.07,.022,x<0?'6112':'6113','#ece9dc'),[0,0,Math.PI/2]))
       })
-      hank(b,[0,-.4,.135],.085,.13,7,dacron,87,.0042)
+      hank(b,[0,-.226,.117],.085,.13,7,dacron,87,.0042)
       gathered(b,[[-.1,-.62,.14],[-.02,-.72,.16],[.07,-.7,.155],[.09,-.86,.15],[-.03,-.98,.16],[-.115,-1.09,.145]],.013,0xb65d25)
       hook(b,[-.1,-.61,.14],[0,0,.4],0xd9dad4)
     })
     b.box([0,.742,.069],[.331,.29,.166],0x968c76,'metal',.017)
     fan(b,0,.74,.159,.092)
     b.fitting('Overhead air unit',[0,.742,.15],.33,.29,()=>b.detail(()=>{
-      tag(b,[0,.127,.1525],.16,.02,'ВОЗДУХОВОД','#b3aa92')
-      for(const s of pair)for(const k of pair)pin(b,s*.148,k*.126,.152,.006)
+      tag(b,[0,.127,.0024],.16,.02,'ВОЗДУХОВОД','#b3aa92')
+      for(const s of pair)for(const k of pair)pin(b,s*.148,k*.126,.002,.006)
     }))
     b.box([0,.417,.12],[.294,.123,.141],steel,'metal',.009)
     b.box([0,.417,.195],[.244,.079,.021],0xfff7df,'lamp',.005)
     b.diffuser([0,.417,.207],.231,.069,.894,[1,.925,.812])
-    b.fitting('Overhead lamp guard',[0,.417,.19],.3,.1,()=>cage(b,[0,0,0],.275,.094,.0425+.18,3,.035))
+    b.fitting('Overhead lamp guard',[0,.417,.19],.3,.1,()=>cage(b,[0,0,0],.275,.094,.036,3,.05))
     for(let k=0;k<3;k++)b.cable([[-.1+k*.016,-1.3,.02],[-.1+k*.014,-1.2,.1],[-.147+k*.012,-.483,.165+k*.004],[-.16+k*.012,.114,.157],[-.185+k*.01,.46,.126],[-.19+k*.012,.75,.14],[-.15+k*.014,1.05,.16],[-.12+k*.014,1.24,.1],[-.12+k*.014,1.34,-.02]],.007,[p.black,dacron,0x6b757b][k],'rubber',40,6)
   })
 }
@@ -456,5 +460,15 @@ function endBays(b:Build){
     backing(b,.36,.23,.04,0x77794f)
     strap(b,[-.14,.04,0],[.14,.04,0],.02);number(b,0,-.045,0,'102',6,.09)
   },'axis')
-  for(const s of pair)mount(b,'Wall strap '+s,s>0?-.33:Math.PI+.33,-1.36,.3,.06,()=>strap(b,[-.15,0,0],[.15,0,0],.02,0xb8702e),'level',.006)
+  for(const s of pair)mount(b,'Wall strap '+s,s>0?-.33:Math.PI+.33,-1.36,.3,.06,()=>{
+    strap(b,[-.15,0,0],[.15,0,0],.02,0xb8702e,.026)
+    b.detail(()=>s>0?torch(b,[0,0,.013],0,0x2b2f33):tapeRoll(b,[.02,0,0],.05,0xc9cbc7))
+  },'level',.006)
+  mount(b,'Medical kit',.47,-1.32,.22,.28,()=>medicalKit(b),'level',.006)
+  mount(b,'Flight documents',Math.PI-.47,-1.32,.22,.28,()=>flightBook(b),'level',.006)
+  mount(b,'Suit absorber cartridge',.56,1.4,.3,.2,()=>absorber(b),'level',.01)
+  mount(b,'Suit battery',Math.PI-.56,1.4,.3,.18,()=>battery(b),'level',.01)
+  // Copper covers over the fasteners of the shell
+  for(const s of pair)for(const [i,[a,z]] of [[-.5,.5],[-.52,.64],[-.56,-1.17],[-.6,-1.44],[.72,1.13]].entries())
+    mount(b,'Fastener cover '+s+i,s>0?a:Math.PI-a,z,.07,.07,()=>dome(b),'level',.001)
 }

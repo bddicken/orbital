@@ -83,6 +83,7 @@ function trim(b:Build,w:number,h:number,text:string,serial:number,q:Random){
         b.disc([s*(x-.05),t*(y-.05),.0222],.0072,.0025,m.tungsten,'metal',8)
         b.box([s*(x-.05),t*(y-.05),.0238],[.009,.0018,.0008],m.black)
       }
+      if(h>.6)for(const t of [-.92,.92,0])pin(b,s*(x-(t?.13+.05*(1-Math.abs(t)):.038)),t*(y-.0205),.0218,.0055,m.tungsten)
       if(h>.6)for(const t of pair)sockets(b,s*w*.27,t*h*.2+q.range(-.02,.02),.0216,q.chance(.5))
     }
     number(b,q.chance(.5)?x-.1:-x+.1,y-.075,.0215,text,serial)
@@ -201,7 +202,7 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
     }else if(kind==='rail'){
       rail(b,[-w*.2,.02,z],.43,.078)
       for(let i=0;i<3;i++)strap(b,[w*(.06+.12*i),-h*(.36-.02*i),z],[w*(.06+.12*i),h*.4,z])
-      hank(b,[w*.17,-.02,z+.02],.078,.17,8,0x6fa4d0,71)
+      hank(b,[w*.17,-.02,z+.012],.078,.17,8,0x6fa4d0,71)
       b.detail(()=>{
         torch(b,[w*.19,.29,z+.018],.35)
         b.cable([[w*.18,.215,z+.02],[w*.16,.19,z+.03],[w*.1,.22,z+.012],[w*.07,.26,z+.01]],.0016,0xc9c4b4,'soft',12,4)
@@ -219,6 +220,8 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
         sleepingLaptop(b,[0,.05,.133],[-.12,0,0],'РСК-1')
       })
       clipboard(b,[.26,.19,z],-.04)
+      b.detail(()=>{for(const [k,c] of [0x2a4f8c,m.black,0x9d2d22].entries())b.rod([-.37+k*.028,.235,z+.026],[-.374+k*.031,.352,z+.03],.0052,c,'polymer',8)})
+      pouch(b,[-.34,.2,z],[.15,.19,.045],0x5b6570,37,'КАНЦЕЛЯРИЯ',true)
       strap(b,[.17,.285,z+.012],[.355,.285,z+.012],.016,0xc98a35)
       b.box([.27,-.16,z+.022],[.085,.15,.044],0x24282c,'polymer',.009)
       strap(b,[.17,-.17,z+.034],[.37,-.17,z+.034],.018)
@@ -238,8 +241,8 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
       ratchet(b,[[-.31,-.12,.03],[-.262,-.12,.12],[-.2,-.12,.21],[0,-.12,.25],[.2,-.12,.21],[.262,-.12,.12],[.31,-.12,.03]],.026,0x9aa09c,true,.35)
     }else if(kind==='cables'){
       for(let i=0;i<5;i++)vertical(-w*.36+i*w*.13,.4-.03*(i%2))
-      hank(b,[-w*.29,.03,z+.021],.085,.2,7,dacron,72)
-      hank(b,[-w*.04,-.06,z+.021],.07,.15,6,0x2f3a42,73,.0045)
+      hank(b,[-w*.29,.03,z+.013],.085,.2,7,dacron,72)
+      hank(b,[-w*.04,-.06,z+.013],.07,.15,6,0x2f3a42,73,.0045)
       clipboard(b,[w*.33,.1,z],.03)
       strap(b,[w*.21,.02,z+.014],[w*.44,.02,z+.014],.016)
       rail(b,[w*.33,-.235,z],.25,.055,false)
@@ -249,7 +252,7 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
       for(const s of pair)b.disc([s*.252,.29,z+.006],.009,.014,m.nickel,'metal',7)
       towel(b,[-.095,.286,z+.034],.25,.42,5)
       b.detail(()=>{for(const s of pair)b.at([.14+s*.055,.235,z+.045],()=>rubberGlove(b,-s,0xd4d7d0,.2),[0,0,.05*s])})
-      for(const x of [.085,.195])b.box([x,.285,z+.045],[.013,.036,.018],0x3b7a9b,'polymer',.003)
+      for(const x of [.085,.195])b.box([x,.285,z+.041],[.013,.036,.026],0x3b7a9b,'polymer',.003)
       strap(b,[-.22,-.3,z],[.22,-.3,z])
     }else{
       rail(b,[-.17,0,z],.38,.075)
@@ -267,7 +270,11 @@ function lowerBay(b:Build,i:number,s:number,w:number,h:number,shade:Paint,text:s
     trim(b,w,h,text,50+i*3+s,q)
     const kind=(s>0?[0,1,2,3,0,1]:[2,1,3,1,0,2])[i]
     if(kind===0){
-      for(let k=0;k<3;k++)strap(b,[(k-1)*w*.2,-h*.38,z],[(k-1)*w*.2,h*.36,z])
+      if(i===0){
+        // A folded blanket held by its own straps
+        for(let k=0;k<4;k++)b.box([.006*Math.sin(k*2.2),-.012+.004*Math.sin(k*3.1),z+.0085+k*.0135],[.42-.012*(k%2),.23-.008*k,.0165],k%2?0x8f9494:0x9da2a1,'soft',.0075)
+        for(const k of pair)ratchet(b,[[k*.12,-h*.4,z],[k*.12,-.142,z+.02],[k*.12,-.118,z+.058],[k*.12,-.06,z+.0605],[k*.12,.04,z+.0605],[k*.12,.09,z+.058],[k*.12,.114,z+.02],[k*.12,h*.36,z]],.022,dacron,false,k>0?.42:.56)
+      }else for(let k=0;k<3;k++)strap(b,[(k-1)*w*.2,-h*.38,z],[(k-1)*w*.2,h*.36,z])
     }else if(kind===1){
       // Service outlets with their caps, and the cables that use them.
       cover(b,[0,.01,.03],w*.62,.2,.01,0xc9ccc8,'metal',.008)
@@ -316,7 +323,7 @@ function corners(b:Build,mid:number,len:number,mark:(name:string,p:XYZ)=>void){
               b.box([0,k*.199,.1235],[.1,.02,.002],m.tape,'soft')
             }
           })
-          cage(b,[0,0,0],.262,.41,.172,6,.05)
+          cage(b,[0,0,0],.262,.41,.172,6,.066)
           b.detail(()=>number(b,(s>0?-1:1)*0,.262,.0222,text,i+20))
           b.detail(()=>b.cable([[.05,.22,.1],[.07,.25,.09],[.12,.29,.04],[.2,.31,.024]],.0028,m.tape,'rubber',10,5))
         })
@@ -379,7 +386,7 @@ function ceiling(b:Build,mid:number,len:number,crown:number){
           for(const u of rows)strap(b,[-.34,u,.023],[.27,u,.023])
           if(i===2)pouch(b,[-.05,-.07,.03],[.3,.19,.05],0xd6d2c1,41,'ВАТНЫЕ ПАЛОЧКИ')
           if(i===4)b.detail(()=>{pen(b,[-.1,.1,.043],m.black,.1);pen(b,[-.12,.135,.043],0x9d2d22,-.05,true)})
-          if(i===1)hank(b,[-.08,.0,.044],.16,.062,5,0xdedacb,q.seed%977)
+          if(i===1)hank(b,[-.08,.062,.026],.16,.062,5,0xdedacb,q.seed%977)
         }
       })
     }
@@ -440,27 +447,38 @@ function deck(b:Build,bottom:number,mark:(name:string,p:XYZ)=>void){
 // Eight inclined plates close the gap between the panels and the round
 // hatch frame. They carry the valve, gauge and wiring for the hatch.
 function endWall(b:Build,edge:XYZ[],next:XYZ[],side:number){
-  const spot=(i:number,run:(w:number,upright:number)=>void)=>{
+  type Rise=(x:number,y:number)=>number
+  const spot=(i:number,run:(w:number,upright:number,rise:Rise)=>void)=>{
     const corners=[edge[i],edge[(i+1)%8],next[(i+1)%8],next[i]].map(p=>new Vector3(...p))
     const mid=corners.reduce((sum,p)=>sum.add(p),new Vector3()).multiplyScalar(.25)
     const up=corners[2].clone().add(corners[3]).sub(corners[0]).sub(corners[1])
     const n=corners[1].clone().sub(corners[0]).cross(up).normalize()
     if(n.dot(mid.clone().setZ(0))>0)n.negate()
     if([0,1,7].includes(i))up.negate()
+    // The four corners of a plate do not share a plane. Height of the
+    // folded sheet over the mean plane, for parts away from the middle.
+    const v=up.clone().normalize(),u=v.clone().cross(n)
+    const flat=corners.map(p=>{const q=p.clone().sub(mid);return new Vector3(q.dot(u),q.dot(v),q.dot(n))})
+    const rise:Rise=(x,y)=>{
+      const [a,c,e,f]=flat
+      const beyond=(e.x-a.x)*(y-a.y)-(e.y-a.y)*(x-a.x),same=(e.x-a.x)*(c.y-a.y)-(e.y-a.y)*(c.x-a.x)
+      const normal=(beyond*same>0?c:f).clone().sub(a).cross(e.clone().sub(a))
+      return a.z-(normal.x*(x-a.x)+normal.y*(y-a.y))/normal.z
+    }
     // Turn of an instrument on the side plates that keeps its text level.
     const upright=-Math.sign(up.clone().cross(n).y)*Math.PI/2
-    b.fitting('End plate '+side+' '+i,[0,0,0],.01,.01,()=>b.face(mid.toArray(),n,up.normalize(),()=>run(corners[0].distanceTo(corners[1]),upright)))
+    b.fitting('End plate '+side+' '+i,[0,0,0],.01,.01,()=>b.face(mid.toArray(),n,up.normalize(),()=>run(corners[0].distanceTo(corners[1]),upright,rise)))
   }
-  spot(0,()=>{
+  spot(0,(_,__,rise)=>{
     b.at([0,.03,.004],()=>bulkheadPlugs(b,side>0?5:4))
-    for(const s of pair)b.at([s*.29,-.02,0],()=>stickers(b,side>0?(s>0?[3,8]:[11,14]):(s>0?[1,6]:[9,12]),.095))
+    for(const s of pair)b.at([s*.29,-.02,rise(s*.29,-.02)],()=>stickers(b,side>0?(s>0?[3,8]:[11,14]):(s>0?[1,6]:[9,12]),.095))
   })
-  for(const i of [1,7])spot(i,w=>{
-    b.detail(()=>{for(const s of pair)for(const k of pair)pin(b,s*(w/2-.03),k*.1,0,.007)})
-    strap(b,[-w*.36,-.06,.001],[w*.36,-.06,.001],.018)
+  for(const i of [1,7])spot(i,(w,_,rise)=>{
+    b.detail(()=>{for(const s of pair)for(const k of pair)pin(b,s*(w/2-.03),k*.08,rise(s*(w/2-.03),k*.08),.007)})
+    strap(b,[-w*.36,-.06,rise(-w*.36,-.06)],[w*.36,-.06,rise(w*.36,-.06)],.018)
   })
-  for(const i of [2,6])spot(i,(_,turn)=>{
-    const near=Math.sign(turn),level=(x:number,y:number,run:()=>void)=>b.at([x,y,0],run,[0,0,turn])
+  for(const i of [2,6])spot(i,(_,turn,rise)=>{
+    const near=Math.sign(turn),level=(x:number,y:number,run:()=>void)=>b.at([x,y,rise(x,y)],run,[0,0,turn])
     if((i===2)===(side<0)){
       level(near*.42,.02,()=>handwheel(b,[0,0,0],.042,'КВД',.3))
       level(near*.27,.02,()=>manometer(b,[0,0,0],.05,.745,{unit:'мм рт.ст.',top:1000,name:'ДАВЛЕНИЕ'}))
@@ -469,11 +487,12 @@ function endWall(b:Build,edge:XYZ[],next:XYZ[],side:number){
     }else{
       level(near*.36,0,()=>driveCover(b))
       for(let k=0;k<3;k++){
-        connector(b,[-near*(.2+k*.07),.02,0],.019,k===1?'steel':'green')
-        b.detail(()=>level(-near*(.2+k*.07),-.024,()=>tag(b,[0,0,.0006],.045,.014,'ХР'+(21+k),'#d9d6c9')))
+        const x=-near*(.2+k*.07)
+        connector(b,[x,.02,rise(x,.02)],.019,k===1?'steel':'green')
+        b.detail(()=>level(x,-.024,()=>tag(b,[0,0,.0006],.045,.014,'ХР'+(21+k),'#d9d6c9')))
       }
     }
-    b.detail(()=>{for(const s of pair)for(const k of pair)pin(b,s*.59,k*.1,0,.007)})
+    b.detail(()=>{for(const s of pair)for(const k of pair)pin(b,s*.5,k*.055,rise(s*.5,k*.055),.007)})
   })
   for(const i of [3,5])spot(i,()=>{
     for(const k of pair)b.box([k*.1,0,.008],[.024,.2,.016],m.aluminum,'metal')
@@ -497,10 +516,10 @@ function ends(b:Build){
     b.rod([-.07,0,0],[-.02,0,0],.0632,0xe2b02c,'paint',24)
     b.rod([.15,0,0],[.2,0,0],.021,m.nickel,'metal',12)
     b.box([.215,0,.02],[.05,.036,.06],m.gun,'metal')
-    b.cable([[.24,0,.03],[.28,.02,.05],[.27,.075,.05],[.2,.095,.03],[.05,.1,.01],[-.08,.095,.0]],.0105,m.black,'rubber',20,8)
+    b.cable([[.24,0,.03],[.28,.02,.05],[.27,.075,.05],[.2,.095,.03],[.05,.1,.01],[-.08,.095,.0]],.0105,m.black,'rubber',40,9)
     b.rod([-.08,.095,0],[-.2,.092,0],.017,0x24272a,'polymer',12)
     for(const x of [-.14,.06]){
-      b.box([x,0,-.05],[.03,.15,.09],m.aluminum,'metal')
+      b.box([x,0,-.085],[.03,.15,.16],m.aluminum,'metal')
       b.rod([x-.011,0,0],[x+.011,0,0],.0665,0x3a4146,'soft',24)
       b.box([x,-.03,.062],[.03,.04,.012],m.nickel,'metal')
     }
@@ -512,9 +531,10 @@ function ends(b:Build){
     for(const x of [-.1,.06]){
       b.rod([x-.013,0,0],[x+.013,0,0],.0905,0xb8ab86,'soft',28)
       b.box([x,-.02,.09],[.034,.045,.01],m.nickel,'metal')
+      b.box([x,0,-.1],[.034,.1,.07],m.aluminum,'metal')
     }
     b.cable([[-.1,0,.09],[-.09,0,.125],[-.02,0,.138],[.05,0,.125],[.06,0,.09]],.008,0xb8ab86,'soft',14,6)
-    b.detail(()=>tag(b,[-.02,-.035,.0905],.09,.024,'ИПК-1М','#e4e0d0','#23281f'))
+    b.detail(()=>b.at([-.02,0,0],()=>tag(b,[0,0,.089],.09,.022,'ИПК-1М','#e4e0d0','#23281f'),[.44,0,0]))
   })
 }
 

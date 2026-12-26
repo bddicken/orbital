@@ -71,11 +71,16 @@ export function glovebox(b:Build){
       b.at([0,-.026,.0375],()=>tag(b,[0,0,0],.128,.017,'ОСВЕТИТЕЛЬ ОБЩИЙ-'+(s<0?1:2),'#9fa9b3','#17191b'),[0,0,Math.PI/2])
       for(const k of pair)pin(b,0,k*.122,.037,.0038)
       b.rod([0,-.135,.018],[0,-.162,.018],.009,0xb7a46a,'metal',9)
-      b.cable([[0,-.16,.018],[s*.012,-.185,.03],[s*.07,-.19,.028],[s*.145,-.205,.032],[s*.168,-.26,.07]],.0032,dacron,'rubber',14,5)
     })
   },[-slope,0,0])
+  // The leads follow the frame and enter the side of the power unit.
+  for(const s of pair){
+    b.cable([[s*.215,.064,.211],[s*.219,.044,.214],[s*.25,.028,.203],[s*.33,.03,.199],[s*.392,.018,.199],[s*.409,-.03,.19],[s*.409,-.17,.18],[s*.41,-.28,.17],[s*.413,-.325,.15],[s*.411,-.345,.13],[s*.397,-.347,.125]],.0034,dacron,'rubber',34,6)
+    b.rod([s*.396,-.347,.125],[s*.411,-.347,.125],.0082,m.nickel,'metal',9)
+    b.detail(()=>{for(const y of [-.06,-.21])b.box([s*.403,y,.182],[.02,.012,.016],m.gun,'polymer')})
+  }
   // Filter housing, support lattice and the current experiment inside.
-  b.box([0,.21,-.12],[.17,.17,.13],0xe6e5da,'paint',.006)
+  b.box([0,.21,-.134],[.17,.17,.16],0xe6e5da,'paint',.006)
   b.box([0,.2,-.053],[.134,.12,.006],0xb8b4a8,'soft')
   b.box([-.02,-.279,-.06],[.36,.008,.2],0xb7bcbb,'metal')
   b.detail(()=>{

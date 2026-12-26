@@ -1,7 +1,6 @@
-import {CatmullRomCurve3} from 'three'
+import {CatmullRomCurve3,Vector3} from 'three'
 import {Build,type Paint,type XYZ,Random,palette as p,V,TAU,Z,Y} from './mesh'
 import {label} from './atlas'
-import {glove} from './emu'
 import {terminal} from './harness'
 import {annulus,turned} from './fittings/rings'
 import {sheet} from './fittings/flexible'
@@ -21,7 +20,7 @@ function limb(b:Build,r:Random,at:XYZ[],radii:number[],stripe:number){
   const n=Math.round(curve.getLength()*84)
   const frame=curve.computeFrenetFrames(n,false)
   const phase=r.range(0,TAU)
-  const sides=22
+  const sides=20
   const rows:XYZ[][]=[]
   let band=0
   for(let k=0;k<=n;k++){
@@ -78,18 +77,28 @@ export function hook(b:Build,at:XYZ,angle:XYZ,tint:Paint=m.silver,scale=1){
 function helmet(b:Build,id:number){
   b.at([0,.478,.08],()=>{
     b.sphere([0,.021,-.02],[.205,.216,.198],ivory,'soft')
-    // Fabric hood with a stiff brow. It wraps over the top of the shell
-    // and overhangs the visor.
-    const hood:XYZ[][]=[]
-    for(let k=0;k<=8;k++){
-      const t=k/8,z=.176-.3*t,lift=.018*Math.sin(Math.PI*Math.min(1,t*1.3))
-      hood.push(Array.from({length:30},(_,j):XYZ=>{
-        const front=j<=21,u=front?j/21:1-(j-21)/9,a=(-.12+1.24*u)*Math.PI
-        const r=(front?.226:.196)+(front?lift:0)+(front?.0035*Math.sin(j*2.3+k*1.7):0)
-        return [r*Math.cos(a)*.97,.03+r*Math.sin(a)*1.02,z+(front?0:.004)]
-      }))
+    // Fabric hood with a stiff brow. It wraps over the top of the shell,
+    // overhangs the visor and closes behind the head. Piping and tapes
+    // are laid on the same surface.
+    const hood=(u:number,t:number,off=0):XYZ=>{
+      const front=u<=1,a=front?(-.12+1.24*u)*Math.PI:(1.12+.76*(u-1))*Math.PI
+      const close=t>.72?Math.sqrt(Math.max(.05,1-((t-.72)/.3)**2)):1
+      const lift=front?.018*Math.sin(Math.PI*Math.min(1,t*1.3))+.0034*Math.sin(u*47+t*13)*Math.min(1,t*5)+.0028*Math.sin(u*19-t*31):0
+      const r=((front?.226:.196)+lift)*close+off
+      return [r*Math.cos(a)*.97,.03+r*Math.sin(a)*1.02,.176-.4*t+(front?0:.004)]
     }
-    b.loft(hood.reverse(),(k)=>k===7?cream:ivory,'soft')
+    const span=[...Array.from({length:35},(_,j)=>j/34),...Array.from({length:9},(_,j)=>1+(j+1)/10)]
+    const shell=(t:number,off=0)=>span.map(u=>hood(u,t,off))
+    b.loft([.99,.93,.84,.72,.58,.45,.32,.2,.09,0].map(t=>shell(t)),(k)=>k===8?cream:ivory,'soft')
+    // Stiff white brow between the cloth and the visor ring
+    b.loft([shell(.004),span.map(u=>{const [x,y]=hood(u,0),a=Math.atan2(y-.007,x);return [.177*Math.cos(a),.007+.177*Math.sin(a),.166] as XYZ})],0xe9e8e1,'paint')
+    b.cable([...span,0].map(u=>hood(u,.012,.001)),.0036,0xd0c8b4,'soft',60,5)
+    b.detail(()=>{
+      for(const u of [.27,.5,.73])b.cable(Array.from({length:10},(_,k)=>hood(u,.03+k*.085,.0008)),.0022,0xc6bda6,'soft',18,4)
+      for(const t of [.27,.52])b.cable(Array.from({length:21},(_,k)=>hood(.1+.8*k/20,t,.0004)),.0017,0xc6bda6,'soft',30,4)
+      // Fastener tapes for the sun shade
+      for(const u of [.385,.615])sheet(b,3,3,(x,y)=>hood(u+(x-.5)*.055,.12+y*.1,.0022),0xf0eee6,'soft',undefined,true)
+    })
     turned(b,[0,.007,0],[[.176,.1],[.176,.168],[.171,.19],[.163,.196],[.156,.19],[.152,.16],[.152,.1]],0xd3d5d0,'metal',36)
     b.hoop([0,.007,.186],.1575,.0055,rubber,'rubber',44)
     // The gold visor is a mirror, so its curve needs many more rows than
@@ -120,11 +129,15 @@ function helmet(b:Build,id:number){
       for(const y of [-.102,-.128])b.disc([-s*.008,y,.03],.0085,.004,0xeceadd,'polymer',10)
       b.cable([[s*.02,-.1,-.01],[s*.032,-.15,-.01],[s*.03,-.22,-.04],[s*.018,-.31,-.11]],.0085,0xbab29c,'soft',14,7)
     },[-.1,s*.3,0])
-    b.box([0,.236,.13],[.12,.03,.05],0xe8e6de,'paint',.008)
-    b.box([.092,.226,.146],[.04,.032,.05],0x22262a,'polymer',.005)
+    // Camera at the corner of the brow
+    b.at([.088,.205,.176],()=>{
+      b.box([0,0,0],[.042,.036,.022],0x22262a,'polymer',.005)
+      b.disc([0,0,.0125],.0115,.004,m.gun,'metal',16)
+      b.disc([0,0,.0148],.008,.0015,0x0c1016,'instrumentGlass',14)
+    },[0,0,-.42])
     b.detail(()=>{
-      tag(b,[0,.236,.1552],.06,.013,'№ '+(id===1?5:4),'#e6e4dc')
-      for(let i=0;i<9;i++){const a=(.08+.84*i/8)*Math.PI;pin(b,.193*Math.cos(a),.025+.19*Math.sin(a),.174,.0032)}
+      tag(b,[0,.224,.1735],.06,.014,'№ '+(id===1?5:4),'#e6e4dc')
+      for(let i=0;i<9;i++){const a=(.08+.84*i/8)*Math.PI;pin(b,.198*Math.cos(a),.018+.2*Math.sin(a),.171,.0032)}
     })
     b.at([0,-.159,.037],()=>{
       b.hoop([0,0,0],.176,.014,silver,'metal',42)
@@ -190,10 +203,12 @@ function controller(b:Build,stripe:number,id:number,wall:number){
   // Safety tethers in gathered covers. The hooks are parked on the belt.
   gathered(b,[[-.124,-.03,.306],[-.12,-.09,.36],[-.06,-.23,.372],[.03,-.33,.35],[.14,-.36,.312],[.212,-.3,.25],[.225,-.22,.2]],.0155,stripe)
   b.rod([-.124,.004,.292],[-.124,-.034,.31],.0175,m.nickel,'metal',12)
-  hook(b,[.228,-.2,.196],[.1,.5*wall,.3],m.silver,1.05)
+  b.detail(()=>hook(b,[.228,-.2,.196],[.1,.5*wall,.3],m.silver,1.05))
   gathered(b,[[-.19,-.16,.19],[-.236,-.28,.235],[-.17,-.42,.27],[-.05,-.46,.255],[.03,-.4,.26],[.04,-.3,.262]],.0125,0xb65d25)
-  hook(b,[.041,-.27,.258],[0,.3,-.1],m.silver)
-  hook(b,[-.187,-.137,.19],[.2,-.3,.2],0xd5d6d0,1.05)
+  b.detail(()=>{
+    hook(b,[.041,-.27,.258],[0,.3,-.1],m.silver)
+    hook(b,[-.187,-.137,.19],[.2,-.3,.2],0xd5d6d0,1.05)
+  })
   // Waist clamp for the tool carrier
   b.box([-.03,-.135,.235],[.07,.082,.028],0xb3b5b0,'metal',.004)
   b.box([-.03,-.135,.257],[.044,.05,.02],0x8b8f8d,'metal',.003)
@@ -221,10 +236,47 @@ function boot(b:Build,stripe:number){
     return [(x+fold)*Math.cos(a),c+(y+fold)*Math.sin(a),z]
   })),0x687480,'soft')
   const sole=(z:number,k:number)=>Array.from({length:22},(_,j):XYZ=>{const a=TAU*j/22;return [.0815*k*Math.cos(a),.052+.149*k*Math.sin(a),z]})
-  b.loft([sole(.16,1.02),sole(.19,1.03),sole(.192,.98)],0x34373a,'rubber')
-  b.disc([0,.052,.1905],.06,.002,0x34373a,'rubber',18)
+  b.loft([sole(.148,1),sole(.153,1.05),sole(.188,1.06),sole(.192,1),sole(.1925,.03)],0x34373a,'rubber')
   b.detail(()=>{for(let k=-4;k<=4;k++)b.box([0,.052+k*.029,.193],[.13*Math.sqrt(1-(k/5.2)**2),.013,.005],0x47494b,'rubber')})
-  b.box([0,.143,.088],[.09,.012,.026],0x525d68,'soft',.004)
+  // Instep strap with its buckle, laced round behind the heel
+  const band=(z:number,k:number)=>Array.from({length:22},(_,j):XYZ=>{const a=TAU*j/22,s=Math.sin(a);return [.0872*k*Math.cos(a),.03+.1235*k*s,z-.016*s]})
+  b.loft([band(.082,.99),band(.084,1.025),band(.102,1.03),band(.104,.995)],0x4f5963,'soft')
+  b.detail(()=>b.box([0,.158,.077],[.032,.006,.026],m.nickel,'metal',.002))
+}
+
+// Outer glove with rubber grips on the palm side and dark fingertips.
+// The hand hangs slightly curled, as a pressurised glove does when empty.
+const cloth=0xe7e3d8,grips=0xd6a12e,tips=0x2b4a40
+function handwear(b:Build,side:number){
+  const n=18
+  const palm=[[-.128,.05,.047],[-.1,.053,.047],[-.072,.048,.039],[-.048,.046,.033],[-.018,.053,.031],[.012,.0575,.0295],[.036,.0565,.026],[.05,.05,.02],[.058,.034,.011],[.06,.012,.003]]
+  b.loft(palm.map(([z,x,y],k)=>Array.from({length:n},(_,j):XYZ=>{
+    const a=TAU*j/n,c=Math.cos(a),s=Math.sin(a),fold=k>1&&k<7?.0016*Math.sin(3*a+z*190):0
+    return [(x+fold)*Math.sign(c)*Math.abs(c)**.85,(y+fold)*s-(k>5?.004:0),z]
+  })),(k,j)=>k>3&&k<8&&j>=n*.58&&j<n*.92?grips:cloth,c=>c===grips?'rubber':'soft')
+  // Strap over the back of the hand, with its slide
+  b.loft([-.006,-.004,.012,.014].map((z,k)=>Array.from({length:n},(_,j):XYZ=>{
+    const a=TAU*j/n,c=Math.cos(a),q=k%3?.0032:.0002
+    return [(.0562+q)*Math.sign(c)*Math.abs(c)**.85,(.0306+q)*Math.sin(a),z]
+  })),0xcfc8b6,'soft')
+  b.detail(()=>b.box([side*.012,.0345,.004],[.026,.004,.024],m.nickel,'metal',.0015))
+  const digit=(base:XYZ,length:number,r:number,yaw:number,pitch:number,curl:number,phase:number)=>{
+    const steps=[0,.09,.2,.31,.4,.5,.6,.7,.8,.89,.95,.985,1],at=new Vector3(...base),rows:XYZ[][]=[]
+    const ease=(t:number,a:number,c:number)=>{const x=Math.min(1,Math.max(0,(t-a)/(c-a)));return x*x*(3-2*x)}
+    for(const [i,t] of steps.entries()){
+      const p=pitch+curl*(.3*ease(t,0,.2)+.62*ease(t,.28,.52)+.5*ease(t,.6,.82))
+      const dir=new Vector3(Math.sin(yaw)*Math.cos(p),-Math.sin(p),Math.cos(yaw)*Math.cos(p))
+      if(i)at.addScaledVector(dir,length*(t-steps[i-1]))
+      const left=new Vector3(Math.cos(yaw),0,-Math.sin(yaw)),back=dir.clone().cross(left)
+      const q=r*(t>.86?Math.sqrt(Math.max(.02,1-((t-.86)/.142)**2)):1)*(1-.1*t+.05*Math.cos(t*38+phase))
+      rows.push(Array.from({length:10},(_,j)=>{const a=TAU*j/10;return at.clone().addScaledVector(left,q*Math.cos(a)).addScaledVector(back,q*1.06*Math.sin(a)).toArray()}))
+    }
+    b.loft(rows,(k,j)=>k>7?tips:k>0&&j>=5&&j<9?grips:cloth,c=>c===cloth?'soft':'rubber')
+  }
+  const inner=-side
+  for(const [k,x,z,l,r,yaw] of [[0,.0405,.044,.088,.0158,.1],[1,.0135,.05,.098,.0162,.02],[2,-.0135,.047,.093,.0158,-.06],[3,-.039,.038,.076,.0146,-.16]])
+    digit([inner*x,-.006,z],l,r,inner*yaw,.1,.95+.09*k,k*1.7)
+  digit([inner*.038,-.012,-.03],.092,.0192,inner*.72,.28,.5,.6)
 }
 
 // Returns the point where the station umbilical enters the suit.
@@ -248,8 +300,8 @@ export function orlan(b:Build,r:Random,id:number){
       annulus(b,[0,0,.027],.079,.05,.028,p.alum,'metal',20)
       annulus(b,[0,0,.045],.074,.05,.02,cream,'soft',20)
       annulus(b,[0,0,.058],.0735,.05,.013,stripe,'paint',20)
-      b.at([0,.015,.157],()=>glove(b,s),[0,s*.096,-s*.984])
-      b.box([0,.064,.063],[.088,.027,.114],0xe4dcc7,'soft',.01)
+      b.at([0,.004,.157],()=>handwear(b,s),[0,s*.096,-s*.984])
+      b.box([0,.058,.063],[.088,.037,.114],0xe4dcc7,'soft',.01)
       // Wrist mirror for reading the chest controls, on its strap.
       if(s===id)b.at([0,.081,.05],()=>{
         b.box([0,0,0],[.064,.004,.052],0xb39b4a,'metal',.0018)
@@ -267,12 +319,12 @@ export function orlan(b:Build,r:Random,id:number){
     b.box([s*.16,-.119,.189],[.094,.086,.051],cream,'soft',.013)
     // Thigh pocket: a bellows bag with a flap and two snaps
     b.at([s*.149,-.44,.236],()=>{
-      b.box([0,0,-.008],[.112,.15,.046],0xd9cfb6,'soft',.011)
-      b.box([0,.054,.012],[.118,.05,.02],ivory,'soft',.007)
+      b.box([0,0,-.006],[.112,.15,.056],0xd9cfb6,'soft',.011)
+      b.box([0,.054,.018],[.118,.05,.02],ivory,'soft',.007)
       b.detail(()=>{
-        for(const k of [-1,1])b.disc([k*.034,.04,.0225],.0055,.0025,m.nickel,'metal',8)
-        for(const k of [-1,1])b.box([k*.052,-.012,.0155],[.0012,.11,.0008],0xb3a789,'soft')
-        if(s>0)tag(b,[0,-.03,.0158],.05,.018,'ОРЛАН','#d5cbb3','#4b463a')
+        for(const k of [-1,1])b.disc([k*.034,.04,.0285],.0055,.0025,m.nickel,'metal',8)
+        for(const k of [-1,1])b.box([k*.052,-.012,.0217],[.0012,.11,.0008],0xb3a789,'soft')
+        if(s>0)tag(b,[0,-.03,.022],.05,.018,'ОРЛАН','#d5cbb3','#4b463a')
       })
     },[.07,s*.12,0])
     b.cable([[s*.074,-.079,.182],[s*.197,-.119,.196],[s*.212,-.15,.133],[s*.208,-.175,-.082]],.011,0x696563,'soft',13)
