@@ -1231,11 +1231,11 @@ export class Simulation {
       }
     }
   }
-  // Time each drawn frame on both processors. An animation tick that the
-  // chosen cadence leaves out does no work at all.
+  // Time each drawn frame. A skipped tick can check the previous frame
+  // for completion without waiting on the GPU or submitting any work.
   private loop=(now:number)=>{
     if(document.hidden||this.graphicsLost)return
-    if(!this.pacing.gate(now)&&!this.snap&&this.last&&!this.capture)return
+    if(!this.pacing.gate(now,this.gpuClock.finished())&&!this.snap&&this.last&&!this.capture)return
     hurryUploads(this.waiting)
     const start=performance.now()
     // adapt() discards idle samples. Avoid sending empty timer queries
@@ -1244,6 +1244,7 @@ export class Simulation {
     try{this.step(now)}
     finally{
       this.gpuClock.end()
+      if(this.pacing.checkCompletion&&!this.resting&&!this.waiting&&!this.capture)this.gpuClock.mark()
       this.loopCost=performance.now()-start
     }
   }

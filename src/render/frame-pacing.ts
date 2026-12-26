@@ -39,6 +39,7 @@ export class FramePacing {
   private shortest=Infinity
   private longest=0
   private late=0
+  private early=0
   private gpu=new Float32Array(160)
   private gpuCount=0
   private cpu=new Float32Array(160)
@@ -84,7 +85,7 @@ export class FramePacing {
   private sinceProbe=0
 
   private clear(){
-    this.sum=this.count=this.longest=this.late=this.gpuCount=this.cpuCount=0
+    this.sum=this.count=this.longest=this.late=this.early=this.gpuCount=this.cpuCount=0
     this.shortest=Infinity
   }
   // Start a fresh sample. Keep what is known about the display and the
@@ -123,9 +124,13 @@ export class FramePacing {
       if(place!==this.place&&!this.known.has(place)&&ceiling>0)this.known.set(place,{ceiling,hold:9,strikes:0})
   }
 
+  // At 30 fps a device can downclock enough that its GPU timer still
+  // looks busy in an easier room. Test the otherwise unused refresh.
+  get checkCompletion(){return this.cadence>1&&this.cadence*this.refresh>.02&&!this.probing}
+
   /** Call on every animation tick, in milliseconds. False skips the frame
    * so that those which are drawn arrive at an even interval. */
-  gate(now:number){
+  gate(now:number,finished=false){
     this.gated=true
     const raw=now-this.lastTick
     this.lastTick=now
@@ -161,7 +166,12 @@ export class FramePacing {
         if(!this.refresh||c*.001<this.refresh-.0004)this.adopt(c*.001)
       }
     }else this.ticks.length=0
-    if(this.cadence>1&&this.refresh&&now-this.lastFrame<(this.cadence-.5)*this.refresh*1000)return false
+    const gap=now-this.lastFrame
+    if(this.cadence>1&&this.refresh&&gap<(this.cadence-.5)*this.refresh*1000){
+      // A late animation callback can make an overrun look ready.
+      if(finished&&gap>this.refresh*750&&gap<this.refresh*1250)this.early++
+      return false
+    }
     this.lastFrame=now
     return true
   }
@@ -233,7 +243,8 @@ export class FramePacing {
       this.ceiling=known?.ceiling??Infinity
       this.hold=known?.hold??9
       this.strikes=known?.strikes??0
-      this.peak=0
+      this.peak=this.history=this.strained=this.relaxed=0
+      this.trial=-Infinity
       // A place that has never had to give up the faster rate is another
       // view altogether. Try it there after a few seconds, not a dozen.
       if(this.cadence>1)this.retry=this.strikes?Math.min(300,12*2**this.strikes):Math.min(60,3*2**this.failed)
@@ -279,6 +290,7 @@ export class FramePacing {
     const elapsed=this.sum-this.longest
     const mean=elapsed/(this.count-1)
     const late=this.late/this.count
+    const early=this.early/this.count
     const timed=this.gpuCount>=Math.max(6,this.count/3)
     const load=timed?this.percentile(this.gpu,this.gpuCount,.5)*.001:0
     const work=this.cpuCount>=6?this.percentile(this.cpu,this.cpuCount,.8)*.001:0
@@ -343,11 +355,15 @@ export class FramePacing {
       // another program once left a view at thirty for half a minute.
       const heavy=target>.02?Infinity:(this.adaptive?.75:1.5)*faster
       const room=late<.02&&work<.5*faster&&(proven||this.sinceSlower>this.retry&&(!timed||this.peak<heavy))
-      if(room){
-        if(++this.relaxed>=2&&this.sinceSlower>Math.min(this.retry,3)){
+      // Actual completion by the skipped refresh is stronger evidence
+      // than an estimate based on the timer. Keep the resolution and
+      // try the faster cadence promptly, backing off on repeat failures.
+      const ready=early>=.87&&late<.05&&work<.5*faster&&this.sinceSlower>.8*2**this.strikes
+      if(room||ready){
+        if(ready||++this.relaxed>=2&&this.sinceSlower>Math.min(this.retry,3)){
           this.relaxed=this.strained=0
           this.sinceSlower=0
-          this.trial=proven?-Infinity:this.clock
+          this.trial=proven&&!ready?-Infinity:this.clock
           this.cadence--
           this.steady=0
           // At thirty frames a second the size has grown to fill the longer
@@ -355,7 +371,7 @@ export class FramePacing {
           // every time, and the view stayed at thirty with the GPU half
           // idle. Begin the faster rate with the pixels its interval pays
           // for. What fits beyond that is earned back in the usual way.
-          if(adaptive&&!proven&&target>.02){
+          if(adaptive&&!proven&&!ready&&target>.02){
             const fit=Math.max(least,Math.round(scale*Math.sqrt(faster/target)*100)/100)
             if(fit<scale-.015)return fit
           }

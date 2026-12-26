@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {FramePacing} from '../src/render/frame-pacing'
+import {GpuClock} from '../src/render/gpu-clock'
 
 function display(initial=1.48,limit=1.56){
   const pacing=new FramePacing(),resizes:number[]=[]
@@ -83,18 +84,20 @@ test('Auto respects both the device pixel ceiling and the minimum scale',()=>{
 // grows with the number of pixels. A frame that overruns waits for the
 // next refresh, exactly as a compositor would hold it.
 function session(options:{hz:number;gpu:(scale:number)=>number;cpu?:number;timed?:boolean;scale?:number;limit?:number;adaptive?:boolean;
-    reading?:(ms:number)=>number;wobble?:number}){
+    reading?:(ms:number)=>number;wobble?:number;completion?:boolean}){
   const {hz,timed=true,limit=1.56}=options
   const pacing=new FramePacing()
   pacing.adaptive=options.adaptive??true
   const refresh=1000/hz
   let scale=options.scale??1.48,gpu=options.gpu,cpu=options.cpu??2
-  let now=0,last=0,measured:number|undefined,place=''
+  let now=0,last=0,measured:number|undefined,place='',finished=false
   const resizes:number[]=[]
   function run(seconds:number){
     const intervals:number[]=[]
     for(const end=now+seconds*1000;now<end;){
-      if(!pacing.gate(now)){now+=refresh;continue}
+      const draw=pacing.gate(now,finished)
+      finished=false
+      if(!draw){now+=refresh;continue}
       if(last){
         const dt=now-last
         intervals.push(dt)
@@ -109,6 +112,7 @@ function session(options:{hz:number;gpu:(scale:number)=>number;cpu?:number;timed
       measured=options.reading?.(work)??work
       // Small deterministic variation, as a turning camera would produce.
       const cost=Math.max(cpu,work*(1+(options.wobble??.06)*Math.sin(now*.013)))
+      finished=!!options.completion&&pacing.checkCompletion
       now=Math.max(now+refresh,Math.ceil((now+cost)/refresh-1e-6)*refresh)
     }
     const counts=new Map<number,number>()
@@ -474,4 +478,61 @@ test('a machine that needs thirty frames a second is rarely asked for sixty',()=
   }
   assert.ok(trials>=1&&trials<=9,'trials '+trials)
   assert.ok(uneven<=14,'seconds at an uneven rate '+uneven)
+})
+
+test('work finished by the skipped refresh can return a new room to full rate without reducing resolution',()=>{
+  for(const timed of [true,false]){
+    const view=session({hz:60,gpu:()=>27,timed,completion:true,adaptive:false,reading:()=>19})
+    view.set({place:'eva'})
+    view.run(7)
+    assert.equal(view.pacing.cadence,2)
+    assert.ok(view.pacing.checkCompletion)
+    view.set({place:'harmony',gpu:()=>9})
+    view.run(1.45)
+    assert.equal(view.pacing.cadence,1)
+    assert.ok(!view.pacing.checkCompletion)
+    assert.ok(view.run(5).even>.995)
+    assert.deepEqual(view.resizes,[])
+  }
+})
+
+test('a fence signalled by an already late callback cannot prompt a premature return to full rate',()=>{
+  const view=session({hz:60,gpu:()=>23,timed:false,completion:true,adaptive:false})
+  view.run(6)
+  assert.equal(view.pacing.cadence,2)
+  view.set({place:'destiny'})
+  view.run(2.7)
+  assert.equal(view.pacing.cadence,2)
+})
+
+test('completion checks neither wait for the GPU nor keep sync handles across a context loss',()=>{
+  const canvas=new EventTarget()
+  let ready=false,created=0,deleted=0
+  const gl={canvas,getExtension:()=>null,SYNC_GPU_COMMANDS_COMPLETE:1,ALREADY_SIGNALED:2,CONDITION_SATISFIED:3,
+    fenceSync(condition:number,flags:number){assert.equal(condition,1);assert.equal(flags,0);return {id:++created}},
+    clientWaitSync(sync:{id:number},flags:number,timeout:number){
+      assert.equal(sync.id,created)
+      assert.equal(flags,0)
+      assert.equal(timeout,0)
+      return ready?2:0
+    },
+    deleteSync(){deleted++},
+  }
+  const clock=new GpuClock(gl as unknown as WebGL2RenderingContext)
+  assert.ok(!clock.available&&!clock.finished())
+  clock.mark()
+  clock.mark()
+  assert.ok(!clock.finished())
+  assert.equal(created,1)
+  assert.equal(deleted,1)
+  clock.mark()
+  canvas.dispatchEvent(new Event('webglcontextlost'))
+  clock.mark()
+  assert.equal(created,2)
+  assert.ok(!clock.finished())
+  canvas.dispatchEvent(new Event('webglcontextrestored'))
+  ready=true
+  clock.mark()
+  assert.ok(clock.finished()&&!clock.finished())
+  assert.equal(deleted,2)
 })
