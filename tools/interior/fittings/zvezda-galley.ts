@@ -99,8 +99,9 @@ function pump(b:Build,p:XYZ){
   b.at(p,()=>{
     slab(b,[0,0,.017],w,h,.013,.017,sm.blue,'paint',3)
     b.detail(()=>{
-      inscription(b,[-.02,-h*.5+.012,.0174],.26,.0125,['*ПУРВ-К    ПУЛЬТ РЕГЕНЕРАЦИИ ВОДЫ'],sm.blue)
-      inscription(b,[.085,h*.5-.014,.0174],.15,.011,['ОТКАЧКА   КОНДЕНСАТ   ПИТАНИЕ'],sm.blue)
+      inscription(b,[-.138,h*.5-.0135,.0174],.09,.0125,['*ПУРВ-К'],sm.blue)
+      inscription(b,[.006,.1,.0174],.11,.009,['ОТКАЧКА   КОНДЕНСАТА'],sm.blue)
+      inscription(b,[.147,.069,.0174],.06,.009,['ПИТАНИЕ'],sm.blue)
     })
     // Annunciator lamps, then keys and lever switches in the wire cage.
     for(let j=0;j<6;j++)for(let i=0;i<4;i++){
@@ -266,12 +267,13 @@ export function galley(b:Build,w:number,h:number){
     // Upper control panel
     cover(b,[0,.765,face],w-.03,.69,.056,sm.enamel,'paint',.016)
     pump(b,[-.265,.855,face])
+    caption(b,[-.265,.703,face],.27,.018,'ПУЛЬТ  РЕГЕНЕРАЦИИ  ВОДЫ','light')
     timerBoard(b,[.052,.862,face])
     port(b,[.182,.92,face],.0155,'signal')
     patch(b,[.182,.838,face],[.182,.5,face],[[.19,.8,.19],[.225,.7,.205],[.215,.58,.2]],.0078,{jacket:'braid',color:0xddd8c8,tags:[[.5,'serial']],index:5})
     cover(b,[-.355,.6,face+.003],.2,.085,.003,sm.olive,'paint',.004)
     b.detail(()=>{for(const s of sides)for(const t of sides)screw(b,-.355+s*.09,.6+t*.033,face+.003,.0036)})
-    squeezeTube(b,[-.355,.607,face+.021],[.05,.12,Math.PI/2-.08],'ХРЕН',0xb8bbb8,.12,.0155)
+    squeezeTube(b,[-.355,.607,face+.021],[.05,-.12,-Math.PI/2-.08],'ХРЕН',0xb8bbb8,.12,.0155)
     b.box([-.36,.605,face+.006],[.03,.028,.008],m.tape,'soft')
     plate(b,.05,.66,face,432)
     plate(b,.41,1.02,face,431)

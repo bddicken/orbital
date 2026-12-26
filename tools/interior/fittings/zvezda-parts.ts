@@ -112,11 +112,12 @@ export function bezel(b:Build,p:XYZ,w:number,h:number,r:number,lip:number,depth:
 }
 
 // Dust screen. The pleated paper sits proud of a quilted cloth surround
-// that is pressed on all round with hook tape.
+// that is pressed on all round with hook tape. The pleats stop at the
+// hem: light is stored per vertex, and ends tucked under it went black.
 export function screen(b:Build,p:XYZ,w:number,h:number,seed=1,pleat:Paint=sm.pleat){
   b.at(p,()=>{
     const lip=.034,n=Math.max(8,Math.round((w-2*lip)/.0145))
-    const x0=-w/2+lip*.7,pitch=(w-1.4*lip)/n,H=h/2-lip*.7
+    const x0=-w/2+lip*.7,pitch=(w-1.4*lip)/n,H=h/2-lip-.0005
     b.box([0,0,.003],[w-.02,h-.02,.006],0x9c6a62,'soft')
     for(let i=0;i<n;i++){
       const a=x0+i*pitch,c=a+pitch,mid=a+pitch*(.5+.07*Math.sin(i*2.3+seed))
@@ -162,7 +163,8 @@ export function switchboard(b:Build,p:XYZ,w:number,h:number,name:string,columns:
   b.at(p,()=>{
     slab(b,[0,0,.011],w,h,.014,.011,sm.blue,'paint',3)
     const top=h*.5-.024,dx=(w-.034)/columns,dy=(h-.052)/rows
-    b.detail(()=>inscription(b,[0,h*.5-.015,.0114],Math.min(.12,w*.7),.012,[name],sm.blue))
+    // The name hangs on the guard, where its top wire cannot hide it.
+    b.detail(()=>caption(b,[0,top-.004,.0364],Math.min(w-.05,name.length*.0088+.012),.0125,name,'light'))
     for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
       const x=(i-(columns-1)/2)*dx,y=top-(j+.62)*dy
       toggle(b,[x,y,.011],.0044,(i*5+j*3+first)%6!==0,false)

@@ -43,14 +43,14 @@ export function telephoto(b:Build,at:XYZ,rot:XYZ,length=.302){
   },rot)
 }
 
-export function viewingPort(b:Build,room:Room,w:number,h:number){
+export function viewingPort(b:Build,room:Room,w:number,h:number,tint=0x8d9272){
   const us=room.id==='destiny'
   const {radius,depth}=deckWindows[room.id]!
   const ring=(r:number,z:number)=>outline(r,r,z,1,64)
   const mouth=us?.423:.317
   const box=(size:number,z:number)=>outline(size,size,z,us?.36:1,64)
   const q=us?.154:.081
-  b.strip(outline(w*.5,h*.5,0,0,64),box(mouth+.05,0),us?0xd1d3ce:0x8d9272)
+  b.strip(outline(w*.5,h*.5,0,0,64),box(mouth+.05,0),us?0xd1d3ce:tint)
   b.strip(box(mouth+.05,0),box(mouth+.049,q-.021),p.bolt,'metal')
   b.strip(box(mouth+.049,q-.021),box(mouth+.036,q),p.white)
   b.strip(box(mouth+.036,q),box(mouth+.012,q),p.gray,'metal')

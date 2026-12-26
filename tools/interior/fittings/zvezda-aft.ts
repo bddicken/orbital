@@ -7,7 +7,6 @@ import {inscription,stock} from './markings'
 import {sheet} from './flexible'
 import {gauge} from './mechanical'
 import {line} from './lines'
-import {knurl} from './telephoto'
 import {port} from './ports'
 import {backing,bucket,fan,upright} from './zvezda-systems'
 import {leaf,picture} from './zvezda-cabin'
@@ -104,7 +103,6 @@ function toiletDoor(b:Build,x:number){
     }),.024,2)
     clip(b,[-.01,.385,z],.09,0x242628,0x4b93b5)
     tapes(b,z,[[-.12,-.35,.045,.03],[.1,-.42,.05,.022],[-.13,.42,.022,.05]])
-    b.detail(()=>{b.at([-.115,-.55,z+.003],()=>{b.box([0,0,0],[.09,.0105,.0028],0x1c1d1e,'soft');b.box([.046,0,.001],[.021,.021,.0032],0x232425,'soft')},[0,0,1.1])})
   })
 }
 
@@ -168,9 +166,8 @@ export function aftWall(b:Build){
     frame(b,.33,.935,z,.155,.115,0x3a3a38,0)
     gilt(b,-.165,.915,z)
     frame(b,.165,.92,z,.115,.09,0x5a3a1e,1)
-    flag(b,0,.845,z+.003,'RU',.13)
+    flag(b,0,.785,z+.003,'RU',.125)
     rocket(b,[0,.955,z+.045])
-    page(b,[.168,.8,z+.001],.11,.075,-.03,picture(3),.004,3)
     plate(b,-.3,.815,z,338);plate(b,.33,.822,z,339,false)
     for(const s of sides)for(const y of [.785,1.03])pull(b,s*.655,y,z,0,.85)
     for(const s of sides)pull(b,s*.075,1.035,z,Math.PI/2,.8)
@@ -212,22 +209,34 @@ export function tunnelFrame(b:Build){
   })
 }
 
-// Knotted sack of returned packaging. Every one has a felt-pen number.
+// Knotted sack of returned packaging. Every one has a felt-pen number,
+// written on tape that follows the cloth.
 function sack(b:Build,p:XYZ,w:number,h:number,d:number,seed:number,note:string){
+  const full=(t:number)=>Math.sin(Math.PI*Math.min(1,Math.max(0,.03+.94*t)))**.42
   b.at(p,()=>{
-    const rows=Array.from({length:12},(_,j)=>{
-      const t=j/11,q=Math.sin(Math.PI*Math.min(1,Math.max(0,.03+.94*t)))**.42
-      return Array.from({length:24},(_,i):XYZ=>{
-        const a=TAU*i/24,c=Math.cos(a),s=Math.sin(a)
-        const sq=1/Math.pow(Math.abs(c)**3.2+Math.abs(s)**3.2,1/3.2)
-        const f=1+.035*Math.sin(a*5+j*1.7+seed)+.03*Math.sin(a*9-j*2.3+seed*2)
-        return [w/2*c*sq*q*f,(t-.5)*h+.012*Math.sin(a*2+seed)*q,-d/2*s*sq*q*f]
+    const n=44,rows=Array.from({length:18},(_,j)=>{
+      const t=j/17,q=full(t)
+      return Array.from({length:n},(_,i):XYZ=>{
+        const a=TAU*i/n,c=Math.cos(a),s=Math.sin(a)
+        const sq=1/Math.pow(Math.abs(c)**2.7+Math.abs(s)**2.7,1/2.7)
+        // Creases gather towards both ends and die out over the belly.
+        const pinch=Math.abs(2*t-1)**3
+        const f=1+.03*Math.sin(a*3+t*5+seed)+(.012+.07*pinch)*Math.sin(a*11+seed*2+3*Math.sin(t*4))+.012*Math.sin(a*6-t*17+seed)
+        return [w/2*c*sq*q*f,(t-.5)*h+.01*Math.sin(a*2+seed)*q,-d/2*s*sq*q*f]
       })
     })
-    b.loft([rows[0].map(():XYZ=>[0,-h/2,0]),...rows,rows[0].map(():XYZ=>[0,h/2,0])],0xd9d7cc,'soft')
-    b.at([.0,.01,d/2+.004],()=>{b.box([0,0,0],[w*.5,h*.3,.0016],0xe7e5da,'soft');b.detail(()=>b.decal([0,0,.0011],w*.48,h*.28,paper('Sack '+note,220,96,g=>{
+    const neck=[[.004,.011],[.012,.01],[.026,.022],[.034,.03]].map(([y,r],j)=>Array.from({length:n},(_,i):XYZ=>{
+      const a=TAU*i/n,k=r*(1+(j>1?.22:.05)*Math.sin(a*7+seed));return [k*Math.cos(a),h/2+y,-k*.8*Math.sin(a)]
+    }))
+    b.loft([rows[0].map(():XYZ=>[0,-h/2,0]),...rows,...neck,rows[0].map(():XYZ=>[0,h/2+.024,0])],0xd9d7cc,'soft')
+    b.at([0,h/2+.008,0],()=>b.hoop([0,0,0],.0112,.0032,0x7b6a4a,'soft',16),[Math.PI/2,0,0])
+    const lw=w*.42,lh=Math.min(.092,h*.3)
+    sheet(b,10,4,(u,v)=>{
+      const x=(u-.5)*lw,y=.01+(v-.5)*lh,q=full(y/h+.5)
+      return [x,y,d/2*q*(1-Math.min(1,Math.abs(2*x/(w*q)))**2.7)**(1/2.7)*1.045+.0025]
+    },0xffffff,'print',paper('Sack '+note,220,96,g=>{
       g.fillStyle='#e8e6db';g.fillRect(0,0,220,96);g.fillStyle='#27324e';g.font='italic 31px Georgia';g.textAlign='center';g.save();g.rotate(-.03);const [a,c]=note.split('|');g.fillText(a,108,42,206);g.fillText(c,110,80,206);g.restore()
-    })))})
+    }))
   },[0,0,.05*Math.sin(seed*3)])
 }
 
@@ -293,7 +302,7 @@ export function shaftBay(b:Build,w:number,h:number,side:number,i:number){
     // Carbon dioxide and foam extinguisher in its quick-release cradle.
     b.box([.36,.0,z+.012],[.17,.62,.024],0x3b3f41,'metal',.006)
     b.at([.36,-.04,.165],()=>{
-      b.at([0,0,0],()=>turned(b,[0,0,0],[[.03,-.215],[.05,-.21],[.0575,-.195],[.0575,.13],[.05,.165],[.026,.185],[.024,.2],[0,.2],[0,-.215]],0xb02c1e,'paint',32),[-Math.PI/2,0,0])
+      b.at([0,0,0],()=>turned(b,[0,0,0],[[.03,-.215],[.05,-.21],[.0575,-.195],[.0575,.128],[.0562,.142],[.0525,.156],[.0462,.169],[.0375,.179],[.028,.185],[.025,.189],[.024,.2],[0,.2],[0,-.215]],0xb02c1e,'paint',32),[-Math.PI/2,0,0])
       b.at([0,0,0],()=>turned(b,[0,0,0],[[.0578,-.02],[.0583,-.018],[.0583,.072],[.0578,.074]],0xe9e6da,'polymer',32),[-Math.PI/2,0,0])
       upright(b,[0,0,0],()=>wrapLabel(b,[0,0,.026],.0587,.08,-2.25,-.89,stencil(['*ОКР-1','ОГНЕТУШИТЕЛЬ','пена, до 30 с'],.08,.08),8))
       b.box([0,.225,.0],[.042,.05,.05],0x23262a,'metal',.006)
@@ -334,7 +343,6 @@ export function shaftBay(b:Build,w:number,h:number,side:number,i:number){
       b.detail(()=>{inscription(b,[0,-.083,.0124],.15,.016,['*МАНОМЕТР  МВ-1'],0x9ea6a5);for(const s of sides)for(const t of sides)screw(b,s*.086,t*.095,.012,.0044)})
     })
     b.at([.36,.5,z],()=>{fan(b,[0,0,0],.08)})
-    knurl(b,[.19,.27,z+.012],.022,.024,18,0x9a3326)
     for(const s of sides)for(const y of [-.66,.13,.27,.66])pull(b,s*(w/2-.03),y,z,0,.8)
     plate(b,.17,.64,z,138,false);plate(b,.22,-.62,z,139,false)
     extrusion(b,[.215,-.2,.13],.6,true,.04)

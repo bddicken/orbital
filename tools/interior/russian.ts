@@ -257,7 +257,7 @@ function section(b:Build,r:Random,part:Segment){
     for(let i=0;i<count;i++){
       const z=a+step*(i+.5)
       b.face([0,side*y,z],Y.clone().multiplyScalar(-side),Z,()=>{
-        if(side<0&&deck&&Math.abs(deck.offset-z)<.004)viewingPort(b,room,flatX,step)
+        if(side<0&&deck&&Math.abs(deck.offset-z)<.004)viewingPort(b,room,flatX,step,design==='hab'?0x9a8884:undefined)
         else if(design==='lab'&&side<0)labDeck(b,flatX,step,i)
         else if((design==='hab'||design==='shaft')&&side<0)livingDeck(b,flatX,step,i,design==='shaft')
         else{

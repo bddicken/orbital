@@ -7,8 +7,7 @@ import {turned} from './rings'
 import {line} from './lines'
 import {indicator} from '../indicators'
 import {cameraStore,elektron,medical,regeneration,vozdukh} from './zvezda-systems'
-import {caption,extrusion,footbar,page,plate,pull,screw,sm,strap} from './zvezda-parts'
-import {picture} from './zvezda-cabin'
+import {caption,extrusion,footbar,page,paper,plate,pull,screw,sm,strap} from './zvezda-parts'
 
 const sides=[-1,1]
 
@@ -45,14 +44,14 @@ function treadmill(b:Build,x:number,y:number,w:number,L:number){
   b.at([x,y,0],()=>{
     const ring=(k:number,z:number,wave=0)=>{
       const p:XYZ[]=[],n=9,nl=26,W=w/2-k,H=L/2-k
-      const f=(i:number)=>wave*(Math.sin(i*1.9)+.6*Math.sin(i*3.7+k*40))
+      const f=(i:number)=>wave*(Math.sin(i*1.9)+.8*Math.sin(i*3.7+k*40))
       for(let i=0;i<n;i++)p.push([-W+2*W*i/n,-H,z+f(i)])
       for(let i=0;i<nl;i++)p.push([W,-H+2*H*i/nl,z+f(i+n)])
       for(let i=0;i<n;i++)p.push([W-2*W*i/n,H,z+f(i+n+nl)])
       for(let i=0;i<nl;i++)p.push([-W,H-2*H*i/nl,z+f(i+2*n+nl)])
       return p
     }
-    b.loft([ring(0,top+.004),ring(.012,top+.009,.0015),ring(.03,top-.006,.003),ring(.046,.012,.005),ring(.06,-.012,.003)],0x24272b,'soft')
+    b.loft([ring(0,top+.004),ring(.012,top+.01,.0028),ring(.024,top+.001,.004),ring(.036,top-.018,.006),ring(.048,.012,.007),ring(.06,-.012,.003)],0x41464d,'soft')
     b.box([0,0,-.045],[w-.02,L-.02,.05],0x16181a,'metal')
     const W=w-.125,H=L-.125
     b.box([0,0,-.004],[W,H,.04],0x1d1f22,'anodized',.004)
@@ -134,7 +133,6 @@ export function livingDeck(b:Build,w:number,h:number,i:number,shaft=false){
     }else{
       footbar(b,[left+.3,-.12,top+.055],.42,0,9)
       for(const s of sides)strap(b,[left+.3+s*.17,.02,top],[left+.3+s*.17,.44,top],.026,0xb69f82,.006,.6)
-      page(b,[left+.42,.33,top+.001],.115,.08,.4,picture(2),.004,1)
     }
   })
 }
@@ -146,30 +144,40 @@ function turnedCap(b:Build,x:number,y:number){
   })
 }
 
+function exercise(){
+  return paper('Zvezda exercise card',300,392,g=>{
+    g.fillStyle='#f6f4ec';g.fillRect(0,0,300,392);g.fillStyle='#1e4f86';g.fillRect(0,0,300,40)
+    g.fillStyle='#f6f4ec';g.font='bold 20px Helvetica';g.fillText('ФИЗО   БД-2   ДЕНЬ 2',14,28,272)
+    g.fillStyle='#22282d';g.font='bold 15px Helvetica'
+    for(const [x,t] of [[14,'мин'],[70,'режим'],[196,'км/ч'],[250,'нагр.']] as const)g.fillText(t,x,62)
+    const rows=[['0–3','ходьба','5','40 кг'],['3–5','бег, разминка','7','45 кг'],['5–7','бег','11','50 кг'],['7–8','ходьба','5','50 кг'],['8–10','бег','13','50 кг'],['10–11','ходьба','5','50 кг'],['11–13','бег','14','55 кг'],['13–17','пассивный ход','6','55 кг'],['17–20','бег','10','50 кг'],['20–24','ходьба','4','40 кг']]
+    for(const [i,row] of rows.entries()){
+      if(row[1]==='бег'){g.fillStyle='#e9dfa6';g.fillRect(10,69+i*25,280,24)}
+      g.fillStyle='#22282d';g.font='16px Helvetica'
+      for(const [j,t] of row.entries())g.fillText(t,[14,70,200,250][j],87+i*25,[52,122,46,44][j])
+      g.fillStyle='#b9bcb6';g.fillRect(10,93+i*25,280,1)
+    }
+    g.fillStyle='#9a2b20';g.font='bold 15px Helvetica';g.fillText('Пульс выше 170 — остановить',14,346,272)
+    g.fillStyle='#22282d';g.font='15px Helvetica';g.fillText('Записать дистанцию в журнал',14,370,272)
+  })
+}
+
 // Rails run fore and aft under the ceiling with whatever has been
-// parked behind them. The lamps stay clear.
+// parked behind them. The panels, their latches and the lamps belong to
+// the ceiling itself (lining in russian.ts) and stay clear.
 export function livingCeiling(b:Build,w:number,h:number,i:number,shaft=false){
   b.fitting('Ceiling rails',[0,0,0],w,h,()=>{
     if(shaft){
       for(const s of sides){
-        // Close the gaps fore and aft of the lamp and dress the covers.
-        b.box([0,s*h*.36,.034],[w*.35,h*.265,.03],0xb9b49c,'paint',.006)
-        for(const t of sides)pull(b,t*w*.145,s*h*.36,.05,0,.9)
-        for(const t of sides)for(const q of sides)pull(b,s*(w*.345+q*.13),t*h*.42,.053,0,.85)
         extrusion(b,[s*w*.2,0,.098],h-.12,true,.045)
         caption(b,[s*w*.345,h*.2,.053],.1,.022,s>0?'ВОДА':'КАБЕЛИ','light')
       }
-      plate(b,-w*.345,-h*.24,.053,150+i)
       strap(b,[-w*.14,-h*.36+(i?0:h*.72),.05],[w*.14,-h*.36+(i?0:h*.72),.05],.026,0xb69f82,.006,.6)
       footbar(b,[0,h*(i?.36:-.36),.105],.3,0,8+i)
       line(b,[[w*.27,-h/2+.03,.066],[w*.262,-.2,.07],[w*.275,.15,.068],[w*.27,h/2-.03,.066]],.0095,{jacket:'braid',color:0xb9b4a4,ties:[.3,.7]})
       return
     }
-    for(const s of sides){
-      extrusion(b,[s*.47,0,.098],h-.09,true,.045)
-      for(const t of sides)pull(b,s*(w/2-.07),t*(h/2-.09),.053,0,.95)
-    }
-    plate(b,.7,.4,.053,310+i,true)
+    for(const s of sides)extrusion(b,[s*.47,0,.098],h-.09,true,.045)
     if(i===1){
       // Rolled mat in its cover, pushed between the rails.
       b.at([-.76,.0,.12],()=>{
@@ -183,8 +191,9 @@ export function livingCeiling(b:Build,w:number,h:number,i:number,shaft=false){
       })
       for(const y of [-.18,.18])b.cable([[-.86,y,.05],[-.835,y,.13],[-.76,y,.192],[-.685,y,.13],[-.66,y,.05]],.009,0x20242a,'soft',16,6)
     }else if(i===3){
-      for(let k=0;k<3;k++)page(b,[.2+k*.012,-.22-k*.02,.088+k*.004],.17,.22,.12-k*.09,picture(k),.045,k)
-      strap(b,[.09,-.13,.093],[.33,-.13,.093],.016,0x24272a,.012,0)
+      // Exercise protocol, where whoever is on the treadmill can read it.
+      page(b,[.355,.16,.062],.17,.222,.03,exercise(),.03,2)
+      strap(b,[.262,.243,.056],[.45,.243,.056],.016,0x24272a,.012,0)
     }else{
       line(b,[[-.47,-h/2+.05,.125],[-.45,-.2,.13],[-.49,.12,.128],[-.47,h/2-.05,.125]],.0085,{jacket:'braid',color:0xd9d5c6,ties:[.2,.5,.8]})
       line(b,[[-.49,-h/2+.05,.122],[-.5,-.1,.126],[-.46,.2,.124],[-.49,h/2-.05,.122]],.0065,{jacket:'insulation',color:0x33373a})

@@ -1,4 +1,4 @@
-import {Shape,Vector2,Vector3} from 'three'
+import {Vector3} from 'three'
 import {Build,TAU,X,Y,Z,type XYZ} from '../mesh'
 import {tile} from '../atlas'
 import {cover,metal as m} from './mechanical'
@@ -9,7 +9,8 @@ import {pouch,labelPatch} from './food-wrap'
 import {sheet} from './flexible'
 import {roundRect} from './shell'
 import {scissors} from './tool-board'
-import {bead,bezel,can,caption,clip,dropper,footbar,pull,screw,slab,sm,spoon,squeezeTube,strap,tapes} from './zvezda-parts'
+import {port as connector} from './ports'
+import {bead,belt,bezel,can,caption,clip,dropper,footbar,over,pull,screw,slab,sm,spoon,squeezeTube,tapes} from './zvezda-parts'
 import {drink} from './zvezda-galley'
 
 const sides=[-1,1]
@@ -47,14 +48,33 @@ function warmer(b:Build,y:number,open:boolean){
   const w=.68,h=.2,x=.02
   b.at([x,y,0],()=>{
     if(open){
-      const top=new Shape([[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([x,y])=>new Vector2(x,y)))
+      // One tile of plate per well. Cut from a single sheet, the long
+      // slivers between the holes caught the light as cracks.
+      const tint=0xa3a7a7,cell=(x0:number,x1:number,y0:number,y1:number,u:number,v:number,r:number)=>{
+        const n=32,hole:XYZ[]=[],rim:XYZ[]=[]
+        for(let i=0;i<n;i++){
+          const a=TAU*(i+.5)/n,c=Math.cos(a),s=Math.sin(a)
+          const k=Math.min((c>0?x1-u:u-x0)/Math.abs(c),(s>0?y1-v:v-y0)/Math.abs(s))
+          hole.push([u+r*c,v+r*s,.012]);rim.push([u+k*c,v+k*s,.012])
+        }
+        b.strip(rim,hole,tint,'anodized')
+        // Rays miss the corners of the tile.
+        for(let i=0;i<n;i++){
+          const p=rim[i],q=rim[(i+1)%n]
+          if(Math.abs(p[0]-q[0])<1e-6||Math.abs(p[1]-q[1])<1e-6)continue
+          const x=p[0]+q[0]>2*u?x1:x0,y=p[1]+q[1]>2*v?y1:y0
+          b.quad(p,[x,y,.012],[x,y,.012],q,tint,'anodized')
+        }
+      }
       const wells:[number,number,number][]=[[-.25,.0,.056],[-.115,.0,.056],[.02,.0,.056],[.155,.0,.056],[.27,.043,.035],[.27,-.043,.035]]
       for(const [u,v,r] of wells){
-        const q=new Shape();q.absarc(u,v,r,0,TAU,true);top.holes.push(q)
+        if(r>.05)cell(u-(u<-.2?w/2+u:.0675),u+.0675,-h/2,h/2,u,v,r)
+        else cell(.2225,w/2,v>0?0:-h/2,v>0?h/2:0,u,v,r)
         turned(b,[u,v,0],[[r+.006,.012],[r+.004,.0155],[r,.0155],[r-.002,.012],[r-.002,-.06],[r+.006,-.06]],0x9da09d,'metal',26)
         b.disc([u,v,-.058],r,.004,0x77796f,'metal',26)
       }
-      stamp(b,top,.012,.008,0xa3a7a7,'anodized',14)
+      const edge=(z:number):XYZ[]=>[[-w/2,-h/2,z],[w/2,-h/2,z],[w/2,h/2,z],[-w/2,h/2,z]]
+      b.strip(edge(.004),edge(.012),tint,'anodized')
       b.detail(()=>{for(const u of [-.183,-.048,.088,.213])for(const s of sides)screw(b,u,s*.082,.012,.0036)
         for(const [i,[u]] of wells.slice(0,4).entries())inscription(b,[u+.05,.078,.0125],.02,.013,[String(i+1)],0xa3a7a7)})
       can(b,[-.25,0,-.05],.049,.064,0,0x8a5a37)
@@ -104,7 +124,7 @@ function intake(b:Build,x:number,y:number,w:number,h:number){
 function loaf(b:Build,p:XYZ,angle:number,dark:boolean){
   // Bite-sized loaves, vacuum packed so that nothing crumbles.
   b.at(p,()=>{
-    for(let i=0;i<4;i++)b.box([(i-1.5)*.0265,0,.0135],[.0245,.042,.023],dark?0x552a0d:0x9c5f17,'polymer',.0075)
+    for(let i=0;i<4;i++)b.box([(i-1.5)*.0265,0,.0135],[.0245,.042,.023],dark?0x4c2f1b:0xa07a48,'soft',.0085)
     const f=(u:number,v:number):XYZ=>{
       const x=u*2-1,y=v*2-1,e=Math.max(0,(1-x**8)*(1-y**6))
       return [x*.071,y*.036,.002+.0255*e**.45+.0012*Math.sin(x*21+y*9)*e]
@@ -208,7 +228,7 @@ export function serviceTable(b:Build){
     for(const s of sides)b.face([cx,s*L,-.095],new Vector3(0,s,0),Z,()=>{
       cover(b,[0,0,.005],W-.06,.112,.006,0x4c1f26,'paint',.006)
       b.detail(()=>{for(const t of sides)for(const q of sides)screw(b,t*(W/2-.045),q*.043,.005,.0042)
-        b.box([-.1*s,.008,.0062],[.07,.04,.0022],0xc9c5b8,'soft');b.box([.13,-.02,.0062],[.045,.03,.0022],0xc9c5b8,'soft')})
+        b.box([-.1*s,.008,.0062],[.07,.04,.0022],0xc9c5b8,'soft');b.box([.13*s,-.02,.0062],[.045,.03,.0022],0xc9c5b8,'soft')})
     })
     // Continuous rail along the aisle for hands, hips and bag strings.
     const rail=.446
@@ -218,6 +238,25 @@ export function serviceTable(b:Build){
       b.box([rail,v,-.02],[.03,.05,.037],sm.brown,'anodized',.004)
       b.disc([rail,v,-.0005],.0085,.003,m.silver,'metal',14)
       b.box([rail,v,.0011],[.013,.002,.0008],m.black,'rubber')
+    }
+    // Underside: a pan carrying the warmers' wiring, stiffened across,
+    // and the supply cable down to the wall.
+    b.face([cx,0,-.165],new Vector3(0,0,-1),Y,()=>{
+      b.box([0,0,.0095],[W-.024,2*L-.03,.021],0x6c7064,'anodized',.004)
+      for(const v of [-.62,-.27,.0,.27,.62])b.box([0,v,.0235],[W-.06,.03,.009],0x7d8173,'anodized',.003)
+      for(const s of sides){
+        cover(b,[s*.17,s*.135,.026],.24,.18,.007,0x767a6d,'anodized',.006)
+        b.detail(()=>{for(const u of sides)for(const v of sides)screw(b,s*.17+u*.108,s*.135+v*.078,.026,.0042)})
+      }
+      b.detail(()=>{
+        for(const s of sides)for(let i=0;i<9;i++)screw(b,s*(W/2-.026),(i-4)*.155,.02,.0042)
+        for(const s of sides)caption(b,[s*.17,s*.135,.026],.12,.016,s<0?'ПОДОГРЕВАТЕЛЬ 1':'ПОДОГРЕВАТЕЛЬ 2','foil')
+      })
+    })
+    for(const v of [-.18,.18]){
+      b.face([-.31,v,-.185],new Vector3(0,0,-1),Y,()=>connector(b,[0,0,0],.0155,'power'))
+      b.cable([[-.31,v,-.222],[-.312,v,-.27],[-.345,v*.9,-.325],[-.4,v*.75,-.35],[-.45,v*.7,-.352]],.0075,0x2c2f31,'rubber',20,8)
+      b.rod([-.417,v*.72,-.352],[-.43,v*.72,-.352],.0135,m.nickel,'metal',14)
     }
     // Column, braces and floor plates.
     for(const s of sides){
@@ -233,7 +272,7 @@ export function serviceTable(b:Build){
     footbar(b,[.29,0,-.722],1.06,Math.PI/2,4)
     supper(b)
     // Packed under the table: a ration box and the wet waste sack.
-    b.at([-.02,.02,-.6],()=>rationBox(b))
+    b.at([-.02,.02,-.687],()=>rationBox(b))
     b.cable([[rail,-.37,.0],[rail+.014,-.37,-.012],[rail+.013,-.37,-.05],[rail-.03,-.372,-.13],[.36,-.375,-.205]],.0022,0xe5e1d2,'soft',14,6)
     b.face([.335,-.38,-.195],X,Z,()=>wasteBag(b,[0,0,0]))
   }))
@@ -258,8 +297,8 @@ function supper(b:Build){
   }
   loaf(b,[.155,-.075,.012],.22,true)
   loaf(b,[.262,.075,.012],-1.35,false)
-  b.cable([[.057,-.095,.021],[.1,-.09,.031],[.155,-.08,.0425],[.21,-.066,.032],[.29,-.062,.024],[.373,-.055,.021]],.0019,0xb9955a,'rubber',22,6)
-  b.cable([[.057,.05,.021],[.13,.056,.022],[.235,.07,.041],[.285,.082,.042],[.33,.086,.025],[.373,.09,.021]],.0019,0xb9955a,'rubber',22,6)
+  b.cable([[.057,-.095,.021],[.08,-.093,.034],[.1,-.09,.0435],[.155,-.08,.0445],[.21,-.069,.0435],[.232,-.066,.034],[.29,-.061,.024],[.373,-.055,.021]],.0019,0xb9955a,'rubber',22,6)
+  b.cable([[.057,.05,.021],[.085,.052,.035],[.12,.055,.043],[.18,.062,.0455],[.225,.068,.0455],[.262,.075,.0455],[.3,.081,.0435],[.325,.084,.032],[.373,.09,.021]],.0019,0xb9955a,'rubber',22,6)
   retort(b,[.165,.045,.015],[.02,0,.5],'ГОВЯДИНА',1.2)
   squeezeTube(b,[.31,-.03,.03],[0,0,-.35],'СЫР',0xb9bcba,.115,.0155)
   dropper(b,[-.09,-.1,.014],[0,0,1.2],0x5f5a2d,'ЧЕСНОК',1.05)
@@ -277,7 +316,7 @@ function supper(b:Build){
   drink(b,[.045,.555,.012],[0,0,.2],'ЧАЙ ЧЁРНЫЙ',4.4)
   loaf(b,[.19,.585,.006],.06,true)
   squeezeTube(b,[.32,.56,.02],[0,0,.25],'МЁД',0xb3873e,.12,.0155)
-  for(const v of [.525,.6])strap(b,[-.375,v,.008],[.38,v,.008],.014,0xe4e0d2,.031,0)
+  for(const v of [.525,.6])belt(b,v,over(-.375,.38,.008,.043,.05),.014,0xe4e0d2)
   spoon(b,[.21,.5,.0065],[0,0,1.52])
   spoon(b,[.21,.483,.0065],[0,0,1.6])
   // Wipes strapped to the end of the rail, clips parked on it.

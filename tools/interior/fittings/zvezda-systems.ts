@@ -105,7 +105,7 @@ function charger(b:Build,p:XYZ){
       else b.detail(()=>{for(const x of [-.012,0,.012])b.box([.045+x,-.02,.042],[.005,.012,.003],0xc7a45a,'metal')})
       indicator(b,[s*.045-.012,-.047,.0362],.0032,s<0?0xe08a28:0x5db35e,s<0)
     }
-    b.detail(()=>{inscription(b,[.02,-.048,.0363],.055,.01,['ЗАРЯД'],0x7c8286);for(const s of sides)for(const t of sides)screw(b,s*.087,t*.055,.036,.0032)})
+    b.detail(()=>{caption(b,[0,-.047,.036],.044,.012,'ЗАРЯД','dark');for(const s of sides)for(const t of sides)screw(b,s*.087,t*.055,.036,.0032)})
   })
 }
 
@@ -201,8 +201,8 @@ export function cameraStore(b:Build,w:number,h:number){
       b.detail(()=>{caption(b,[0,-.048,.0425],.11,.022,'ОБЪЕКТИВ 800','light');b.cable([[-.14,-.015,.05],[-.05,-.018,.0515],[.05,-.018,.0515],[.14,-.015,.05]],.0018,m.nickel,'metal',10,5)})
     })
     tapes(b,z,[[-.13,.75,.05,.05],[-.05,.9,.03,.05],[.12,-.5,.05,.03],[-.5,.1,.026,.05]])
-    b.at([-.09,.83,z],()=>page(b,[0,0,.001],.13,.09,.06,picture(3),.008,4))
-    b.at([-.27,.8,z],()=>page(b,[0,0,.001],.13,.09,-.05,picture(1),.006,5))
+    b.at([-.09,.83,z],()=>page(b,[0,0,.001],.13,.09,.06,picture(5),.008,4))
+    b.at([-.27,.8,z],()=>page(b,[0,0,.001],.13,.09,-.05,picture(6),.006,5))
   })
 }
 
@@ -469,8 +469,6 @@ export function regeneration(b:Build,w:number,h:number){
     fan(b,[-.08,.83,z])
     page(b,[.14,.83,z+.001],.17,.22,.03,watch(),.022,1)
     clip(b,[.1,.948,z],.1);clip(b,[.18,.95,z],-.05,0x242628,0x4b93b5)
-    page(b,[.36,.92,z+.001],.13,.09,-.07,picture(0),.006,2)
-    b.box([.36,.972,z+.004],[.04,.018,.001],0xd8d2ba,'soft')
     b.at([.4,.71,z],()=>{slab(b,[0,0,.016],.15,.1,.012,.016,0x2a2d30,'polymer',4);b.box([0,.012,.0168],[.12,.05,.0014],0x6f7f5c,'polymer');b.detail(()=>{inscription(b,[-.0,.012,.0178],.1,.026,['21.8°   46 %'],0x9aab7f);inscription(b,[0,-.033,.0164],.09,.01,['ТЕРМОМЕТР'],0x8b9196)})})
     plate(b,-.35,1.04,z,430);plate(b,.45,.555,z,433)
     for(const s of sides)for(const y of [.55,1.06,-.42,-1.06])pull(b,s*(w*.5-.036),y,z,0,.95)
@@ -523,7 +521,7 @@ export function bucket(b:Build,p:XYZ,n:number,body:Paint=0xb9bdb8){
     b.cable([[-r*.7,0,L/2+.004],[-r*.68,0,L/2+.034],[-r*.4,0,L/2+.05],[r*.4,0,L/2+.05],[r*.68,0,L/2+.034],[r*.7,0,L/2+.004]],.0065,m.nickel,'metal',20,9)
     b.at([.03,-.055,L/2],()=>port(b,[0,0,.004],.014,'supply'))
   })
-  upright(b,p,()=>wrapLabel(b,[0,0,-.058],.1415,.075,-Math.PI/2-.52,-Math.PI/2+.52,paper('Zvezda bucket '+n,280,150,g=>{
+  upright(b,p,()=>wrapLabel(b,[0,0,-.011],.1428,.075,-Math.PI/2-.52,-Math.PI/2+.52,paper('Zvezda bucket '+n,280,150,g=>{
     g.fillStyle='#eceae0';g.fillRect(0,0,280,150);g.fillStyle='#1f5f9b';g.fillRect(0,0,280,34)
     g.fillStyle='#f3f1e8';g.font='bold 24px Helvetica';g.textAlign='center';g.fillText('ЕДВ   №  '+(1180+n*4),140,26)
     g.fillStyle='#22282c';g.font='bold 29px Helvetica';g.fillText(['ПИТЬЕВАЯ ВОДА','ТЕХНИЧЕСКАЯ'][n%2],140,72,262)
@@ -597,8 +595,7 @@ export function medical(b:Build,w:number,h:number,side:number){
       mirror(b,[-.09,-.17,0],.21,.28)
       page(b,[.145,-.13,.001],.105,.14,.05,safety(),.012,4)
       clip(b,[.145,-.05,0],0)
-      b.box([.12,-.31,.004],[.14,.05,.004],0x23272c,'soft')
-      b.detail(()=>caption(b,[.12,-.31,.0062],.11,.022,'МЕДИЦИНА','dark'))
+      b.detail(()=>caption(b,[0,.518,.017],.13,.022,'МЕДИЦИНА','light'))
       for(const x of [-.13,-.01])belt(b,x,[[-.492,.003],[-.482,.03],[-.468,.051],[-.45,.0605],[-.432,.051],[-.418,.03],[-.408,.003]],.02,0xb69f82,true)
       towelRoll(b,[-.07,-.45,.03])
       caption(b,[-.03,.655,0],.17,.042,'КАЮТА  2','dark')
@@ -617,7 +614,7 @@ export function medical(b:Build,w:number,h:number,side:number){
     extrusion(b,[w*.5-.045,-.28,.142],1.5,true,.05)
     arm(b,[[w*.5-.045,-.09,.158],[.36,.05,.25],[.12,-.03,.262]])
     laptop(b,[.064,.064,.339],[.036,-.061,-.052],1,1.135)
-    lead(b,[.064,.064,.339],[.036,-.061,-.052],1.135,[[-.13,-.3,.21],[.02,-.33,.2],[.075,-.3,.15]],[.085,-.265,z])
+    lead(b,[.064,.064,.339],[.036,-.061,-.052],1.135,[[-.222,-.29,.163],[-.17,-.35,.15],[-.07,-.38,.146],[.03,-.37,.143],[.08,-.315,.13]],[.085,-.265,z])
     warmerCase(b,[.3,-.5,z+.01])
     for(const s of sides)belt(b,.3+s*.15,[[-.71,z+.03],[-.672,z+.06],[-.654,z+.125],[-.638,z+.146],[-.5,z+.149],[-.362,z+.146],[-.346,z+.125],[-.328,z+.06],[-.29,z+.03]],.026,0xa9682a,true,s>0?.5:.4)
     for(const y of [-.29,-.71])b.box([.3,y,z+.014],[.36,.022,.028],sm.brown,'anodized',.004)

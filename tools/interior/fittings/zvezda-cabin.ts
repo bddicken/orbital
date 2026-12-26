@@ -47,6 +47,47 @@ export function picture(i:number){
       g.fillStyle='#3c6a8f';g.beginPath();g.ellipse(139.5,35,9,10,0,0,TAU);g.fill();g.fillRect(138.6,17,1.8,12);g.fillRect(135,20,9,1.7)
       g.fillStyle='#7d8a4a';for(let k=0;k<34;k++){g.beginPath();g.arc(r.range(0,110),r.range(82,100),r.range(4,11),0,TAU);g.fill()}
       g.fillStyle='#4b4a44';for(let k=0;k<3;k++)g.fillRect(124+k*12,78,4,11)
+    }else if(i===4){ // A crayon drawing sent up with the last cargo
+      g.fillStyle='#f1ede0';g.fillRect(0,0,230,160)
+      const line=(c:string,w:number,p:number[][])=>{g.strokeStyle=c;g.lineWidth=w;g.lineJoin='round';g.beginPath();p.forEach(([x,y],k)=>k?g.lineTo(x+r.range(-1,1),y+r.range(-1,1)):g.moveTo(x,y));g.stroke()}
+      for(let k=0;k<26;k++)line('#6fa8d6',3,[[8,12+k*2.1],[r.range(150,224),12+k*2.2]])
+      for(let k=0;k<22;k++)line('#58a04c',4,[[6+k*10,152],[12+k*10,r.range(116,128)]])
+      g.fillStyle='#f0b92c';g.beginPath();g.arc(38,40,15,0,TAU);g.fill()
+      for(let k=0;k<9;k++){const a=k*TAU/9;line('#f0a21f',3,[[38+19*Math.cos(a),40+19*Math.sin(a)],[38+29*Math.cos(a),40+29*Math.sin(a)]])}
+      g.fillStyle='#e8e6ea';g.beginPath();g.moveTo(120,24);g.lineTo(136,52);g.lineTo(136,104);g.lineTo(104,104);g.lineTo(104,52);g.fill()
+      line('#c8382c',4,[[120,24],[136,52],[136,104],[104,104],[104,52],[120,24]]);line('#c8382c',4,[[104,84],[90,108],[104,104]]);line('#c8382c',4,[[136,84],[150,108],[136,104]])
+      line('#2f62b0',4,[[128,64],[125,71],[118,73],[112,68],[113,60],[120,56],[127,59],[128,64]])
+      for(let k=0;k<7;k++)line(k%2?'#ee7a1f':'#f2c431',4,[[107+k*4.4,108],[105+k*5,r.range(120,136)]])
+      line('#7a4a2b',5,[[196,128],[196,92]]);line('#7a4a2b',4,[[184,150],[196,128],[208,150]]);line('#c44a86',5,[[182,96],[196,106],[212,94]])
+      g.strokeStyle='#d99a6c';g.lineWidth=5;g.beginPath();g.arc(196,82,9,0,TAU);g.stroke()
+      g.fillStyle='#4a3b8f';g.font='bold 21px Helvetica';g.save();g.rotate(-.05);g.fillText('ПАПЕ',150,44);g.restore()
+    }else if(i===5){ // River delta fanning into a shallow sea
+      grad(0,160,'#8b7657','#75694c')
+      for(let k=0;k<700;k++){g.fillStyle=r.pick(['#7f6f50','#98866a','#66664a','#a8987c']);g.fillRect(r.range(0,230),r.range(0,112),r.range(2,9),2)}
+      const sea=g.createLinearGradient(0,92,0,160);sea.addColorStop(0,'#6d7f72');sea.addColorStop(1,'#1f3f58');g.fillStyle=sea
+      g.beginPath();g.moveTo(0,122);for(let x=0;x<=230;x+=7)g.lineTo(x,112-18*Math.sin(x*.0137)+r.range(-4,4));g.lineTo(230,160);g.lineTo(0,160);g.fill()
+      const run=(x:number,y:number,a:number,w:number)=>{for(let q=0;q<34&&y<124;q++){
+        const u=x+Math.sin(a)*5,v=y+Math.cos(a)*5;g.strokeStyle='#4d6046';g.lineWidth=w+3;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke();g.strokeStyle='#27414c';g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
+        x=u;y=v;a=a*.93+r.range(-.24,.24);if(w>1&&r.f()<.24)run(x,y,a+r.range(.3,.7)*(r.f()<.5?-1:1),w*.72)}}
+      run(96,0,.2,4.6);run(104,30,.55,2.6);run(100,28,-.45,2.6)
+    }else if(i===6){ // Coral ring in open ocean, clouds and their shadows
+      grad(0,160,'#123c68','#0d2f57')
+      g.save();g.translate(118,84);g.rotate(-.3)
+      for(const [w,c] of [[24,'#1f6f8f'],[15,'#46a8ab'],[6,'#d8d0ab']] as const){g.strokeStyle=c;g.lineWidth=w;g.beginPath();for(let q=0;q<=40;q++){const a=q/40*TAU,k=1+.07*Math.sin(a*3+1)+.05*Math.sin(a*7);g.lineTo(62*k*Math.cos(a),36*k*Math.sin(a))}g.stroke()}
+      g.fillStyle='#2c8394';g.beginPath();g.ellipse(0,0,50,26,0,0,TAU);g.fill();g.restore()
+      g.fillStyle='#4f7a4a';for(const a of [.4,1.1,2.5,3.6,4.9])g.fillRect(118+58*Math.cos(a),82+34*Math.sin(a),11,3.5)
+      // Trade-wind cumulus, strung out in rows
+      const puffs=Array.from({length:240},()=>{const row=Math.floor(r.range(0,6)),x=r.range(-8,238);return [x,12+row*30+x*.12-14+r.range(-5,5)*r.f(),r.range(.6,2.6),r.range(1,2.6)]})
+      for(const [d,c] of [[3,'#06203f66'],[0,'#e4eaeec0']] as const)for(const [x,y,q,k] of puffs){g.fillStyle=c;g.beginPath();g.ellipse(x+d,y+d,q*k,q,-.1,0,TAU);g.fill()}
+    }else if(i===7){ // Winter evening in a village
+      grad(0,100,'#33436b','#c98f8d');grad(94,160,'#b9c3d8','#e2e6ee')
+      g.fillStyle='#2b3a45';for(let k=0;k<26;k++){const x=k*9.4,y=r.range(52,72);g.beginPath();g.moveTo(x,y);g.lineTo(x+8,100);g.lineTo(x-8,100);g.fill()}
+      for(const [x,s] of [[46,1],[120,1.25],[186,.9]]){
+        g.fillStyle='#4e372a';g.fillRect(x-20*s,96-6*s,40*s,24*s);g.fillStyle='#eef0f4';g.beginPath();g.moveTo(x-26*s,92-4*s);g.lineTo(x,70-10*s);g.lineTo(x+26*s,92-4*s);g.fill()
+        g.fillStyle='#f6c65c';for(const q of [-9,5])g.fillRect(x+q*s,98-2*s,6*s,8*s)
+        g.strokeStyle='#d9d7df';g.lineWidth=3;g.beginPath();g.moveTo(x+12*s,72-6*s);g.quadraticCurveTo(x+18*s,54,x+12*s,38);g.stroke()
+      }
+      for(let k=0;k<120;k++){g.fillStyle='#ffffffcc';g.fillRect(r.range(0,230),r.range(0,160),1.6,1.6)}
     }else{ // Snow peaks at first light
       grad(0,110,'#3d5c86','#e8b79d')
       for(let k=0;k<3;k++){
@@ -130,12 +171,16 @@ function fruitBag(b:Build,p:XYZ){
   b.at(p,()=>{
     const skin=(sign:number)=>(u:number,v:number):XYZ=>{
       const x=u*2-1,y=v*2-1,e=(1-x**6)*(1-y**6)
-      return [x*.078+.002*Math.sin(y*9),y*.092,.018+sign*(.001+.0165*Math.max(0,e)**.7*(.8-.35*y))+.0016*Math.sin(x*17+y*9)*e]
+      return [x*.078+.002*Math.sin(y*9),y*.092,.018+sign*(.001+(sign>0?.0215:.0155)*Math.max(0,e)**.6*(.86-.26*y))+.0016*Math.sin(x*17+y*9)*e]
     }
     sheet(b,9,9,skin(1),0xe6ecea,'film')
     sheet(b,9,9,skin(-1),0xe6ecea,'film')
     for(const [i,[x,y]] of [[-.034,-.052],[.018,-.055],[-.008,-.012],[.042,-.012]].entries())
-      b.sphere([x,y,.018],[.0225,.0218,.0165],[0xd07a2c,0xd98a35,0xc9702a,0xd58331][i],'fruit')
+      // Soft skin with the seam that runs from the stalk.
+      b.at([x,y,.0175],()=>sheet(b,18,12,(u,v)=>{
+        const a=TAU*u,q=Math.PI*v,seam=1-.1*Math.exp(-(((u-.5)/.045)**2))*Math.sin(q)
+        return [.0222*Math.sin(q)*Math.sin(a)*seam,-.0215*Math.cos(q),-.0148*Math.sin(q)*Math.cos(a)*seam]
+      },[0xc25a10,0xcf6c14,0xb84c0c,0xc8640f][i],'soft',undefined,true),[0,.5-i*.4,i*1.3-1])
     b.box([0,.094,.018],[.156,.007,.0032],0x9fc2cf,'polymer')
     clip(b,[-.01,.108,.018],0)
   })
@@ -153,19 +198,13 @@ export function closedCabin(b:Build,w:number,h:number,side:number){
       caption(b,[-.02,.545,0],.17,.042,'КАЮТА  '+(side>0?1:2),'dark')
       badge(b,[.165,.61,.0014],.044)
       fruitBag(b,[-.13,.27,0])
-      page(b,[.128,.31,.001],.118,.082,-.06,picture(2),.006,2)
+      page(b,[.128,.31,.001],.15,.104,-.06,picture(4),.006,2)
       b.detail(()=>{
         pen(b,[.225,.13,.006],m.black,-Math.PI/2+.05)
         b.box([.225,.13,.0025],[.013,.05,.005],m.tape,'soft')
-        for(const [u,v,a] of [[-.255,.62,.9],[-.24,-.27,-1.1],[.235,-.12,1.35]]){
-          b.at([u,v,.0025],()=>{
-            b.box([0,0,0],[.105,.0105,.0028],0x1c1d1e,'soft')
-            b.box([.055,0,.001],[.021,.021,.0032],0x232425,'soft')
-          },[0,0,a])
-        }
       })
     })
-    // Rail and headset lead between the door and the galley.
+    // Rail between the door and the galley.
     extrusion(b,[-side*(w*.5-.04),.04,.17],1.7,true,.05)
   })
 }
@@ -245,7 +284,6 @@ export function openCabin(b:Build,w:number,h:number,side:number){
     b.strip(roundRect(doorWidth-.016,doorHeight-.016,.085,.105,8).map(([x,y,z])=>[x+x0,y,z]),
       roundRect(doorWidth-.016,doorHeight-.016,.085,-.055,8).map(([x,y,z])=>[x+x0,y,z]),0x2b2927,'anodized')
     surround(b,w,x0,false,135)
-    // Hinge halves left on the case where the leaf has swung clear.
     const L=w*.5-.018,top=1.07,wine=0x85706c,cloth=0xc6bca3
     const lift=Array.from({length:19},(_,i)=>-top+2*top*i/18)
     b.lining(lift.map(y=>Array.from({length:15},(_,i):XYZ=>[-L+2*L*i/14,y,hull(y)])),cloth,'soft',{open:true})
@@ -266,7 +304,7 @@ export function openCabin(b:Build,w:number,h:number,side:number){
     b.box([x0,top-.028,-.29],[.44,.05,.085],0xb9b8ad,'paint',.008)
     b.at([x0,top-.055,-.29],()=>{
       b.box([0,0,0],[.36,.007,.054],0xfff4e2,'lamp')
-      b.at([0,-.006,0],()=>b.diffuser([0,0,0],.34,.05,.46,[1,.93,.83]),[Math.PI/2,0,0])
+      b.at([0,-.006,0],()=>b.diffuser([0,0,0],.34,.05,.72,[1,.93,.83]),[Math.PI/2,0,0])
       b.detail(()=>caption(b,[.0,.026,.0425],.12,.014,'СД1-7','foil'))
     })
     // Folding desk with a log book, a lamp and a tethered pencil.
@@ -288,16 +326,17 @@ export function openCabin(b:Build,w:number,h:number,side:number){
     },[Math.PI/2.6,0,0])
     // Snapshots, badges and family drawings round the window.
     const at=(x:number,y:number,run:()=>void)=>b.at([x,y,hull(y)+.002],run,[Math.asin(y/1.93),0,0])
-    for(const [i,x,y,a] of [[0,.03,.62,-.07],[1,.2,.66,.05],[3,.155,.545,-.03]])at(x0+x,y,()=>page(b,[0,0,0],.115,.08,a,picture(i),.004,i))
+    for(const [i,x,y,a] of [[7,.05,.625,-.07],[3,.19,.59,.05]])at(x0+x,y,()=>page(b,[0,0,0],.115,.08,a,picture(i),.004,i))
     at(x0+.01,.51,()=>caption(b,[0,0,0],.086,.026,'БОРТИНЖЕНЕР','dark'))
-    at(x0+.27,.545,()=>badge(b,[0,0,.0016],.036))
+    at(x0+.275,.67,()=>badge(b,[0,0,.0016],.036))
     at(x0-.03,.4,()=>plate(b,0,0,0,443,false,.06))
     // Clothing held in a net below the desk, slippers and a kit bag.
     const r=new Random(62)
     for(const [x,y,c] of [[.19,-.62,0x2d4d7c],[.29,-.68,0x8d9496],[.12,-.72,0xb9b2a0],[.25,-.79,0x3b5a49],[.13,-.85,0x9c4a33]])
       b.at([x0+x,y,hull(y)+.075],()=>b.box([0,0,0],[.2,.105,.12],c,'soft',.034),[r.range(-.1,.1),0,r.range(-.25,.25)])
     net(b,[x0+.19,-.74,hull(-.74)+.03],.36,.36,.14,0xe2ded0)
-    line(b,[[x0+.33,.9,-.06-.02],[x0+.31,.55,-.09],[x0+.33,.1,-.08],[x0+.3,-.16,-.13]],.0045,{jacket:'insulation',color:0xe5e2d6})
+    line(b,[[x0+.33,.9,-.06-.02],[x0+.31,.55,-.09],[x0+.33,.1,-.08],[x0+.335,-.13,-.13],[x0+.33,-.205,-.19],[x0+.325,-.218,-.225]],.0045,{jacket:'insulation',color:0xe5e2d6})
+    b.box([x0+.324,-.2195,-.247],[.018,.013,.042],0x2a2c2e,'polymer',.003)
     // Curtain gathered at the aft jamb, tied back with a cord.
     b.loft(Array.from({length:14},(_,j)=>{
       const y=-.79+1.58*j/13,tie=1-.42*Math.exp(-(((y+.05)/.16)**2))
