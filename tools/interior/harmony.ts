@@ -49,7 +49,7 @@ function bench(b:Build,w:number,h:number){
       write(b,[.17,.725,.0003],.0095,'MAINTENANCE WORK AREA',0x20262b,{lift:.0001,weight:.18})
       hooks(b,[[.05,.745],[-.33,.48],[.33,.44]],0,.03)
       penBoard(b,[0,.585,0])
-      tapeNote(b,[.23,.5,.0004],'RETURN TOOLS TO BENCH',.0095,.02)
+      tapeNote(b,[.23,.475,.0004],'RETURN TOOLS TO BENCH',.0095,.02)
       powerStrip(b,[-.16,-.42,0],'UTILITY OUTLET PANEL')
       cableHank(b,[.2,-.45,0],.09,.066,0xd9d4c5,'ETHERNET 3M',.12)
     })
@@ -73,7 +73,7 @@ function power(b:Build,w:number,h:number){
     })
     // Two converters share a deep bay. Their cold plate lines and heavy
     // power leads stay exposed, since both are changed from inside.
-    b.box([0,.17,.012],[W,.78,.006],0x23282c,'metal')
+    b.box([0,.17,.0195],[W,.78,.006],0x6b7376,'metal')
     for(const s of pair)cover(b,[0,.17+s*.383,front-.004],W,.02,.05,m.aluminum,'metal')
     for(const i of [0,1]){
       const y=.355-.385*i
@@ -262,7 +262,8 @@ export function harmonySlab(b:Build,w:number,h:number,section:number,up:boolean)
         const serial='NOD2'+(up?'O':'D')+[4,3,1][n]
         firePort(b,[s*.24,h*.33,0],serial+'-F'+(s>0?1:2),-s)
         stowTag(b,-s*.18,h*.33,0,'02'+(21+n*2+(s>0?1:0)+(up?6:0)))
-        hooks(b,pads.map(([x,y],i)=>[(x*.7+(i%3-1)*.05)+.02*Math.sin(i+n*3+s),(y>.2?y*.55:y)*h*.9-.03]),0)
+        hooks(b,pads.map(([x,y],i)=>[(x*.7+(i%3-1)*.05)+.02*Math.sin(i+n*3+s),(y>.2?y*.55:y)*h*.9-.03] as [number,number])
+          .filter(([u,v])=>!bore.length||Math.hypot(u-.16,v-.03)>.13),0)
         if(bore.length)valvePort(b,[.16,0,0],.058,(up?'OVHD':'DECK')+' AFT IMV VALVE')
       })
       if(n!==1)rail(b,[s*(w/2-.026),0,z],h*.62)
@@ -339,6 +340,7 @@ export function forwardEnd(b:Build,room:Room){
 // The ring of sleeping cabins ends in open corners between its padded
 // returns and the raceways. A gusset closes each one off.
 export function quarterCorners(b:Build){
+  const half5=quarterWidth/2-quarterZ
   const z=quarterZ+quarterWidth/2+.026
   for(const sx of pair)for(const sy of pair)b.at([0,0,z],()=>{
     const at=(x:number,y:number):[number,number]=>[sx*x,sy*y]
@@ -349,6 +351,21 @@ export function quarterCorners(b:Build){
     for(const [x,y] of inner)stud(b,x*.96+sx*.043,y*.96+sy*.043,.0035,.0065,x*7)
     for(const t of [-.09,.09])b.box([sx*(1.0+t),sy*(1.0-t),.006],[.05,.05,.005],0x8f9593,'soft')
   })
+  // The raceways stop short of these cabins. Plain panels carry on in the
+  // corners behind them, as far as the hatch into Destiny.
+  const depth=2.94-(half5+.004),at=1.28*.87
+  for(const sx of pair)for(const sy of pair)b.at([sx*at,sy*at,-(2.94+half5)/2],()=>{
+    b.at([0,0,0],()=>{
+      b.box([0,0,-.041],[.476,depth,.082],0x677179,'metal')
+      b.fitting('Corner closeout',[0,0,.002],.47,depth,()=>{
+        sheetPanel(b,[0,0,.012],.44,depth-.012,{pitch:.11,color:0xcfcfc8})
+        cover(b,[-.09,0,.02],.12,.1,.008,m.aluminum,'metal',.006);vent(b,[-.09,0,.02],.1,.08,true)
+        stowTag(b,.09,.02*sy,.012,'0'+(231+(sx>0?1:0)+(sy>0?2:0)))
+        hooks(b,[[.15,-.06]],.0125)
+        line(b,[[.2,depth/2,.03],[.195,.02,.036],[.202,-depth/2,.03]],.009,{jacket:'loom',ties:[.3,.7]})
+      })
+    },[-Math.PI/2,0,0])
+  },[0,0,Math.atan2(-sy,-sx)-Math.PI/2])
   // Padding along the seam where two sleeping cabins meet corner to corner.
   for(const sx of pair)for(const sy of pair)b.at([sx*.7475,sy*.7475,quarterZ],()=>{
     b.box([0,0,0],[.115,.026,quarterWidth-.006],0xcfcdc2,'soft',.01)

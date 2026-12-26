@@ -104,12 +104,13 @@ function dining(b:Build,r:Random,w:number,h:number){
       write(b,[-.02,-.244,.0753],.0085,'AIR MONITOR',0x20262b,{lift:.0001})
       for(let i=0;i<3;i++)b.disc([-.045+i*.025,-.262,.076],.0045,.003,[0x3f7a54,0x33383c,0xb03a2a][i],'polymer',12)
     })
-    line(b,[[.07,-.274,.03],[.095,-.31,.045],[.12,-.33,.02],[.125,-.36,0]],.0036,{color:m.seal,ties:[.5]})
+    line(b,[[.07,-.268,.02],[.078,-.296,.034],[.108,-.322,.03],[.13,-.36,.012],[.134,-.372,.002]],.0036,{color:m.seal,ties:[.5]})
+    port(b,[.134,-.376,-.02],.0095,'plug')
   })
   for(const s of [-1,1])bag(b,r,[s*.354,-.431,.092],.371,.466,.196)
   b.fitting('Bag numbers',[0,-.43,.29],.9,.4,()=>{for(const s of [-1,1])bagTag(b,[s*.354-.01,.118,.012],s<0?'0.5-2214':'1.0-3370',.03*s)})
   // Empty food packs go into the green bag under the table.
-  b.fitting('Waste bag',[.113,-.737,.49],.6,.32,()=>duffel(b,[0,0,0],.62,.158,0x7f8f42,'EMPTY PACKS',[0,-.056,.055]))
+  b.fitting('Waste bag',[.113,-.737,.49],.6,.32,()=>duffel(b,[0,0,0],.62,.158,0x6f7753,'EMPTY PACKS',[0,-.056,.055]))
   for(const s of [-1,1])b.cable([[.113+s*.167,-.59,.46],[.113+s*.19,-.46,.33],[.113+s*.235,-.36,.18],[.113+s*.245,-.17,.1]],.0065,0x23271f,'soft',14,8)
   table(b,r)
 }

@@ -1,8 +1,8 @@
 import {Build,Random,palette as p,Y,Z,type XYZ} from './mesh'
 import {label} from './atlas'
 import {controls} from './fittings/controls'
-import {bag,bolts,fan,handle,laptop,vent} from './equipment'
-import {coiled,distribution,loom,serviceLoop,terminal} from './harness'
+import {bag,bolts,handle,laptop,vent} from './equipment'
+import {coiled,distribution,loom,terminal} from './harness'
 import {duct,ratchet,stowage} from './textiles'
 import {frame} from './labs'
 import {waterRecovery} from './fittings/water-recovery'
@@ -13,7 +13,11 @@ import {ringBolts,turned} from './fittings/rings'
 import {cover,led,metal as m,screw} from './fittings/mechanical'
 import {document} from './fittings/papers'
 import {crewPatch} from './fittings/patches'
-import {stud} from './fittings/node-panel'
+import {hooks,stud} from './fittings/node-panel'
+import {oxygenBay,rackDoor,scrubberBay} from './fittings/air-racks'
+import {converter,fabricDoor,tapeNote} from './fittings/node-stowage'
+import {line} from './fittings/lines'
+import {port} from './fittings/ports'
 import {write} from './fittings/thread'
 
 const blue=0x0e5d89,gold=0xb68b42
@@ -215,51 +219,45 @@ export function resistance(b:Build,r:Random,w:number,h:number){
 }
 
 // Aft wall, as seen from the treadmill. Oxygen generation in bay 5,
-// air revitalization in bay 4.
+// air revitalization in bay 4. Each rack has its left door on and its
+// right door off, so the machine inside can be seen.
 function air(b:Build,r:Random,w:number,h:number,first:boolean){
-  frame(b,w,h,first?'OXYGEN GENERATION':'AIR REVITALIZATION',first?'NOD3 A5':'NOD3 A4')
-  const span=w-.174
-  b.box([0,0,.078],[span,1.763,.074],p.cream,'paint',.007)
+  frame(b,w,h,first?'OXYGEN GENERATION':'AIR REVITALIZATION',first?'NOD3 A5':'NOD3 A4',.3)
+  const span=w-.174,half=span*.494,x=span*.249
+  b.box([0,.81,.078],[span,.146,.074],p.cream,'paint',.007)
+  b.box([0,-.744,.078],[span,.274,.074],p.cream,'paint',.007)
+  b.box([-x,.063,.025],[half,1.34,.07],0x8b9091,'metal')
   plate(b,'air',[0,.805,.121],span,.119)
   plate(b,'interfaces',[0,-.787,.121],span,.105)
   for(const s of [-1,1]){
-    const x=s*span*.249
-    b.box([x,.063,.121],[span*.494,1.337,.087],first?0x41494c:0xe4e3db,'paint',.013)
-    for(let i=0;i<3;i++){
-      const y=.503-.449*i
-      if(first){
-        b.box([x,y,.163],[span*.483,.439,.05],0x222c31,'rubber',.008)
-        for(const k of [-1,1])b.box([x+k*.23,y,.19],[.05,.027,.008],0x99a292,'soft')
-        b.decal([x,y,.191],.189,.039,label(['WATER INLET','HYDROGEN DOME','POWER SUPPLY','OXYGEN OUTLET','NITROGEN PURGE','CONTROLLER'][i*2+(s>0?1:0)],'#d6d9ce','#232225',172,36))
-      }else{
-        plate(b,s>0?'drawer':'gauges',[x,y+.088,.17],span*.46,.222)
-        b.box([x,y-.103,.178],[span*.461,.186,.029],0xcccbbd,'paint',.006)
-        vent(b,x,y-.103,.196,.344,.114,8)
-      }
-    }
-    handle(b,x+s*.188,.014,.21,.771,blue,true,.016)
-    b.box([x,-.663,.166],[span*.48,.119,.057],p.white,'paint',.011)
-    controls(b,[x,-.667,.198],span*.413,.086,first?1:6)
+    b.box([s*x,-.663,.166],[span*.48,.119,.057],p.white,'paint',.011)
+    controls(b,[s*x,-.667,.198],span*.413,.086,first?1:6)
   }
+  b.at([x,.063,.075],()=>first?oxygenBay(b,half-.022,1.316):scrubberBay(b,half-.022,1.316))
+  handle(b,-x-.188,.014,first?.13:.21,.771,blue,true,.016)
   distribution(b,r,span*.477,h,.199,true)
-  serviceLoop(b,r,-.472,.539,.167,.316,1,2)
-  serviceLoop(b,r,.418,-.276,.194,.295,-1)
   if(first){
-    b.rod([-.431,.122,.202],[-.112,.236,.313],.017,p.gray)
+    b.fitting('Oxygen rack door',[-x,.063,.11],half,1.34,()=>{
+      rackDoor(b,[0,.298,0],half-.02,.735,undefined,'OGS D1');rackDoor(b,[0,-.372,0],half-.02,.59,undefined,'OGS D3')
+      hooks(b,[[.2,-.03],[.12,.57],[-.22,.6],[.2,-.62]],.0005)
+      tapeNote(b,[.02,.61,.0006],'H2O FEED BAG  CHG 1/14',.0105,.02)
+    })
+    b.rod([-.431,.122,.14],[-.112,.236,.313],.017,p.gray)
     b.box([-.232,.205,.342],[.419,.298,.063],p.silver,'metal',.01)
     laptop(b,[-.234,.23,.422],[-.071,.14,-.05],0,.96,-.961)
-    coiled(b,r,[-.408,-.006,.276],.099,0xe4dece,4)
-    b.fitting('Water procedure',[.28,.25,.2],.25,.37,()=>{
-      cover(b,[0,0,.016],.24,.345,.016,0xb58f55,'soft',.01)
-      cover(b,[0,.158,.026],.1,.024,.012,m.aluminum,'metal',.005);b.box([0,.151,.034],[.078,.016,.005],m.nickel,'metal',.002)
-      document(b,[.004,-.012,.0175],.214,.296,'OXYGEN GENERATOR',['1  CHECK FEED WATER BAG','2  N2 PURGE  90 SEC','3  POWER SUPPLY  ON','4  CURRENT  24 AMP','5  WAIT FOR H2 VENT','6  O2 FLOW  2.3 KG / DAY','','*STOP IF H2 SENSOR RISES','INITIALS  AK  12/22'],{hold:'none',curl:.35})
-    })
-    bag(b,r,[.073,-.436,.219],.553,.311,.194)
-  }else{
-    b.box([-.167,.18,.236],[.462,.492,.102],0xadb2b0,'metal',.016)
-    fan(b,-.166,.181,.296,.178)
-    loom(b,r,[[-.121,-.078,.263],[-.082,-.11,.364],[.319,-.127,.367],[.519,-.203,.247]],.032,6)
+    coiled(b,r,[-.408,-.006,.22],.099,0xe4dece,4)
+    bag(b,r,[-.3,-.36,.115],.5,.34,.17)
+    return
   }
+  b.fitting('Air rack door',[-x,.063,.11],half,1.34,()=>{
+    rackDoor(b,[0,.268,0],half-.02,.795,[.02,.02,.17],'AR1 D2');rackDoor(b,[0,-.402,0],half-.02,.53,undefined,'AR1 D4')
+    hooks(b,[[.2,.54],[.16,.54],[-.2,-.62],[.2,-.6]],.0005)
+    // Brown hook tape in rows, where the crew parks what it is using.
+    b.detail(()=>{for(const [x,y,w] of [[-.1,.61,.2],[-.13,.0,.15],[.07,-.02,.16]])b.box([x,y,.0012],[w,.026,.0024],0x8f6f4c,'soft')})
+    cover(b,[.0,-.36,.016],.235,.33,.016,0xb58f55,'soft',.01)
+    cover(b,[0,-.212,.026],.1,.024,.012,m.aluminum,'metal',.005);b.box([0,-.219,.034],[.078,.016,.005],m.nickel,'metal',.002)
+    document(b,[.004,-.372,.0175],.208,.284,'CO2 SCRUBBER',['1  FAN OFF  WAIT 10 MIN','2  BEDS ARE HOT  GLOVES','3  TAPE EVERY OPEN DUCT','4  SWAP VALVE  V104','5  TORQUE  4 NM','6  LEAK CHECK','','*DUST  WEAR A MASK','CO2 NOW  2.1 MM HG'],{hold:'none',curl:.35})
+  })
 }
 
 
@@ -299,12 +297,22 @@ export function nodeThreeSlab(b:Build,r:Random,span:number,length:number,section
     for(let i=0;i<3;i++){
       const y=.347-i*.468
       b.box([0,y,.109],[w-.18,.465,.111],0xc5c6bf,'paint',.011)
-      if(i===0)plate(b,'drawer',[0,y,.168],w-.204,.433)
+      if(i===0&&section===0)plate(b,'drawer',[0,y,.168],w-.204,.433)
+      if(i===0&&section)b.fitting('Overhead power converter',[0,y,.168],w-.3,.43,()=>{
+        // The supply for the pumps below, bolted flat to its cold plate.
+        converter(b,[.03,0,.052],.74,.39,'DDCU N3O5A',5)
+        port(b,[-.4,.1,0],.02,'plug');port(b,[-.4,-.1,0],.02,'plug',-1);port(b,[-.27,-.13,.052],.0165,'plug')
+        line(b,[[-.4,.1,.05],[-.4,.07,.11],[-.38,-.05,.12],[-.28,-.09,.15],[-.27,-.13,.1]],.0105,{jacket:'braid',ties:[.3,.7],tags:[[.5,'W305']]})
+        hooks(b,[[-.44,0],[-.36,.17]],.0005)
+      })
       if(i===1){
         controls(b,[0,y,.168],.715,.347,7+section)
         for(const s of [-1,1])vent(b,s*.454,y,.17,.106,.29,16)
       }
-      if(i===2)bag(b,r,[0,y,.156],.887,.412,.176)
+      if(i===2&&section===0)bag(b,r,[0,y,.156],.887,.412,.176)
+      if(i===2&&section)b.fitting('Gym lockers',[0,y,.166],w-.2,.43,()=>{
+        for(const s of [-1,1])fabricDoor(b,[s*.235,0,.004],.45,.42,s+21,s<0?'RUN SHOES':'HR MONITORS',s<0?0xc3c5c0:0x9fb0bc)
+      })
     }
     for(const s of [-1,1]){
       const x=s*.487

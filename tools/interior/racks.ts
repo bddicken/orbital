@@ -15,6 +15,7 @@ import {prichal} from './docking'
 import {suit,stowedGloves} from './emu'
 import {distribution,coiled,loom} from './harness'
 import {plate} from './instruments'
+import {cover} from './fittings/mechanical'
 import {laboratory} from './lab-shell'
 import {deckWindows,type Room} from '../../src/station/layout'
 import {viewingPort} from './observatory'
@@ -150,7 +151,8 @@ function wall(b:Build,r:Random,room:Room,side:number,vertical:boolean){
       const port=vertical||side>0?undefined:deckWindows[room.id]
       const recovery=room.id==='tranquility'&&target==='floor'&&next===0&&count===2
       const galley=room.id==='unity'&&vertical&&side>0&&next===0
-      if(!port)b.box([x,y,recovery?-.772:galley?-.371:-.029],vertical?[length,flat*2,.06]:[flat*2,length,.06],0x69757a,'metal')
+      const open=room.id==='tranquility'&&vertical&&side>0&&next===0&&count===2
+      if(!port)b.box([x,y,recovery?-.772:galley||open?-.371:-.029],vertical?[length,flat*2,.06]:[flat*2,length,.06],0x69757a,'metal')
       for(let i=0;i<count;i++){
         const mid=(a+width*(i+.5))*alongSign
         b.at(vertical?[mid,0,0]:[0,mid,0],()=>{
@@ -236,6 +238,14 @@ function corners(b:Build,r:Random,room:Room){
           const offset=room.id==='tranquility'&&sx<0?(i===1?-.259:i===2?.259:0):0
           b.box([0,y+offset,.053],[.188,.668,.061],p.gray,'metal',.009)
           const power=.752*Math.floor(length/.66)/panels
+          // A cover closes the gap to the next light, over the splices.
+          if(i&&room.kind==='node')b.at([0,y-span/2,.0275],()=>{
+            const [low,high]=[-1,0].map(k=>room.id==='tranquility'&&sx<0?(i+k===1?-.259:i+k===2?.259:0):0)
+            const from=low+.334-span/2+.02,to=high-.334+span/2-.02
+            if(to-from<.09)return
+            cover(b,[0,(from+to)/2,.006],half*1.62,to-from,.006,0xb9b8b0,'paint',.006)
+            for(const s of [-1,1])for(const t of [from+.018,to-.018])b.disc([s*half*.7,t,.007],.0055,.003,p.silver,'metal',8)
+          })
           luminaire(b,[0,y+offset,.088],sx*Math.PI/2,power,[.963,.983,1],i+(sx+1)*4)
         }else{
           vent(b,.01,y,.035,half*1.075,span*.724,19)

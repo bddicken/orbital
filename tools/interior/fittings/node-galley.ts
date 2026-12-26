@@ -123,8 +123,8 @@ export function overheadLocker(b:Build,p:XYZ,w:number,h:number,i:number){
     if(mode===1)vent(b,[0,-h*.1,.014],w*.5,.07,true)
     if(mode===2){pad(b,[-w*.2,-h*.09,.0142],.05,.05,0xc9c3b2);pad(b,[w*.2,-h*.09,.0142],.05,.05,0xc9c3b2);tapeNote(b,[0,-h*.13,.0146],['HALF FULL','','CREW ONLY','','','EMPTY 12/20'][i%6]||'OPEN SLOWLY',.0125,.04-.02*(i%4))}
     if(mode===3){
-      for(const s of pair)webbing(b,[s*w*.17,-h*.06,.017],h*.52,.024,Math.PI/2,0x8a99a4,.003,i)
-      for(const s of pair)b.box([s*w*.17,-h*.02,.023],[.034,.024,.008],m.nickel,'metal',.002)
+      for(const s of pair)webbing(b,[s*w*.355,-h*.02,.017],h*.56,.024,Math.PI/2,0x8a99a4,.003,i)
+      for(const s of pair)b.box([s*w*.355,-h*.02,.023],[.034,.024,.008],m.nickel,'metal',.002)
     }
     if(mode===4){
       // Recessed cup handle in place of the pull that came off.

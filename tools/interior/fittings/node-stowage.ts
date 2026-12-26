@@ -147,9 +147,10 @@ export function drawer(b:Build,p:XYZ,w:number,h:number,name:string,serial:number
     const g=Math.min(.12,w*.34)
     b.box([0,-h*.17,.0125],[g,h*.27,.0014],0x2c3236,'rubber')
     b.box([0,-h*.17+h*.1,.0195],[g+.006,.013,.017],m.aluminum,'metal',.004)
-    b.box([0,h*.27,.0128],[Math.min(w*.7,.2),.03,.002],0xe9e6da,'polymer',.001)
+    const card=Math.min(w*.7,.22),size=Math.min(.0135,(card-.02)/script(name).width)
+    b.box([0,h*.27,.0128],[card,.03,.002],0xe9e6da,'polymer',.001)
     b.detail(()=>{
-      write(b,[0,h*.27,.0139],.0135,name,printed,{lift:.0002,weight:.18})
+      write(b,[0,h*.27,.0139],size,name,printed,{lift:.0002,weight:.18})
       for(const s of pair){
         latch(b,s*(w/2-.032),-h*.17,.012,s>0?Math.PI*.5:-Math.PI*.5,.0105)
         for(const t of pair)screw(b,s*(w/2-.013),t*(h/2-.013),.0115,.0034)

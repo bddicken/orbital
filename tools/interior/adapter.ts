@@ -1,9 +1,10 @@
 import {Vector3} from 'three'
-import {Build,outline,Random,TAU,Z,palette as p,type XYZ} from './mesh'
+import {Build,cornered,Random,TAU,Z,palette as p,Y,type XYZ} from './mesh'
 import {bag,handle} from './equipment'
 import {duct,ratchet} from './textiles'
 import {label} from './atlas'
 import {cover} from './fittings/mechanical'
+import {turned} from './fittings/rings'
 import {document} from './fittings/papers'
 import {ration} from './fittings/rations'
 import {write} from './fittings/thread'
@@ -23,21 +24,27 @@ function rounded(x:number,y:number,corner=.4){
 // Unity's aft hatch is a US common berthing mechanism. The diameter
 // decreases along the sloped adapter, ending in a round docking ring.
 export function aftBulkhead(b:Build,r:Random,w:number,h:number){
-  const loop=(size:number,z:number)=>Array.from({length:n},(_,i):XYZ=>{
-    const x=Math.cos(TAU*i/n),y=Math.sin(TAU*i/n),k=size*rounded(x,y)
+  const loop=(size:number,z:number)=>cornered.map((a):XYZ=>{
+    const x=Math.cos(a),y=Math.sin(a),k=size*rounded(x,y)
     return [x*k,y*k,z]
   })
-  const shell=outline(w,h,0,.26,n)
+  const shell=cornered.map((a):XYZ=>{
+    const x=Math.cos(a),y=Math.sin(a),k=1/Math.max(Math.abs(x),Math.abs(y),(Math.abs(x)+Math.abs(y))/1.74)
+    return [x*w*k,y*h*k,0]
+  })
   b.strip(shell,loop(.837,0),coral)
   const steps=[
     [.837,0,coral],[.817,.024,0xb0765d],[.762,.025,0xcca086],[.737,.053,0xa4a19a],
-    [.696,.072,p.silver],[.677,.063,p.rubber],[.658,.057,0x694d45],[.64,.068,p.silver],[.632,-.012,p.gray],
+    [.696,.072,p.silver],[.677,.063,p.rubber],[.658,.057,0x694d45],[.64,.068,p.silver],[.632,-.012,p.gray],[.64,-.03,p.gray],
   ]
   for(let i=1;i<steps.length;i++){
     const [a,d,c]=steps[i],[a0,d0]=steps[i-1]
-    b.strip(loop(a0,d0),loop(a,d),c,i===5?'rubber':'metal')
+    b.loft([loop(a0,d0),loop(a,d)],c,i===5?'rubber':'metal')
   }
-  for(const pt of loop(.716,.069).filter((_,i)=>i%2===0))b.disc(pt,.007,.009,p.bolt,'metal',7)
+  for(let i=0;i<40;i++){
+    const x=Math.cos(TAU*i/40),y=Math.sin(TAU*i/40),k=.716*rounded(x,y)
+    b.disc([x*k,y*k,.069],.007,.009,p.bolt,'metal',9)
+  }
   for(const side of [-1,1]){
     const x=side*.835
     handle(b,x,.008,.025,1.05,rail,true,.015)
@@ -151,23 +158,36 @@ export function pma(b:Build,dx:number,dy:number,l:number){
     }
   }
   for(const side of [-1,1]){
-    const route:XYZ[]=Array.from({length:9},(_,i)=>{
-      const t=(i+.213)/8.43
-      const a=(side>0?.417:2.693)+Math.sin(1+i*1.1)*.094
-      const R=extent(a,t,-.118)
+    const at=(i:number,gap:number)=>{
+      const t=(i+.5)/9,a=(side>0?.417:2.693)+Math.sin(1+i*1.1)*.094
+      const R=extent(a,t,-gap)
       return path(t,Math.cos(a)*R,Math.sin(a)*R)
-    })
-    const first=path(.076,side*.651,.33),last=path(.963,side*.534,.18)
+    }
+    const route=Array.from({length:17},(_,i)=>at(i/2,.118))
     for(const t of [.083,.329,.621,.888]){
-      const a=(side>0?.417:2.693)+Math.sin(1+(8.43*t-.213)*1.1)*.094
+      const a=(side>0?.417:2.693)+Math.sin(1+(9*t-.5)*1.1)*.094
       const R=extent(a,t)
       const rail=(r:number)=>path(t,Math.cos(a)*r,Math.sin(a)*r)
       b.rod(rail(R+.015),rail(R-.126),.023,p.silver)
     }
-    if(side>0)duct(b,[first,...route,last],.065,0xac422a,.022)
+    // Air pours out of a flared grille at each end of the sleeve.
+    const mouth=(at:XYZ,next:XYZ,rad:number)=>{
+      const out=new Vector3(...at).sub(new Vector3(...next)).normalize()
+      b.face(at,out,Math.abs(out.y)>.9?Z:Y,()=>{
+        turned(b,[0,0,0],[[rad+.012,-.03],[rad+.012,.012],[rad+.026,.05],[rad+.026,.058],[rad+.018,.058],[rad+.004,.02],[0,.02],[0,-.03]],0xb7b9b5,'metal',36)
+        b.disc([0,0,.0235],rad+.002,.002,p.black,'rubber',30)
+        for(const q of [.35,.7,1.05])b.hoop([0,0,.05],rad*q,.0022,p.silver,'metal',30)
+        for(let i=0;i<3;i++)b.at([0,0,.05],()=>b.box([0,0,0],[(rad+.02)*2,.0036,.004],p.silver,'metal'),[0,0,i*Math.PI/3])
+      })
+    }
+    mouth(route[0],route[1],side>0?.065:.041);mouth(route[16],route[15],side>0?.065:.041)
+    if(side>0)duct(b,route,.065,0x9c5236,.022)
     else{
-      duct(b,[first,...route,last],.041,0x96999a,.024)
-      b.cable([first,...route.map(([x,y,z]):XYZ=>[x,y+.08,z]),last],.013,0x25262a,'rubber',48)
+      duct(b,route,.041,0x96999a,.024)
+      // A power lead follows the sleeve between two sockets on the wall.
+      const lead=[at(.15,.012),at(.3,.05),...route.slice(1,16).map(([x,y,z]):XYZ=>[x,y+.075,z]),at(7.7,.05),at(7.85,.012)]
+      b.cable(lead,.011,0x25262a,'rubber',64,8)
+      for(const end of [lead[0],lead[18]])b.sphere(end,[.022,.022,.022],0x8f928f,'metal')
     }
   }
   for(const t of [.063,.532,.874]){
