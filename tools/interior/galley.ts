@@ -10,7 +10,7 @@ import {warmer} from './fittings/warmer'
 import {ration} from './fittings/rations'
 import {meal} from './fittings/meal'
 import {workLight} from './fittings/work-light'
-import {crate,foodTray,overheadLocker,speaker,wrappedRail} from './fittings/node-galley'
+import {crate,duffel,foodTray,overheadLocker,speaker,wrappedRail} from './fittings/node-galley'
 import {compass,firePort,hooks,plug,rail,seatTrack,sheetPanel,stowTag,valvePort,wayTo} from './fittings/node-panel'
 import {bagTag,bungee,crown,drawer,lash,tapeNote} from './fittings/node-stowage'
 import {cableHank,partsBags} from './fittings/node-workbench'
@@ -108,14 +108,9 @@ function dining(b:Build,r:Random,w:number,h:number){
   })
   for(const s of [-1,1])bag(b,r,[s*.354,-.431,.092],.371,.466,.196)
   b.fitting('Bag numbers',[0,-.43,.29],.9,.4,()=>{for(const s of [-1,1])bagTag(b,[s*.354-.01,.118,.012],s<0?'0.5-2214':'1.0-3370',.03*s)})
-  b.at([.113,-.737,.49],()=>{
-    b.box([0,0,0],[.539,.306,.294],0x819045,'soft',.105)
-    for(const s of [-1,1]){
-      b.box([s*.173,0,0],[.031,.31,.299],0x2f3328,'soft',.013)
-      b.rod([s*.173,.145,0],[s*.224,.441,-.308],.011,p.dark,'soft')
-    }
-    b.decal([0,0,.15],.151,.056,label('PERSONAL STOW','#dfdfc4','#242413',172,44))
-  },[0,-.056,.055])
+  // Empty food packs go into the green bag under the table.
+  b.fitting('Waste bag',[.113,-.737,.49],.6,.32,()=>duffel(b,[0,0,0],.62,.158,0x7f8f42,'EMPTY PACKS',[0,-.056,.055]))
+  for(const s of [-1,1])b.cable([[.113+s*.167,-.59,.46],[.113+s*.19,-.46,.33],[.113+s*.235,-.36,.18],[.113+s*.245,-.17,.1]],.0065,0x23271f,'soft',14,8)
   table(b,r)
 }
 
@@ -132,7 +127,13 @@ function appliances(b:Build,r:Random,w:number,h:number){
   }
   for(const s of [-1,1]){
     b.box([s*.279,-.61,.097],[.504,.552,.107],0xe1ded2,'paint',.009)
-    controls(b,[s*.267,-.588,.155],.464,.364,s===1?16:3)
+    if(s<0){
+      b.fitting('Table drawers',[s*.279,-.61,.152],.5,.55,()=>{
+        for(const [i,name] of ['UTENSILS  SCISSORS','NAPKINS  WIPES','DRY TRASH ONLY'].entries())drawer(b,[0,.178-i*.18,.012],.49,.172,name,14+i,i===2?0xc9b58a:0xb3b8b6)
+      })
+      continue
+    }
+    controls(b,[s*.267,-.588,.155],.464,.364,16)
     handle(b,s*.265,-.753,.168,.319,trim)
     for(let j=-2;j<=1;j++)terminal(b,[s*.27+j*.073,-.515,.193],.022)
     loom(b,r,[[s*.27,-.515,.247],[s*.21,-.617,.312],[s*.319,-.81,.25],[s*.536,-.846,.201],[s*.55,-.638,.139]],.023,3)

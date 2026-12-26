@@ -1,10 +1,10 @@
-import {Build,Random,type Paint,type XYZ} from '../mesh'
+import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {cover,latch,metal as m,screw,vent} from './mechanical'
 import {polygon,stamp} from './punch'
 import {Path} from 'three'
 import {annulus,turned} from './rings'
 import {pad,webbing} from './restraints'
-import {enamel,printed,stud} from './node-panel'
+import {printed,stud} from './node-panel'
 import {tapeNote} from './node-stowage'
 import {document} from './papers'
 import {write} from './thread'
@@ -187,4 +187,30 @@ export function speaker(b:Build,p:XYZ){
     }
   })
 }
-export {enamel}
+
+/** Drawstring bag, stuffed until the cloth pulls into folds. */
+export function duffel(b:Build,p:XYZ,length:number,radius:number,tint:Paint,name:string,angle:XYZ=[0,0,0]){
+  b.at(p,()=>{
+    const n=34,k=30,straps=[-.27,.27]
+    const at=(t:number,a:number,lift=0):XYZ=>{
+      const x=(t-.5)*length,end=Math.min(1,(.5-Math.abs(t-.5))*7.5)
+      const gather=Math.pow(end,.42),pull=straps.reduce((n,s)=>n+Math.exp(-(((t-.5-s)/.035)**2)),0)
+      const fold=.02*Math.sin(5*a+9*t)*(1-.5*end)+.013*Math.sin(3*a-13*t+1)+.008*Math.sin(11*a+21*t)+(1-end)*.07*Math.sin(9*a)
+      const q=radius*gather*(1+fold-.07*pull-.05*Math.max(0,-Math.sin(a))**3)+lift
+      return [x+.012*Math.sin(2*a)*(1-end),q*Math.cos(a),q*Math.sin(a)]
+    }
+    const rows=Array.from({length:n+1},(_,i)=>Array.from({length:k},(_,j)=>at(i/n,-TAU*j/k)))
+    b.loft(rows,tint,'soft')
+    // Cord through the neck, with a toggle and two loose ends.
+    for(const s of straps){
+      const band=Array.from({length:37},(_,j)=>at(.5+s,TAU*j/36,.0035))
+      b.loft([-.015,-.013,.013,.015].map((d,i)=>band.slice(0,36).map(([x,y,z]):XYZ=>[x+d,y*(i%3?1.012:.99),z*(i%3?1.012:.99)])).reverse(),0x23271f,'soft')
+      b.box([s*length,radius*.2,radius*.965],[.044,.034,.012],m.gun,'polymer',.004)
+    }
+    b.rod([length/2-.022,0,0],[length/2+.004,0,0],.0135,0x1d211b,'polymer',18)
+    for(const s of pair)b.cable([[length/2-.02,s*.014,.01],[length/2+.02,s*.03,.02],[length/2+.03,s*.055,-.01],[length/2+.012,s*.085,-.03]],.003,0xd6d0bd,'soft',14,7)
+    const [,,z]=at(.5,Math.PI/2)
+    b.box([0,0,z+.001],[.17,.062,.004],0xe3e0c8,'soft',.0015)
+    b.detail(()=>{write(b,[0,.011,z+.0033],.0145,name,printed,{lift:.0002,weight:.18});write(b,[0,-.014,z+.0033],.0085,'RETURN  CYGNUS',0x5a5f45,{lift:.0002})})
+  },angle)
+}
