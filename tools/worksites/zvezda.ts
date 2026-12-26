@@ -2,7 +2,7 @@
 // polygons: two Earth sensors, six dipoles, a pair of beacons, the dish drum
 // on the aft boom and the flat communications array over the instrument
 // bay. ISS017-E-011287 shows the sensors and the small antennas from below.
-import {Matrix4} from 'three'
+import {CatmullRomCurve3,Matrix4} from 'three'
 import {Worksite,V,X,Y,tau,aluminum,silver,steel,charcoal,brass,champagne,type Fixture,type XYZ} from './machine'
 import {slab,chamfer} from './zenith'
 
@@ -34,6 +34,76 @@ function beacon(b:Fixture){
     b.turn([0,0,0],[[.0712,.008],[.0735,.009],[.0735,.0125],[.071,.0135]],steel,28)
   })
 }
+// Sheet metal that follows the round hull. U runs around the module and V
+// along it, H is the height over the skin.
+const skin=2.078
+const bend=(u:number,v:number,h:number):XYZ=>[(skin+h)*Math.sin(u/skin),v,(skin+h)*Math.cos(u/skin)-skin]
+function loop(u:number,v:number,h:number):XYZ[]{
+  // Counterclockwise from the outside, with extra points on the curved ends.
+  const n=5,row=(s:number)=>Array.from({length:n+1},(_,i)=>bend(s*u*(2*i/n-1),-s*v,h))
+  return [...row(1),...row(-1)]
+}
+function sheet(b:Fixture,u0:number,u1:number,v:number,h:number,color:number,finish:'paint'|'anodized'='paint',rows=5){
+  const m=Math.max(2,Math.round((u1-u0)/.08)),at=(i:number,j:number)=>bend(u0+(u1-u0)*i/m,v*(2*j/rows-1),h)
+  for(let j=0;j<rows;j++)for(let i=0;i<m;i++)b.quad(at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1),color,finish)
+}
+function rim(b:Fixture,u:number,v:number,wide:number,high:number,floor:number,color:number){
+  const lines=[loop(u,v,-.03),loop(u,v,high-.003),loop(u-.003,v-.003,high),loop(u-wide,v-wide,high),loop(u-wide-.002,v-wide-.002,floor)]
+  for(let i=1;i<lines.length;i++)b.strip(lines[i-1],lines[i],color,'paint')
+}
+
+// Closing plate of a tank bay: a dark angle frame, two pressed beads and the
+// fill fitting in the middle.
+function bay(b:Fixture){
+  const u=.255,v=.488
+  rim(b,u,v,.028,.019,.007,0x3b342e)
+  sheet(b,-u+.027,u-.027,v-.027,.0075,0x817b62)
+  for(const s of both)b.at(bend(s*.105,.0,.008),()=>b.panel([0,0,0],[.022,.84,.009],0x8b856c,.008,.003,'paint'),[0,s*.105/skin,0])
+  b.at(bend(0,.02,.0075),()=>{
+    b.turn([0,0,0],[[.05,0],[.05,.005],[.047,.008],[.03,.008],[.028,.02],[.024,.023],[.014,.023],[.012,.017],[0,.017]],0x5b5a52,20,'anodized')
+    b.detail(()=>spread(6,.0395,(x,y)=>b.stud([x,y,.0085],.0042,.003,silver)))
+  })
+  b.detail(()=>{
+    const put=(x:number,y:number)=>b.at(bend(x,y,.0195),()=>b.stud([0,0,.0008],.0054,.0032,silver),[0,x/skin,0])
+    for(const s of both){for(let i=0;i<=10;i++)put(s*(u-.014),(v-.016)*(i/5-1));for(let i=1;i<5;i++)put((u-.014)*(i/2.5-1),s*(v-.014))}
+  })
+}
+
+// Mounting of a pair of attitude thrusters. The engines are the source's.
+// V runs aft; trays with the propellant valves flank the block and a small
+// fairing covers the lines that arrive from ahead.
+function thrusters(b:Fixture){
+  const titanium=0x6e6860,dark=0x3d3a36
+  rim(b,.375,.256,.018,.03,.009,0x9b948a)
+  sheet(b,-.358,.358,.239,.0095,titanium,'anodized')
+  for(const s of both){
+    // Heat shield standing beside the block.
+    const wall=(h:number,v:number)=>bend(s*(.152+h*.12),v,h)
+    const [a,c,d,e]=[wall(.008,-.25),wall(.008,.25),wall(.068,.21),wall(.068,-.21)]
+    for(const q of [[a,c,d,e],[e,d,c,a]] as [XYZ,XYZ,XYZ,XYZ][])b.quad(...q,dark,'anodized')
+    for(const [k,v] of [-.128,.012,.148].entries())b.at(bend(s*.264,v,.0095),()=>{
+      b.panel([0,0,.004],[.12,.074,.008],0x8c867b,.01,.002,'metal')
+      b.rod([-.05,0,.028],[.036,0,.028],.019,k===1?0x8b8f91:0x77736a,'machined',14)
+      b.rod([.036,0,.028],[.054,0,.028],.0125,steel,'metal',10)
+      b.detail(()=>{
+        for(const x of [-.034,.012])b.box([x,0,.027],[.009,.046,.043],0x54524d,'metal',.002)
+        b.corners([0,0,.008],.1,.056,.0036)
+      })
+    },[0,s*.264/skin,s>0?Math.PI:0])
+    const p=(u:number,v:number,h:number)=>bend(s*u,v,h)
+    b.tube([p(.205,-.128,.037),p(.185,-.128,.037),p(.185,-.19,.037),p(.17,-.215,.03),p(.13,-.23,.02),p(.09,-.29,.014)],.0068,0xa7a196,.018,'metal',7)
+    b.tube([p(.205,.148,.037),p(.187,.148,.037),p(.187,.06,.037),p(.16,.05,.04),p(.12,.05,.04)],.0068,0xa7a196,.018,'metal',7)
+    b.tube([p(.318,-.128,.037),p(.336,-.128,.037),p(.336,.148,.037),p(.318,.148,.037)],.0055,0x8c867b,.018,'metal',7)
+  }
+  // Fairing: a blunt nose that sinks into the skin.
+  const station=[[-.254,1],[-.3,.9],[-.35,.68],[-.39,.4],[-.415,.05]] as const
+  b.loft(station.map(([v,k])=>Array.from({length:9},(_,i)=>bend(.125*k*(i/4-1)*-1,v,-.006+.052*k*Math.sqrt(Math.max(0,1-(i/4-1)**2))))),0x8a857b,'paint')
+  b.detail(()=>{
+    const put=(x:number,y:number)=>b.at(bend(x,y,.0305),()=>b.stud([0,0,.0008],.005,.003,silver),[0,x/skin,0])
+    for(const s of both){for(let i=0;i<7;i++)put(s*.366,.24*(i/3-1));for(const x of [.2,.27,.33])for(const t of both)put(s*x,t*.247)}
+  })
+}
+
 // Dipole on an insulated base, raked aft from the hull.
 function dipole(b:Fixture){
   b.panel([0,0,.006],[.265,.205,.05],0x3b3c3d,.018,.003,'paint')
@@ -108,16 +178,47 @@ function drum(b:Fixture){
     for(const s of both)b.tube([[s*.3,.22,.0],[s*.3,.22,.055],[s*.15,.33,.055],[s*.15,.33,.0]],.0085,0xb7a35e,.025,'anodized',10)
   })
   b.detail(()=>{
+    // Webbing over the seams, on the cloth as it was gathered above.
+    const drape=(a:number,z:number)=>{
+      const i=Math.max(1,rows.findIndex(q=>q[1]<=z)),[p,c]=[rows[i-1],rows[i]],t=(z-p[1])/(c[1]-p[1])
+      return p[0]+puff(a,p[2])+(c[0]+puff(a,c[2])-p[0]-puff(a,p[2]))*t
+    }
     for(let i=0;i<gores;i++){
-      const a=tau*i/gores,r=skirt-.0115
-      const at=(z:number,d:number):XYZ=>{const e=a+d/r;return [r*Math.cos(e),r*Math.sin(e),z]}
-      for(let k=0;k<8;k++){
-        const z=-.15-.062*k
-        b.quad(at(z,-.009),at(z,.009),at(z-.05,.009),at(z-.05,-.009),0xe7e4da,'soft')
-      }
+      const a=tau*i/gores,at=(z:number,d:number):XYZ=>{const e=a+d/skirt,r=drape(e,z)+.0022;return [r*Math.cos(e),r*Math.sin(e),z]}
+      const steps=[-.16,-.27,-.4,-.53,-.64]
+      for(let k=1;k<steps.length;k++)for(const s of [-1,0])
+        b.quad(at(steps[k-1],s*.009),at(steps[k-1],(s+1)*.009),at(steps[k],(s+1)*.009),at(steps[k],s*.009),0xe7e4da,'soft')
     }
     b.turn([0,0,0],[[skirt+.004,-.158],[skirt+.0075,-.156],[skirt+.0075,-.136],[skirt+.004,-.134]],0xb4ad97,72,'soft')
     for(let i=0;i<4;i++){const a=tau*(i+.3)/4;b.at([(skirt+.0085)*Math.cos(a),(skirt+.0085)*Math.sin(a),-.147],()=>b.box([.002,0,0],[.012,.05,.026],steel,'metal',.002),[0,0,a])}
+  })
+}
+
+// Curved horn on the rim of the drum, opening towards the zenith. The rows
+// are its measured centre line and half width.
+function horn(b:Fixture){
+  const line:[XYZ,number][]=[[[-35.8505,-.645,-2.231],.0085],[[-35.8715,-.557,-2.2115],.036],[[-35.853,-.4735,-2.193],.063],[[-35.8035,-.413,-2.18],.083],[[-35.7435,-.393,-2.175],.089]]
+  const side=V([0,.209,-.977]).normalize(),n=14,thick=.006
+  const curve=new CatmullRomCurve3(line.map(([p])=>V(p))),width=(t:number)=>{
+    const u=Math.min(3.999,t*4),i=Math.floor(u);return line[i][1]+(line[i+1][1]-line[i][1])*(u-i)
+  }
+  const rows=Array.from({length:n+1},(_,i)=>{
+    const t=i/n,p=curve.getPoint(t),along=curve.getTangent(t),out=side.clone().cross(along).normalize(),w=width(t)
+    const at=(s:number,d:number):XYZ=>p.clone().addScaledVector(side,s*w).addScaledVector(out,d).toArray()
+    // Lips stand up along both edges of the plate.
+    return [at(-1,-thick),at(-1,.016),at(-.955,.016),at(-.93,0),at(0,-.001),at(.93,0),at(.955,.016),at(1,.016),at(1,-thick),at(0,-thick-.001)]
+  })
+  b.loft(rows,0x77797a,'paint')
+  b.detail(()=>{for(const t of [.35,.6,.85]){
+    const p=curve.getPoint(t),along=curve.getTangent(t),w=width(t)
+    for(const s of both)b.face(p.clone().addScaledVector(side,s*w*.72).toArray(),side.clone().cross(along).normalize(),side,()=>b.stud([0,0,.001],.0058,.005,silver))
+  }})
+  // Clamp block at its throat, held to the rim of the drum.
+  b.face([-35.9,-.6415,-2.2297],V([0,.977,.209]),X,()=>{
+    b.panel([0,0,-.022],[.1,.07,.145],0x6c7072,.008,.002,'anodized')
+    for(const s of both)b.panel([s*.034,0,.052],[.016,.056,.026],0x8f9496,.004,.0014,'metal')
+    b.rod([-.046,0,.054],[.046,0,.054],.0075,steel,'metal',10)
+    b.corners([0,0,.0505],.08,.052,.0044)
   })
 }
 
@@ -151,6 +252,8 @@ export function zvezda(){
     radial(b,-33.605,2.081,-2.135,.559,()=>sensor(b,.17,0xb98147))
     radial(b,-33.6,2.08,-6.16,-.491,()=>sensor(b,.17,0xb98147))
     radial(b,-33.665,2.081,-5.039,-1.876,()=>sensor(b,.074,0x4b5560))
+    for(const [x,y,z] of [[-34.004,axis,-2],[-34.005,axis+.253,2.045],[-34.115,axis-1.863,.882],[-34.345,axis-1.906,-.79]])radial(b,x,skin,y,z,()=>bay(b))
+    for(const s of both)radial(b,-34.535,skin,axis+s,0,()=>thrusters(b))
     for(const s of both)radial(b,-30.634,2.096,axis+2.082,s*.237,()=>cover(b))
     for(const s of both)radial(b,-33.265,2.074,axis+s*2.156,-s*.104,()=>beacon(b))
     for(const [y,z] of [[1.732,.916],[1.884,-.539],[.353,-1.926],[-.213,1.947],[-1.855,.624],[-1.78,-.814]])
@@ -158,6 +261,7 @@ export function zvezda(){
   })
   aft.add(579,b=>{
     b.face([-35.744,-1.18,-2.346],X,Y,()=>drum(b))
+    horn(b)
     // Collar where the boom enters the cover.
     b.axis([-36.062,-1.53,-1.77],[-36.062,-1.4,-1.985],()=>
       b.turn([0,0,0],[[.175,0],[.205,0],[.21,.005],[.21,.05],[.2,.058],[.2,.13],[.17,.14]],champagne,40,'anodized'))

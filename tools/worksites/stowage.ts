@@ -4,21 +4,10 @@
 // tank's cover from the side and the end.
 import {Matrix4} from 'three'
 import {Worksite,V,X,Y,Z,aluminum,silver,steel,charcoal,type Fixture,type XYZ} from './machine'
-import {Blanket,harness,strap,type Cut} from './blanket'
+import {Blanket,fitted,harness,strap} from './blanket'
 import {slab,chamfer} from './zenith'
 
 const both=[-1,1]
-
-// Shape a cover to eight measured corners. The first index bit runs along X.
-function fitted(corners:XYZ[],cut:Omit<Cut,'size'>){
-  const at=(i:number)=>V(corners[i])
-  const size=[1,2,4].map(bit=>[0,1,2,3,4,5,6,7].filter(i=>!(i&bit)).reduce((s,i)=>s+at(i).distanceTo(at(i|bit)),0)/4) as XYZ
-  return new Blanket({...cut,size,warp:p=>{
-    const t=p.toArray().map((x,k)=>x/size[k]+.5)
-    p.set(0,0,0)
-    for(let i=0;i<8;i++)p.addScaledVector(at(i),(i&1?t[0]:1-t[0])*(i&2?t[1]:1-t[1])*(i&4?t[2]:1-t[2]))
-  }})
-}
 
 // Cut-out in the cover that leaves a hold-down bolt within reach.
 function access(b:Fixture,size=.13){

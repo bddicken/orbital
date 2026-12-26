@@ -24,24 +24,28 @@ const swaps=new Map([
   ['184/ELC_Base',[13,range(0,4)]],
   ['184/JEM_EF.Payload',[2,[0,1]]],
   ['189/JEM_EF.Payload',[1,[0]]],
-  ['189/JEM_EF_GEDI',[22,[0]]],
+  ['189/JEM_EF_GEDI',[22,[0,1,3,6,7,8]]],
   ['191/JEM_EF.Payload',[1,[0]]],
   ['192/JEM_EF.Payload',[2,[0,1]]],
-  ['193/JEM_EF.Payload',[4,[3]]],
+  ['193/JEM_EF.Payload',[4,[1,2,3]]],
   ['194/JEM_EF.Payload',[1,[0]]],
   ['194/JEM_EF_Payload03',[12,[2,3,8,10,11]]],
-  ['208/STP-H9',[44,[43]]],
+  ['208/STP-H9',[44,[36,38,39,43]]],
+  ['188/ISS_iSEEP2',[9,[0]]],
   // The spare radiator: printed edges on a closed box.
   ['115/ELC4_Payloads',[20,[5,6,10,13,14,18]]],
   // Covered equipment beside the spacewalk routes.
   ['281/Truss',[2,[1]]],
   ['281/MLI.Generic',[4,range(0,3)]],
   ['300/MLI.Generic',[4,range(0,3)]],
+  // Flat straps and corner strips that belonged to the old bags.
+  ['299/MLI.Generic',[78,[70,71,74,75,77]]],
+  ['299/ELC_Base',[108,[66,67,...range(88,91)]]],
   ['505/ELC3_Payloads',[16,[3,8,11]]],
   ['520/ELC3_Payloads',[16,[3,8,11]]],
   // Sensors, dipoles, the dish drum and the flat array on Zvezda.
   ['572/Zvezda.SM',[86,[26,27,28]]],
-  ['579/Zvezda.SM',[21,[...range(2,5),7,8,...range(11,16),18,19,20]]],
+  ['579/Zvezda.SM',[21,[...range(1,8),...range(11,16),18,19,20]]],
   ['581/Zvezda.SM',[475,range(428,449)]],
   // Plates of Nauka's deployed radiator.
   ['251/Node.MLM1',[4,range(0,2)]],
@@ -77,7 +81,8 @@ const swaps=new Map([
     895,1642,1649,...range(1657,1664),1695,1697,...range(1751,1753),1755,...range(1776,1788),...range(1793,1814),...range(1824,1833),
   ]]],
   ['514/ELC_Base',[21,[19,20]]],
-  ['515/Truss',[460,[66,120,237,240,242,243,244,246,247,248,...range(358,363),...range(373,378)]]],
+  // The first piece is the heat pipe radiator on the aft face of S0.
+  ['515/Truss',[460,[0,66,120,237,240,242,243,244,246,247,248,...range(358,363),...range(373,378)]]],
   // The two connector banks on the lab. Several cylinders run
   // through to the centre of the module and share vertices down there.
   ['538/ELC_Base',[80,[
@@ -90,11 +95,11 @@ const swaps=new Map([
   // berthing ring and bracket, the visual targets and both Ku-band boxes.
   ['555/MLI.Generic',[2,[0]]],
   ['555/ELC_Base',[78,[76,77]]],
-  ['555/Truss',[12,range(6,10)]],
+  ['555/Truss',[12,range(0,10)]],
   // Reflectors, feeds, tripods and hubs of the three Ku-band dishes.
   ['173/ELC_Base',[18,[8,...range(12,17)]]],
   ['558/ELC_Base',[220,[...range(0,10),12,14,17,19,20,23,24,26,...range(28,38),40,41,42,43,...range(45,49),52,...range(55,58),62,63,64,...range(122,130),174,175]]],
-  ['558/Truss',[98,[...range(2,18),22,23,33,39,43,44,50,52,53,67,73,75,76,87,89,90,92]]],
+  ['558/Truss',[98,[...range(2,18),22,23,29,32,33,39,43,44,50,52,53,67,70,73,75,76,83,87,89,90,92]]],
   ['558/MLI.Generic',[36,[3]]],
   ['557/ELC_Base',[22,range(5,20)]],
 ])

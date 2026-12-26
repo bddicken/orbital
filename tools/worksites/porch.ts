@@ -7,7 +7,7 @@ import {
   Worksite,V,X,Y,Z,tau,white,aluminum,silver,steel,seal,charcoal,black,brass,champagne,gold,
   type Fixture,type XYZ,
 } from './machine'
-import {Blanket,harness,strap,cloth,type Cut} from './blanket'
+import {Blanket,fitted,harness,strap,cloth,type Cut} from './blanket'
 import {slab,chamfer} from './zenith'
 
 const both=[-1,1],coat=0xd9d8d1
@@ -25,7 +25,7 @@ function attachment(b:Fixture,length=.124){
     const hex=(r:number,turn=0)=>Array.from({length:6},(_,i):[number,number]=>[r*Math.cos(tau*i/6+turn),r*Math.sin(tau*i/6+turn)])
     slab(b,hex(.352),-.012,.03,coat,{bevel:.003,finish:'paint'})
     slab(b,hex(.318),.018,.022,aluminum,{bevel:.002})
-    b.turn([0,0,0],[[.252,.036],[.252,length-.03],[.268,length-.024],[.268,length-.004],[.262,length],[.2,length],[.196,length-.004],[.196,.02],[0,.02]],silver,32,'machined')
+    b.turn([0,0,0],[[.252,.036],[.252,length-.03],[.268,length-.024],[.268,length-.004],[.262,length],[.2,length],[.196,length-.004],[.196,.02],[0,.02]],silver,20,'machined')
     for(let i=0;i<6;i++)b.at([0,0,0],()=>{
       b.panel([.285,0,.058],[.062,.052,.05],0x9ba0a2,.006,.002,'anodized')
       b.disc([.292,0,.093],.021,.024,seal,'rubber',14)
@@ -151,7 +151,7 @@ function shell({length,width,top,bottom,cut}:Shell){
   const size:XYZ=[length,width,top-bottom-.074]
   const split=(l:number,n:number)=>Array.from({length:n-1},(_,i)=>l*((i+1)/n-.5))
   const seams=[split(length,Math.round(length/.42)),split(width,2),split(size[2],size[2]>.9?3:2)]
-  return {body:new Blanket({size,seams,round:.024,...cut}),center:[length*.5,0,top-size[2]*.5] as XYZ}
+  return {body:new Blanket({size,seams,round:.024,step:.096,...cut}),center:[length*.5,0,top-size[2]*.5] as XYZ}
 }
 
 function calet(site:Worksite){
@@ -276,8 +276,8 @@ function maxi(site:Worksite){
         slab(b,chamfer(-.245,.245,-.33,.33,.03),0,.052,coat,{bevel:.003,finish:'paint',broad:true})
         b.at([0,0,.0535],()=>{
           slab(b,chamfer(-.21,.21,-.29,.29,.02),-.004,.011,aluminum,{holes:[chamfer(-.17,.17,-.25,.25,.012).reverse()],bevel:.0015})
-          b.panel([0,0,-.001],[.342,.502,.003],black,.004,.0008,'paint')
-          for(let i=0;i<9;i++)b.box([0,.44*(i/8-.5),.0035],[.33,.004,.006],i%4?0x74777a:gold,'anodized')
+          b.panel([0,0,.0005],[.342,.502,.005],black,.004,.0008,'paint')
+          for(let i=0;i<9;i++)b.box([0,.44*(i/8-.5),.0045],[.33,.004,.006],i%4?0x74777a:gold,'anodized')
           b.detail(()=>{for(const s of both)for(let i=-2;i<=2;i++){b.bolt(i*.09,s*.27,.007,.0044);b.bolt(s*.19,i*.108,.007,.0044)}})
         })
       })
@@ -359,8 +359,8 @@ function gedi(site:Worksite){
     })
     // An 80 cm telescope looks at the nadir, behind a blackened baffle.
     b.face([1.12,0,bottom],V([0,0,-1]),X,()=>{
-      b.turn([0,0,0],[[.392,-.004],[.392,.03],[.386,.036],[.374,.036],[.37,.03],[.366,.0022],[.33,.0018],[.09,.0036],[.085,.006]],0x3b3e42,64,'anodized')
-      b.disc([0,0,.0026],.362,.002,0x202a33,'machined',56)
+      b.turn([0,0,0],[[.392,-.004],[.392,.03],[.386,.036],[.374,.036],[.37,.03],[.366,.0022],[.33,.0018],[.09,.0036],[.085,.006]],0x3b3e42,48,'anodized')
+      b.disc([0,0,.0026],.362,.002,0x202a33,'machined',40)
       for(let i=0;i<3;i++)b.at([0,0,.018],()=>b.box([.225,0,0],[.29,.012,.02],charcoal,'paint'),[0,0,tau*(i+.25)/3])
       b.turn([0,0,0],[[.082,.004],[.082,.05],[.076,.056],[0,.056]],charcoal,32,'paint')
       b.detail(()=>{for(let i=0;i<24;i++){const a=tau*i/24;b.stud([.38*Math.cos(a),.38*Math.sin(a),.0368],.0052,.003,silver)}})
@@ -402,8 +402,141 @@ function houston(site:Worksite){
   }))
 }
 
-// The hyperspectral imager and the small external platform keep their own
-// bodies. Only the blank blocks on their attachments change.
+// Instruments on top of GEDI: three star cameras that look past each other
+// and the antenna of the positioning receiver.
+function pointing(site:Worksite){
+  site.add(189,b=>{
+    for(const [at,axis] of [[[8.996,-6.558,-16.772],[-.06,1,.04]],[[8.401,-6.558,-16.181],[-.06,1,0]],[[8.482,-6.585,-16.762],[.447,.894,0]]] as [XYZ,XYZ][])
+      b.face(at,V(axis).normalize(),X,()=>{
+        b.panel([0,0,-.012],[.2,.2,.05],0xa9adac,.014,.002,'anodized')
+        b.at([0,0,.01],()=>tracker(b,.105,.074))
+      })
+    b.face([8.6715,-6.556,-16.185],Y,X,()=>{
+      b.panel([0,0,.1],[.145,.236,.216],coat,.012,.003,'paint')
+      b.panel([0,0,.008],[.19,.28,.016],0x9da2a4,.014,.002,'anodized')
+      b.corners([0,0,.016],.165,.255,.0056)
+      b.turn([0,0,.206],[[.106,0],[.106,.012],[.1,.018],[.092,.018],[.09,.06],[.082,.082],[.062,.096],[.034,.104],[0,.107]],0xdfddd4,36,'paint')
+      b.detail(()=>{
+        for(let i=0;i<10;i++){const a=tau*i/10;b.stud([.0985*Math.cos(a),.0985*Math.sin(a),.226],.0048,.004,silver)}
+        b.tube([[.073,-.05,.12],[.1,-.05,.12],[.112,-.05,.06],[.112,-.09,.022],[.19,-.16,.006]],.0065,0xcfcabd,.02,'soft',7)
+      })
+    })
+  })
+}
+
+// Sensor head and the inclined electronics box on STP-H9.
+function sensors(site:Worksite){
+  site.add(208,b=>{
+    // Shelf that carries the sensor head.
+    b.face([15.27,-6.667,-17.5655],Y,X,()=>{
+      b.panel([0,0,0],[.791,.408,.037],coat,.014,.003,'paint')
+      b.detail(()=>{for(const s of both)for(let i=0;i<7;i++)b.bolt(.124*(i-3),s*.188,.0185,.005)})
+    })
+    b.at([15.2895,-6.496,-17.5015],()=>{
+      const window={axis:1,sign:1,u:[-.105,.105] as [number,number],v:[-.105,.105] as [number,number]}
+      const body=new Blanket({size:[.369,.304,.369],round:.018,puff:.006,crease:.007,seed:41,step:.06,seams:[[],[-.02],[]],open:[window]})
+      body.draw(b)
+      for(const axis of [0,2])for(const s of both)body.finish(b,axis,s,{studs:.11})
+      b.face([0,.1535,0],Y,X,()=>{
+        bezel(b,.2,.2,.11,.028)
+        // Two lenses at the bottom of the shaded well.
+        for(const s of both)b.turn([s*.048,0,-.108],[[.042,0],[.042,.026],[.038,.03],[.033,.03],[.031,.024],[.012,.021],[0,.0205]],0x34383c,24,'machined')
+      })
+      b.detail(()=>b.tube([[.184,-.08,.06],[.215,-.08,.06],[.23,-.13,.06],[.215,-.147,.06]],.0075,0xcfcabd,.02,'soft',8))
+    })
+    b.face([15.7285,-7.003,-17.4975],V([.823,.568,0]),V([-.568,.823,0]),()=>{
+      b.panel([0,0,-.004],[.165,.256,.104],coat,.014,.003,'paint')
+      for(let i=0;i<9;i++)b.panel([0,.028*(i-4)+.01,.054],[.128,.0045,.02],0xcbc9c1,.002,.0008,'paint')
+      b.panel([0,-.004,-.046],[.2,.29,.014],0x9da2a4,.012,.002,'anodized')
+      b.corners([0,-.004,-.039],.182,.272,.005)
+      b.detail(()=>{for(const s of both){
+        b.rod([s*.04,-.126,-.004],[s*.04,-.15,-.004],.0125,0x777c7e,'metal',12)
+        b.tube([[s*.04,-.146,-.004],[s*.04,-.18,-.004],[s*.07,-.21,-.036],[s*.07,-.3,-.046]],.0068,0xcfcabd,.02,'soft',7)
+      }})
+    })
+  })
+}
+
+// The adapter for small experiments between OCO-3 and STP-H9: a soft cover
+// over the equipment and a bare tray below it. Its fittings are the source's.
+function adapter(site:Worksite){
+  site.add(188,b=>{
+    const size:XYZ=[.603,.472,.894],body=new Blanket({size,round:.045,puff:.01,crease:.014,seed:63.7,step:.085,seams:[[],[-.02],[-.15,.15]],warp:p=>{
+      // The upper edge falls away over the last third.
+      const t=Math.max(0,(-.118-p.z)/.329)
+      if(p.y>0)p.y-=.1*t*p.y/.236
+    }})
+    b.at([14.193,-6.846,-16.4965],()=>{
+      body.draw(b)
+      body.finish(b,0,1,{studs:.15,skip:(u,v)=>u>-.23&&u<.05&&Math.abs(v)<.18})
+      body.finish(b,1,1,{studs:.15,skip:(_z,x)=>x<-.03})
+      for(const s of both)body.finish(b,2,s,{studs:.15,skip:x=>x<-.1})
+      body.seat(b,0,1,-.09,0,()=>cooler(b,.23,.3))
+      const wall=(y:number,z:number)=>body.at(0,1,y,z,.011).p.toArray()
+      harness(b,[wall(.12,-.33),wall(.12,.05),wall(.12,.36)],X,[0xdedbd1,0xb9b3a2],.006)
+    })
+    b.face([14.193,-7.208,-16.49],V([0,-1,0]),X,()=>{
+      b.panel([0,0,-.066],[.7,.58,.13],aluminum,.02,.003,'metal')
+      slab(b,chamfer(-.36,.36,-.301,.301,.03),0,.012,0xbcbfbe,{bevel:.002,holes:[chamfer(-.32,-.02,-.26,.26,.03).reverse(),chamfer(.02,.32,-.26,.26,.03).reverse()]})
+      b.detail(()=>{for(const s of both)for(let i=0;i<6;i++){b.bolt(.135*(i-2.5),s*.281,.012,.005);b.bolt(s*.34,.1*(i-2.5),.012,.005)}})
+    })
+  })
+}
+
+// Body of the small external platform. Its upper side slopes with the
+// grapple fixture bolted to it.
+function platform(site:Worksite){
+  site.add(193,b=>{
+    const [x0,x1,y,z0,z1]=[9.424,9.966,-7.208,-15.764,-14.977]
+    const body=fitted([z0,z1].flatMap(z=>[[x0,y,z],[x1,y,z],[x0,-7.006,z],[x1,-6.667,z]] as XYZ[]),
+      {round:.02,puff:.006,crease:.009,seed:52.6,step:.07,seams:[[],[],[-.13,.13]]})
+    body.draw(b)
+    for(const s of both)body.finish(b,2,s,{studs:.14})
+    body.finish(b,0,-1,{studs:.14})
+    // Frame towards the attachment and a drilled plate below.
+    b.face([9.9905,-6.941,-15.3705],X,Y,()=>{
+      b.panel([0,0,0],[.787,.548,.049],0xbcbfbe,.02,.003,'metal')
+      b.detail(()=>{for(const t of both)for(let i=0;i<7;i++)b.bolt(.115*(i-3),t*.252,.0245,.0052)})
+    })
+    b.face([9.692,-7.206,-15.3705],V([0,-1,0]),X,()=>{
+      slab(b,chamfer(-.386,.386,-.267,.267,.025),0,.014,aluminum,{bevel:.002,holes:[
+        chamfer(-.34,-.02,-.22,-.02,.03).reverse(),chamfer(.02,.34,-.22,-.02,.03).reverse(),
+        chamfer(-.34,-.02,.02,.22,.03).reverse(),chamfer(.02,.34,.02,.22,.03).reverse()]})
+      b.detail(()=>{for(const s of both)for(let i=0;i<6;i++){b.bolt(.146*(i-2.5),s*.25,.014,.005)}})
+    })
+    // One test connector on each flank.
+    for(const s of both)b.face([9.824,-7.142,s<0?z0:z1],V([0,0,s]),Y,()=>{
+      b.turn([0,0,-.012],[[.046,0],[.046,.014],[.042,.018],[.033,.018],[.033,.03],[.03,.034],[.024,.034],[.022,.024],[0,.024]],0x7d8385,24,'machined')
+    })
+  })
+}
+
+// STP-H8 stays as it is above its deck. The source closes the side that
+// faces the Earth with one bare sheet.
+function pallet(site:Worksite){
+  site.add(207,b=>b.face([8.894,-7.5715,-14.143],V([0,-1,0]),X,()=>{
+    const u=.578,v=.924,pockets=[-1,0,1].flatMap(i=>both.map(s=>{
+      const y=i*.598
+      return chamfer(s>0?.025:-u+.045,s>0?u-.045:-.025,y-.274,y+.274,.05).reverse()
+    }))
+    slab(b,chamfer(-u,u,-v,v,.03),.0005,.012,0xb4b8b7,{holes:pockets,bevel:.002})
+    for(const s of both)for(const i of [-1,0,1])b.at([s*.279,i*.598,0],()=>{
+      // Stiffening beads run into the corners of each bay, except where an
+      // opening for the handles crosses one of them.
+      for(const x of both)for(const y of both)if(!(s<0&&!i&&y<0))
+        b.at([0,0,.002],()=>b.panel([0,.18,0],[.018,.25,.009],0xa9adac,.004,.002,'metal'),[0,0,Math.atan2(-x*.66,y*.75)])
+      b.panel([0,0,.006],[.12,.12,.012],0x9da2a4,.02,.002,'anodized')
+      b.corners([0,0,.012],.085,.085,.005)
+    })
+    b.detail(()=>{
+      for(const s of both)for(let i=0;i<=12;i++)b.bolt(s*(u-.022),(v-.03)*(i/6-1),.0125,.005)
+      for(const s of both)for(let i=1;i<8;i++)b.bolt((u-.022)*(i/4-1),s*(v-.022),.0125,.005)
+    })
+  }))
+}
+
+// The hyperspectral imager keeps its own body. Only the blank blocks on the
+// attachments change.
 function couplings(site:Worksite){
   site.add(191,b=>berth(b,[9.842,-6.895,-17.59],V([-1,0,0]),()=>attachment(b,.13)))
   site.add(193,b=>berth(b,[10.012,-6.895,-15.386],V([-1,0,0]),()=>attachment(b)))
@@ -411,6 +544,6 @@ function couplings(site:Worksite){
 
 export function porch(){
   const site=new Worksite('Kibo experiments')
-  for(const draw of [calet,ecostress,maxi,oco,gedi,houston,couplings])draw(site)
+  for(const draw of [calet,ecostress,maxi,oco,gedi,pointing,houston,sensors,adapter,platform,pallet,couplings])draw(site)
   return [site]
 }

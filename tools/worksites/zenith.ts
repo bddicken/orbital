@@ -18,7 +18,7 @@ const level=.697,deep=.139
 
 // Occlusion is baked at the vertices. A broad plate whose only vertices
 // are down in its corners would be dark from edge to edge in the shade.
-const divide=new TessellateModifier(.075,5)
+const divide=(geometry:ExtrudeGeometry,edge:number)=>new TessellateModifier(edge,5).modify(geometry)
 // Openings in a row share collinear corners. The cap can join three of them
 // into a triangle without area, which has no normal.
 function prune(geometry:ExtrudeGeometry){
@@ -31,7 +31,7 @@ function prune(geometry:ExtrudeGeometry){
 }
 // A plate cut from flat stock, with bores and a broken edge.
 export function slab(b:Fixture,outline:Point[],z:number,thick:number,color:number,
-  {holes=[],bevel=.0016,round=1,finish='anodized',broad=false,curve=22}:{holes?:(Point[]|[number,number,number])[];bevel?:number;round?:number;finish?:'anodized'|'metal'|'paint';broad?:boolean;curve?:number}={}){
+  {holes=[],bevel=.0016,round=1,finish='anodized',broad=false,curve=22}:{holes?:(Point[]|[number,number,number])[];bevel?:number;round?:number;finish?:'anodized'|'metal'|'paint';broad?:boolean|number;curve?:number}={}){
   const shape=new Shape()
   outline.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y))
   shape.closePath()
@@ -46,7 +46,7 @@ export function slab(b:Fixture,outline:Point[],z:number,thick:number,color:numbe
   const geometry=new ExtrudeGeometry(shape,{depth:thick-2*bevel,bevelEnabled:true,
     bevelThickness:bevel,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:round,curveSegments:curve})
   prune(geometry)
-  b.piece(broad?divide.modify(geometry):geometry,new Matrix4().makeTranslation(0,0,z+bevel),color,finish)
+  b.piece(broad?divide(geometry,broad===true?.075:broad):geometry,new Matrix4().makeTranslation(0,0,z+bevel),color,finish)
   geometry.dispose()
 }
 // Move every side of a convex plate inward by the width of its rim.

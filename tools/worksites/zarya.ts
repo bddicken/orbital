@@ -2,7 +2,7 @@
 // video alignment cards around it, two radio antennas on their masts and
 // the covered fluid valves. The source has them as printed polygons.
 import {Worksite,V,X,Y,tau,aluminum,silver,steel,black,charcoal,champagne,brass,type Fixture,type XYZ} from './machine'
-import {Blanket,strap,type Cut} from './blanket'
+import {fitted,strap} from './blanket'
 import {slab,chamfer} from './zenith'
 
 const both=[-1,1],amber=0xb67f3f
@@ -71,16 +71,6 @@ function antenna(b:Fixture){
   })
 }
 
-// A blanket over eight measured corners.
-function fitted(corners:XYZ[],cut:Omit<Cut,'size'>){
-  const at=(i:number)=>V(corners[i])
-  const size=[1,2,4].map(bit=>[0,1,2,3,4,5,6,7].filter(i=>!(i&bit)).reduce((s,i)=>s+at(i).distanceTo(at(i|bit)),0)/4) as XYZ
-  return new Blanket({...cut,size,warp:p=>{
-    const t=p.toArray().map((x,k)=>x/size[k]+.5)
-    p.set(0,0,0)
-    for(let i=0;i<8;i++)p.addScaledVector(at(i),(i&1?t[0]:1-t[0])*(i&2?t[1]:1-t[1])*(i&4?t[2]:1-t[2]))
-  }})
-}
 // Cover over one fluid valve. The base sits in its bolted tray.
 function valve(b:Fixture,corners:XYZ[],seed:number){
   const body=fitted(corners,{round:.024,puff:.007,crease:.011,seed,step:.055,color:0xd5d2c8}),{size}=body.cut

@@ -1,14 +1,18 @@
 // The three large plates of Nauka's deployed radiator. ISS040-E-099266 shows
 // the smaller Russian panels of the same make: enamelled sheet, a riveted
 // frame and the liquid lines standing out in relief on both faces.
+import type {Finish} from '../interior/mesh'
 import {Worksite,V,Y,aluminum,silver,steel,champagne,type Fixture,type XYZ} from './machine'
 
 const both=[-1,1],enamel=0xe2e0d8
+// Leaves the thin lines out of the occlusion bake, whose samples on the
+// broad sheet are too far apart to follow them.
+const relief='tape' as Finish
 const width=1.996,height=2.996
 
 function face(b:Fixture,tone:number,seed:number){
   // The origin is the middle of the plate and Z leaves this face.
-  const w=width/2-.034,h=height/2-.034,nx=9,ny=13,z=.0205
+  const w=width/2-.034,h=height/2-.034,nx=7,ny=9,z=.0205
   const sag=(x:number,y:number)=>z+.0022*Math.sin(x*3.1+seed)*Math.sin(y*2.7+seed*2)*(1-(x/w)**8)*(1-(y/h)**8)
   const at=(i:number,j:number):XYZ=>{const x=w*(2*i/nx-1),y=h*(2*j/ny-1);return [x,y,sag(x,y)]}
   b.loft(Array.from({length:ny+1},(_,j)=>[
@@ -28,11 +32,11 @@ function face(b:Fixture,tone:number,seed:number){
       const x=x0+s*gap*i,up=i%2===0
       path.push([x,up?-h+.09:h-.09,z],[x,up?h-.09:-h+.09,z])
     }
-    b.tube(path,.0088,tone,.07,'paint',6)
+    b.tube(path,.0088,tone,.07,relief,5)
     b.detail(()=>{
-      for(const y of [-1.05,-.35,.35,1.05])for(let i=0;i<lanes;i++){
+      for(const y of [-.96,0,.96])for(let i=0;i<lanes;i++){
         const x=x0+s*gap*i
-        b.box([x,y,z+.0052],[.05,.019,.0105],0xcac7bd,'metal')
+        b.box([x,y,z+.0052],[.05,.019,.0105],0xaaa9a3,relief)
         for(const k of both)b.stud([x+k*.0185,y,z+.0112],.0042,.002,steel)
       }
     })

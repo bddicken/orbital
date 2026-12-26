@@ -46,7 +46,7 @@ function dish(b:Fixture,R:number,heel:number){
   b.turn([0,0,top],[[0,-.012],[.05,-.009],[.09,-.002],[.112,.008],[.117,.012],[.117,.018],[.1,.022],[.06,.024],[.057,.052],[.05,.056],[0,.056]],0xd8d5cd,36,'paint')
   for(let i=0;i<3;i++){
     const a=tau*(i/3)+.52,c=Math.cos(a),s=Math.sin(a),r=.524*R
-    const low:XYZ=[r*c,r*s,front(r)+.006],high:XYZ=[.098*c,.098*s,top+.016]
+    const low:XYZ=[r*c,r*s,front(r)+.006],high:XYZ=[.088*c,.088*s,top+.004]
     b.rod(low,high,.0085,0xc9c6bd,'paint',10)
     b.rod(low,V(low).lerp(V(high),.07).toArray(),.0135,aluminum,'metal',10)
     b.rod(V(low).lerp(V(high),.93).toArray(),high,.0125,aluminum,'metal',10)
