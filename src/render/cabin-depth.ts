@@ -2,6 +2,7 @@ import {
   BoxGeometry,DoubleSide,Group,InstancedMesh,LessEqualDepth,Material,Mesh,MeshDepthMaterial,type Camera,type GeometryGroup,type MeshStandardMaterial,
   type Scene,type WebGLRenderer,
 } from 'three'
+import {batchSections,SectionBatch} from './section-batches'
 
 // Fill depth from the already culled opaque draw list before shading the
 // racks. Submitting a second scene would walk it twice and resolve the
@@ -28,8 +29,9 @@ export class CabinDepth {
 
   draw(renderer:WebGLRenderer,scene:Scene,camera:Camera,enabled:boolean){
     this.camera=enabled?camera:undefined
+    const previous=batchSections(true)
     try{renderer.render(scene,camera)}
-    finally{this.camera=undefined}
+    finally{batchSections(previous);this.camera=undefined}
   }
 
   // The first participating material sees the final list, including each
@@ -44,6 +46,7 @@ export class CabinDepth {
       // This is the geometry's draw range or null. @types/three currently
       // types the render list field as a scene graph Group.
       renderer.renderBufferDirect(camera,scene,geometry,this.depth,object,group as unknown as GeometryGroup)
+      if(group instanceof SectionBatch)group.submit(renderer)
     }
   }
 }

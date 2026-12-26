@@ -1,4 +1,5 @@
 import {Box3,BufferAttribute,BufferGeometry,Matrix4,Mesh,Vector3,type Frustum,type GeometryGroup,type Object3D} from 'three'
+import {sectionBatches} from './section-batches'
 import {minLevelIndices,type CabinLevels,type MeshLevels,type SectionLevel} from './cabin-levels'
 
 // The collision tree and interactive rays always see the whole original
@@ -109,7 +110,9 @@ function sectionDraw(source:Mesh,sections:number[],view?:SectionView,levels?:Mes
     const image=drawMesh(source,index)
     // Three can compile the main draw list before traversing the shadow
     // camera. References retained by the first pass must remain immutable.
-    return {image,g:image.geometry,runs:new Map<number,GeometryGroup>()}
+    const batch=material.transparent||'wireframe' in material&&material.wireframe
+      ?undefined:sectionBatches(image,index,sections.length/7)
+    return {image,g:image.geometry,batch,runs:new Map<number,GeometryGroup>()}
   }
   const ranges:{start:number;end:number;local:Box3;world:Box3;tier:number}[]=[]
   let start=0
@@ -200,6 +203,7 @@ function sectionDraw(source:Mesh,sections:number[],view?:SectionView,levels?:Mes
     if(count>1)smooth(count)
   }
   image.intersectsFrustum=frustum=>{
+    const original=frustum
     if(view&&'planes' in frustum)frustum=view(frustum)
     if(dirty||!model.equals(image.matrixWorld)){
       model.copy(image.matrixWorld)
@@ -236,7 +240,11 @@ function sectionDraw(source:Mesh,sections:number[],view?:SectionView,levels?:Mes
       }
       blocked[k]=false
     }
-    for(let k=0;k<lists.length;k++)flush(k)
+    for(let k=0;k<lists.length;k++){
+      flush(k)
+      const list=lists[k]
+      if(list&&'planes' in original)list.batch?.(list.g.groups,original)
+    }
     return g.groups.length>0
   }
   source.intersectsFrustum=()=>false
