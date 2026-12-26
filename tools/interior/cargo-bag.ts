@@ -116,7 +116,9 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
   const fullness=firm?s.range(.7,.95):s.range(.9,1.29),crease=big?1.45:firm?.62:1
   const straps=kind==='transfer'||kind==='flap'||kind==='labelled'
   const across=kind==='transfer'&&w>h*1.25
-  const place=s.range(.5,.66)
+  // Upright straps stand far enough apart for the pocket between them.
+  const wide=Math.min(.044,small*.12)
+  const place=Math.max(s.range(.5,.66),firm&&!across?(Math.min(w*.37,h*.45,.18)*.565+wide*.6)/(w*.467):0)
   b.at(center,()=>{
     // Coordinates cover [-1, 1] in each dimension. The tight bands sit
     // in two shallow troughs while the loose cloth bellies out between.
@@ -221,7 +223,6 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       b.strip([lid(0,0),lid(.25,0),lid(.5,0),lid(.75,0),lid(1,0)],[skin(-.965,flapEdge-.01),skin(-.48,flapEdge-.01),skin(0,flapEdge-.01),
         skin(.48,flapEdge-.01),skin(.965,flapEdge-.01)],edge,'soft')
     }
-    const wide=Math.min(.044,small*.12)
     const strap=(side:number):Patch=>across?(u,v)=>skin(2*u-1,side*place+(v-.5)*2*wide/(h*.92),.0085):
       (u,v)=>skin(side*place+(u-.5)*2*wide/(w*.934),2*v-1,.0085+(kind==='flap'&&v>.5?.01:0))
     const ends=pair.map(()=>s.chance(.5)?.78:.2)
@@ -246,7 +247,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
     for(const q of handles)textile(b,q,10,2,tint)
     // A compliant document pocket with its inventory card.
     // Between two upright straps the pocket keeps to the space they leave.
-    const wid=Math.min(w*.42,h*.5,big?.2:.19,firm&&!across?2*(place*w*.467-wide*1.1)/1.13:1),tall=wid*.64
+    const wid=Math.min(w*.42,h*.5,big?.2:.19,firm&&!across?2*(place*w*.467-wide*.6)/1.13:1),tall=wid*.64
     const cardAt:[number,number]=kind==='transfer'?across?[0,.1+.1*Math.sin(c)]:[0,.17+.05*Math.sin(c)]:kind==='labelled'?[0,.08]:
       kind==='flap'?[s.pick([-.02,.02]),.46]:net?[0,-.905]:[0,.62]
     const card=(k:number,lift:number):Patch=>(u,v)=>at(...cardAt,lift)((u-.5)*wid*k,(v-.5)*tall*k)
@@ -311,7 +312,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       const {x:wx,y:wy,z:wz}=b.point([0,0,0]),digits=Math.abs(Math.round(wx*7919+wy*3571+wz*5023))
       const serial=big&&!cargoLanguage()?['M01-1','M03-1','M02-1','M01-2'][digits%4]+String(digits%997).padStart(3,'0'):String(1010+digits%1187)
       // A number between two straps has to fit there.
-      const gap=straps&&!across?2*(place*w*.467-wide*1.15)/(serial.length*.72):1
+      const gap=straps&&!across?2*(place*w*.467-wide*.75)/(serial.length*.72):1
       const size=Math.min(big?.085:.062,small*.17,gap)
       if(big){
         marker(b,at(0,-.45,.0026),serial,Math.min(size,w*.72/(serial.length*.72)),ink)
