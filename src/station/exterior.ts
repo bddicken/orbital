@@ -153,7 +153,7 @@ export class Exterior {
       if(mat.name==='Node.MRM2')this.poisk.push(o)
       if(!mat.userData.prepared){
         mat.userData.prepared=true
-        if(['craft-print','craft-cells','craft-fan'].includes(mat.name))mat.map=hardware
+        if(['craft-print','craft-cells','craft-fan','craft-wing'].includes(mat.name))mat.map=hardware
         if(mat.name==='exterior-print')mat.map=markings
         if(mat.name==='exterior-soft'||mat.name==='exterior-print')cabinSurface(mat,fabric,true)
         if(!this.limited&&['exterior-metal','exterior-paint'].includes(mat.name))

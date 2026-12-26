@@ -1,31 +1,39 @@
 import {BufferGeometry,Float32BufferAttribute,LatheGeometry,Matrix4,Vector2,Vector3,CylinderGeometry} from 'three'
 import {createCanvas,loadImage,type SKRSContext2D} from '@napi-rs/canvas'
 import sharp from 'sharp'
+import {roscosmos,rkk} from '../exterior/printing/insignia'
 import {type Build,type Paint,type Finish,type Rect,type XYZ,Random,TAU,palette as p} from '../interior/mesh'
 
 const size=2048,gutter=32
 const atlas=createCanvas(size,size),ctx=atlas.getContext('2d')
 const texels=new Map<string,Rect>()
 const random=new Random(7315)
-let row=0,col=0,end=0
+const packed:{left:number;right:number;bottom:number}[]=[]
 
 function tile(id:string,w:number,h:number,fn:(c:SKRSContext2D)=>void){
   if(texels.has(id))return texels.get(id)!
   const width=w+2*gutter,height=h+2*gutter
-  if(col+width>size){col=0;row=end}
-  if(row+height>size)throw Error('No room for '+id)
-  end=Math.max(end,row+height)
+  // Pack small insignia under the agency badge and flag. The large
+  // solar tiles no longer force the entire row to their height.
+  let left=-1,top=size
+  for(const x of [0,...packed.map(p=>p.right)]){
+    if(x+width>size)continue
+    let y=0
+    for(const p of packed)if(p.right>x&&p.left<x+width)y=Math.max(y,p.bottom)
+    if(y<top||(y===top&&x<left)){left=x;top=y}
+  }
+  if(left<0||top+height>size)throw Error('No room for '+id)
+  packed.push({left,right:left+width,bottom:top+height})
   const image=createCanvas(w,h),c=image.getContext('2d')
   fn(c)
   // Extrude the outer texel on every side. At distance the filter can
   // cover dozens of texels, especially along a curved flag or wing.
-  const x=col+gutter,y=row+gutter
+  const x=left+gutter,y=top+gutter
   const bands=(n:number)=>[[0,1,-gutter,gutter],[0,n,0,n],[n-1,1,n,gutter]]
   ctx.imageSmoothingEnabled=false
   for(const [u,sw,dx,dw] of bands(w))for(const [v,sh,dy,dh] of bands(h))
     ctx.drawImage(image,u,v,sw,sh,x+dx,y+dy,dw,dh)
   const rect:Rect=[(x+.5)/size,(y+.5)/size,(w-1)/size,(h-1)/size]
-  col+=width
   texels.set(id,rect)
   return rect
 }
@@ -63,17 +71,17 @@ export function flag(us=false){
     }
   })
 }
-export function panel(blue:boolean,fin=false){
-  const width=fin?316:blue?288:672
-  return tile(fin?'fin':'panel'+blue,width,704,c=>{
-    c.fillStyle=blue?'#939596':'#cbb589';c.fillRect(0,0,width,704)
-    const nx=fin?7:blue?4:18,ny=fin?25:blue?14:22
+export function trunkCells(fin=false){
+  const width=fin?316:288
+  return tile(fin?'fin':'panel',width,704,c=>{
+    c.fillStyle='#939596';c.fillRect(0,0,width,704)
+    const nx=fin?7:4,ny=fin?25:14
     const w=(width-12)/nx,h=690/ny
     for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
       // Leave an uncovered stair-step along each fin's diagonal.
       if(fin&&i+.72>1.1+.34*j)continue
       const x=6+w*i,y=7+h*j
-      c.fillStyle=blue?random.pick(['#142035','#1f2944','#242c45','#20233b','#182437']):random.pick(['#222234','#282537','#252033','#343344','#222234'])
+      c.fillStyle=random.pick(['#142035','#1f2944','#242c45','#20233b','#182437'])
       c.beginPath()
       for(const [a,b] of [[3,1],[w-4,1],[w-1,4],[w-1,h-4],[w-4,h-1],[4,h-1],[1,h-4],[1,4]])c.lineTo(x+a,y+b)
       c.closePath()
@@ -86,6 +94,47 @@ export function panel(blue:boolean,fin=false){
     c.strokeStyle='#484f5c';c.lineWidth=3;c.strokeRect(2,2,width-4,700)
   })
 }
+// Opposite faces of the four-leaf Russian arrays share a single
+// membrane. Cell boundaries on one face line up with the rear lattice.
+export function wingSheet(reverse=false){
+  const w=360,h=704
+  return tile(reverse?'backing':'cells',w,h,c=>{
+    const rng=new Random(17656)
+    c.fillStyle=reverse?'#b49f71':'#a09989'
+    c.fillRect(0,0,w,h)
+    for(let i=0;i<4;i++)for(let j=0;j<2;j++){
+      const x=i*90+3,y=j*352+6
+      c.fillStyle=reverse?'#766348':'#59535b'
+      c.fillRect(x,y,84,340)
+      for(let u=0;u<4;u++)for(let v=0;v<14;v++){
+        const left=x+1+u*20.8,top=y+1+v*24.2
+        c.fillStyle=reverse?rng.pick(['#715c42','#655543','#79664f','#6b5744']):
+          rng.pick(['#181d30','#23223b','#2b283a','#252135'])
+        c.fillRect(left,top,19.9,23.5)
+        c.fillStyle=reverse?'#eee3be46':'#b6b5c55c'
+        c.fillRect(left+9,top,.95,23.5)
+        for(let k=0;k<4;k++)c.fillRect(left,top+3.5+k*5,20,.63)
+      }
+    }
+    if(reverse){
+      c.fillStyle='#dac08c'
+      for(const y of [2,h-22])for(let x=1;x<w;x+=45)c.fillRect(x,y,43,20)
+      c.fillStyle='#bab7aa'
+      for(let i=0;i<=4;i++)c.fillRect(i*90-2,0,4,h)
+    }
+  })
+}
+
+export function agency(brand:'roscosmos'|'rkk'){
+  return tile(brand,192,128,c=>{
+    c.fillStyle='#e9e4d9'
+    c.fillRect(0,0,192,128)
+    c.scale(1.92,1.28)
+    if(brand==='rkk')rkk(c)
+    else roscosmos(c)
+  })
+}
+
 export const gores=10
 export function ultraflex(gold:boolean) {
   const width=948,half=width*.5

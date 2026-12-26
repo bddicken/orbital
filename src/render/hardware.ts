@@ -168,12 +168,12 @@ export class Hardware {
     }
   }
   private craft(material:MeshStandardMaterial){
-    const fan=material.name==='craft-fan'
-    const cells=fan||material.name==='craft-cells',glass=material.name==='craft-visor'
+    const membrane=material.name==='craft-fan'||material.name==='craft-wing'
+    const cells=membrane||material.name==='craft-cells',glass=material.name==='craft-visor'
     if(cells||glass){
       // The dark windows have sealed interiors. Reflect the current
       // planet on their front surface and on the cell cover glass.
-      material.customProgramCacheKey=()=>material.name
+      material.customProgramCacheKey=()=>membrane?'craft-fan':material.name
       material.onBeforeCompile=shader=>{
         shader.uniforms.uEarthshine={value:this.earthshine}
         shader.fragmentShader=shader.fragmentShader
@@ -186,7 +186,7 @@ export class Hardware {
           `:`
             totalEmissiveRadiance+=earthReflection(normal,1.,.104)*vec3(.87,1.,1.19);
           `)
-        if(fan){
+        if(membrane){
           // Use one membrane for both sides, including shadow tests.
           // The two synchronized atlas tiles have identical extents.
           shader.uniforms.uReverseUV={value:new Vector2().fromArray(material.userData.reverseUV)}

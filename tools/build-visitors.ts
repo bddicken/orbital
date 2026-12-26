@@ -7,16 +7,16 @@ import fs from 'node:fs'
 import {Build,V} from './interior/mesh'
 import {dragon,cygnus} from './vehicles/us'
 import {russian} from './vehicles/russian'
-import {ultraflex,panel,nasaBadge,flag,saveHardware} from './vehicles/shell'
+import {ultraflex,trunkCells,wingSheet,nasaBadge,flag,saveHardware} from './vehicles/shell'
 import {visiting} from '../src/station/visitors'
 
 const output=process.argv.includes('--stage')?'.work/':'public/models/'
 fs.mkdirSync('.work',{recursive:true})
 const back=ultraflex(true)
 const front=ultraflex(false)
-panel(true)
-panel(true,true)
-panel(false)
+trunkCells()
+trunkCells(true)
+const active=wingSheet(),foil=wingSheet(true)
 const agency=await nasaBadge()
 flag(true)
 await MeshoptEncoder.ready
@@ -38,14 +38,18 @@ for(const ship of visiting){
   const mesh=doc.createMesh(ship.id)
   scene.addChild(doc.createNode(ship.id).setMesh(mesh).setExtras({craft:ship.id}))
   for(const [key,data] of b.batches){
-    const fan=key==='hardware'&&ship.id==='cygnus'
+    const array=key==='hardware'&&ship.id!=='dragon'
     const finish=finishes.get(key)
-    const name='craft-'+(fan?'fan':key==='hardware'?'cells':finish===undefined?key:'hull')
+    const cover=ship.id==='cygnus'?'fan':'wing'
+    const name='craft-'+(array?cover:key==='hardware'?'cells':finish===undefined?key:'hull')
     const material=doc.getRoot().listMaterials().find(m=>m.getName()===name)??
       doc.createMaterial(name).setDoubleSided(true)
         .setMetallicFactor(key==='visor'?.05:.081)
         .setRoughnessFactor(key==='soft'?.75:key==='visor'?.117:.68)
-    if(fan)material.setExtras({reverseUV:[back[0]-front[0],back[1]-front[1]]})
+    if(array){
+      const [a,b]=cover==='fan'?[front,back]:[active,foil]
+      material.setExtras({reverseUV:[b[0]-a[0],b[1]-a[1]]})
+    }
     const prim=doc.createPrimitive().setMaterial(material)
       .setAttribute('POSITION',attr('VEC3',data.positions))
       .setAttribute('NORMAL',attr('VEC3',data.normals))

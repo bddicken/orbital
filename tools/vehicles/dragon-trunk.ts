@@ -1,7 +1,7 @@
 import {BufferGeometry,Float32BufferAttribute,Matrix4} from 'three'
 import {type Build,TAU,palette as p,type XYZ} from '../interior/mesh'
 import {Fairing,Opening} from './fairing'
-import {panel,polar,radial,shell} from './shell'
+import {trunkCells,polar,radial,shell} from './shell'
 
 // ISS066-E-125273 and ISS067-E-284423 show the two banks of solar
 // tiles facing the hinge. The other half has slender white radiators.
@@ -11,7 +11,7 @@ const white=0xe6e6e2
 
 function casing(b:Build){
   const center=(front+end)/2,skin=new Fairing(b,144,[front,5.19,center,5.73,end],()=>waist)
-  const cells=panel(true)
+  const cells=trunkCells()
   for(let i=0;i<72;i+=4){
     skin.tile(i,i+4,front,center,.011,.004,0xe5e5de,cells)
     skin.tile(i,i+4,center,end,.011,.004,0xe5e5de,cells)
@@ -102,7 +102,7 @@ function fin(b:Build,k:number){
       }
       g.setIndex(s<0?index.reverse():index)
       g.computeVertexNormals()
-      b.piece(g,new Matrix4(),blue?0xcfdbdb:white,blue?'hardware':'paint',blue?panel(true,true):undefined)
+      b.piece(g,new Matrix4(),blue?0xcfdbdb:white,blue?'hardware':'paint',blue?trunkCells(true):undefined)
     }
     for(let i=1;i<edge.length;i++){
       b.quad(point(-1,i-1),point(1,i-1),point(1,i),point(-1,i),p.silver,'metal')

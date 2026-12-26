@@ -27,7 +27,7 @@ test('each docked ship retains its own bounds, pick target and complete surface 
       if(!(mesh instanceof Mesh))return
       const {position,normal,uv}=mesh.geometry.attributes
       assert.equal(normal.count,position.count)
-      if(/^craft-(cells|fan|print)$/.test(mesh.material.name))assert.equal(uv.count,position.count)
+      if(/^craft-(cells|fan|wing|print)$/.test(mesh.material.name))assert.equal(uv.count,position.count)
       for(let i=0;i<position.count;i++){
         point.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld)
         const z=offset.subVectors(point,origin).dot(axis)
@@ -118,6 +118,32 @@ test('Cygnus wing faces share a single shadow surface with separate front and re
     const eye=new Vector3(-4.447+s*3.16+Math.cos(angle),-19,-Math.sin(angle))
     const hits=new Raycaster(eye,new Vector3(0,1,0)).intersectObject(mesh,false)
     assert.equal(hits.length,1)
+  }
+})
+
+test('Russian wings have one cell sheet per leaf, two faces and gaps between the frames',async()=>{
+  const scene=await vehicles
+  for(const ship of visiting.filter(s=>s.id==='soyuz'||s.id.startsWith('progress'))){
+    const model=scene.getObjectByName(ship.id)!
+    const axis=new Vector3(...ship.axis),up=new Vector3(...ship.vertical)
+    const x=up.clone().cross(axis),normal=up.applyAxisAngle(x,ship.tilt),z=x.clone().cross(normal)
+    const base=new Vector3(...ship.origin).addScaledVector(axis,5.475)
+    const hits=(along:number,across:number)=>{
+      const eye=base.clone().addScaledVector(x,along).addScaledVector(z,across).add(normal)
+      return new Raycaster(eye,normal.clone().negate(),0,2).intersectObject(model,true)
+    }
+    for(const s of [-1,1])for(let i=0;i<4;i++){
+      const center=s*(2.092+i*.924)
+      const leaf=hits(center+.112,.277)
+      assert.equal(leaf.length,1,ship.id+' leaf '+i)
+      const mesh=leaf[0].object as Mesh,mat=mesh.material as Material
+      assert.equal(mat.name,'craft-wing')
+      assert.ok(requiresSupport(mesh))
+      const [dx,dy]=mat.userData.reverseUV,{x:u,y:v}=leaf[0].uv!
+      assert.ok(Math.hypot(dx,dy)>.17)
+      assert.ok(u+dx>0&&u+dx<1&&v+dy>0&&v+dy<1)
+      if(i<3)for(const h of [.277,-.858])assert.equal(hits(center+s*.462,h).length,0)
+    }
   }
 })
 

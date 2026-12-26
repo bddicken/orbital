@@ -9,7 +9,7 @@ export function flexible(mesh:Mesh){
   return !Array.isArray(mesh.material)&&(mesh.material.name.endsWith(' blanket')||mesh.material.name==='exterior-service')
 }
 
-const protectedSurfaces=new Set(['exterior-glazing','craft-cells','craft-fan','craft-visor'])
+const protectedSurfaces=new Set(['exterior-glazing','craft-cells','craft-fan','craft-wing','craft-visor'])
 // A pick on a blanket, window or moving shutter can frame a visit.
 // A safety hook needs a separate point on nearby fixed structure.
 export function requiresSupport(mesh:Mesh){

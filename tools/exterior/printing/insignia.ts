@@ -91,7 +91,21 @@ function esa(c:Pen){
   c.restore()
 }
 
-function roscosmos(c:Pen){
+export function rkk(c:Pen){
+  c.transform(.89,0,-.16,1,15,0)
+  c.fillStyle='#a21a29'
+  c.fillRect(67,8,27,49)
+  ellipse(c,79,34,10,19,paper,1.1)
+  ellipse(c,79,34,5.5,19,paper,.69,.4)
+  shape(c,'M64 55L92 10L86 27L84 21Z',paper)
+  type(c,'РКК',26,42,22,11,ink)
+  type(c,'ЭНЕРГИЯ',5,57,90,22,'#1a425d')
+  c.fillRect(5,82,90,1)
+  c.fillStyle=red
+  c.fillRect(5,84,90,5)
+}
+
+export function roscosmos(c:Pen){
   c.save()
   c.translate(50,43)
   c.scale(.68,1)
@@ -134,19 +148,7 @@ export async function insignia(add:Printer){
   })
   add('roscosmos',352,240,paper,roscosmos)
   add('energia',352,248,'#c6bfb3',energia)
-  add('rkk',368,244,paper,c=>{
-    c.transform(.89,0,-.16,1,15,0)
-    c.fillStyle='#a21a29'
-    c.fillRect(67,8,27,49)
-    ellipse(c,79,34,10,19,paper,1.1)
-    ellipse(c,79,34,5.5,19,paper,.69,.4)
-    shape(c,'M64 55L92 10L86 27L84 21Z',paper)
-    type(c,'РКК',26,42,22,11,ink)
-    type(c,'ЭНЕРГИЯ',5,57,90,22,'#1a425d')
-    c.fillRect(5,82,90,1)
-    c.fillStyle=red
-    c.fillRect(5,84,90,5)
-  })
+  add('rkk',368,244,paper,rkk)
   add('poisk',704,224,paper,c=>type(c,'ПОИСК',3,10,94,80,red))
   add('rassvet',784,176,paper,c=>type(c,'РАССВЕТ',2,10,96,80,red))
   add('zvezda',880,220,'#b5aea2',c=>type(c,'ЗВЕЗДА',6,17,88,60,'#58342f'))
