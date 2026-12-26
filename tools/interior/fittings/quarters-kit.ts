@@ -13,8 +13,9 @@ import {script,sew,write,type Trace} from './thread'
 
 const pair=[-1,1]
 
-/** Quilted acoustic cloth: square pillows between lines of stitching. */
-export function quilt(b:Build,at:XYZ,w:number,h:number,columns:number,rows:number,puff:number,tint:Paint,flip=false){
+/** Quilted acoustic cloth: square pillows between lines of stitching.
+ * A door leaf is a model of its own, without a separate close-up part. */
+export function quilt(b:Build,at:XYZ,w:number,h:number,columns:number,rows:number,puff:number,tint:Paint,flip=false,leaf=false){
   const k=5
   const face=(u:number,v:number):XYZ=>{
     const s=Math.abs(Math.sin(Math.PI*u*columns)),t=Math.abs(Math.sin(Math.PI*v*rows))
@@ -25,10 +26,12 @@ export function quilt(b:Build,at:XYZ,w:number,h:number,columns:number,rows:numbe
   b.at(at,()=>{
     sheet(b,columns*k,rows*k,face,tint,'canvas')
     const seam=(path:XYZ[])=>b.cable(path,.0009,0xb6b3a6,'soft',path.length-1,3)
-    b.detail(()=>{
+    const seams=()=>{
       for(let i=1;i<columns;i++)seam(Array.from({length:rows+1},(_,j)=>{const p=face(i/columns,Math.min(.996,Math.max(.004,j/rows)));return [p[0],p[1],p[2]+.0006]}))
       for(let j=1;j<rows;j++)seam(Array.from({length:columns+1},(_,i)=>{const p=face(Math.min(.996,Math.max(.004,i/columns)),j/rows);return [p[0],p[1],p[2]+.0006]}))
-    })
+    }
+    if(leaf)seams()
+    else b.detail(seams)
   },flip?[0,Math.PI,0]:[0,0,0])
 }
 
