@@ -1,12 +1,11 @@
 import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
-import {tile} from '../atlas'
 import {led,metal as m,screw,vent} from './mechanical'
 import {digits} from './digits'
 import {rim} from './shell'
 import {hole,sheet as plate,stamp} from './punch'
 import {cuff} from './bench-sleeve'
 import {selector,toggle} from './ports'
-import {airHose,alloy,annulus,box,breakerBoard,connector,cover,cream,dial,door,flexHose,lathe,legend,mount,paddle,panel,primer,rail,rib,ringBolts,slate,strip,stud,studRow,tag,velcro,warning,webbing} from './nauka-panels'
+import {airHose,alloy,annulus,art,box,breakerBoard,connector,cover,cream,dial,door,flexHose,lathe,legend,mount,paddle,panel,primer,rail,rib,ringBolts,slate,strip,stud,studRow,tag,velcro,warning,webbing} from './nauka-panels'
 
 const sides=[-1,1]
 const steel=0xb6b8b3,shade=0x8d918c,glaze=0xb9dcd6
@@ -319,7 +318,7 @@ function freezer(b:Build,y:number,w:number){
 }
 function inventory(b:Build,x:number,y:number,z:number,frozen:boolean){
   const rows=frozen?['Салиметрия  БИ-1','Салиметрия  БИ-2','Плазма  КЭ-1','Плазма  БИ-1','Гелевые вставки','Резерв']:['Среда  СП-14','Биоэкология  К7','Кальций  проба 3','Каскад  реактор','Вода  контроль','Резерв']
-  b.decal([x,y,z],.172,.122,tile('Nauka cold list '+frozen,344,244,g=>{
+  b.decal([x,y,z],.172,.122,art('Nauka cold list '+frozen,344,244,0.72,g=>{
     g.fillStyle='#f5f3e9';g.fillRect(0,0,344,244);g.fillStyle='#1e2326'
     g.font='bold 21px Helvetica';g.fillText(frozen?'МОРОЗИЛЬНИК  −20 °C':'ХОЛОДИЛЬНИК  +4 °C',10,26,324)
     g.font='17px Helvetica'
@@ -344,7 +343,7 @@ export function vacuumFurnace(b:Build,w:number,h:number){
       b.at([0,0,0],()=>{
         lathe(b,[0,0,0],[[0,-.4],[.104,-.4],[.112,-.39],[.112,.39],[.104,.4],[0,.4]],0xb9bcb8,'metal')
         // Copper cooling coil soldered round the hot zones.
-        for(let i=0;i<15;i++)rib(b,-.28+i*.04,.1165,.0062,0xb06a3c,'metal')
+        for(let i=0;i<13;i++)rib(b,-.28+i*.0467,.1165,.0062,0xb06a3c,'metal')
         for(const q of [-.385,-.325,.325,.385])annulus(b,[0,0,q],.139,.1,.022,steel,'metal')
         for(const q of [-.355,.355])for(let i=0;i<12;i++){
           const a=TAU*(i+.5)/12,x=.127*Math.cos(a),y=.127*Math.sin(a)
@@ -448,7 +447,7 @@ function isolator(b:Build,x:number,y:number,z:number,angle=0){
     box(b,[0,0,.006],[.1,.024,.012],alloy,'metal',.003);box(b,[0,0,.072],[.1,.024,.012],alloy,'metal',.003)
     const pts:XYZ[]=[]
     for(let i=0;i<=48;i++){const a=TAU*i/12;pts.push([-.04+.08*i/48,.03*Math.sin(a),.039-.034*Math.cos(a)])}
-    b.cable(pts,.0038,m.silver,'metal',72,6)
+    b.cable(pts,.0038,m.silver,'metal',48,5)
     b.detail(()=>{for(const u of [-.03,0,.03])stud(b,u,0,.078,.004,m.nickel)})
   },[0,0,angle])
 }

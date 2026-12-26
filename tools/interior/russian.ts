@@ -6,7 +6,7 @@ import {loom,coiled} from './harness'
 import {label,listCard} from './atlas'
 import {russianControls as controls} from './fittings/controls'
 import {tunnel} from './bulkheads'
-import {adapter,labSide,labDeck,labOverhead,labChase} from './nauka'
+import {adapter,labSide,labDeck,labOverhead,labChase,endWall} from './nauka'
 import {serviceWall,mealTable,wardrobe,fittings} from './service'
 import {viewingPort} from './observatory'
 import {ratchet} from './textiles'
@@ -357,10 +357,10 @@ export function zvezda(b:Build,room:Room,r:Random){
 export function nauka(b:Build,room:Room,r:Random){
   const start=-room.length/2,end=adapter(b,room,r)
   const split=.846
-  b.face([0,0,start],Z,Y,()=>flange(b,r,1.174,1.19,'ЗВЕЗДА',true,0xcdbb85))
+  b.face([0,0,start],Z,Y,()=>{flange(b,r,1.174,1.19,'ЗВЕЗДА',true,0xcdbb85);endWall(b,1.174,1.19,false)})
   section(b,r,{a:start,b:split,width:1.174,height:1.19,count:6,design:'lab',room})
   b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,.949,1.032,1.174,1.19,'НАУКА   •   МЛМ'))
   section(b,r,{a:split,b:end,width:.949,height:1.032,count:3,design:'lab',room,first:6})
-  b.face([0,0,end],negative(Z),Y,()=>flange(b,r,.949,1.032,'ПРИЧАЛ',true,0xcdbb85))
+  b.face([0,0,end],negative(Z),Y,()=>{flange(b,r,.949,1.032,'ПРИЧАЛ',true,0xcdbb85);endWall(b,.949,1.032,true)})
   for(const port of room.openings)tunnel(b,room,port)
 }

@@ -1,12 +1,11 @@
 import {Build} from '../mesh'
-import {tile} from '../atlas'
 import {laptop} from '../equipment'
 import {led,metal as m,vent} from './mechanical'
 import {rim} from './shell'
 import {selector,toggle} from './ports'
 import {procedureBook} from './procedures'
 import {speaker} from './nauka-bays'
-import {alloy,box,breakerBoard,connector,cover,cream,door,hank,lathe,legend,mount,paddle,panel,pen,primer,rail,slate,strip,stud,studRow,tag,webbing} from './nauka-panels'
+import {alloy,art,box,breakerBoard,connector,cover,cream,door,hank,lathe,legend,mount,paddle,panel,pen,primer,rail,slate,strip,stud,studRow,tag,webbing} from './nauka-panels'
 
 const sides=[-1,1],shell=0x30363a
 
@@ -147,7 +146,7 @@ function sidesOfDesk(b:Build){
   mount(b,.29,-.37,.092);mount(b,.35,-.37,.092);paddle(b,-.47,-.31,.092,Math.PI/2,.9);paddle(b,.47,-.36,.092,Math.PI/2,.9)
 }
 function eraCard(b:Build,z:number){
-  b.decal([0,0,z],.278,.158,tile('ERA reach card',556,316,g=>{
+  b.decal([0,0,z],.278,.158,art('ERA reach card',556,316,0.72,g=>{
     g.fillStyle='#f5f3ea';g.fillRect(0,0,556,316);g.fillStyle='#1d2429';g.font='bold 19px Helvetica';g.fillText('БАЗОВЫЕ ТОЧКИ И ЗВЕНЬЯ  ERA',14,26,528);g.fillRect(14,33,528,2)
     // Side elevation of the arm: seven joints, two limbs, two effectors.
     g.strokeStyle='#23303a';g.lineWidth=9;g.lineCap='round';g.beginPath();g.moveTo(52,176);g.lineTo(205,82);g.lineTo(365,164);g.stroke()

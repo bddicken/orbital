@@ -9,7 +9,7 @@ import {beam} from './beam'
 import {bishop} from './bishop'
 import {poisk,rassvet} from './minilabs'
 import {zarya,zvezda,nauka} from './russian'
-import {prichal} from './docking'
+import {prichal} from './prichal'
 
 import {suit,stowedGloves} from './emu'
 import {distribution,coiled,loom} from './harness'

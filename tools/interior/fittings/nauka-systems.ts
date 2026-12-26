@@ -1,5 +1,5 @@
+import {Vector3} from 'three'
 import {Build,TAU,type Paint,type XYZ} from '../mesh'
-import {tile} from '../atlas'
 import {led,metal as m,vent} from './mechanical'
 import {inscription} from './markings'
 import {digits} from './digits'
@@ -7,7 +7,7 @@ import {rim} from './shell'
 import {sheet} from './flexible'
 import {selector,toggle} from './ports'
 import {plumbing} from './lines'
-import {alloy,annulus,box,butter,connector,cover,cream,dial,door,flexHose,hank,laced,lathe,legend,mount,paddle,panel,primer,rail,rib,ringBolts,slate,strip,stud,studRow,tag,velcro,warning,webbing} from './nauka-panels'
+import {alloy,annulus,art,band,box,butter,connector,cover,cream,dial,door,flexHose,hank,laced,lathe,legend,mount,paddle,panel,primer,rail,rib,ringBolts,slate,strip,stud,studRow,tag,velcro,warning,webbing} from './nauka-panels'
 import {cloth,softCase,speaker} from './nauka-bays'
 
 const sides=[-1,1],bronze=0x9a7437,upright:XYZ=[-Math.PI/2,0,0]
@@ -24,15 +24,12 @@ export function valve(b:Build,at:XYZ,r:number,tint:Paint,rot:XYZ=[0,0,0]){
   },rot)
 }
 function strap(b:Build,r:number,y:number,h:number,z:number){
-  // Steel band padded with felt, joined in front by a screwed lug.
-  const n=22,at=(i:number,rad:number,v:number):XYZ=>{const a=-.42+(Math.PI+.84)*i/n;return [rad*Math.cos(a),v,z+rad*Math.sin(a)]}
-  for(let i=0;i<n;i++)if(i!==n/2){
-    b.quad(at(i,r+.004,y+h/2),at(i+1,r+.004,y+h/2),at(i+1,r+.004,y-h/2),at(i,r+.004,y-h/2),alloy,'metal')
-    for(const s of sides)b.quad(at(i,r,y+s*(h/2+.003)),at(i+1,r,y+s*(h/2+.003)),at(i+1,r+.004,y+s*h/2),at(i,r+.004,y+s*h/2),0x3c423d,'soft')
-  }
-  for(const s of sides)box(b,[s*.014,y,z+r+.01],[.007,h,.026],alloy,'metal',.002)
-  b.rod([-.026,y,z+r+.013],[.026,y,z+r+.013],.0042,m.silver,'metal',8)
-  for(const s of sides)b.rod([s*.018,y,z+r+.013],[s*.026,y,z+r+.013],.008,m.nickel,'metal',6)
+  // Steel band over felt, joined in front by a screwed lug.
+  const at=(v:number)=>new Vector3(0,v,z)
+  band(b,at(y-h/2-.004),at(y+h/2+.004),r+.0014,0x3c423d,'soft',36);band(b,at(y-h/2),at(y+h/2),r+.004,alloy,'metal',36)
+  for(const s of sides)box(b,[s*.014,y,z+r+.012],[.007,h,.022],alloy,'metal',.002)
+  b.rod([-.026,y,z+r+.014],[.026,y,z+r+.014],.0042,m.silver,'metal',8)
+  for(const s of sides)b.rod([s*.018,y,z+r+.014],[s*.026,y,z+r+.014],.008,m.nickel,'metal',6)
 }
 
 /** Two high-pressure oxygen bottles, reducer panel and masks. */
@@ -60,19 +57,20 @@ export function oxygenSupply(b:Build,w:number,h:number){
         },upright)
         for(const v of [-.36,.36])strap(b,r,v,.045,0)
         // Stencils follow the barrel in four facets each.
-        const art=tile('Oxygen stencil '+s,520,300,g=>{
+        const print=art('Oxygen stencil',520,300,.7,g=>{
           g.fillStyle='#fff';g.fillRect(0,0,520,300);g.fillStyle='#20262b';g.textAlign='center'
           g.font='bold 70px Helvetica';g.fillText('КИСЛОРОД',260,72,500)
-          g.font='bold 52px Helvetica';g.fillText('O₂     № '+(s>0?1:2),260,136,480)
+          g.font='bold 52px Helvetica';g.fillText('O₂     медицинский',260,136,480)
           g.font='30px Helvetica';g.fillText('Vраб 40 л     Pраб 19,6 МПа',260,186,500);g.fillText('Проверен 04.2021  до 04.2031',260,226,500)
           g.fillStyle='#a3281d';g.font='bold 32px Helvetica';g.fillText('МАСЛООПАСНО',260,274,480)
         })
         const N=10,arc=.92
         for(let i=0;i<N;i++){
           const p=(k:number,v:number):XYZ=>{const a=Math.PI/2+arc*(1-2*k/N);return [(r+.0012)*Math.cos(a),v,(r+.0012)*Math.sin(a)]}
-          b.quad(p(i,-.072),p(i+1,-.072),p(i+1,.066),p(i,.066),0x93a0a7,'print',[art[0]+art[2]*i/N,art[1],art[2]/N,art[3]])
+          b.quad(p(i,-.072),p(i+1,-.072),p(i+1,.066),p(i,.066),0x93a0a7,'print',[print[0]+print[2]*i/N,print[1],print[2]/N,print[3]])
         }
       })
+      legend(b,[x,.225,z+r+.0014],.055,.024,'№ '+(s>0?1:2))
       // Cylinder valve, sight gauge and hard line to the reducer.
       box(b,[x,.637,z],[.045,.05,.045],bronze,'metal',.006)
       valve(b,[x,.64,z+.022],.034,0x2b63a0)
@@ -224,7 +222,7 @@ export function toilet(b:Build,w:number,h:number){
     strip(b,.1,h/2-.02,.231,.46,.03,'САНИТАРНЫЙ УЗЕЛ  АСУ');tag(b,-.38,h/2-.02,.231,'312',{w:.066})
     // The container stands on a raised step that closes the corner below.
     const step=.375
-    cover(b,[0,-h/2-.055,step-.006],w-.03,.15,step-.02,cream,'paint',.004);box(b,[0,-h/2+.015,step/2],[w-.02,.02,step],0x276a38,'paint',.004)
+    cover(b,[0,-h/2-.055,step-.006],w-.03,.15,step-.02,cream,'paint',.004);box(b,[0,-h/2+.015,step/2],[w-.02,.02,step],0x245f33,'paint',.004)
     vent(b,[.2,-h/2-.055,step-.005],.3,.08);for(const x of [-.4,-.1])paddle(b,x,-h/2-.055,step-.006)
     const cx=-.12,cz=.195,base=-h/2+.026
     b.at([cx,base,cz],()=>{
@@ -300,7 +298,7 @@ export function toilet(b:Build,w:number,h:number){
   })
 }
 function instructions(b:Build,x:number,y:number,z:number){
-  b.decal([x,y,z],.19,.15,tile('Nauka ASU card',380,300,g=>{
+  b.decal([x,y,z],.19,.15,art('Nauka ASU card',380,300,0.7,g=>{
     g.fillStyle='#f6f3e6';g.fillRect(0,0,380,300);g.fillStyle='#1f2528';g.font='bold 24px Helvetica';g.fillText('ПОРЯДОК ВКЛЮЧЕНИЯ  АСУ',14,30,352);g.fillRect(14,38,352,2)
     g.font='19px Helvetica'
     for(const [i,t] of ['1. Тумблер СЕТЬ — ВКЛ','2. Тумблер ВЕНТИЛЯТОР — ВКЛ','3. Проверить поток воздуха','4. Снять крышку приёмника','5. После работы: СМЫВ 5 с','6. Закрыть крышку, ждать 2 мин','7. РАЗДЕЛИТЕЛЬ — ОТКЛ','8. ВЕНТИЛЯТОР, СЕТЬ — ОТКЛ'].entries())g.fillText(t,16,66+i*29,348)
@@ -334,7 +332,7 @@ export function crewCabin(b:Build,w:number,h:number){
     sleepingBag(b,.15,-.16)
     // Lamp, vent, books and photographs-free wall of small stowage.
     b.at([.2,.66,.062],()=>{box(b,[0,0,.018],[.3,.07,.036],0xd9d9cf,'polymer',.01);box(b,[0,-.004,.037],[.25,.04,.004],0xfff3dc,'polymer',.0018);b.disc([.128,.0,.04],.009,.012,m.gun,'polymer',14)})
-    b.at([.37,.4,.06],()=>{vent(b,[0,0,.004],.13,.1);legend(b,[0,-.066,.004],.1,.013,'ВОЗДУХ','foil')})
+    b.at([.395,.4,.06],()=>{vent(b,[0,0,.004],.09,.1);legend(b,[0,-.066,.004],.1,.013,'ВОЗДУХ','foil')})
     b.at([-.06,.5,.062],()=>{
       // Net pocket with a paperback, a torch and a folded shirt.
       box(b,[0,-.02,.03],[.19,.13,.05],0x9c3b2b,'soft',.006);box(b,[.012,-.012,.052],[.17,.122,.012],0xe9e5d8,'soft',.002)
@@ -358,7 +356,7 @@ function sleepingBag(b:Build,x:number,y:number){
     const crease=.004*Math.sin(23*v+5*t)+.004*Math.sin(9*t+31*v)
     return [x+t*half+.004*Math.sin(v*17),y+(v-.5)*L,.068+dome**.7*(.062+quilt+crease+.012*Math.sin(v*4+1))+lift]
   }
-  sheet(b,20,54,(u,v)=>at(u,v),(u,v)=>Math.abs(u-.5)<.02?0x3c4a37:0x5c7350,'canvas')
+  sheet(b,20,54,(u,v)=>at(u,v),u=>Math.abs(u-.5)<.02?0x3c4a37:0x5c7350,'canvas')
   sheet(b,8,9,(u,v)=>{const p=at(.5+(u-.5)*.62*v,.7+.265*v,.004);return [p[0],p[1],p[2]+.006*Math.sin(Math.PI*v)*Math.abs(u*2-1)]},0xd9d3c2,'canvas')
   b.cable(Array.from({length:14},(_,i)=>at(.5,.04+.72*i/13,.002)),.0032,0xc9cac2,'polymer',30,5)
   b.detail(()=>box(b,at(.5,.76,.004),[.012,.02,.008],m.nickel,'metal',.002))
@@ -377,7 +375,7 @@ function sleepingBag(b:Build,x:number,y:number){
 function canister(b:Build,x:number,y:number,z:number,n:number){
   b.at([x,y,z],()=>{
     lathe(b,[0,0,0],[[0,-.185],[.13,-.185],[.146,-.176],[.152,-.16],[.152,-.12],[.147,-.112],[.147,.112],[.152,.12],[.152,.156],[.146,.172],[.12,.182],[.075,.186],[.072,.2],[0,.2]],n%2?0x5c7a8c:0x6d8896,'polymer')
-    for(let i=0;i<5;i++)rib(b,-.08+i*.04,.1475,.0036,0x50697a,'polymer')
+    for(let i=0;i<3;i++)rib(b,-.08+i*.08,.147,.0045,0x50697a,'polymer')
     lathe(b,[0,0,.2],[[.066,-.006],[.066,.02],[.06,.026],[.03,.028],[.028,.04],[0,.04],[0,0]],0x2f3436,'polymer')
     b.disc([0,0,.244],.017,.014,alloy,'metal',18);b.disc([0,0,.253],.011,.008,[0xb3372a,0x2c639d,0xd0a531,0x3f7a4e][n],'polymer',14)
     b.at([0,0,.222],()=>{for(const s of sides)box(b,[s*.06,0,0],[.03,.026,.014],alloy,'metal',.004)},[0,0,.6+n])
@@ -385,11 +383,11 @@ function canister(b:Build,x:number,y:number,z:number,n:number){
   })
   // Facing label, with the contents and a fill table.
   const names=['ВОДА  ПИТЬЕВАЯ','ВОДА  ТЕХНИЧЕСКАЯ','КОНДЕНСАТ','УРИНА']
-  const art=tile('EDV label '+n,300,150,g=>{
+  const print=art('EDV label '+n,300,150,0.66,g=>{
     g.fillStyle='#f3f1e6';g.fillRect(0,0,300,150);g.fillStyle=['#2c639d','#4a7d57','#b98a1c','#a33324'][n];g.fillRect(0,0,300,30);g.fillStyle='#fff';g.font='bold 22px Helvetica';g.fillText('ЕДВ   № '+(1042+n*37),10,23,280)
     g.fillStyle='#20262a';g.font='bold 27px Helvetica';g.fillText(names[n],10,62,280);g.font='17px Helvetica';g.fillText('Объём 22 л       Заправлен '+(11+n)+'.12',10,90,280);g.fillText('Не открывать без разрешения ЦУП',10,113,280);g.strokeStyle='#20262a';for(let i=0;i<6;i++)g.strokeRect(10+i*46,122,46,20)
   })
-  return art
+  return print
 }
 /** Four water canisters strapped to a rack, in place of cloth bags. */
 export function waterStore(b:Build,w:number,h:number){
@@ -401,10 +399,10 @@ export function waterStore(b:Build,w:number,h:number){
       // Each stands with its axis upright in a moulded shoe.
       box(b,[x,y-.215,.255],[.33,.026,.3],alloy,'metal',.006);box(b,[x,y-.196,.255],[.29,.014,.27],0x2d3335,'rubber',.004)
       box(b,[x,y-.02,.103],[.34,.4,.02],primer,'metal',.004)
-      let art:[number,number,number,number]=[0,0,0,0]
-      b.at([x,y,.262],()=>b.at([0,0,0],()=>{art=canister(b,0,0,0,i)},upright))
+      let print:[number,number,number,number]=[0,0,0,0]
+      b.at([x,y,.262],()=>b.at([0,0,0],()=>{print=canister(b,0,0,0,i)},upright))
       const N=8,arc=.62
-      for(let k=0;k<N;k++){const p=(j:number,v:number):XYZ=>{const a=Math.PI/2+arc*(1-2*j/N),q=.1518;return [x+q*Math.cos(a),y+v,.262+q*Math.sin(a)]};b.quad(p(k,-.045),p(k+1,-.045),p(k+1,.05),p(k,.05),0xffffff,'print',[art[0]+art[2]*k/N,art[1],art[2]/N,art[3]])}
+      for(let k=0;k<N;k++){const p=(j:number,v:number):XYZ=>{const a=Math.PI/2+arc*(1-2*j/N),q=.1518;return [x+q*Math.cos(a),y+v,.262+q*Math.sin(a)]};b.quad(p(k,-.045),p(k+1,-.045),p(k+1,.05),p(k,.05),0xffffff,'print',[print[0]+print[2]*k/N,print[1],print[2]/N,print[3]])}
       // Two ratchet webs across the jacket.
       for(const v of [-.1,.1]){
         const n=16,pt=(j:number,u:number):XYZ=>{const t=j/n*2-1,a=Math.PI/2-t*1.75;return Math.abs(t)>.86?[x+Math.sign(t)*(.153+(Math.abs(t)-.86)*.12),y+v+u,.262+.155*Math.sin(Math.PI/2-.86*1.75)-(Math.abs(t)-.86)*.85]:[x+.1555*Math.cos(a),y+v+u,.262+.1555*Math.sin(a)]}

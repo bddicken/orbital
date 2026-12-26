@@ -1,10 +1,11 @@
+import {Vector3} from 'three'
 import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {tile} from '../atlas'
 import {metal as m} from './mechanical'
 import {sheet} from './flexible'
 import {headset} from './headset'
 import {scissors} from './tool-board'
-import {alloy,annulus,box,breakerBoard,butter,connector,cover,cream,door,hank,lathe,legend,mount,paddle,panel,pen,powerBoard,primer,rail,ringBolts,slate,strip,stud,tag,velcro,webbing} from './nauka-panels'
+import {alloy,annulus,art,band,box,breakerBoard,butter,connector,cover,cream,door,hank,lathe,legend,mount,paddle,panel,pen,powerBoard,primer,rail,ringBolts,slate,strip,stud,tag,velcro,webbing} from './nauka-panels'
 
 const sides=[-1,1]
 const navy=0x1f2b46,olive=0x55603c
@@ -41,7 +42,7 @@ export function softCase(b:Build,x:number,y:number,z:number,w:number,h:number,d:
     webbing(b,[0,h*.34,d+.0015],w*.3,.018,0,0x2b2f36,.012)
     const tw=Math.min(w*.62,.11),th=tw*.62
     box(b,[0,-h*.08,d+.0006],[tw+.012,th+.012,.0022],0x9fa6a5,'soft')
-    b.decal([0,-h*.08,d+.0021],tw,th,tile('Soft case '+lines.join('|'),200,124,g=>{
+    b.decal([0,-h*.08,d+.0021],tw,th,art('Soft case '+lines.join('|'),200,124,0.72,g=>{
       g.fillStyle='#f3f2ea';g.fillRect(0,0,200,124);g.fillStyle='#1c2024'
       g.font='bold 21px Helvetica';g.fillText(lines[0],8,25,184)
       g.font='15px Helvetica'
@@ -69,7 +70,7 @@ function tablet(b:Build,x:number,y:number,z:number,angle:number){
     for(const i of sides)for(const j of sides)velcro(b,i*.052,j*.083,.001,.03,.03)
     cover(b,[0,0,.0125],.169,.24,.0078,0xd9d9d5,'polymer',.011)
     cover(b,[0,0,.013],.166,.237,.0012,0xeeeeea,'polymer',.01)
-    b.decal([0,.002,.01325],.15,.2,tile('Nauka procedure page',300,400,g=>{
+    b.decal([0,.002,.01325],.15,.2,art('Nauka procedure page',300,400,0.75,g=>{
       g.fillStyle='#f6f6f1';g.fillRect(0,0,300,400)
       g.fillStyle='#dfe26a';g.fillRect(0,20,300,17)
       g.fillStyle='#22262a';g.font='bold 12px Helvetica'
@@ -101,15 +102,15 @@ export function computerPost(b:Build,w:number,h:number){
     strip(b,.3,.38,.092,.16,.026,'УРМ-В14')
     for(const [x,y] of [[.02,.98],[-.46,.98],[.46,.98]])paddle(b,x,y,.092,Math.PI/2,1,x<0)
     powerBoard(b,-.383,.134,.092,'БПС-2',2)
-    tablet(b,-.17,.078,.092,.012)
+    tablet(b,-.17,.07,.092,.012)
     // Socket for the arm-mounted computer.
-    connector(b,-.205,.262,.092,.013,true,'X21');connector(b,-.12,.262,.092,.013,false,'X22')
+    connector(b,-.168,.226,.092,.013,true,'X21');connector(b,-.09,.226,.092,.013,false,'X22')
     // Interface unit on its own bracket, with the antenna lead looped
     // back to the switch panel.
     b.at([.012,.12,.092],()=>{
       box(b,[0,0,.004],[.1,.215,.008],alloy,'metal',.002)
       box(b,[0,0,.029],[.084,.2,.042],0x17191c,'anodized',.004)
-      legend(b,[-.012,.064,.0505],.048,.05,'КЦН-04')
+      legend(b,[0,.072,.0505],.066,.018,'КЦН-04');legend(b,[0,.05,.0505],.066,.013,'ПИТАНИЕ  27 В','foil')
       b.detail(()=>{
         for(let i=0;i<7;i++)box(b,[.042,-.07+i*.022,.029],[.002,.013,.034],0x2a2d31,'anodized')
         for(const s of sides)stud(b,.0,s*.103,.008,.004,m.nickel)
@@ -145,7 +146,7 @@ function extinguisher(b:Build,x:number,y:number,z:number){
     b.rod([0,.192,-.02],[0,.192,-.05],.008,0x26292b,'rubber',12)
     b.cable([[.012,.19,.025],[.05,.18,.04],[.082,.12,.03],[.08,.0,.012],[.077,-.09,.008]],.0065,0x1f2224,'rubber',20,8)
     b.rod([.077,-.09,.008],[.077,-.16,.008],.011,0x26292b,'polymer',14)
-    b.decal([0,-.02,.0626],.074,.1,tile('OKR plate',148,200,g=>{
+    b.decal([0,-.02,.0626],.074,.1,art('OKR plate',148,200,0.8,g=>{
       g.fillStyle='#f2efe4';g.fillRect(0,0,148,200)
       g.fillStyle='#b3241a';g.fillRect(0,0,148,34)
       g.fillStyle='#fff';g.font='bold 25px Helvetica';g.textAlign='center';g.fillText('ОКР-1',74,26)
@@ -156,11 +157,7 @@ function extinguisher(b:Build,x:number,y:number,z:number){
       g.textAlign='center';g.fillText('Годен до 11.2028',74,176,130)
     }))
     for(const v of [-.12,.05]){
-      const pts:XYZ[]=[];for(let i=0;i<=10;i++){const a=-.35+i*(Math.PI+.7)/10;pts.push([.0655*Math.cos(a),v,.0655*Math.sin(a)])}
-      for(let i=0;i<10;i++){
-        const [p,q]=[pts[i],pts[i+1]]
-        b.quad([p[0],v-.012,p[2]],[p[0],v+.012,p[2]],[q[0],v+.012,q[2]],[q[0],v-.012,q[2]],0xb9bbb6,'metal')
-      }
+      band(b,new Vector3(0,v-.012,0),new Vector3(0,v+.012,0),.0655,0xb9bbb6,'metal',26)
       box(b,[.05,v,.052],[.026,.03,.016],m.nickel,'metal',.003)
       b.detail(()=>b.rod([.062,v-.012,.058],[.062,v+.012,.058],.004,m.iron,'metal',8))
     }
@@ -174,7 +171,7 @@ function maskCase(b:Build,x:number,y:number,z:number,number:string){
     box(b,[0,0,.045],[.225,.29,.09],0xc65a1c,'polymer',.022)
     box(b,[0,0,.096],[.2,.262,.022],0xd06522,'polymer',.01)
     box(b,[0,.02,.107],[.16,.16,.006],0xd87030,'polymer',.0028)
-    b.decal([0,.02,.1103],.13,.13,tile('IPK plate',220,220,g=>{
+    b.decal([0,.02,.1103],.13,.13,art('IPK plate',220,220,0.72,g=>{
       g.fillStyle='#f1eee2';g.fillRect(0,0,220,220);g.fillStyle='#1d2023';g.textAlign='center'
       g.font='bold 40px Helvetica';g.fillText('ИПК-1М',110,48,200)
       g.font='bold 19px Helvetica';g.fillText('ИЗОЛИРУЮЩИЙ',110,80,200);g.fillText('ПРОТИВОГАЗ',110,103,200)
@@ -220,7 +217,7 @@ export function safetyPost(b:Build,w:number,h:number){
       }
       b.detail(()=>{legend(b,[-.042,-.047,.0004],.066,.012,'ДЫМ','foil');legend(b,[.042,-.047,.0004],.066,.012,'ТРЕВОГА','red')})
     })
-    b.decal([.382,.12,.0928],.15,.2,tile('Nauka alarm card',330,440,g=>{
+    b.decal([.382,.12,.0928],.15,.2,art('Nauka alarm card',330,440,0.72,g=>{
       g.fillStyle='#f4f1e4';g.fillRect(0,0,330,440)
       g.fillStyle='#b3241a';g.fillRect(0,0,330,48);g.fillStyle='#fff';g.font='bold 25px Helvetica';g.textAlign='center'
       g.fillText('ДЕЙСТВИЯ ПРИ ПОЖАРЕ',165,33,310);g.textAlign='left';g.fillStyle='#212427'
@@ -314,7 +311,7 @@ export function medicalPost(b:Build,w:number,h:number){
         box(b,[0,.096,.0075],[.3,.006,.003],tint,'paint',.0012)
         // Label in a slotted holder, spring button and folding pull.
         box(b,[-.02,.05,.0072],[.21,.058,.003],alloy,'metal',.0013)
-        b.decal([-.02,.05,.0089],.2,.05,tile('Medical '+i,320,80,g=>{
+        b.decal([-.02,.05,.0089],.2,.05,art('Medical '+i,320,80,0.62,g=>{
           g.fillStyle=i===0?'#fff':'#f4f2e6';g.fillRect(0,0,320,80)
           if(i===0||i===1){g.fillStyle='#c32a1d';g.fillRect(272,14,16,52);g.fillRect(254,32,52,16)}
           g.fillStyle='#1c2023';g.font='bold 30px Helvetica';g.fillText(kit[0],10,34,i<2?236:300)
@@ -324,7 +321,7 @@ export function medicalPost(b:Build,w:number,h:number){
         b.disc([.125,.05,.0125],.01,.004,m.silver,'metal',14)
         b.at([0,-.045,.007],()=>{
           for(const s of sides)box(b,[s*.066,0,.006],[.018,.026,.012],m.nickel,'metal',.003)
-          b.cable([[-.066,0,.01],[-.062,-.02,.016],[0,-.026,.019],[.062,-.02,.016],[.066,0,.01]],.0046,m.silver,'metal',12,8)
+          b.cable([[-.066,0,.01],[-.062,-.02,.016],[0,-.026,.019],[.062,-.02,.016],[.066,0,.01]],.0046,m.silver,'metal',8,6)
         })
         tag(b,-.1,-.092,.006,'2'+(31+i),{w:.05})
         b.detail(()=>{for(const p of sides)for(const q of sides)stud(b,p*.156,q*.115,.006,.0044)})

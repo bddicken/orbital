@@ -1,8 +1,8 @@
 import {Matrix4} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
 import {handle,vent,laptop,bag} from './equipment'
-import {russianPort,sphericalFace} from './docking'
-import {loom} from './harness'
+import {russianPort} from './docking'
+import {ribs,tanFace} from './prichal'
 import {label} from './atlas'
 import {russianControls as controls} from './fittings/controls'
 import {arm} from './toru'
@@ -14,7 +14,7 @@ import {plumbing} from './fittings/lines'
 import {selector,toggle} from './fittings/ports'
 import {telephoto} from './observatory'
 import {airHose,alloy,amber,box,connector,cover,cream,deckGreen,dial,door,laced,lathe,legend,mount,paddle,panel,primer,rail,slate,strip,stud,studRow,tag,velcro,webbing} from './fittings/nauka-panels'
-import {computerPost,hygienePost,medicalPost,safetyPost} from './fittings/nauka-bays'
+import {computerPost,softCase,hygienePost,medicalPost,safetyPost} from './fittings/nauka-bays'
 import {isolationPlatform,labGlovebox,thermostats,vacuumFurnace} from './fittings/nauka-science'
 import {crewCabin,oxygenSupply,toilet,valve,waterPlant,waterStore} from './fittings/nauka-systems'
 import {eraConsole} from './fittings/era-console'
@@ -46,26 +46,6 @@ function adapterWindow(b:Build){
     b.rod([s*.43,-.376,.116],[s*.43,-.067,.116],.021,0x302c28)
   }
   b.decal([0,.476,.042],.354,.068,label('ОКНО   •   МЛМ','#d6c093','#343022'))
-}
-
-// Green ribs of the pressure sphere, each under an aluminium strip, on
-// the four seams that run fore and aft between the ports.
-export function ribs(b:Build,R:number,reach=.6){
-  for(const sx of [-1,1])for(const sy of [-1,1]){
-    const k=Math.SQRT1_2,n=14
-    const at=(t:number,wide:number,lift:number):XYZ=>{
-      const q=R-lift,c=Math.cos(t)*q,u=sx*k*c,v=sy*k*c
-      return [u-sy*k*wide,v+sx*k*wide,Math.sin(t)*q]
-    }
-    const rows=Array.from({length:n+1},(_,i):XYZ[]=>{
-      const t=(i/n*2-1)*reach
-      const ring:[number,number][]=[[-.034,-.004],[-.034,.012],[-.014,.014],[-.012,.02],[.012,.02],[.014,.014],[.034,.012],[.034,-.004]]
-      const out=ring.map(([w,l])=>at(t,w,l))
-      return out
-    })
-    for(let i=0;i<n;i++)for(let j=0;j<7;j++)
-      b.quad(rows[i][j],rows[i][j+1],rows[i+1][j+1],rows[i+1][j],j===3?0xb9bbb4:j===2||j===4?0x9a9c95:0x2f6b3d,j>1&&j<5?'metal':'paint')
-  }
 }
 
 // Status and valve panel of the experiment airlock on this node.
@@ -141,7 +121,7 @@ export function adapter(b:Build,room:Room,r:Random){
   b.at([0,0,offset],()=>{
     for(const [id,axis] of [Z,Z.clone().negate(),Y,Y.clone().negate(),X,X.clone().negate()].entries()){
       b.face([0,0,0],axis,id===2||id===3?Z:Y,()=>{
-        sphericalFace(b,r,Math.hypot(span,.628),id,axis)
+        tanFace(b,r,Math.hypot(span,.628),id,axis)
         b.at([0,0,-span],()=>{
           if(id===2)adapterWindow(b)
           else if(id<4){
@@ -161,12 +141,36 @@ export function adapter(b:Build,room:Room,r:Random){
     }
     b.fitting('Nauka adapter duct',[0,.3,0],.4,.4,()=>airHose(b,[[-.349,.139,-.812],[-.432,.274,-.476],[-.566,.404,-.126],[-.548,.33,.389],[-.433,.278,.659]],.083,0xddd7c4))
     ribs(b,Math.hypot(span,.628))
-    for(const s of [-1,1])loom(b,r,[[.404*s,-.456,-.705],[s*.528,-.456,-.449],[s*.626,-.588,.156],[s*.49,-.534,.482],[s*.444,-.296,.712]],.042,4,p.padded)
+    for(const s of [-1,1])b.fitting('Nauka adapter harness',[s*.5,-.5,0],.4,.4,()=>b.at([-s*.5,.5,0],()=>
+      laced(b,[[.404*s,-.456,-.705],[s*.528,-.456,-.449],[s*.626,-.588,.156],[s*.49,-.534,.482],[s*.444,-.296,.712]],.019,[.18,.5,.82],0xdedbd0)))
   })
   const z=room.length*.5
   b.fitting('Nauka hatch duct',[.5,.3,z-.8],.4,.4,()=>b.at([-.5,-.3,-(z-.8)],()=>airHose(b,[[.935,.5,z-1.789],[.84,.497,z-1.786],[.66,.4,z-1.72],[.312,.189,z-1.546],[.53,.38,z-1.14],
     [.536,.312,z-.837],[.521,.328,z-.484],[.303,.216,z-.075],[.306,.195,z+.345],[.31,.199,z+.655]],.072)))
   return offset-span
+}
+
+// Lockers, outlets and location plates in the corners of the pressure
+// bulkhead around a hatch, clear of its bolts and latches.
+export function endWall(b:Build,w:number,h:number,aft:boolean){
+  b.fitting('Nauka end wall '+aft,[0,0,0],w*2,h*2,()=>{
+    const x=w-.3,y=h-.31
+    for(const s of [-1,1])b.at([s*x,-y,0],()=>{
+      const u=.29,v=.27
+      cover(b,[0,0,.03],u,v,.035,cream,'paint',.012);studRow(b,u,v,.03,.13)
+      if(s<0){
+        paddle(b,u*.5-.036,0,.03,0,1,true);tag(b,-.05,.09,.03,aft?'232':'104',{w:.066})
+        b.rod([-u/2+.004,-v*.4,.031],[-u/2+.004,v*.4,.031],.0055,alloy,'metal',8);velcro(b,-.04,-.07,.03,.05,.04)
+      }else{
+        for(let i=0;i<3;i++)connector(b,-.075+i*.075,.05,.03,.015,i===1,'Х'+(1+i))
+        for(let i=0;i<2;i++){toggle(b,[-.05+i*.07,-.04,.03],.008,i<1,false);led(b,-.05+i*.07,-.08,.03,i<1)}
+        legend(b,[-.01,-.012,.0306],.17,.017,'ПИТАНИЕ  27 В','foil');mount(b,.105,-.085,.03,.9)
+      }
+    })
+    b.detail(()=>{for(const s of [-1,1])for(let i=0;i<7;i++){stud(b,s*(w-.035),-h*.72+i*h*.19,.0,.0062);stud(b,s*(w*.12+i*w*.11),-h+.18,0,.0062)}})
+    strip(b,0,h-.245,0,.3,.032,aft?'К  МОДУЛЮ  ПРИЧАЛ':'К  МОДУЛЮ  ЗВЕЗДА')
+    for(const s of [-1,1]){mount(b,s*(w-.12),h*.33,0);velcro(b,s*(w-.11),h*.2,.0,.05,.04)}
+  })
 }
 
 // The structural frame of a bay: two pressed posts with a grip on each,
@@ -185,7 +189,14 @@ export function labSide(b:Build,r:Random,w:number,h:number,s:number,i:number){
     for(const side of [-1,1])for(let j=0;j<11;j++)stud(b,(w-.063)*side*.5+side*.012,h*((j+.5)/11-.5),.1405,.0058,0x6c705f)
   }))
   if(s>0){
-    if(i===0)workshop(b,inner)
+    if(i===0){
+      workshop(b,inner)
+      b.fitting('Nauka workshop lockers',[0,0,0],inner,h,()=>{
+        panel(b,0,.93,inner,.2);panel(b,0,-.485,inner,.24);grille(b,-.16,-.485,.092,.34,.13)
+        door(b,-inner*.25,-.822,inner*.5,.42,'131');door(b,inner*.25,-.822,inner*.5,.42,'132',{side:-1})
+        strip(b,.27,-.485,.092,.26,.03,'РАСХОДНЫЕ МАТЕРИАЛЫ');tag(b,.38,.93,.092,'313')
+      })
+    }
     else if(i===1)bags(b,r,inner,h,s,i)
     else if(i===2)labGlovebox(b,inner,h)
     else if(i===3)thermostats(b,inner,h)
@@ -218,6 +229,32 @@ function bags(b:Build,r:Random,w:number,h:number,side:number,i:number){
     door(b,-w*.25,-h*.33,w*.5,h*.33,String(113+i*10+(side>0?0:5)));door(b,w*.25,-h*.33,w*.5,h*.33,String(114+i*10+(side>0?0:5)),{side:-1})
     for(const x of [-.42,.42])mount(b,x,.0,.092)
   })
+  if(i===5){
+    // Mixed load: a bag of spares, a padded case and a rolled blanket.
+    bag(b,r,[0,-h*.27,.12],w*.8,h*.32,.25,.03)
+    bag(b,r,[-w*.215,h*.29,.1],w*.5,h*.29,.22,-.05)
+    b.fitting('Nauka mixed stowage',[0,0,0],w,h,()=>{
+      softCase(b,w*.26,h*.28,.094,w*.38,h*.25,.17,0x1f2b46,['УКЛАДКА  КИНО','Штатив, 2 опоры','Крепление ВЧК','Инв. 0094417'],.03)
+      b.at([0,.05,.24],()=>{
+        const L=w*.41,n=22,rows:XYZ[][]=[]
+        for(let k=0;k<=14;k++){
+          const t=k/14*2-1,end=Math.abs(t)>.97?.88:1
+          rows.push(Array.from({length:n},(_,j):XYZ=>{
+            const a=TAU*j/n,q=.128*end*(1+.022*Math.sin(3*a+k*1.7)+.02*Math.sin(k*2.1)-.05*Math.exp(-(((Math.abs(t)-.55)/.07)**2)))
+            return [L*t,q*Math.cos(a),q*Math.sin(a)]
+          }))
+        }
+        b.loft(rows,0x55693f,'soft')
+        for(const s of [-1,1])b.at([s*L*.985,0,0],()=>{
+          b.disc([0,0,0],.112,.004,0x495b36,'soft',22)
+          b.cable(Array.from({length:40},(_,k):XYZ=>{const q=k/39;return [(.012+.1*q)*Math.cos(q*20),(.012+.1*q)*Math.sin(q*20),.003]}),.0035,0x6d8154,'soft',30,4)
+        },[0,s*Math.PI/2,0])
+      })
+      for(const s of [-1,1])arch(b,s*w*.225,.05,.094,.15,.285,.034)
+      for(const [x,y,q,z] of [[-.24,-h*.27,.36,.35],[.24,-h*.27,.36,.35],[-.34,h*.29,.32,.3],[-.1,h*.29,.32,.3],[.4,h*.28,.31,.225]])arch(b,x,y,.094,q,z,.03)
+    })
+    return
+  }
   for(const s of [-1,1])bag(b,r,[0,s*h*.17,.176],w*.84,h*.298,.28,s*.061)
   for(const s of [-1,1])ratchet(b,[[s*.31,-h*.389,.071],[s*.254,-h*.27,.458],[s*.272,.134,.459],[s*.313,h*.271,.452],[s*.321,h*.409,.075]],.034,0x676951)
 }
@@ -386,5 +423,5 @@ export function labChase(b:Build,r:Random,cut:number,span:number,up:number,side:
   })
   b.cable(run(.004,.074,.009),.0125,up>0?0xddd9c8:0x34383a,'rubber',count*3,7)
   b.cable(run(.052,.072,.009),up>0?.0085:.0135,up>0?0x2c3032:0xc9c4b1,'rubber',count*3,7)
-  if(up>0)for(let k=0;k<3;k++)b.cable(run(.03+k*.011,.092+(k%2)*.006,.006),.0036,[0xe4e1d4,0x3a5f80,0xe4e1d4][k],'rubber',count*3,4)
+  if(up>0)for(let k=0;k<2;k++)b.cable(run(.03+k*.011,.092+(k%2)*.006,.006),.0036,[0xe4e1d4,0x3a5f80,0xe4e1d4][k],'rubber',count*3,4)
 }

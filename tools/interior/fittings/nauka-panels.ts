@@ -1,5 +1,6 @@
 import {BufferGeometry,CatmullRomCurve3,Float32BufferAttribute,Matrix4,Quaternion,Vector3} from 'three'
 import {Build,Random,TAU,V,Z,square,type Finish,type Paint,type XYZ} from '../mesh'
+import type {SKRSContext2D} from '@napi-rs/canvas'
 import {tile} from '../atlas'
 import {led,metal as m} from './mechanical'
 import {Sweep} from './sweep'
@@ -9,7 +10,7 @@ import {Sweep} from './sweep'
 // cream sheet panels on grey-green frames, slotted captive screws, recessed
 // draw latches, square fixture sockets, engraved plates and blue handrails.
 export const cream=0xdccb9b,butter=0xe2d3a6,primer=0x8b9077,alloy=0xb2b4ae,slate=0x8b9aa5
-export const deckGreen=0x276a38,railBlue=0x2e4d9c,amber=0xa5742f,lacing=0xc4561f,pitch=0x25282a
+export const deckGreen=0x245f33,railBlue=0x2e4d9c,amber=0xa5742f,lacing=0xc4561f,pitch=0x25282a
 const sides=[-1,1]
 
 // The room holds some thousand small fasteners, clips and collars. Each of
@@ -54,7 +55,7 @@ export function cover(b:Build,p:XYZ,w:number,h:number,depth:number,paint:Paint=c
 }
 /** Block standing on its back face, with bevels on the exposed edges. */
 export function box(b:Build,p:XYZ,size:XYZ,c:Paint,f:Finish='paint',round=0){
-  if(!round||f==='soft')return b.box(p,size,c,f,round)
+  if(!round||f==='soft'||f==='lamp')return b.box(p,size,c,f,round)
   const [x,y,z]=size.map(v=>v/2),k=Math.min(round,x*.6,y*.6,z*.6),q=Math.min(k,.0045)
   b.at(p,()=>{
     const ring=(i:number,d:number):XYZ[]=>i<=0||k<.0045?[[x-i,y-i,d],[-x+i,y-i,d],[-x+i,-y+i,d],[x-i,-y+i,d]]:square(x-i,y-i,d,k)
@@ -184,12 +185,17 @@ export function mount(b:Build,x:number,y:number,z:number,r=1,tint:Paint=0xc9cac2
   },[0,0,angle])
 }
 
+/** Artwork drawn on a comfortable canvas and stored at the size its
+ * printed area needs, because every room shares one sheet of labels. */
+export function art(id:string,w:number,h:number,scale:number,draw:(g:SKRSContext2D)=>void){
+  return tile(id,Math.round(w*scale),Math.round(h*scale),g=>{g.scale(scale,scale);draw(g)})
+}
 // Printed legend whose letters keep their proportions on any plate.
 const inks={light:['#efede2','#1b1f22'],dark:['#24282b','#efece0'],foil:['#c9cbc6','#1d2225'],yellow:['#efc23a','#1a1509'],
   blue:['#2c5488','#f3f3ec'],red:['#ab2f22','#f7f0e4']}
 export function legend(b:Build,p:XYZ,w:number,h:number,text:string,style:keyof typeof inks='light'){
-  const H=30,W=Math.round(Math.min(330,H*w/h)/6)*6,[bg,ink]=inks[style]
-  b.decal(p,w,h,tile('Nauka legend '+style+W+text,W,H,g=>{
+  const H=30,W=Math.round(Math.min(330,H*w/h)/12)*12,k=Math.min(1,Math.max(.6,h/.0165)),[bg,ink]=inks[style]
+  b.decal(p,w,h,art('Nauka legend '+style+W+text,W,H,k,g=>{
     g.fillStyle=bg;g.fillRect(0,0,W,H);g.fillStyle=ink;g.textAlign='center'
     let size=24
     do g.font='600 '+size+'px Helvetica';while(g.measureText(text).width>W-6&&--size>9)
@@ -209,7 +215,7 @@ export function warning(b:Build,p:XYZ,w:number,kind:'hot'|'cold'|'vent'|'power')
 export function dial(b:Build,p:XYZ,r:number,reading:number,full:number,unit:string){
   b.at(p,()=>{
     lathe(b,[0,0,0],[[r,0],[r,.012],[r*.94,.0165],[r*.86,.0165],[r*.84,.012],[r*.84,0]],0x3a4043,'metal')
-    const N=20,art=tile('Nauka dial '+full+unit,150,150,g=>{
+    const N=20,print=art('Nauka dial '+full+unit,150,150,.72,g=>{
       g.fillStyle='#ecebe0';g.fillRect(0,0,150,150);g.translate(75,75);g.fillStyle='#17191b';g.textAlign='center'
       g.font='bold 16px Helvetica';g.fillText(unit,0,38)
       for(let j=0;j<=40;j++){
@@ -225,14 +231,14 @@ export function dial(b:Build,p:XYZ,r:number,reading:number,full:number,unit:stri
     for(let i=-1;i<N;i++){
       const q:XYZ=i<0?[0,0,.0105]:at(i),v=b.point(q)
       face.positions.push(v.x,v.y,v.z);face.normals.push(n.x,n.y,n.z);face.colors.push(1,1,1)
-      face.uv.push(art[0]+(.5+q[0]/(r*1.7))*art[2],art[1]+(.5-q[1]/(r*1.7))*art[3])
+      face.uv.push(print[0]+(.5+q[0]/(r*1.7))*print[2],print[1]+(.5-q[1]/(r*1.7))*print[3])
       if(i>=0)face.indices.push(base,base+1+i,base+1+(i+1)%N)
     }
     b.at([0,0,.0125],()=>{b.box([r*.22,0,0],[r*.76,r*.05,.0015],0xa52a1c);b.disc([0,0,.0006],r*.11,.003,m.gun,'metal',8)},[0,0,(-.76-1.48*reading)*Math.PI])
   })
 }
 
-function bars(g:import('@napi-rs/canvas').SKRSContext2D,r:Random,x:number,y:number,w:number,h:number){
+function bars(g:SKRSContext2D,r:Random,x:number,y:number,w:number,h:number){
   for(let i=0;i<w;){
     const s=r.pick([1,1,2,3])
     g.fillRect(x+i,y,s,h)
@@ -244,13 +250,14 @@ export function tag(b:Build,x:number,y:number,z:number,number:string,{w=.078,ang
   const h=w*.47
   b.at([x,y,z],()=>{
     cover(b,[0,0,.0016],w,h,.002,face,'metal',.0022)
-    b.decal([0,0,.00185],w*.9,h*.88,tile('Nauka plate '+prefix+number,152,74,g=>{
-      const r=new Random(number.length*977+[...number].reduce((n,c)=>n*31+c.charCodeAt(0)|0,7)>>>0)
+    b.decal([0,0,.00185],w*.9,h*.88,tile('Nauka plate '+prefix,152,74,g=>{
       g.fillStyle='#fdfdf4';g.fillRect(0,0,152,74)
       g.fillStyle='#23271f'
       g.font='bold 15px Helvetica';g.fillText(prefix,6,24,38);g.fillText('MLM',6,41,38)
-      g.font='bold 33px Helvetica';g.fillText(number,50,40,98)
-      bars(g,r,42,48,72,20)
+      bars(g,new Random(4177),42,50,72,19)
+    }),face)
+    b.decal([w*.12,h*.17,.0023],w*.5,h*.44,tile('Nauka number '+number,58,24,g=>{
+      g.fillStyle='#fdfdf4';g.fillRect(0,0,58,24);g.fillStyle='#23271f';g.textAlign='center';g.font='bold 26px Helvetica';g.fillText(number,29,21.5,56)
     }),face)
     b.detail(()=>{for(const s of sides)stud(b,s*w*.455,h*.36,.0016,.0021,m.nickel)})
   },[0,0,angle])
@@ -260,7 +267,7 @@ export function strip(b:Build,x:number,y:number,z:number,w:number,h:number,text:
   b.at([x,y,z],()=>{
     cover(b,[0,0,.0016],w,h,.0022,tint,'metal',h*.24)
     const px=Math.min(380,Math.round(48*w/h))
-    b.decal([0,0,.00185],w*.86,h*.8,tile('Nauka strip '+text+px,px,48,g=>{
+    b.decal([0,0,.00185],w*.86,h*.8,art('Nauka strip '+text+px,px,48,.7,g=>{
       g.fillStyle='#fff';g.fillRect(0,0,px,48)
       g.fillStyle='#22261f';g.textAlign='center';g.font='600 37px Helvetica'
       g.fillText(text,px/2,38,px-8)
@@ -407,9 +414,9 @@ export function laced(b:Build,path:XYZ[],r=.017,clamps:number[]=[],tint:Paint=la
   }
   b.detail(()=>{
     const n=Math.floor(length/pitch)
-    for(let i=0;i<n;i++)wrap((i+.5)/n,.006,r*1.05,0x8d3b16)
+    for(let i=0;i<n;i++)wrap((i+.5)/n,.006,r*1.1,0x8d3b16)
   })
-  for(const t of clamps)wrap(t,.014,r*1.14,0xb7b495,'metal')
+  for(const t of clamps)wrap(t,.014,r*1.17,0xb7b495,'metal')
   for(const run of fan)b.cable(run,.0046,0xdcdacd,'rubber',10,6)
 }
 
@@ -430,7 +437,7 @@ export function flexHose(b:Build,path:XYZ[],r=.0095){
 
 // Smooth convoluted air duct. Each ridge keeps two rows on either flank
 // with normals that lean along the hose, so it stays round up close.
-export function airHose(b:Build,path:XYZ[],r=.07,tint:Paint=0xdcd8ca,pitch=.05,sides=14,cuffs=true){
+export function airHose(b:Build,path:XYZ[],r=.07,tint:Paint=0xdcd8ca,pitch=.057,sides=13,cuffs=true){
   const curve=new CatmullRomCurve3(path.map(V)),n=Math.ceil(curve.getLength()/pitch)
   const rows=n*4,frame=curve.computeFrenetFrames(rows,false)
   const pos:number[]=[],nor:number[]=[],idx:number[]=[]
