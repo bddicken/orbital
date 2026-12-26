@@ -12,6 +12,24 @@ import {band,beige,buckle,front,pin,stencil,web} from './zarya-panel'
 
 const railClamp=0x9aa9b2,sides=[-1,1],skyBlue=0x7fa9c2,enamel=0xdfe3df
 
+// Box that takes in the harness coming round the hatch ring, with a rigid
+// conduit on to the cable run in the lower corner.
+export function terminalBox(b:Build,x:number,y:number,name:string){
+  b.at([x,y,front],()=>{
+    b.box([0,0,.052],[.078,.12,.104],0x8c999a,'paint',.007)
+    cover(b,[0,-.004,.109],.066,.098,.006,0x97a5a6,'paint',.007)
+    legend(b,[0,.02,.1096],.05,.0135,name,'blue')
+    b.rod([0,.058,.052],[0,.082,.05],.0215,m.nickel,'metal',14)
+    b.rod([0,.08,.05],[0,.096,.048],.0185,m.gun,'rubber',14)
+    b.cable([[0,-.055,.03],[0,-.1,.03],[0,-.16,.024],[0,-.977-y,.022]],.0095,m.aluminum,'metal',10,9)
+    b.box([0,-.17,.014],[.046,.016,.028],m.nickel,'metal')
+    b.detail(()=>{
+      for(const s of sides)for(const k of sides)pin(b,s*.026,-.004+k*.041,.109,.0036)
+      led(b,0,-.03,.1095,true,0x61bd63,.0025)
+    })
+  })
+}
+
 // Special foam extinguisher ОСП-4: the domed agent tank with its clamp
 // ring and winged nuts, worn on the back. It hangs in a cradle, hose down.
 export function extinguisher(b:Build,at:XYZ,turn=0){
@@ -19,13 +37,14 @@ export function extinguisher(b:Build,at:XYZ,turn=0){
     const r=.112
     b.at([-.02,0,r+.022],()=>{
       const n=30,rows:XYZ[][]=[]
+      const dome=(a:number,t:number,lift=0):XYZ=>{const k=(r*.985+lift)*Math.max(.015,Math.sin(a));return [-(r+lift)*Math.cos(a)*1.04,k*Math.cos(t),k*Math.sin(t)]}
       for(let i=0;i<=12;i++){
         const a=i/12*Math.PI/2
-        rows.push(Array.from({length:n},(_,k):XYZ=>[-r*Math.cos(a)*1.04,r*Math.max(.015,Math.sin(a))*Math.cos(TAU*k/n),r*Math.max(.015,Math.sin(a))*Math.sin(TAU*k/n)]))
+        rows.push(Array.from({length:n},(_,k)=>dome(a,TAU*k/n)))
       }
       b.loft(rows,enamel,'polymer')
       b.at([0,0,0],()=>{
-        turned(b,[0,0,0],[[r,-.002],[r,.012],[r*1.05,.016],[r*1.05,.028],[r*.985,.032],[r*.985,.094],[r*1.06,.1],[r*1.06,.118],[r*.98,.124],[r*.8,.146],[r*.3,.156],[0,.156],[0,-.002]],0xc6c7c2,'metal',34)
+        turned(b,[0,0,0],[[r*1.015,-.007],[r*1.015,.012],[r*1.05,.016],[r*1.05,.028],[r*.985,.032],[r*.985,.094],[r*1.06,.1],[r*1.06,.118],[r*.98,.124],[r*.8,.146],[r*.3,.156],[0,.156],[0,-.007]],0xc6c7c2,'metal',34)
         for(let i=0;i<3;i++)b.at([0,0,.108],()=>{
           b.at([r*1.06,0,0],()=>{
             b.box([.014,0,0],[.04,.02,.016],m.nickel,'metal')
@@ -35,7 +54,10 @@ export function extinguisher(b:Build,at:XYZ,turn=0){
           })
         },[0,0,TAU*(i/3)+.6])
       },[0,Math.PI/2,0])
-      b.at([-.052,.028,r*.86],()=>b.at([0,0,.012],()=>stencil(b,[0,0,0],.05,.034,['*11Ф77-7892-0','105004-2'],'#30343a','#d8dcd8'),[0,0,-Math.PI/2]),[0,-.5,0])
+      sheet(b,8,4,(u,v)=>dome(.62+.36*v,Math.PI/2+(u-.5)*.62,.0008),0xffffff,'print',tile('FGB extinguisher number',110,72,g=>{
+        g.fillStyle='#dfe3df';g.fillRect(0,0,110,72);g.fillStyle='#30343a';g.textAlign='center'
+        g.font='bold 17px Helvetica';g.fillText('11Ф77-7892-0',55,28,104);g.fillText('105004-2',55,54)
+      }))
       // Valve head and corrugated hose.
       b.rod([-.03,r*.96,.018],[-.03,r*1.3,.02],.017,enamel,'polymer',14)
       b.rod([-.03,r*1.2,.02],[.03,r*1.25,.02],.013,enamel,'polymer',12)

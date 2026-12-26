@@ -10,7 +10,7 @@ import {cover,metal as m,screw} from './mechanical'
 import {annulus} from './rings'
 import {rim} from './shell'
 import {handTorch,scissors} from './tool-board'
-import {airCleaner,battery,converter,detector,document,extinguisher,noStowage,outlet,radio,recess,routeSign,switches,tubes,warningPanel} from './zarya-equipment'
+import {airCleaner,battery,converter,detector,document,extinguisher,noStowage,outlet,radio,recess,routeSign,switches,terminalBox,tubes,warningPanel} from './zarya-equipment'
 import {band,beige,buckle,catchPlate,fleece,front,grille,lid,numberPlate,ochre,panel,post,rail,stencil,strap} from './zarya-panel'
 import {coil,drape,drum,edv,foam,net,pack,pocket,ration,sack} from './zarya-stowage'
 
@@ -84,7 +84,8 @@ const starboard:((k:Bay)=>void)[]=[
     framed(b,w,-.3,-H,n+2,[0,-.62,.41,.35],[.33,-.87])
     dustCollector(b,0,-.62,2)
     rail(b,[.36,-.6,front],.34,true)
-    noStowage(b,-.37,-.78,403)
+    terminalBox(b,-.385,-.66,'КР-401')
+    noStowage(b,.36,-.09,403)
   },
   // 404-406. Ration containers, stacked by menu day.
   ({b,w,h,n,tie})=>{
@@ -119,7 +120,7 @@ const starboard:((k:Bay)=>void)[]=[
     radio(b,[-.13,.55,front])
     strap(b,-.13,.75,.5,beige)
     b.box([-.24,.77,front+.021],[.09,.15,.006],0xe7e3d6,'polymer')
-    stencil(b,[-.24,.77,front+.0243],.08,.14,['*RS0ISS','','145.800 ↓','145.990 ↑','ТОН 67.0','','СМ  ФГБ'],'#1e2226','#e7e3d6')
+    stencil(b,[-.24,.77,front+.0243],.08,.14,['*RS0ISS','','145.800 ↓','144.490 ↑','','КАНАЛ 1','ФГБ'],'#1e2226','#e7e3d6')
     headset(b,[.3,.6,front+.055],[0,0,0],0xc9cac4)
     b.box([.3,.752,front+.018],[.03,.022,.036],m.nickel,'metal')
     b.box([.3,.76,front+.075],[.03,.007,.09],m.nickel,'metal')
@@ -157,7 +158,7 @@ const starboard:((k:Bay)=>void)[]=[
     pack(b,[-.25,-.16,front],[.44,.47,.33],{tint:grey,seed:23,text:['БУ-42М','НАСОС  СПН'],tag:'#dddcd0',ink:'#24282a',straps:0x5a605f})
     pack(b,[.235,-.17,front],[.42,.43,.38],{tint:navy,seed:25,text:['ОДЕЖДА','ЭКИПАЖ'],ink:'#d88a3a',straps:0xc9662a})
     pack(b,[0,-.69,front],[.9,.44,.35],{tint:0xc9551f,seed:27,text:['АВАРИЙНЫЙ ЗАПАС','НЕ ВСКРЫВАТЬ'],ink:'#f3ead6',straps:0x8f3b14})
-    for(const x of [-.43,.425])tie(x,.955,x,-.955,x<0?ochre:beige,.03)
+    for(const x of [-.405,.385])tie(x,.955,x,-.955,x<0?ochre:beige,.03)
     tie(-w/2+.03,.03,w/2-.03,.03,ochre)
   },
   // 419-421. Laptop, its supply and the maintenance file.
@@ -189,7 +190,7 @@ const starboard:((k:Bay)=>void)[]=[
     extinguisher(b,[-.245,.55,front],-.06)
     masks(b,.225,.56,2,41)
     legend(b,[.225,.86,front+.0008],.17,.03,'ПРОТИВОГАЗЫ','red')
-    legend(b,[-.245,.905,front+.0008],.16,.03,'ОГНЕТУШИТЕЛЬ','red')
+    legend(b,[-.245,.905,front+.0008],.2,.028,'ОГНЕТУШИТЕЛЬ ОСП-4','red')
     rail(b,[-.15,-.08,front],.5)
     routeSign(b,.22,.19,.07)
     airCleaner(b,[.03,-.5,front])
@@ -225,9 +226,10 @@ const starboard:((k:Bay)=>void)[]=[
     outlet(b,.0,-.17,'РБС-9')
     noStowage(b,.17,-.17,430)
     line(b,[[-.028,-.158,front+.047],[-.03,-.17,front+.085],[.06,-.3,front+.07],[.3,-.33,front+.05],[.4,-.2,front+.06],[.42,.0,front+.05],[.4,.06,front+.02]],.005,{jacket:'fabric',color:0xb0a690,ties:[.3,.6],tags:[[.5,'ТА-9']]})
-    battery(b,[.13,-.7,front+.02],.42,.47,.27)
-    for(const y of [-.83,-.65])tie(-w/2+.03,y,.42,y,beige)
-    pack(b,[-.29,-.72,front],[.3,.36,.24],{tint:grey,seed:62,text:['КАБЕЛИ','СБИ'],tag:'#e2dfd2',ink:'#24282a'})
+    battery(b,[.09,-.7,front+.02],.42,.47,.27)
+    terminalBox(b,.385,-.66,'КР-430')
+    for(const y of [-.83,-.65])tie(-w/2+.03,y,.335,y,beige)
+    pack(b,[-.3,-.72,front],[.3,.36,.24],{tint:grey,seed:62,text:['КАБЕЛИ','СБИ'],tag:'#e2dfd2',ink:'#24282a'})
   },
 ]
 
@@ -401,8 +403,7 @@ const portSide:((k:Bay)=>void)[]=[
     converter(b,[-.1,-.23,front],.25,.27,'БФ-2  ФИЛЬТР')
     rail(b,[.29,-.2,front],.28)
     pack(b,[.13,-.7,front],[.62,.42,.31],{tint:white,seed:155,text:['ПРОГРЕСС  →  ФГБ','РАЗГРУЗКА'],ink:'#2b4a63',straps:0xb9b29b})
-    drape(b,[-.31,-.46,front+.006],.24,.36,0xd9d6ca,156,.66,.014,0x6d8fae)
-    strap(b,-.33,-.475,.28,ochre)
+    terminalBox(b,-.385,-.64,'КР-330')
     tie(-w/2+.03,-.835,w/2-.03,-.835,ochre)
   },
 ]

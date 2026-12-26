@@ -65,7 +65,7 @@ export function cloth(b:Build,cut:Cloth){
   // Follow the facets rather than the ideal surface, so a print never dips
   // below a flat between two folds.
   const mesh=[...rings].reverse(),mix=(p:XYZ,q:XYZ,f:number)=>p.map((v,k)=>v+(q[k]-v)*f) as XYZ
-  return (x:number,t:number,lift=.002):XYZ=>{
+  const skin=(x:number,t:number,lift=.002):XYZ=>{
     let j=s.rows.findIndex(row=>row[0]>=t)
     if(j<1)j=j<0?s.rows.length-1:1
     const f=Math.max(0,Math.min(1,(t-s.rows[j-1][0])/(s.rows[j][0]-s.rows[j-1][0])))
@@ -81,7 +81,14 @@ export function cloth(b:Build,cut:Cloth){
     }
     return left
   }
+  /** Seam down one front corner, on the vertices themselves. */
+  const seam=(side:number)=>mesh.slice(1,-1).map(ring=>{
+    const i=Math.round(visible*.25),[x,y,z]=ring[side>0?i:visible-i]
+    return [x+side*.0008,y,z+.0008] as XYZ
+  })
+  return Object.assign(skin,{seam})
 }
+const shade=(c:Paint,k:number)=>[16,8,0].reduce((n,b)=>n|Math.round(((c as number)>>b&255)*k)<<b,0)
 type Skin=ReturnType<typeof cloth>
 // A printed or sewn-on patch that bends with the bag. Sizes in metres.
 export function patch(b:Build,at:Skin,h:number,x:number,y:number,w:number,tall:number,print:ReturnType<typeof tile>|Paint,lift=.0035){
@@ -132,7 +139,7 @@ export function pack(b:Build,at:XYZ,size:XYZ,o:Pack,turn=0){
       b.box([x,yy,z+.003],[.018,.011,.007],m.nickel,'metal')
       b.box([x-.004,yy-.017,z+.006],[.006,.026,.002],o.straps??m.bone,'soft')
     }
-    for(const s of sides)b.cable([.03,.12,.3,.5,.7,.88,.97].map(t=>skin(s*w*.487,t,.0008)),.0028,0x6d6a60,'soft',16,4)
+    for(const s of sides)b.cable(skin.seam(s),.0027,shade(o.tint,.7),'soft',18,4)
     if(o.handle!==false){
       const a=skin(-.06,.8),z=a[2]
       band(b,[[-.066,h*.8,z],[-.045,h*.785,z+.02],[0,h*.777,z+.027],[.045,h*.785,z+.02],[.066,h*.8,z]],.022,o.straps??o.tint,[0,1,0],10)
@@ -147,7 +154,7 @@ export function sack(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,text?:string
     const skin=cloth(b,{size,plan:.62,seed,tint,folds:1.5,columns:30,
       rows:[[0,.62,.6],[.02,.83,.8],[.07,.97,.96],[.2,1.03,1.03],[.42,1.02,1.05],[.6,.98,1],[.72,.86,.88],[.8,.6,.66],[.855,.3,.36],[.88,.2,.27],[.905,.26,.33],[.94,.38,.44],[1,.46,.5]],
       pleats:t=>t<.6?0:t<.88?.009*(t-.6)/.28:.012,hem:t=>t>.9?neck:undefined})
-    if(text)patch(b,skin,h,0,h*.42,w*.72,h*.27,lettering(text,css(tint),ink,Math.round(w*560),Math.round(h*210)))
+    if(text)patch(b,skin,h,0,h*.42,w*.62,h*.25,lettering(text,css(tint),ink,Math.round(w*500),Math.round(h*210)))
     const y=h*.88,z=size[2]*.5
     b.cable(Array.from({length:9},(_,i):XYZ=>[w*.115*Math.cos(TAU*i/8),y+.002*Math.sin(i*2),z+size[2]*.15*Math.sin(TAU*i/8)]),.0033,0xdedacb,'soft',16,5)
     b.cable([[.01,y,z+size[2]*.15],[.02,y+.03,z+size[2]*.17],[0,h*1.02,.045],[-.012,h*1.045,.02],[-.02,h*1.0,.04],[-.035,h*.95,z+size[2]*.2],[-.03,h*.89,z+size[2]*.24]],.0027,0xdedacb,'soft',20,5)
@@ -159,13 +166,13 @@ export function drum(b:Build,at:XYZ,r:number,h:number,rot:XYZ=[0,0,0],text=''){
   b.at(at,()=>b.at([0,-h/2,0],()=>{
     turned(b,[0,0,0],[[r*.9,0],[r*.965,.009],[r*.965,h*.27],[r*1.01,h*.282],[r*1.01,h*.305],[r*.965,h*.317],[r*.965,h*.6],[r*1.01,h*.612],
       [r*1.01,h*.635],[r*.965,h*.647],[r*.965,h*.84],[r*1.07,h*.846],[r*1.07,h*.876],[r*.985,h*.884],[r*.93,h*.95],[r*.62,h*.985],[r*.6,h*.97],[0,h*.97],[0,0]],0xbdbcb5,'metal',34)
-    b.disc([0,0,h*.985],r*.2,h*.04,0x9b9d9a,'metal',18)
+    b.disc([0,0,h*.985],r*.2,h*.04,0x9b9d9a,'metal',28)
+    for(const s of sides)b.cable([[r*.36*s,-.035,h*.975],[r*.36*s,-.03,h*.975+.018],[r*.36*s,.03,h*.975+.018],[r*.36*s,.035,h*.975]],.0034,m.nickel,'metal',7,6)
     for(let i=0;i<8;i++)b.at([0,0,h*.86],()=>{
       b.box([r*1.09,0,-.004],[.016,.024,.05],0xa4a49d,'metal')
       b.box([r*1.12,0,.004],[.009,.013,.03],m.silver,'metal')
     },[0,0,TAU*(i+.5)/8])
     b.detail(()=>{
-      for(const s of sides)b.cable([[r*.36*s,-.035,h*.975],[r*.36*s,-.03,h*.975+.022],[r*.36*s,.03,h*.975+.022],[r*.36*s,.035,h*.975]],.0034,m.nickel,'metal',8,6)
       for(let i=0;i<10;i++)pin(b,r*.8*Math.cos(TAU*i/10),r*.8*Math.sin(TAU*i/10),h*.965,.0046)
     })
     if(text){
@@ -257,7 +264,16 @@ export function drape(b:Build,at:XYZ,w:number,h:number,tint:Paint,seed:number,to
       const fold=(.5+.5*k)*(.0095*Math.sin(u*14+p+k*.7)+.0045*Math.sin(u*29-k*2+q))
       return [x+skew*k+.004*Math.sin(k*6+u*3)*k,-h*k-.014*k*Math.sin(u*4+q),off+.016+fold+.02*Math.sin(k*2.6)]
     }
-    sheet(b,22,12,at,hem===undefined?tint:(_,v)=>v<.09||v>.13&&v<.17?hem:tint,'soft')
+    sheet(b,22,12,at,tint,'soft')
+    // The free end is folded back behind the rail or the web.
+    sheet(b,22,5,(u,v)=>{
+      const [x,y,z]=at(u,1),a=Math.min(1,v*2)*Math.PI
+      return [x,y+.007*Math.sin(a)-Math.max(0,v-.5)*.16,z-.0085*(1-Math.cos(a))+.002]
+    },tint,'soft',undefined,true)
+    if(hem!==undefined)for(const [low,high] of [[0,.085],[.125,.16]])sheet(b,22,2,(u,v)=>{
+      const [x,y,z]=at(u,low+(high-low)*v)
+      return [x,y,z+.0016]
+    },hem,'soft')
   })
 }
 

@@ -17,7 +17,7 @@ const olive=0x758062,ivory=0xdbd3b8
 const negative=(v:Vector3)=>v.clone().negate()
 const ring=(r:number,z:number)=>outline(r,r,z,1,64)
 
-function flange(b:Build,r:Random,w:number,h:number,caption:string,open=true,green=olive,orange=false){
+function flange(b:Build,r:Random,w:number,h:number,caption:string,open=true,green=olive,orange=false,wall=0){
   b.strip(outline(w,h,-.003,.07,64),ring(.614,-.003),green)
   b.strip(ring(.616,-.003),ring(.489,-.012),p.alum,'metal')
   b.hoop([0,0,.009],.724,.009,0x484e47,'rubber',48)
@@ -34,7 +34,7 @@ function flange(b:Build,r:Random,w:number,h:number,caption:string,open=true,gree
           controls(b,[0,0,.071],.226,.176,1)
         }
       })
-      loom(b,r,[[x*.923,y-.08,.062],[x,.515,.112],[s*(w-.062),.28,.101],[s*(w-.036),-.147,.089],[s*(w-.107),-.397,.123],[s*(w-.2),-.59,.133]],.027,3,p.black)
+      loom(b,r,[[x*.923,y-.08,.062],[x,.515,.112],[s*(w-Math.max(.062,wall)),.28,.101],[s*(w-Math.max(.036,wall)),-.147,.089],[s*(w-Math.max(.107,wall)),-.397,.123],[s*(w-.2),-.59,.133]],.027,3,p.black)
     }
     for(let i=0;i<6;i++){
       const a=TAU*(i+.5)/12
@@ -243,10 +243,10 @@ function section(b:Build,r:Random,part:Segment){
 export function zarya(b:Build,room:Room,r:Random){
   const a=transfer(b,r,room)
   const end=room.length/2,width=1.048,height=1.126
-  b.face([0,0,a],Z,Y,()=>flange(b,r,width,height,'РАССВЕТ  /  UNITY',true,0x7b9479))
+  b.face([0,0,a],Z,Y,()=>flange(b,r,width,height,'РАССВЕТ  /  UNITY',true,0x7b9479,false,.114))
   section(b,r,{a,b:end,width,height,count:10,design:'cargo',room})
   zaryaServices(b,a,end,(end-a)/10)
-  b.face([0,0,end],negative(Z),Y,()=>flange(b,r,width,height,'ЗВЕЗДА',true,0x71916a))
+  b.face([0,0,end],negative(Z),Y,()=>flange(b,r,width,height,'ЗВЕЗДА',true,0x71916a,false,.114))
   for(const port of room.openings)tunnel(b,room,port)
 }
 
