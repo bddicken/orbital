@@ -3,11 +3,12 @@ import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
 import sharp from 'sharp'
-import {DoubleSide,Mesh,MeshStandardMaterial,PerspectiveCamera,Raycaster,Texture,
-  TextureLoader,Vector3,type Intersection,type WebGLRenderer} from 'three'
+import {CubeCamera,DoubleSide,Mesh,MeshStandardMaterial,PerspectiveCamera,Raycaster,Texture,
+  TextureLoader,Vector3,WebGLCubeRenderTarget,type Intersection,type WebGLRenderer} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {PayloadDetail} from '../src/render/payload-detail'
+import {FeedTarget} from '../src/render/feed-target'
 import print from '../src/station/hull-print.json'
 import {printLayout} from '../src/station/hull-markings'
 import {pressureFittings} from '../src/station/pressure-plates'
@@ -140,6 +141,36 @@ function instrument(name:string,z:number){
   material.userData.closeup={url:name+'-2k',small:name+'-1k',size:2048,boxes:[[-.4,-.5,z-1,.4,.5,z]]}
   return {base,material}
 }
+
+test('visor faces and cabin feeds leave texture selection to the main lens, including its far clip',async t=>{
+  const requests:string[]=[]
+  t.mock.method(TextureLoader.prototype,'loadAsync',async(url:string)=>{
+    requests.push(url)
+    return image(2048)
+  })
+  const detail=new PayloadDetail(false)
+  detail.add(instrument('in-range',-1).material)
+  detail.add(instrument('beyond',-2.5).material)
+  const {renderer}=render()
+  const viewer=new PerspectiveCamera(55,1.35,.01,2)
+  Object.defineProperty(viewer,'reversedDepth',{value:true})
+  viewer.updateProjectionMatrix()
+  const target=new FeedTarget(256,256,0)
+  const monitor={getRenderTarget:()=>target} as unknown as WebGLRenderer
+  const visor=new CubeCamera(.1,100,new WebGLCubeRenderTarget(128))
+  visor.updateMatrixWorld(true)
+  for(let i=0;i<6;i++){
+    detail.view(monitor,viewer)
+    detail.view(renderer,visor.children[5] as PerspectiveCamera)
+  }
+  assert.equal(requests.length,0)
+  for(let i=0;i<12;i++){
+    detail.view(renderer,viewer)
+    await new Promise<void>(resolve=>setImmediate(resolve))
+  }
+  assert.equal(requests.length,1)
+  assert.ok(requests[0].includes('in-range'))
+})
 
 test('only visible instruments stream, share uploads and step down within the device budget',async t=>{
   const requests:string[]=[]

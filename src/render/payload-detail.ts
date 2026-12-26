@@ -1,7 +1,8 @@
 import {screenSize} from './display-size'
-import {Box3,Frustum,Matrix4,Ray,ShaderChunk,Vector2,Vector3,WebGLCubeRenderTarget,
+import {Box3,Frustum,Matrix4,Ray,ShaderChunk,Vector2,Vector3,
   type Camera,type MeshStandardMaterial,type Texture,type WebGLRenderer} from 'three'
 import {cabinTexture} from './cabin-texture'
+import {auxiliaryView} from './feed-target'
 
 // Authoritative bounds and URLs travel with the geometry in station.glb.
 // The same image can be used by several materials with different UV
@@ -80,7 +81,8 @@ export class PayloadDetail {
   private select(camera:Camera,focalPixels:number,projection:Matrix4){
     this.aim.origin.setFromMatrixPosition(camera.matrixWorld)
     camera.getWorldDirection(this.aim.direction)
-    this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(projection,camera.matrixWorldInverse))
+    this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(projection,camera.matrixWorldInverse),
+      camera.coordinateSystem,camera.reversedDepth)
     const candidates=this.candidates
     candidates.length=0
     for(const item of this.images.values()){
@@ -148,7 +150,7 @@ export class PayloadDetail {
 
   view(renderer:WebGLRenderer,camera:Camera,now=performance.now(),projection=camera.projectionMatrix){
     const target=renderer.getRenderTarget()
-    if(target instanceof WebGLCubeRenderTarget||camera.projectionMatrix.elements[15]===1)return
+    if(auxiliaryView(camera,target)||camera.projectionMatrix.elements[15]===1)return
     const elapsed=Math.min(40,Math.max(0,now-this.last))
     this.last=now
     const select=this.ready||this.frame++%5===0

@@ -1,12 +1,12 @@
-import {screenSize} from './display-size'
+import {pixelScale} from './display-size'
 import {
   BufferAttribute,BufferGeometry,Color,MathUtils,Matrix4,Mesh,MeshDepthMaterial,
-  MeshStandardMaterial,Vector2,Vector3,type Group,type Object3D,
+  MeshStandardMaterial,Vector3,type Group,type Object3D,
 } from 'three'
 import {bay,bays,faceHalf,battenBow,battenHalf,diagonal,tapered,wireRadius} from '../station/mast-layout'
 import type {LocalShadow} from './local-shadow'
 
-const size=new Vector2(),eye=new Vector3(),inverse=new Matrix4()
+const eye=new Vector3(),inverse=new Matrix4()
 
 // Centre lines of the 32 bays in tools/exterior/mast.ts, once for all
 // eight wings. Positive and negative half widths mark the two edges of
@@ -112,8 +112,7 @@ export function mastView(source:Group,sun:Vector3,shadows:Pick<LocalShadow,'rece
           if(far)g.drawRange.count=0
           return
         }
-        const height=renderer.getRenderTarget()?.height??screenSize(renderer,size).y
-        scale.value=2/(height*camera.projectionMatrix.elements[5])
+        scale.value=pixelScale(renderer,camera)
         eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse.copy(base.matrixWorld).invert())
         eye.x-=MathUtils.clamp(eye.x,0,bays*bay)
         const footprint=scale.value*(eye.length()-.52)

@@ -1,4 +1,4 @@
-import {Vector2,type WebGLRenderer} from 'three'
+import {Vector2,type Camera,type WebGLRenderer} from 'three'
 
 // On some drivers changing the canvas dimensions drains every in-flight
 // frame. Resize the viewport inside an existing buffer during automatic
@@ -13,6 +13,15 @@ export function screenHeight(renderer:WebGLRenderer){
 }
 export function screenRatio(renderer:WebGLRenderer){
   return active.get(renderer)?.scale??renderer.getPixelRatio()
+}
+
+// Metres per pixel one metre from a perspective lens, or throughout
+// an orthographic view. Three inverts the vertical field of cube faces.
+// This flips the picture, but a texel still covers a positive area.
+const size=new Vector2()
+export function pixelScale(renderer:WebGLRenderer,camera:Camera){
+  const height=renderer.getRenderTarget()?.height??screenSize(renderer,size).y
+  return 2/(height*Math.abs(camera.projectionMatrix.elements[5]))
 }
 
 export class DisplaySize {

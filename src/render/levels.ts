@@ -1,5 +1,6 @@
-import {screenSize} from './display-size'
-import {Frustum,Matrix4,Box3,BufferAttribute,BufferGeometry,Mesh,SkinnedMesh,Sphere,WebGLCubeRenderTarget,Vector2,Vector3,Vector4,type Camera,type Object3D,type WebGLRenderer} from 'three'
+import {pixelScale} from './display-size'
+import {Frustum,Matrix4,Box3,BufferAttribute,BufferGeometry,Mesh,SkinnedMesh,Sphere,Vector3,Vector4,type Camera,type Object3D,type WebGLRenderer} from 'three'
+import {auxiliaryView} from './feed-target'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {Repeated,reduction,type Reduction} from './repeated'
 import {inflatedResponse} from '../raster'
@@ -31,7 +32,7 @@ interface Level extends Reduction {span?:Span}
 interface Part {geometry:BufferGeometry;levels:Level[];runs:number[]}
 interface Batch {mesh:Mesh;items:Detail[];error:number;combined:boolean;matrix:Matrix4}
 
-const point=new Vector3(),size=new Vector2(),bounds=new Box3()
+const point=new Vector3(),bounds=new Box3()
 const frustum=new Frustum(),clip=new Matrix4()
 const crop=new Matrix4(),rect=new Vector4(),viewport=new Vector4()
 
@@ -51,13 +52,6 @@ export function stationProjection(renderer:WebGLRenderer,camera:Camera){
   ).multiply(projection)
 }
 
-// The error in the manifest is in metres. A smaller target or a wider
-// field of view can tolerate a larger deviation for the same half pixel.
-function pixel(renderer:WebGLRenderer,camera:Camera){
-  const height=renderer.getRenderTarget()?.height??screenSize(renderer,size).y
-  return 2/(height*camera.projectionMatrix.elements[5])
-}
-
 class Detail {
   bounds=new Box3()
   span?:Span
@@ -71,13 +65,13 @@ class Detail {
     const choose=(renderer:WebGLRenderer,camera:Camera,shadow:boolean)=>{
       if(levels.length<2||normal.count<full.count)return
       const fixed=camera.projectionMatrix.elements[15]===1
-      let footprint=pixel(renderer,camera)
+      let footprint=pixelScale(renderer,camera)
       if(!fixed){
         point.setFromMatrixPosition(camera.matrixWorld)
         bounds.copy(g.boundingBox!).applyMatrix4(mesh.matrixWorld)
         footprint*=bounds.distanceToPoint(point)
       }
-      const main=!shadow&&!fixed&&!(renderer.getRenderTarget() instanceof WebGLCubeRenderTarget)
+      const main=!shadow&&!fixed&&!auxiliaryView(camera,renderer.getRenderTarget())
       const budget=shadow?(fixed?caster:Math.max(caster,.55)):.5
       g.index=this.pick(footprint,main,budget).index
     }
@@ -233,9 +227,9 @@ export class ExteriorLevels {
     if(!this.batches.length&&!this.singles.length&&!this.repeated.length)return
     point.setFromMatrixPosition(camera.matrixWorld)
     const fixed=camera.projectionMatrix.elements[15]===1
-    const main=!depth&&!fixed&&!(renderer.getRenderTarget() instanceof WebGLCubeRenderTarget)
+    const main=!depth&&!fixed&&!auxiliaryView(camera,renderer.getRenderTarget())
     const wide=main&&point.lengthSq()>70**2
-    const step=pixel(renderer,camera)
+    const step=pixelScale(renderer,camera)
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(projection,camera.matrixWorldInverse),
       camera.coordinateSystem,camera.reversedDepth)
     const budget=depth?(fixed?.25:.55):.5

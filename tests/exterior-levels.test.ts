@@ -2,13 +2,60 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
-import {Box3,BoxGeometry,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Scene,Vector2,Vector3,Vector4,type WebGLRenderer} from 'three'
+import {Box3,BoxGeometry,CubeCamera,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Scene,Vector2,Vector3,Vector4,WebGLCubeRenderTarget,WebGLRenderTarget,type WebGLRenderer} from 'three'
+import {FeedTarget} from '../src/render/feed-target'
+import {MeshoptEncoder} from 'meshoptimizer'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {castSections,ExteriorLevels,meshKey,stationProjection,type Manifest} from '../src/render/levels'
 import {Radiators} from '../src/station/thermal'
 import {InstanceView} from '../src/render/instances'
 import {mastView} from '../src/render/mast'
+
+test('small monitor and visor renders cannot lower the next exterior view’s detail',async()=>{
+  await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready])
+  const g=new BoxGeometry(2,2,2,16,16,16)
+  const index=g.index!,half=Uint32Array.from(index.array.subarray(0,index.count/2))
+  const encoded=MeshoptEncoder.encodeIndexBuffer(new Uint8Array(half.buffer),half.length,4)
+  const header=new TextEncoder().encode(JSON.stringify({[meshKey(g)]:[{
+    bounds:[],runs:[],levels:[{offset:0,bytes:encoded.length,count:half.length,error:.0055}],
+  }]}))
+  const data=new Uint8Array(4+header.length+encoded.length)
+  new DataView(data.buffer).setUint32(0,header.length,true)
+  data.set(header,4)
+  data.set(encoded,4+header.length)
+  const levels=new ExteriorLevels(),world=new Scene(),group=new Group()
+  const box=new Mesh(g,new MeshStandardMaterial())
+  world.add(box)
+  levels.read(data.buffer)
+  levels.install(box)
+  const viewer=new PerspectiveCamera(90,1,.01,100),cube=new WebGLCubeRenderTarget(128)
+  const monitor=new FeedTarget(128,128,0),stage=new WebGLRenderTarget(128,128)
+  const visor=new CubeCamera(.01,100,cube)
+  const face=visor.children[5] as PerspectiveCamera
+  visor.position.z=viewer.position.z=6
+  viewer.updateMatrixWorld()
+  visor.updateMatrixWorld()
+  function draw(camera:PerspectiveCamera,target:WebGLRenderTarget|null){
+    const renderer={getRenderTarget:()=>target,getDrawingBufferSize:()=>new Vector2(1000,1000)} as unknown as WebGLRenderer
+    levels.view(renderer,camera,false)
+    const args=[renderer,world,camera,g,box.material,group] as const
+    box.onBeforeRender(...args)
+    const count=g.index!.count
+    box.onAfterRender(...args)
+    assert.equal(g.index,index)
+    return count
+  }
+  // 5.5 mm sits between the two thresholds at 5 m and 1000 pixels.
+  assert.equal(draw(viewer,null),index.count)
+  for(const target of [monitor,cube,stage]){
+    assert.equal(draw(target===stage?face:viewer,target),half.length)
+    assert.equal(draw(viewer,null),index.count)
+  }
+  // A smaller main view really does update the remembered level.
+  assert.equal(draw(viewer,stage),half.length)
+  assert.equal(draw(viewer,null),half.length)
+})
 
 test('window culling keeps every edge of the port without moving the lens or cropping a monitor',()=>{
   const camera=new PerspectiveCamera(76,1.641,.021,220)
