@@ -433,10 +433,11 @@ export function bulkheadTrim(b:Build,room:Room,to:string){
     firePort(b,[-.55,-r+.33,.001],code+(to==='bishop'?'B':'A')+'-F1');stowTag(b,-.72,-r+.33,.001,'0'+(101+to.length*7))
     hooks(b,[[-1.0,-.72],[-.96,-.72],[1.02,-.76],[.72,-.98],[-.86,-.9],[.95,.86],[-.42,r-.1],[1.05,.62]],.0008)
     plug(b,[1.06,-.88,.001],.028)
-    for(const s of pair)b.at([s*1.06,-.74+.1*s,.001],()=>{
+    for(const s of pair)b.at([s*.96,-.8,.001],()=>{
       // Bonding strap between the bulkhead and the rack behind it.
       cover(b,[0,0,.009],.05,.03,.009,m.aluminum,'metal');b.detail(()=>screw(b,.012,0,.009,.0045))
-      line(b,[[-.01,0,.012],[-s*.03,-.04,.03],[-s*.01,-.09,.03],[s*.03,-.12,.006]],.0044,{jacket:'braid'})
+      cover(b,[s*.03,-.13,.009],.03,.03,.009,m.aluminum,'metal');b.detail(()=>screw(b,s*.03,-.136,.009,.0045))
+      line(b,[[-.01,0,.012],[-s*.03,-.04,.03],[-s*.01,-.09,.03],[s*.03,-.122,.012]],.0044,{jacket:'braid'})
     })
   })
 }
