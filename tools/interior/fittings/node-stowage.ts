@@ -7,6 +7,8 @@ import {sheet} from './flexible'
 import {line} from './lines'
 import {marking,printed} from './node-panel'
 import {script,write} from './thread'
+import type {Restraints} from './cargo-strap'
+import {CargoNet} from './cargo-net'
 
 const pair=[-1,1]
 
@@ -19,26 +21,17 @@ export function tapeNote(b:Build,p:XYZ,text:string,h=.011,turn=0,tint:Paint=0xe9
   }),[0,0,turn])
 }
 
-/** Height of the middle of a filled bag above its base. */
-export const crown=(depth:number)=>.916*depth+.034
-/** Elastic across a row of bags, riding over each and dipping between. */
-export function lash(b:Build,y:number,z:number,half:number,bags:[number,number,number][],r=.0048){
-  const path:XYZ[]=[[-half,y,z]]
-  for(const [x,w,d] of bags)for(const [k,q] of [[-.475,.72],[-.37,.97],[0,1.01],[.37,.97],[.475,.72]])
-    path.push([x+k*w,y+.006*Math.sin(11*x+9*k),z+crown(d)*q+.006])
-  bungee(b,[...path,[half,y,z]],r)
-}
-
-/** Sewn tab on a cargo bag with its number written in marker. */
-export function bagTag(b:Build,p:XYZ,text:string,turn=0){
-  b.at(p,()=>{
-    const w=.022*script(text).width+.026
-    b.box([0,0,0],[w,.044,.011],0xf0ede2,'soft',.002)
-    b.detail(()=>{
-      write(b,[-.002,0,.0057],.022,text,0x24272b,{weight:.1,slant:.7,lift:.0003})
-      for(const s of pair)b.box([0,s*.0185,.0057],[w-.008,.0008,.0005],0xb9b4a5,'soft')
-    })
-  },[0,0,turn])
+/** Lay the flecked elastic against the loaded row. Add guide points
+ * along the straight spans so the spline stays tight at the corners. */
+export function lash(b:Build,load:Restraints,y:number,z:number,half:number,r=.0048){
+  const path=load.path([-half,y,z],[half,y,z],r+.003,r+.006)
+  const guide:XYZ[]=[path[0]]
+  for(const point of path.slice(1)){
+    const a=new Vector3(...guide.at(-1)!),c=new Vector3(...point)
+    const n=Math.ceil(a.distanceTo(c)/.06)
+    for(let i=1;i<=n;i++)guide.push(a.clone().lerp(c,i/n).toArray())
+  }
+  bungee(b,guide,r)
 }
 
 /** One padded fabric door on a stowage rack: binding, zip, clear pocket. */
@@ -113,28 +106,24 @@ export function extinguisher(b:Build,p:XYZ){
 }
 
 /** Elastic cargo net drawn over soft goods. `rise` is the height below it. */
-export function net(b:Build,w:number,h:number,cols:number,rows:number,rise:(x:number,y:number)=>number,tint:Paint=0x33527a){
-  const r=new Random(cols*911+rows)
-  const node=Array.from({length:rows+1},(_,j)=>Array.from({length:cols+1},(_,i):XYZ=>{
+export function net(b:Build,load:Restraints,w:number,h:number,cols:number,rows:number,tint:Paint=0x33527a){
+  const r=new Random(cols*911+rows),z=.029
+  const cover=new CargoNet(b,load,w,h,z,tint)
+  const knots=Array.from({length:rows+1},(_,j)=>Array.from({length:cols+1},(_,i):[number,number]=>{
     const edge=i===0||j===0||i===cols||j===rows
-    const x=w*(i/cols-.5)+(edge?0:r.range(-.012,.012)),y=h*(j/rows-.5)+(edge?0:r.range(-.012,.012))
-    return [x,y,rise(x,y)]
+    return [w*(i/cols-.5)+(edge?0:r.range(-.012,.012)),h*(j/rows-.5)+(edge?0:r.range(-.012,.012))]
   }))
-  const run=(points:XYZ[],thick:number)=>{
-    // Follow the load between knots instead of cutting through it.
-    const path=points.flatMap((p,i)=>{
-      if(!i)return [p]
-      const q=points[i-1],x=(p[0]+q[0])/2,y=(p[1]+q[1])/2
-      return [[x,y,Math.max((p[2]+q[2])/2,rise(x,y))] as XYZ,p]
-    })
-    b.cable(path,thick,tint,'soft',path.length*2,6)
-  }
-  for(const row of node)run(row,row===node[0]||row===node[rows]?.0052:.003)
-  for(let i=0;i<=cols;i++)run(node.map(row=>row[i]),i&&i<cols?.003:.0052)
-  b.detail(()=>{for(let j=1;j<rows;j++)for(let i=1;i<cols;i++)b.sphere(node[j][i],[.0056,.0056,.0048],tint,'soft')})
+  for(const [j,row] of knots.entries())cover.run(row,j&&j<rows?.003:.0052)
+  for(let i=0;i<=cols;i++)cover.run(knots.map(row=>row[i]),i&&i<cols?.003:.0052,.0016)
+  b.detail(()=>{
+    for(let j=1;j<rows;j++)for(let i=1;i<cols;i++){
+      const [x,y,z]=cover.at(...knots[j][i])
+      b.rod([x-.003,y-.003,z],[x+.003,y+.003,z+.001],.0055,tint,'soft',6)
+    }
+  })
   for(const s of pair)for(const t of pair){
-    const x=s*w/2,y=t*h/2,z=rise(x,y)
-    line(b,[[x,y,z],[x+s*.012,y+t*.012,z*.7],[x+s*.02,y+t*.02,.022]],.0036,{jacket:'fabric',color:tint})
+    const [x,y,z]=cover.at(s*w/2,t*h/2)
+    line(b,[[x,y,z],[x+s*.012,y+t*.012,z*.76],[x+s*.02,y+t*.02,.022]],.0036,{jacket:'fabric',color:tint})
     b.at([x+s*.022,y+t*.022,.012],()=>{b.hoop([0,0,0],.012,.0032,m.silver,'metal',18);b.disc([0,0,-.008],.013,.006,m.aluminum,'metal',12)},[.5,.3*s,0])
   }
 }

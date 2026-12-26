@@ -11,7 +11,8 @@ import {line} from './fittings/lines'
 import {cover,led,metal as m,screw,vent} from './fittings/mechanical'
 import {quarterWidth,quarterZ} from '../../src/station/berths'
 import {compass,firePort,hooks,plug,rail,seatTrack,sheetPanel,stowTag,stud,valvePort,wayTo} from './fittings/node-panel'
-import {bagTag,converter,crown,drawer,extinguisher,fabricDoor,lash,net,tapeNote} from './fittings/node-stowage'
+import {converter,drawer,extinguisher,fabricDoor,lash,net,tapeNote} from './fittings/node-stowage'
+import {Restraints} from './fittings/cargo-strap'
 import {cableHank,penBoard,powerStrip,workTable} from './fittings/node-workbench'
 import {elbowArm,mountedLaptop,tetherLaptop} from './fittings/notebook'
 import {crewPatch} from './fittings/patches'
@@ -215,10 +216,11 @@ function pantry(b:Build,w:number,h:number){
     b.at([0,-.137,front],()=>{stowTag(b,-.3,0,0,'0215');hooks(b,[[.3,0],[.26,0],[-.1,.02]],0,.034);plug(b,[.12,0,0],.028)})
     // Loose food packs fill a net above the deck.
     const r=new Random(6127)
-    b.at([0,-.55,front-.02],()=>{
+    b.at([-.016,-.53,front-.02],()=>{
       cover(b,[0,0,0],W,.68,.03,0x9da2a0,'metal')
-      for(let i=0;i<4;i++)bag(b,r,[(i%2-.5)*W*.48,(.5-(i>>1))*.325,.004],W*.49,.335,.13+.02*(i%3),.04*Math.sin(i*3))
-      net(b,W-.05,.64,7,6,(x,y)=>.184*Math.max(.15,1-(2*x/(W-.02))**8)*Math.max(.15,1-(2*y/.67)**8)+.016)
+      const load=new Restraints(b)
+      for(let i=0;i<4;i++)bag(b,r,[(i%2-.5)*W*.43,(.5-(i>>1))*.27,.004],W*.388,.232,.13+.02*(i%3),.04*Math.sin(i*3))
+      net(b,load,W-.078,.594,7,6)
     })
   },false)
 }
@@ -232,16 +234,16 @@ function cargo(b:Build,w:number,h:number){
       hooks(b,[[-.38,.02],[-.34,.02]],0,.034)
     })
     cover(b,[0,-.13,front-.02],W,1.56,.03,0x8e9391,'metal')
-    const heights=[.5,.36,.62],names=['0.5-5180','M02-4071','1.0-5016']
+    const heights=[.5,.36,.568],names=['0.5-5180','M02-4071','1.0-5016']
+    const load=new Restraints(b)
     let y=.64
     for(let i=0;i<3;i++){
       const H=heights[i]
       y-=H/2+.008
-      bag(b,r,[.012*Math.sin(i*4),y,front-.016],W*.95,H,[.2,.175,.23][i],.02*Math.sin(i*5))
-      bagTag(b,[-W*.03,y+H*[.29,.31,.27][i],front-.019+crown([.2,.175,.23][i])],names[i])
+      bag(b,r,[.012*Math.sin(i*4),y,front-.016],W*.95,H,[.2,.175,.23][i],.02*Math.sin(i*5),{code:names[i]})
       y-=H/2+.008
     }
-    for(const [i,q] of [.34,-.11,-.62].entries())lash(b,q,front-.016,W/2-.01,[[0,W*.95,[.2,.175,.23][i]]])
+    for(const y of [.34,-.154,-.62])lash(b,load,y,front+.006,W/2-.01)
   })
 }
 
@@ -286,8 +288,9 @@ export function harmonySlab(b:Build,w:number,h:number,section:number,up:boolean)
     }else if(n===1){
       if(up){
         const r=new Random(311)
-        bag(b,r,[-.42,-.02,z],.62,.42,.15,.02);bagTag(b,[-.44,.1,z+crown(.15)-.003],'M01-3344')
-        for(const s of pair)b.at([-.42,0,0],()=>lash(b,s*.09-.02,z,.37,[[0,.62,.15]]))
+        const load=new Restraints(b)
+        bag(b,r,[-.42,-.02,z],.62,.42,.15,.02,{code:'M01-3344'})
+        for(const s of pair)b.at([-.42,0,0],()=>lash(b,load,s*.09-.02,z+.02,.37))
       }else{rail(b,[-.42,-.2,z],.66,false);footLoops(b,[-.42,.05,z]);wayTo(b,[.3,-.27,z],.026,'LAB',-Math.PI/2)}
     }else{
       wayTo(b,[-.42,-.05,z],.034,up?'PMA-3':'NADIR PORT',-Math.PI/2)

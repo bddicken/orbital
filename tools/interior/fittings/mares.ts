@@ -139,7 +139,7 @@ export function mares(b:Build,w:number,h:number){
         screw(b,x,y,.003,.006)
       }
       b.box([x,0,-.051],[.054,1.507,.084],skin,'metal')
-      for(let i=0;i<3;i++)bag(b,r,[.197*s,-.532+i*.456,-.373],.377,.437,.218,s*.044)
+      for(let i=0;i<3;i++)bag(b,r,[.144*s,-.532+i*.456,-.373],.242,.394,i===2?.153:.211,s*.03)
       b.box([.393*s,.702,-.033],[.081,.134,.067],m.nickel,'metal')
       b.rod([.392*s,.699,0],[.294*s,.602,.083],.034,alloy,'machined',14)
     }

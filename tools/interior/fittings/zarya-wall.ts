@@ -284,7 +284,7 @@ const portSide:((k:Bay)=>void)[]=[
   // 310-312. One big net over the week's unpacking.
   ({b,w,h,n,relief,tie})=>{
     split(b,w,n,[h/2,.3,-.38,-h/2],{hidden:[0,1,2]})
-    bag(b,new Random(611),[-.18,.66,front+.01],.47,.5,.24,.05)
+    bag(b,new Random(611),[-.222,.676,front+.01],.392,.438,.24,.023)
     pack(b,[.255,.68,front],[.32,.46,.27],{tint:0x7a4a3a,seed:91,text:['БЖ','НАУКА'],ink:'#eadfcb'},-.05)
     pack(b,[-.235,.2,front],[.36,.34,.27],{tint:sand,seed:92,text:['ФОТО'],ink:'#2c2516'},.08)
     sack(b,[.02,.44,front+.03],[.27,.42,.24],royal,93,['КРЕПЁЖ'],'#f09a3f')
@@ -379,8 +379,8 @@ const portSide:((k:Bay)=>void)[]=[
   ({b,w,h,n,tie})=>{
     split(b,w,n,[h/2,.25,-.35,-h/2],{hidden:[0,1,2]})
     pack(b,[-.25,.645,front],[.37,.55,.32],{tint:0x6d7f95,seed:141,text:['ОРЛАН-МКС','ЗИП'],tag:'#e1dfd3',ink:'#23303f',straps:0x46566b})
-    bag(b,new Random(23),[.2,.68,front+.01],.5,.54,.34,-.03)
-    bag(b,new Random(77231),[.035,.09,front+.01],.81,.52,.38,.02)
+    bag(b,new Random(23),[.226,.68,front+.01],.436,.54,.34,-.03)
+    bag(b,new Random(77231),[.035,.082,front+.02],.81,.498,.38,.02)
     pack(b,[-.26,-.42,front],[.42,.42,.3],{tint:0xa98f5c,seed:143,text:['КОВРИК','ТРЕНАЖЁРА'],ink:'#2c2412',shift:-.045})
     sack(b,[.24,-.17,front+.02],[.4,.52,.34],0x4b7657,144,['ОДЕЖДА','НА УДАЛЕНИЕ'],'#ecd477')
     pack(b,[0,-.79,front],[.86,.28,.33],{tint:grey,seed:145,text:['ТРАНСПОРТНЫЕ РЕМНИ'],shift:.115,ink:'#eceade',straps:0x5f6462})

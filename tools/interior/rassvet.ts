@@ -1,7 +1,7 @@
 import {Vector3} from 'three'
 import {Build,Random,X,Y,Z,TAU,type Paint,type XYZ} from './mesh'
 import {tile} from './atlas'
-import {ratchet} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {bulkheadPlugs,closure,driveCover,stickers} from './minilab-ends'
 import {bakelite,cage,connector,dacron,enamel,felt,gusset,handwheel,hank,keeper,lead,manometer,number,orange,panel,pin,pouch,rail,rubberGlove,sockets,strap,tag,tide,torch,towel} from './fittings/minilab'
 import {console,glovebox,kaplya,phantom,plateSlot,platform,sleepingLaptop,tapeRoll,thermostat} from './fittings/rassvet-lab'
@@ -191,10 +191,9 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
       // It sits towards the lab, clear of the approach to the hatch.
       b.at([.04,.01,z],()=>{
         b.box([0,0,.012],[.3,.3,.024],0x5e6a70,'soft',.011)
+        const load=new Restraints(b)
         b.at([0,0,.184],()=>phantom(b,.158))
-        for(const k of pair){
-          ratchet(b,Array.from({length:9},(_,i):XYZ=>{const a=(i/8-.5)*2.75;return [k*.052,.1535*Math.sin(a)*(1+.12*Math.abs(Math.sin(a))**8),i%8?.184+.1535*Math.cos(a):.004]}),.018,0xd08b2e,false,0)
-        }
+        for(const k of pair)load.strap([k*.052,-.179,.004],[k*.052,.179,.004],.018,0xd08b2e,0)
       })
       vertical(-w*.33);vertical(w*.36,.37)
       b.detail(()=>b.at([-.03,.31,z],()=>tag(b,[0,0,.0006],.15,.026,'МАТРЁШКА-Р','#e9e6da')))
@@ -237,9 +236,9 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
       tapeRoll(b,[.02,-.17,z],.052,0xc9cbc7)
       b.detail(()=>{b.cable([[-.15,h*.38,z+.01],[-.19,.2,z+.02],[-.185,.12,z+.02]],.0013,m.gun,'soft',10,4);pen(b,[-.185,.06,z+.012],m.black,Math.PI/2)})
     }else if(kind==='pack'){
+      const load=new Restraints(b)
       pouch(b,[0,.015,z],[.47,.44,.2],0x3f454c,17,'ФОТОАППАРАТУРА',true)
-      ratchet(b,[[-.31,.1,.03],[-.262,.1,.12],[-.2,.1,.215],[0,.1,.252],[.2,.1,.215],[.262,.1,.12],[.31,.1,.03]],.026,0x9aa09c,true,.62)
-      ratchet(b,[[-.31,-.12,.03],[-.262,-.12,.12],[-.2,-.12,.21],[0,-.12,.25],[.2,-.12,.21],[.262,-.12,.12],[.31,-.12,.03]],.026,0x9aa09c,true,.35)
+      for(const y of [.1,-.12])load.strap([-.31,y,.03],[.31,y,.03],.026,0x9aa09c,y>0?.62:.35)
     }else if(kind==='cables'){
       for(let i=0;i<5;i++)vertical(-w*.36+i*w*.13,.4-.03*(i%2))
       hank(b,[-w*.29,.03,z+.013],.085,.2,7,dacron,72)
@@ -273,8 +272,9 @@ function lowerBay(b:Build,i:number,s:number,w:number,h:number,shade:Paint,text:s
     if(kind===0){
       if(i===0){
         // A folded blanket held by its own straps
+        const load=new Restraints(b)
         for(let k=0;k<4;k++)b.box([.006*Math.sin(k*2.2),-.012+.004*Math.sin(k*3.1),z+.0085+k*.0135],[.42-.012*(k%2),.23-.008*k,.0165],k%2?0x8f9494:0x9da2a1,'soft',.0075)
-        for(const k of pair)ratchet(b,[[k*.12,-h*.4,z],[k*.12,-.142,z+.02],[k*.12,-.118,z+.058],[k*.12,-.06,z+.0605],[k*.12,.04,z+.0605],[k*.12,.09,z+.058],[k*.12,.114,z+.02],[k*.12,h*.36,z]],.022,dacron,false,k>0?.42:.56)
+        for(const k of pair)load.strap([k*.12,-h*.4,z],[k*.12,h*.36,z],.022,dacron,k>0?.42:.56)
       }else for(let k=0;k<3;k++)strap(b,[(k-1)*w*.2,-h*.38,z],[(k-1)*w*.2,h*.36,z])
     }else if(kind===1){
       // Service outlets with their caps, and the cables that use them.
@@ -429,12 +429,13 @@ function deck(b:Build,bottom:number,mark:(name:string,p:XYZ)=>void){
       mark('platform',[.09,.025,.1825]);mark('sensor',[.235,.094,.114])
     })
     b.fitting('Deck stowage',[0,.46,.336],.95,.86,()=>{
+      const left=new Restraints(b)
       pouch(b,[-.2,.02,0],[.42,.5,.19],orange,51,'УКЛАДКА ГРУЗОВАЯ')
-      ratchet(b,[[-.45,.13,.01],[-.42,.13,.12],[-.35,.13,.205],[-.2,.13,.232],[-.05,.13,.205],[.02,.13,.12],[.05,.13,.01]],.027,0xb8b49f,true,.7)
-      ratchet(b,[[-.45,-.13,.01],[-.42,-.13,.12],[-.35,-.13,.205],[-.2,-.13,.232],[-.05,-.13,.205],[.02,-.13,.12],[.05,-.13,.01]],.027,0xb8b49f,true,.3)
+      for(const y of [.13,-.13])left.strap([-.45,y,.01],[.05,y,.01],.027,0xb8b49f,y>0?.7:.3)
+      const right=new Restraints(b)
       pouch(b,[.26,.15,0],[.3,.27,.13],0x38424c,52,'КАБЕЛИ',true)
       pouch(b,[.27,-.17,0],[.28,.3,.11],0xe5e1d3,53,'БЕЛЬЁ')
-      for(const y of [.15,-.17])ratchet(b,[[.09,y,.01],[.115,y,.09],[.17,y,.145],[.265,y,.165],[.36,y,.145],[.415,y,.09],[.44,y,.01]],.022,dacron,true,.5)
+      for(const y of [.15,-.17])right.strap([.09,y,.01],[.44,y,.01],.022,dacron,.5)
     })
     ends(b)
     for(const s of pair){

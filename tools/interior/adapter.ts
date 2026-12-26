@@ -1,7 +1,8 @@
 import {Vector3} from 'three'
 import {Build,cornered,Random,TAU,Z,palette as p,Y,type XYZ} from './mesh'
 import {bag,handle} from './equipment'
-import {duct,ratchet} from './textiles'
+import {duct} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {label} from './atlas'
 import {cover} from './fittings/mechanical'
 import {turned} from './fittings/rings'
@@ -138,21 +139,25 @@ export function pma(b:Build,dx:number,dy:number,l:number){
     const t=(j+.5)/6
     const k=j===0||j===5?8:9
     for(let i=0;i<k;i++){
-      const a=TAU*i/k+(j%2===0?.14:0)+r.range(-.058,.058)
-      const c=Math.cos(a),s=Math.sin(a)
-      if(c>.431&&s>-.09||c<-.741&&s>0)continue
-      const R=extent(a,t,-.038)
-      const depth=Math.min(.277,Math.max(.114,R-.488))*r.range(.867,1.079)
+      const angle=TAU*i/k+(j%2===0?.14:0)+r.range(-.058,.058)
+      if(Math.cos(angle)>.431&&Math.sin(angle)>-.09||Math.cos(angle)<-.741&&Math.sin(angle)>0)continue
+      // Shallow half packs fit between the overhead lights and the air
+      // sleeves. At the aft grille the outboard position is narrower too.
+      const lamp=(j===0||j===3||j===5)&&i===2,grille=j===5&&i===3
+      const a=lamp?1.008:grille?2.167:angle,c=Math.cos(a),s=Math.sin(a)
+      const R=extent(a,t,j<2?-.089:j===5?-.08:-.038)
+      const depth=Math.min(lamp||grille?.102:.277,Math.max(.114,R-.488))*r.range(.867,1.079)
       const at=path(t,c*R,s*R)
       const inward=new Vector3(-c,-s,-s*dy/l).normalize()
       b.face(at,inward,Z,()=>{
-        const w=r.range(.378,.481),off=r.range(-.033,.028),h=r.range(.464,.565)
-        b.box([0,0,-.034],[w*.862,h*.878,.127],0x918c7e,'soft',.043)
-        bag(b,r,[0,off,.018],w,h,depth,r.range(-.212,.25))
-        const lift=depth+.043
+        const limit=lamp||grille?.204:2*(R-depth-.022)*Math.tan(Math.PI/k-.032)
+        const w=Math.min(limit,r.range(.378,.481)),off=r.range(-.033,.028),h=r.range(.464,.547)
+        b.box([0,0,-.048],[w*.94,h*.878,.127],0x918c7e,'soft',.024)
+        const load=new Restraints(b)
+        bag(b,r,[0,off,.018],w,h,depth,r.range(-.094,.102))
         if(j%2===0||i%2===0){
-          const a=w*.495,y=r.range(-.163,.138)
-          ratchet(b,[[-a,y,-.039],[-a*.96,y,lift*.676],[-a*.6,y,lift],[.018,y,lift],[a*.67,y,lift*.979],[a*.91,y,lift*.711],[a,y,-.027]],r.range(.019,.036),r.pick([0xb1b5ae,0xb2af9b,0x495164,0xa18e6d]),true,r.range(.28,.69))
+          const a=w*.426,y=r.range(-.152,.138)
+          load.strap([-a,y,-.028],[a,y,-.028],r.range(.019,.036),r.pick([0xb1b5ae,0xb2af9b,0x495164,0xa18e6d]),r.range(.28,.69))
         }
       })
     }

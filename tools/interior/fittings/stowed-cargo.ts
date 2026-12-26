@@ -1,6 +1,10 @@
-import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
+import {Build,Random,TAU,V,Y,type Paint,type XYZ} from '../mesh'
 import {cargoCard,cargoNotice,cargoTag,tile} from '../atlas'
 import {marker} from '../cargo-bag'
+import type {Restraints} from './cargo-strap'
+import {CargoNet} from './cargo-net'
+import {polygon,stamp} from './punch'
+import {roundRect} from './shell'
 import {cover,grab,latch,locker,metal as m} from './mechanical'
 import {rivet as screw} from './fasteners'
 import {legend,stock} from './markings'
@@ -8,19 +12,6 @@ import {pad} from './restraints'
 import {annulus,turned} from './rings'
 
 const pair=[-1,1]
-
-// Elastic cord with a bent wire hook at either end. Crews string these
-// between the seat tracks to hold anything too large for a rack.
-export function bungee(b:Build,path:XYZ[],tint:Paint=0x1f2124,r=.0042,hooks=true){
-  b.cable(path,r,tint,'soft',Math.max(8,path.length*5),5)
-  if(!hooks)return
-  for(const [end,next] of [[path[0],path[1]],[path[path.length-1],path[path.length-2]]]){
-    const v=[0,1,2].map(i=>next[i]-end[i]),l=Math.hypot(...v)
-    const along=(t:number,lift=0):XYZ=>[end[0]+v[0]/l*t,end[1]+v[1]/l*t,end[2]+v[2]/l*t+lift]
-    b.rod(along(.004),along(.034),r*1.75,m.iron,'metal',7)
-    b.cable([along(.006),along(-.012,.002),along(-.02,.009),along(-.012,.017),along(-.002,.013)],.0021,m.nickel,'metal',7,5)
-  }
-}
 
 /** Footman loop screwed to a panel, for the hook of a cord. */
 export function tiedown(b:Build,x:number,y:number,z:number,turn=0){
@@ -31,6 +22,31 @@ export function tiedown(b:Build,x:number,y:number,z:number,turn=0){
   },[0,0,turn])))
 }
 
+// Leave the long spans of the lid rim open for the two handholds.
+// Each one has a radiused mouth, a foam wall and a rubber backing.
+function crateLid(b:Build,w:number,h:number,d:number,foam:Paint){
+  const bevel=.008,corner=.015,n=3
+  const rim=(inset:number,z:number)=>roundRect(w-2*inset,h-2*inset,corner-inset,z,n)
+  const top=rim(bevel,0),lip=rim(0,-bevel),base=rim(0,-d+bevel)
+  stamp(b,polygon(top),0,0,foam,'polymer')
+  b.loft([lip,top],foam,'polymer')
+  b.loft([rim(.012,-d-.004),base],foam,'polymer')
+  for(let i=0;i<lip.length;i++){
+    const j=(i+1)%lip.length
+    if(j%(2*(n+1)))b.quad(base[i],base[j],lip[j],lip[i],foam,'polymer')
+  }
+  for(const side of pair)b.face([side*w/2,0,-d/2],V([side,0,0]),Y,()=>{
+    const x=d/2-bevel,y=h/2-corner,span=Math.min(.115,h*.45)
+    const wall=polygon([[-x,-y],[x,-y],[x,y],[-x,y]])
+    const pocket=(pad:number,z:number)=>roundRect(d*.51-pad*2,span-pad*2,.014-pad,z,n)
+    const opening=pocket(0,0),floor=pocket(.005,-.035)
+    wall.holes.push(polygon([...opening].reverse()))
+    stamp(b,wall,0,0,foam,'polymer')
+    b.loft([opening,pocket(.004,-.004),floor],i=>i===0?foam:0x74767a,'polymer')
+    stamp(b,polygon(floor),-.035,0,0x373739,'rubber')
+  })
+}
+
 // White polyethylene foam crate. A lid rests on the tray, tape holds the
 // lid, and the part number is written across the front.
 export function crate(b:Build,r:Random,p:XYZ,w:number,h:number,d:number,turn:number,label:string){
@@ -38,19 +54,24 @@ export function crate(b:Build,r:Random,p:XYZ,w:number,h:number,d:number,turn:num
   b.at(p,()=>{
     const lid=Math.min(.075,d*.3),n=3
     b.box([0,0,(d-lid)/2],[w-.012,h-.012,d-lid],foam,'polymer',.011)
-    // Hand holds are cut through the lid's rim on the two short sides.
-    b.box([0,0,d-lid/2],[w,h,lid-.003],foam,'polymer',.013)
+    b.at([0,0,d],()=>crateLid(b,w,h,lid,foam))
     b.fitting('Foam crate',[0,0,d],w,h,()=>b.detail(()=>{
       const z=.0008,wide=.042
       for(const s of pair){
-        b.box([s*w*.31,0,z],[wide,h+.0012,.0011],tape,'paint')
-        for(const t of pair)b.box([s*w*.31,t*(h/2+.0006),-lid*.8],[wide,.0011,lid*1.6],tape,'paint')
-        b.box([s*(w/2-.001),0,-lid*.5],[.004,Math.min(.11,h*.3),lid*.42],0x3a3b3c,'rubber',.001)
+        const strip:XYZ[]=[]
+        for(const t of pair){
+          const end:XYZ[]=[[-.009,-lid*1.54],[-.005,-lid], [.0014,-lid+.008],[.0014,-.007],[-.007,z]]
+            .map(([y,z]):XYZ=>[s*w*.31,t*(h/2+y),z])
+          strip.push(...(t<0?end:end.reverse()))
+        }
+        const edge=(k:number)=>strip.map(([x,y,z]):XYZ=>[x+k*wide/2,y,z])
+        const a=edge(-1),c=edge(1)
+        for(let i=1;i<a.length;i++)b.quad(a[i-1],c[i-1],c[i],a[i],tape,'paint')
       }
       for(let i=0;i<n;i++)b.disc([(i-1)*w*.2,-h*.36,z],.011,.0016,0xd5d3cb,'polymer',14)
       b.decal([-w*.02,h*.3,z+.0009],Math.min(.13,w*.3),Math.min(.057,w*.131),cargoTag(label.length+Math.floor(w*97)))
       b.decal([0,-h*.2,z+.0009],.115,.072,cargoNotice(2))
-      marker(b,(u,v)=>[u,v+h*.06,z+.0012],label,Math.min(.06,w*.62/(label.length*.72)),0x25262b,.0056)
+      marker(b,(u,v)=>[u,v+h*.06,z+.0012],label,Math.min(.06,(w*.62-.06)/(label.length*.72),h*.186),0x25262b,.0049)
       for(const s of pair)for(const t of pair)b.box([s*(w/2-.028),t*(h/2-.02),z],[.034,.03,.004],0xd9d7cf,'soft')
     }))
   },[0,0,turn])
@@ -89,39 +110,39 @@ export function lockers(b:Build,r:Random,w:number,h:number,serial:number){
   }
 }
 
-/** A knotted cargo net drawn over a stack. `rise` gives its height above the rack. */
-export function net(b:Build,w:number,h:number,rise:(x:number,y:number)=>number,tint:Paint=0x9c9a8c,pitch=.092){
-  const X=w/2,Y=h/2,t=.0024
-  const at=(x:number,y:number,d=0):XYZ=>[x+d,y,rise(x,y)]
+/** Diagonal lacing on Leonardo's seat tracks. Both families of cords
+ * share the same crossing points and the border turns every corner. */
+export function net(b:Build,load:Restraints,w:number,h:number,tint:Paint=0x9c9a8c,pitch=.092){
+  const X=w/2,Y=h/2,z=.16
+  const cover=new CargoNet(b,load,w,h,z,tint)
   for(const q of pair)for(let k=-Math.floor((X+Y)/pitch);k<=(X+Y)/pitch;k++){
-    const o=k*pitch,lo=Math.max(-X,q>0?-Y-o:o-Y),hi=Math.min(X,q>0?Y-o:o+Y)
+    const o=k*pitch,lo=Math.max(-X,-Y-q*o),hi=Math.min(X,Y-q*o)
     if(hi-lo<.03)continue
-    const n=Math.max(2,Math.round((hi-lo)/(pitch/2))),y=(x:number)=>q>0?x+o:o-x
-    for(let i=0;i<n;i++){
-      const a=lo+(hi-lo)*i/n,c=lo+(hi-lo)*(i+1)/n
-      b.quad(at(a,y(a),t),at(c,y(c),t),at(c,y(c),-t),at(a,y(a),-t),tint,'soft')
+    const at=(x:number):[number,number]=>[x,q*x+o]
+    const knots=[at(lo)]
+    for(let j=Math.ceil(2*lo/pitch);j<2*hi/pitch;j++){
+      const x=j*pitch/2
+      if(x-lo>.001&&hi-x>.001)knots.push(at(x))
     }
+    knots.push(at(hi))
+    cover.run(knots,.0023,q*.0007)
   }
-  // Webbing border, with a snap hook wherever it meets the rack.
-  const edge:XYZ[]=[]
-  for(const [x,y,u,v] of [[-1,-1,1,0],[1,-1,0,1],[1,1,-1,0],[-1,1,0,-1]])
-    for(let i=0;i<8;i++)edge.push(at((x+u*i/4)*X,(y+v*i/4)*Y))
-  edge.push(edge[0])
-  for(let i=1;i<edge.length;i++){
-    const [a,c]=[edge[i-1],edge[i]],flat=Math.abs(a[1]-c[1])<1e-6,k=.014
-    b.quad([a[0]-(flat?0:k),a[1]-(flat?k:0),a[2]+.002],[c[0]-(flat?0:k),c[1]-(flat?k:0),c[2]+.002],
-      [c[0]+(flat?0:k),c[1]+(flat?k:0),c[2]+.002],[a[0]+(flat?0:k),a[1]+(flat?k:0),a[2]+.002],0x4c5d50,'soft')
-  }
+  const hem=(off:number,lift:number)=>[
+    [-X-off,-Y-off,z+lift],[X+off,-Y-off,z+lift],[X+off,Y+off,z+lift],[-X-off,Y+off,z+lift],
+  ] as XYZ[]
+  b.loft([hem(.014,-.004),hem(.014,.003),hem(-.014,.003),hem(-.014,-.004),hem(.014,-.004)],0x4c5d50)
   b.fitting('Cargo net',[0,0,0],w,h,()=>b.detail(()=>{
     for(const x of pair)for(const y of [-1,-.34,.34,1]){
-      const [u,v,z]=at(x*X,y*Y)
+      const u=x*X,v=y*Y
       b.box([u,v,z+.004],[.034,.022,.009],m.nickel,'metal',.003)
-      b.cable([[u,v,z],[u+x*.02,v,z*.7],[u+x*.034,v,.1]],.0035,m.nickel,'metal',5,5)
+      b.cable([[u,v,z],[u+x*.02,v,.143],[u+x*.034,v,.1]],.0035,m.nickel,'metal',5,5)
     }
-    // Knots where the cords cross, on the part nearest the aisle.
     for(let i=-2;i<=2;i++)for(let j=-3;j<=3;j++){
       const x=i*pitch*2,y=j*pitch*2
-      if(Math.abs(x)<X&&Math.abs(y)<Y)b.box(at(x,y).map((v,k)=>k===2?v+.001:v) as XYZ,[.01,.01,.007],tint,'soft',.002)
+      if(Math.abs(x)<X&&Math.abs(y)<Y){
+        const [u,v,z]=cover.at(x,y)
+        b.rod([u,v-.004,z],[u,v+.004,z],.005,tint,'soft',5)
+      }
     }
   }))
 }
@@ -148,31 +169,68 @@ const card=()=>tile('water bag card',132,74,c=>{
   c.strokeStyle='#e7ebe3';c.lineWidth=1.5;c.strokeRect(3,3,126,68)
 })
 // Contingency water container: a rubberised duffel with a drawn neck at
-// each end. `up` lays its axis along x or y in the plane of the wall.
+// each end. The long axis lies in the plane of the rack.
 export function waterBag(b:Build,r:Random,p:XYZ,radius:number,length:number,upright:boolean,turn=0){
   const s=new Random(Math.floor(r.f()*1e9)),phase=s.range(0,TAU),n=24
   const cloth=s.pick([0xe9e7df,0xe3e0d5,0xeeece6]),band=s.pick([0xd7d1bb,0xcfcabd])
-  const at=(a:number,t:number,lift=0):XYZ=>{
-    const end=Math.max(0,Math.abs(t)-.72)/.28,neck=Math.sqrt(Math.max(.012,1-end**2.4))
-    const R=(radius*neck*(1+.018*Math.sin(5*a+phase)*(.3+end)+.03*end*Math.sin(11*a+phase)+.012*Math.sin(9*t+3*a))
-      -.011*Math.exp(-((Math.abs(t)-.44)**2)*300)+lift)
+  const step=TAU/n,tag=radius*4*step*(74/132)/length
+  const knots=[-1,-.975,-.93,-.86,-.77,-.61,-.50,-.38,-tag,tag,.38,.5,.61,.77,.86,.93,.975,1]
+  const rows=knots.map(t=>Array.from({length:n},(_,j):XYZ=>{
+    const a=-j*step,end=Math.max(0,Math.abs(t)-.72)/.28,neck=Math.sqrt(Math.max(.012,1-end**2.4))
+    const R=radius*neck*(1+.018*Math.sin(5*a+phase)*(.3+end)+.03*end*Math.sin(11*a+phase)+.012*Math.sin(9*t+3*a))
+      -.009*Math.exp(-((Math.abs(t)-.44)**2)*180)
     return [R*Math.cos(a),t*length/2,R*Math.sin(a)]
+  }))
+  // Follow the diagonal used by loft, including the flatter span of
+  // each band. This keeps the patches and marker strokes on the shell.
+  const at=(a:number,t:number,lift=0):XYZ=>{
+    const u=n-a/step,i=Math.floor(u),j=knots.findIndex(v=>v>=t)-1
+    const s=u-i,q=(t-knots[j])/(knots[j+1]-knots[j])
+    const from=rows[j][i%n],to=rows[j+1][(i+1)%n],third=q>s?rows[j+1][i%n]:rows[j][(i+1)%n]
+    const blend=(k:number)=>from[k]*(1-Math.max(q,s))+to[k]*Math.min(q,s)+third[k]*Math.abs(q-s)
+    return [blend(0)+Math.cos(a)*lift,t*length/2,blend(2)+Math.sin(a)*lift]
   }
   b.at(p,()=>{
-    b.loft([-1,-.975,-.93,-.86,-.77,-.6,-.44,-.15,.15,.44,.6,.77,.86,.93,.975,1].map(t=>Array.from({length:n},(_,i)=>at(-i*TAU/n,t))),cloth)
-    for(const t of [-.44,.44])b.strip(Array.from({length:n},(_,i)=>at(-i*TAU/n,t-.045,.006)),Array.from({length:n},(_,i)=>at(-i*TAU/n,t+.045,.006)),band,'soft')
+    // The restraining bands replace two rows of cloth.
+    b.loft(rows,i=>Math.abs(Math.abs(knots[i]+knots[i+1])-.88)<.001?band:cloth)
     b.fitting('Water container',[0,0,radius],radius*2,length,()=>b.detail(()=>b.at([0,0,-radius],()=>{
-      const print=card(),u=.13/radius,v=.146/length,steps=5
-      for(let i=0;i<steps;i++){
-        const a=Math.PI/2+u/2-u*i/steps,c=a-u/steps
-        b.quad(at(a,-v,.0045),at(c,-v,.0045),at(c,v,.0045),at(a,v,.0045),0xffffff,'print',[print[0]+print[2]*i/steps,print[1],print[2]/steps,print[3]])
+      const print=card()
+      const label=(i:number,side:number,lift:number)=>at(Math.PI/2+(2-i)*step,side*tag,lift)
+      const seam=(lift:number)=>[0,1,2,3,4].map(i=>label(i,-1,lift)).concat([4,3,2,1,0].map(i=>label(i,1,lift)))
+      b.loft([seam(0),seam(.0024)],0xd3d1bb)
+      for(let i=0;i<4;i++)b.quad(label(i,-1,.0024),label(i+1,-1,.0024),label(i+1,1,.0024),label(i,1,.0024),
+        0xffffff,'print',[print[0]+print[2]*i/4,print[1],print[2]/4,print[3]])
+      for(const [a,t] of [[.72,.62],[2.38,-.64],[2.56,.12],[.66,-.2]]){
+        // A flat label cuts into the bulge at the neck. Turn the tape
+        // exactly where the underlying cloth changes circumferential row.
+        const left=a+.021/radius,right=a-.021/radius
+        const angles=[left]
+        for(let i=Math.floor((left-.001)/step);i*step>right+.001;i--)angles.push(i*step)
+        angles.push(right)
+        const levels=[t-.04,...knots.filter(v=>v>t-.039&&v<t+.039),t+.04]
+        const edge=(z:number)=>[
+          ...angles.slice(0,-1).map(u=>at(u,t-.04,z)),...levels.slice(0,-1).map(v=>at(right,v,z)),
+          ...angles.slice(1).reverse().map(u=>at(u,t+.04,z)),...levels.slice(1).reverse().map(v=>at(left,v,z)),
+        ]
+        const tape=s.chance(.6)?0x5a86ad:0xd8d5c8
+        b.loft([edge(-.001),edge(.0026)],tape)
+        const point=(i:number,j:number)=>at(angles[i],levels[j],.0026)
+        for(let i=1;i<angles.length;i++)for(let j=1;j<levels.length;j++)
+          b.quad(point(i-1,j-1),point(i,j-1),point(i,j),point(i-1,j),tape,'soft')
       }
-      for(const [a,t] of [[.72,.62],[2.3,-.64],[2.42,.12],[.66,-.2]])
-        b.quad(at(a+.022/radius,t-.04,.004),at(a-.022/radius,t-.04,.004),at(a-.022/radius,t+.04,.004),at(a+.022/radius,t+.04,.004),s.chance(.6)?0x5a86ad:0xd8d5c8,'soft')
-      // A carrying strap runs between the two bands.
-      const strap:XYZ[]=Array.from({length:9},(_,i)=>at(Math.PI/2+.62,-.44+.88*i/8,.007+.03*Math.sin(Math.PI*i/8)))
-      for(let i=0;i<8;i++){const [x,y,z]=strap[i],[e,f,g]=strap[i+1];b.quad([x-.014,y,z-.01],[x+.014,y,z+.01],[e+.014,f,g+.01],[e-.014,f,g-.01],band,'soft')}
-      for(const t of [-.44,.44]){const q=at(Math.PI/2-.55,t,.012);b.box(q,[.04,.036,.012],0x34373a,'polymer',.002)}
+      const strap=Array.from({length:9},(_,i)=>{
+        const lift=-.0015+.042*Math.sin(Math.PI*i/8)
+        return [[1,0],[.87,.0026],[-.87,.0026],[-1,0],[0,-.0026]].map(([x,z])=>
+          at(Math.PI/2+.78+x*.016/radius,-.44+.88*i/8,lift+z))
+      })
+      b.loft(strap,band)
+      for(const t of [-.44,.44]){
+        const a=Math.PI/2-.734
+        b.face(at(a,t),V([Math.cos(a),0,Math.sin(a)]),Y,()=>{
+          b.box([0,0,.003],[.037,.034,.013],0x34373a,'polymer',.002)
+          b.box([0,0,.01],[.021,.013,.004],m.nickel,'metal')
+        })
+      }
       for(const t of [-1,1]){
         const y=t*length/2
         b.rod([0,y-t*.01,0],[0,y+t*.012,0],radius*.13,band,'soft',10)

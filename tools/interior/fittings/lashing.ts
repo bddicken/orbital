@@ -1,5 +1,5 @@
 import {Matrix4,Vector3} from 'three'
-import {Build,type Paint,type XYZ} from '../mesh'
+import {Build,type Batch,type Paint,type XYZ} from '../mesh'
 import {metal as m} from './mechanical'
 import {band,buckle,front,ochre} from './zarya-panel'
 
@@ -7,12 +7,12 @@ import {band,buckle,front,ochre} from './zarya-panel'
 // it was created. Webs and nets are then pulled tight over the real contents.
 const skirt=.011
 export class Relief {
-  private from:Map<string,number>
+  private from:Map<Batch,number>
   private grid?:Float32Array
   private nx:number
   private ny:number
   constructor(private b:Build,private w:number,private h:number,private cell=.0125){
-    this.from=new Map([...b.batches].map(([k,a])=>[k,a.indices.length]))
+    this.from=new Map(b.allBatches().map(a=>[a,a.indices.length]))
     this.nx=Math.ceil(w/cell);this.ny=Math.ceil(h/cell)
   }
   /** Take in anything added since the last measurement. */
@@ -20,13 +20,19 @@ export class Relief {
     const {b,w,h,cell,nx,ny}=this
     this.grid??=new Float32Array(nx*ny).fill(front)
     const inverse=new Matrix4().copy(b.matrix).invert(),v=[new Vector3(),new Vector3(),new Vector3()]
-    for(const [key,batch] of b.batches){
+    for(const batch of b.allBatches()){
       const {positions:p,indices:t}=batch
-      for(let i=this.from.get(key)??0;i<t.length;i+=3){
+      for(let i=this.from.get(batch)??0;i<t.length;i+=3){
         for(let k=0;k<3;k++)v[k].fromArray(p,3*t[i+k]).applyMatrix4(inverse)
         const [a,c,e]=v,d=(c.x-a.x)*(e.y-a.y)-(e.x-a.x)*(c.y-a.y)
         const i0=Math.max(0,Math.floor((Math.min(a.x,c.x,e.x)+w/2)/cell)),i1=Math.min(nx-1,Math.floor((Math.max(a.x,c.x,e.x)+w/2)/cell))
         const j0=Math.max(0,Math.floor((Math.min(a.y,c.y,e.y)+h/2)/cell)),j1=Math.min(ny-1,Math.floor((Math.max(a.y,c.y,e.y)+h/2)/cell))
+        // Edge-on handles and small catches can fall between all the
+        // pixel centres. Include their vertices in the local height.
+        for(const p of v){
+          const x=Math.floor((p.x+w/2)/cell),y=Math.floor((p.y+h/2)/cell)
+          if(x>=0&&y>=0&&x<nx&&y<ny)this.grid[y*nx+x]=Math.max(this.grid[y*nx+x],p.z)
+        }
         if(Math.abs(d)<1e-9)continue
         for(let y=j0;y<=j1;y++)for(let x=i0;x<=i1;x++){
           const px=(x+.5)*cell-w/2,py=(y+.5)*cell-h/2
@@ -35,7 +41,7 @@ export class Relief {
           this.grid[y*nx+x]=Math.max(this.grid[y*nx+x],a.z+f*(c.z-a.z)+g*(e.z-a.z))
         }
       }
-      this.from.set(key,t.length)
+      this.from.set(batch,t.length)
     }
   }
   at=(x:number,y:number)=>{

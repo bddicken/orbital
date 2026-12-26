@@ -12,7 +12,8 @@ import {meal} from './fittings/meal'
 import {workLight} from './fittings/work-light'
 import {crate,duffel,foodTray,overheadLocker,speaker,wrappedRail} from './fittings/node-galley'
 import {compass,firePort,hooks,plug,rail,seatTrack,sheetPanel,stowTag,valvePort,wayTo} from './fittings/node-panel'
-import {bagTag,bungee,crown,drawer,lash,tapeNote} from './fittings/node-stowage'
+import {drawer,lash,tapeNote} from './fittings/node-stowage'
+import {Restraints} from './fittings/cargo-strap'
 import {cableHank,partsBags} from './fittings/node-workbench'
 import {document,noticeBoard} from './fittings/papers'
 import {crewPatch as expeditionPatch} from './fittings/crew-patches'
@@ -108,11 +109,10 @@ function dining(b:Build,r:Random,w:number,h:number){
     line(b,[[.07,-.268,.02],[.078,-.296,.034],[.108,-.322,.03],[.13,-.36,.012],[.134,-.372,.002]],.0036,{color:m.seal,ties:[.5]})
     port(b,[.134,-.376,-.02],.0095,'plug')
   })
-  for(const s of [-1,1])bag(b,r,[s*.354,-.431,.092],.371,.466,.196)
-  b.fitting('Bag numbers',[0,-.43,.29],.9,.4,()=>{for(const s of [-1,1])bagTag(b,[s*.354-.01,.118,.012],s<0?'0.5-2214':'1.0-3370',.03*s)})
+  for(const s of [-1,1])bag(b,r,[.066+s*.137,-.409,.092],.231,.355,.18,0,{code:s<0?'0.5-2214':'1.0-3370'})
   // Empty food packs go into the green bag under the table.
   b.fitting('Waste bag',[.113,-.737,.49],.6,.32,()=>duffel(b,[0,0,0],.62,.158,0x6f7753,'EMPTY PACKS',[0,-.056,.055]))
-  for(const s of [-1,1])b.cable([[.113+s*.167,-.59,.46],[.113+s*.19,-.46,.33],[.113+s*.235,-.36,.18],[.113+s*.245,-.17,.1]],.0065,0x23271f,'soft',14,8)
+  for(const s of [-1,1])b.cable([[.113+s*.167,-.59,.46],[.113+s*.19,-.46,.33],[.113+s*.188,-.32,.354],[.113+s*.174,-.208,.327],[.113+s*.171,-.154,.111]],.0065,0x23271f,'soft',14,8)
   table(b,r)
 }
 
@@ -192,10 +192,11 @@ function forwardRacks(b:Build,r:Random,w:number,h:number,side:number){
   b.box([0,0,.07],[w-.16,h-.03,.02],0x6c7478,'metal')
   b.fitting('Crate stack',[-.27,.06,.08],.6,1.6,()=>{
     const names=['OFFICE  PAPER','GAMES  BOOKS','MUSIC','CREW CARE 71','HOLIDAY LIGHTS']
+    const load=new Restraints(b)
     for(let i=0;i<5;i++)crate(b,[.008*Math.sin(i*3),.65-i*.318,0],.585,.31,.17+.012*(i%3),names[i],i,i===3?0x7e8fa0:0x8f999e)
     for(const x of [-.2,.2]){
       seatTrack(b,[x,0,-.004],1.6)
-      bungee(b,[[x,.83,.01],[x*1.03,.82,.15],[x,.6,.212],[x*.98,.1,.215],[x,-.4,.215],[x*1.02,-.75,.16],[x,-.79,.01]],.005)
+      load.cord([x,.853,.014],[x,-.807,.014],.005,0x25476e)
     }
     tapeNote(b,[.12,.55,.177],'JAN 1',.013,.05)
   })
@@ -254,12 +255,12 @@ function bagBay(b:Build,r:Random,w:number,h:number,codes:string[],up:boolean){
     const z=.06
     sheetPanel(b,[0,0,z],w-.09,h-.02)
     for(const s of [-1,1])seatTrack(b,[s*(w/2-.024),0,z-.012],h-.02)
+    const load=new Restraints(b)
     for(let i=0;i<3;i++){
       const x=.59*(i-1),d=[.2,.235,.17][i],H=Math.min(.74,h-.3)
-      bag(b,r,[x,-.02,z],.56,H,d,.02*Math.sin(i*5))
-      bagTag(b,[x-.02,-.02+H*.27,z+crown(d)-.003],codes[i],.02*Math.cos(i*4))
+      bag(b,r,[x,-.02,z],.56,H,d,.02*Math.sin(i*5),{code:codes[i]})
     }
-    for(const y of [-.17,.135])lash(b,y,z,.92,[0,1,2].map(i=>[.59*(i-1),.56,[.2,.235,.17][i]]))
+    for(const y of [-.17,.135])lash(b,load,y,z+.02,.92)
     rail(b,[0,h/2-.075,z],1.02,false)
     firePort(b,[-.72,-h/2+.075,z],'NOD1'+(up?'O4':'D2')+'-F1');stowTag(b,-.5,-h/2+.075,z,up?'0031':'0046')
     if(!up)wayTo(b,[.62,-h/2+.075,z],.03,'LAB',-Math.PI/2)
@@ -284,11 +285,12 @@ function screenBay(b:Build,r:Random,w:number,h:number){
       b.box([0,-.044,.01],[1.42,.012,.018],0x2a2f33,'metal',.003)
       b.detail(()=>b.at([0,.0,.0463],()=>write(b,[.26,0,.0004],.021,'SCREEN  65 IN',0x33393d,{lift:.0002})))
     })
+    const load=new Restraints(b)
     for(let i=0;i<2;i++){
       const x=i?.42:-.42
-      bag(b,r,[x,.12,z],.72,.5,i?.19:.16,.015*(i?1:-1));bagTag(b,[x-.03,.265,z+crown(i?.19:.16)-.003],i?'2.0-4418':'0.5-7090')
+      bag(b,r,[x,.12,z],.72,.5,i?.19:.16,.015*(i?1:-1),{code:i?'2.0-4418':'0.5-7090'})
     }
-    for(const s of [-.09,.075])lash(b,.12+s,z,.86,[[-.42,.72,.16],[.42,.72,.19]])
+    for(const s of [-.09,.075])lash(b,load,.12+s,z+.02,.86)
     rail(b,[0,h/2-.07,z],1.02,false)
     firePort(b,[.76,h/2-.08,z],'NOD1O1-F1',-1)
   })

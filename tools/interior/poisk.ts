@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {Build,type XYZ,type Paint,Random,palette as p,TAU,X,Y,Z,outline} from './mesh'
 import {fan,handle} from './equipment'
 import {closure,bulkheadPlugs,circle,driveCover,steel,stickers} from './minilab-ends'
-import {ratchet} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {gathered,hook,orlan} from './orlan'
 import {cage,connector,dacron,torch,felt,fuses,handwheel,hank,manometer,number,orange,pin,plate,pouch,rail,strap,tag,blower} from './fittings/minilab'
 import {absorber,battery,coupling,dome,exitPanel,flightBook,medicalKit,floorGrille,interfaceUnit,powerSide,procedure,scienceRack,tank,valveSide} from './fittings/airlock'
@@ -279,8 +279,9 @@ function sideWall(b:Build,s:number,feed:(point:{at:Vector3;n:Vector3})=>void){
         // Shelf the bag is strapped to
         cover(b,[0,0,-.008],.29,.32,.012,plate,'metal',.012)
         for(const v of pair)b.box([0,v*.12,-.07],[.22,.04,.12],m.aluminum,'metal')
+        const load=new Restraints(b)
         pouch(b,[0,-.015,-.01],[.24,.31,.16],0x5f6b4e,64,'ИНСТРУМЕНТ ВКД',true)
-        ratchet(b,[[-.15,.05,-.03],[-.13,.05,.07],[-.08,.05,.15],[0,.05,.168],[.08,.05,.15],[.13,.05,.07],[.15,.05,-.03]],.024,0xc17a33,true,.6)
+        load.strap([-.15,.05,-.03],[.15,.05,-.03],.024,0xc17a33,.6)
       })
     }
   })

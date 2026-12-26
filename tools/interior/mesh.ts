@@ -181,6 +181,11 @@ export class Build {
   // setting and for collision tests. The much smaller details are grouped
   // by wall and bay, so nearby fittings can be streamed and culled together.
   readonly bays=new Map<string,Build>()
+  // Small fittings stream separately, but load fitting and cloth
+  // deformation need the positions of both sets of triangles.
+  allBatches(){
+    return [this,...this.bays.values()].flatMap(part=>[...part.batches.values()])
+  }
   readonly assemblies:{name:string;at:XYZ;size:[number,number];bay:string}[]=[]
   private bay?:string
   private extra=false

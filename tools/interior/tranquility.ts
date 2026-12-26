@@ -3,7 +3,8 @@ import {label} from './atlas'
 import {controls} from './fittings/controls'
 import {bag,bolts,handle,laptop,vent} from './equipment'
 import {coiled,distribution,loom,terminal} from './harness'
-import {duct,ratchet,stowage} from './textiles'
+import {duct,stowage} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {frame} from './labs'
 import {waterRecovery} from './fittings/water-recovery'
 import {plate} from './instruments'
@@ -95,7 +96,7 @@ export function resistance(b:Build,r:Random,w:number,h:number){
   b.box([0,0,.039],[w-.038,h-.042,.086],0xc8c4ba,'paint',.018)
   for(const s of [-1,1]){
     b.box([s*.679,-.051,.113],[.467,1.556,.132],0xd8d8cf,'soft',.026)
-    bag(b,r,[s*.77,.417,.168],.234,.519,.173)
+    bag(b,r,[s*.77,.417,.183],.234,.519,.173)
     b.box([0,s*.829,.089],[1.589,.086,.094],0x495157,'metal',.012)
     handle(b,0,s*.831,.142,.994,blue,false,.02)
     for(let j=-1;j<=1;j++)b.box([s*.69,j*.307,.181],[.048,.051,.008],p.gray,'soft')
@@ -204,7 +205,7 @@ function air(b:Build,r:Random,w:number,h:number,first:boolean){
     b.box([-.232,.205,.342],[.419,.298,.063],p.silver,'metal',.01)
     laptop(b,[-.234,.23,.475],[-.071,.14,-.05],{pin:[-.234,.172,.369]},0,.96,-.961)
     coiled(b,r,[-.408,-.006,.22],.099,0xe4dece,4)
-    bag(b,r,[-.3,-.36,.115],.5,.34,.17)
+    bag(b,r,[-.253,-.36,.115],.469,.34,.17)
     return
   }
   b.fitting('Air rack door',[-x,.063,.11],half,1.34,()=>{
@@ -221,17 +222,18 @@ function air(b:Build,r:Random,w:number,h:number,first:boolean){
 
 function logistics(b:Build,r:Random,w:number,h:number,section=0,side=0,up=false){
   b.box([0,0,.045],[w-.012,h-.012,.116],0x757671,'metal')
+  const load=new Restraints(b)
+  // The two banks by the CBM leave space for the jumper bundle.
+  const end=up||side>0
+  const numbers=['1.0-2216','M01-408','2.0-0937','0.5-7713','CTB 3140','3.0-1182']
   for(const s of [-1,1]){
+    const i=section*2+(s>0?1:0)+(up?3:0)+(side>0?1:0)
     for(let k=-1;k<=1;k++){
-      bag(b,r,[s*.224*w,k*h*.319,.109],w*.475,.318*h,.277+r.f()*.059,r.range(-.105,.103))
+      const code=k===0?numbers[i%numbers.length]:undefined
+      bag(b,r,[s*(end?.203:.237)*w,k*h*.319,.109],w*(end?.367:.437),.296*h,.277+r.f()*.059,r.range(-.057,.053),{code})
     }
-    const k=section*2+(s>0?1:0)
-    b.box([s*.224*w-.03,.09,.405],[.15,.044,.012],0xf0ede2,'soft',.002)
-    b.fitting('Bag number',[s*.224*w-.03,.09,.4115],.16,.06,()=>b.detail(()=>
-      write(b,[0,0,0],.021,['1.0-2216','M01-408','2.0-0937','0.5-7713','CTB 3140','3.0-1182'][(k+(up?3:0)+(side>0?1:0))%6],0x24272b,{weight:.1,slant:.7,lift:.0003})))
-    ratchet(b,[[s*.315*w,-h*.481,.133],[s*.293*w,-h*.375,.386],[s*.186*w,-h*.157,.427],
-      [s*.039*w,.037,.441],[-s*.277*w,h*.361,.405],[-s*.384*w,h*.486,.143]],.03,0xb6b3a7,false,.71)
   }
+  for(const s of [-1,1])load.strap([s*.284*w,-h*.483,.111],[-s*.305*w,h*.485,.111],.03,0xb6b3a7,.71)
 }
 
 export function nodeThreeRack(b:Build,r:Random,w:number,h:number,section:number,side:number){

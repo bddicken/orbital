@@ -1,12 +1,15 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {BufferGeometry,CatmullRomCurve3,DoubleSide,Float32BufferAttribute,Matrix4,Ray,Vector3} from 'three'
+import {Box3,BufferGeometry,CatmullRomCurve3,DoubleSide,Float32BufferAttribute,Matrix4,Ray,Triangle,Vector3} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {laptop} from '../tools/interior/fittings/notebook'
 import {ChainPath} from '../src/station/cable-carrier'
 import {Routing} from '../tools/interior/fittings/routing'
 import {Build,Random} from '../tools/interior/mesh'
+import {crate,waterBag} from '../tools/interior/fittings/stowed-cargo'
 import {bag} from '../tools/interior/textiles'
+import {Restraints} from '../tools/interior/fittings/cargo-strap'
+import {CargoNet} from '../tools/interior/fittings/cargo-net'
 import {hygiene} from '../tools/interior/fittings/hygiene'
 import {annulus} from '../tools/interior/fittings/rings'
 
@@ -125,7 +128,7 @@ test('the computer leads seat in the tray and dock without crossing the case or 
 // Work from physical pieces, not just their bounding boxes. A screw
 // hovering above a plate has no chain of triangle contacts to the wall.
 // Printing is a separate surface and cannot hold a fitting in place.
-function mounted(b:Build){
+function solids(b:Build){
   const geometry=new BufferGeometry(),points:number[]=[],indices:number[]=[],owner:number[]=[]
   const components:number[]=[]
   for(const batch of b.batches.values()){
@@ -141,7 +144,11 @@ function mounted(b:Build){
   }
   geometry.setAttribute('position',new Float32BufferAttribute(points,3))
   geometry.setIndex(indices)
-  const tree=new MeshBVH(geometry,{indirect:true})
+  return {tree:new MeshBVH(geometry,{indirect:true}),owner,components}
+}
+
+function mounted(b:Build){
+  const {tree,owner,components}=solids(b)
   const root=(i:number)=>{
     while(i!==components[i]){components[i]=components[components[i]];i=components[i]}
     return i
@@ -192,5 +199,102 @@ test('bag straps, zipper and inventory pocket stay sewn to the fabric across dif
       const hit=tree.raycastFirst(ray,DoubleSide)
       assert.ok(hit&&z-hit.point.z>.003&&z-hit.point.z<.016,'inventory card clears and follows the lid')
     }
+  }
+})
+
+test('both crate handholds open into the foam with or without fine fittings',()=>{
+  for(const full of [true,false]){
+    const b=new Build(full),w=.456,d=.31
+    crate(b,new Random(6),[0,0,0],w,.255,d,0,'C3P4-20')
+    const tree=full?solids(b).tree:mounted(b)
+    for(const side of [-1,1]){
+      const ray=new Ray(new Vector3(side,0,d-.075/2),new Vector3(-side,0,0))
+      const grip=tree.raycastFirst(ray,DoubleSide)
+      assert.ok(grip&&Math.abs(grip.point.x-side*(w/2-.035))<1e-6)
+      ray.origin.y=.092
+      const rim=tree.raycastFirst(ray,DoubleSide)
+      assert.ok(rim&&Math.abs(rim.point.x-side*w/2)<1e-6)
+    }
+  }
+})
+
+test('the technical water warning follows the folds without cutting into the fabric',()=>{
+  const ray=new Ray(new Vector3(),new Vector3(0,0,-1)),p=new Vector3()
+  for(const [radius,length] of [[.135,.32],[.158,.47],[.18,.56]]){
+    const b=new Build(true)
+    waterBag(b,new Random(6),[0,0,0],radius,length,true)
+    const {tree}=solids(b),{positions,indices}=b.batch('print')
+    assert.ok(indices.length)
+    for(let i=0;i<indices.length;i+=3){
+      ray.origin.set(0,0,0)
+      for(let k=0;k<3;k++)ray.origin.add(p.fromArray(positions,3*indices[i+k]))
+      const z=ray.origin.multiplyScalar(1/3).z
+      ray.origin.z=1
+      const hit=tree.raycastFirst(ray,DoubleSide)
+      assert.ok(hit&&z-hit.point.z>.0015&&z-hit.point.z<.0035)
+    }
+  }
+})
+
+test('restraints wrap the loaded strip including wide faces and streamed fittings',()=>{
+  const b=new Build()
+  b.at([.94,-.1,.31],()=>{
+    b.box([0,0,.7],[.96,.92,.13],0xcccccc,'metal')
+    const load=new Restraints(b)
+    // None of the crate corners are in the contact strip.
+    b.box([0,0,.1],[.63,.39,.2],0x898989,'polymer')
+    b.fitting('Latch',[0,0,.2],.04,.055,()=>b.detail(()=>{
+      b.box([.08,0,.03],[.04,.055,.06],0x494949,'metal')
+    }))
+    const path=load.path([-.45,0,.04],[.45,0,.04],.016,.006)
+    assert.ok(Math.abs(Math.max(...path.map(p=>p[2]))-.266)<1e-6)
+    for(const x of [-.315,.06,.1,.315]){
+      const i=path.findIndex(p=>p[0]>=x)
+      const [a,,z]=path[i-1],[c,,h]=path[i]
+      const height=z+(h-z)*(x-a)/(c-a)
+      assert.ok(height>(Math.abs(x)>.3?.205:.265))
+    }
+  },[.87,-.59,1.92])
+})
+
+test('the return on a cargo belt closes behind the parcel without loose anchors',()=>{
+  const b=new Build(),load=new Restraints(b)
+  b.box([0,0,.16],[.45,.65,.32],0x888888)
+  load.strap([.07,-.28,-.016],[.07,.28,-.016],.03,0x7586a1,0,true)
+  const {positions,indices}=b.batch('soft')
+  const edges=new Map<string,number>()
+  for(let i=0;i<indices.length;i+=3){
+    const key=(k:number)=>positions.slice(indices[i+k]*3,indices[i+k]*3+3).map(v=>v.toFixed(6)).join(',')
+    for(let j=0;j<3;j++){
+      const edge=[key(j),key((j+1)%3)].sort().join('/')
+      edges.set(edge,(edges.get(edge)??0)+1)
+    }
+  }
+  assert.ok(edges.size>0)
+  for(const n of edges.values())assert.equal(n,2)
+  assert.equal(b.batch('metal').indices.length,0)
+})
+
+test('the cargo net clears the whole load and returns to all four rails',()=>{
+  const b=new Build(),load=new Restraints(b)
+  const box=new Box3(new Vector3(-.38,-.281,.01),new Vector3(.26,.35,.395))
+  b.box(box.getCenter(new Vector3()).toArray(),box.getSize(new Vector3()).toArray(),0xcccccc)
+  const net=new CargoNet(b,load,1,1,.07,0x173c50)
+  for(const y of [-.45,-.28,0,.22,.349,.47]){
+    net.run([[-.5,y],[0,y],[.5,y]],.003)
+    net.run([[y,-.5],[y,0],[y,.5]],.003)
+    for(const side of [-.5,.5]){
+      for(const [x,z] of [[side,y],[y,side]]){
+        assert.ok(new Vector3(...net.at(x,z)).distanceTo(new Vector3(x,z,.07))<1e-6)
+      }
+    }
+  }
+  const {indices,positions}=b.batch('soft')
+  const tri=new Triangle()
+  assert.ok(indices.length)
+  for(let i=0;i<indices.length;i+=3){
+    for(const [j,p] of [tri.a,tri.b,tri.c].entries())p.fromArray(positions,3*indices[i+j])
+    assert.ok(tri.getArea()>1e-10)
+    assert.ok(!tri.intersectsBox(box))
   }
 })

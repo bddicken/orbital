@@ -323,8 +323,8 @@ export function net(b:Build,at:XYZ,w:number,h:number,surface:(x:number,y:number)
       // Look one mesh around, so that the cords pass outside an upright side
       // and not through it. The border itself stays near the wall.
       let top=.02
-      const span=i%nx&&j%ny?1:.3
-      for(const s of [-1,-.5,0,.5,1])for(const k of [-1,-.5,0,.5,1])top=Math.max(top,surface(at[0]+(i/nx-.5+s*span/nx)*w,at[1]+(j/ny-.5+k*span/ny)*h)-at[2]+.009)
+      const span=i%nx&&j%ny?1.3:.55
+      for(const s of [-1,-.5,0,.5,1])for(const k of [-1,-.5,0,.5,1])top=Math.max(top,surface(at[0]+(i/nx-.5+s*span/nx)*w,at[1]+(j/ny-.5+k*span/ny)*h)-at[2]+.012)
       return top
     }))
     z.push([...floor[j]])

@@ -6,6 +6,7 @@ import {digits} from './fittings/digits'
 import {selector,toggle} from './fittings/ports'
 import {cargoTag,speaker,softCase} from './fittings/nauka-bays'
 import {bag} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {valve} from './fittings/nauka-systems'
 import {airHose,alloy,annulus,band,box,connector,cover,cream,dial,laced,lathe,legend,mount,paddle,rail,ringBolts,slate,strip,stud,studRow,tag,velcro,webbing} from './fittings/nauka-panels'
 import type {Room} from '../../src/station/layout'
@@ -180,7 +181,7 @@ export function prichal(b:Build,room:Room,r:Random){
   // White harness with brown lacing, clipped to the ribs between units.
   for(const s of sides){
     const upper:XYZ[]=[[s*.84,.58,-.44],[s*.87,.61,-.35],[s*.93,.68,-.16],[s*.93,.68,.16],[s*.87,.61,.35],[s*.84,.58,.44]]
-    const lower:XYZ[]=[[s*.4,-.54,-1],[s*.48,-.53,-1],[s*.66,-.38,-.95],[s*.92,-.42,-.6],[s*.95,-.66,-.3],[s*.95,-.66,.3],[s*.92,-.42,.6],[s*.66,-.38,.95],[s*.48,-.53,1],[s*.4,-.54,1]]
+    const lower:XYZ[]=[[s*.4,-.54,-1],[s*.48,-.53,-1],[s*.66,-.38,-.95],[s*.92,-.42,-.6],[s*.99,-.625,-.3],[s*.99,-.625,.3],[s*.92,-.42,.6],[s*.66,-.38,.95],[s*.48,-.53,1],[s*.4,-.54,1]]
     laced(b,hug(upper,.066,true),.0155,[.25,.5,.75],0xdedbd0,[],.075);plugs(b,upper,.016)
     laced(b,hug(lower,.062,true),.0135,[.16,.33,.5,.67,.84],0xc9612a,[],.075);plugs(b,lower,.014)
     for(const [k,lift] of [[.0,.05],[.05,.053]]){
@@ -189,12 +190,9 @@ export function prichal(b:Build,room:Room,r:Random){
     }
     // Soft bag lashed to the rib below each side port.
     seat(b,[s,-1,0],Z,()=>{
-      bag(b,new Random(s>0?4021:777),[0,0,.03],.44,.31,.15,0,{card:s>0?cargoTag('УПЛОТНЕНИЯ','Стыковочные узлы, 8 шт.','0083-012','#a33b2c'):cargoTag('ВОЗДУХОВОДЫ','УМ, комплект 2','0083-026','#2c5f8f')})
-      for(const x of [-.13,.13]){
-        const n=12,at=(i:number,u:number):XYZ=>{const t=i/n*2-1;return [x+u,.19*t,.02+.178*Math.sqrt(Math.max(0,1-Math.abs(t)**5))]}
-        for(let i=0;i<n;i++)b.quad(at(i,-.015),at(i,.015),at(i+1,.015),at(i+1,-.015),0x676951,'soft')
-        for(const t of sides)box(b,[x,.196*t,.02],[.04,.03,.018],alloy,'metal',.003);box(b,[x,.09,.198],[.04,.05,.014],0x8f938c,'metal',.003)
-      }
+      const load=new Restraints(b)
+      bag(b,new Random(s>0?4021:777),[0,0,.03],.38,.302,.15,0,{card:s>0?cargoTag('УПЛОТНЕНИЯ','Стыковочные узлы, 8 шт.','0083-012','#a33b2c'):cargoTag('ВОЗДУХОВОДЫ','УМ, комплект 2','0083-026','#2c5f8f')})
+      for(const x of [-.13,.13])load.strap([x,-.186,.014],[x,.186,.014],.03,0x676951,.65)
     })
     for(const f of sides){
       seat(b,[s,0,f],Y,()=>{rail(b,0,0,0,.36,true,.062);mount(b,-.085,.13,0);velcro(b,.085,-.12,.002,.05,.05,0xd8d4c4)})

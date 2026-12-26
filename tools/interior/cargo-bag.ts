@@ -36,6 +36,8 @@ const strokes:Record<string,number[][]>={
   'B':[[.1,0,.1,1,.44,.94,.46,.6,.1,.54],[.1,.54,.5,.48,.52,.08,.1,0]],
   'W':[[.02,1,.14,0,.3,.62,.46,0,.6,1]],
   'P':[[.1,0,.1,1,.46,.94,.5,.62,.1,.48]],
+  'T':[[.02,.96,.56,.98],[.32,.94,.27,.02]],
+  '.':[[.24,.02,.3,.055,.26,.1]],
   '-':[[.12,.46,.46,.48]],
 }
 export function marker(b:Build,at:Patch,text:string,size:number,ink:Paint=0x23242a,pen=.0052){
@@ -102,7 +104,7 @@ function choose(s:Random,small:number,area:number):Look{
 // Contents of a net-fronted bag: wrapped packets of different sizes.
 const goods=[0xcfd3d2,0xe2dfd5,0xe2dfd5,0xb3a489,0x596a80,0xb9bfc3,0x9a9d9c,0xc9bfa4,0x6d6257,0x8b4a3c]
 
-export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotation=0,{card:own,...wish}:Partial<Look>&{card?:Rect}={}){
+export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotation=0,{card:own,code,...wish}:Partial<Look>&{card?:Rect;code?:string}={}){
   // The callers' generator advances exactly as it always has, so a change
   // to a bag never rearranges the rest of its room.
   r.f();const index=Math.floor(r.f()*12)
@@ -291,6 +293,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
         const lift=print?.006:.0045
         b.loft([border(n,m,patch(-.002)),border(n,m,patch(lift))],c)
         textile(b,patch(lift),n,m,c,print)
+        return patch(lift)
       }
       let noticeSide=-1
       if(kind!=='flap'&&!net){
@@ -325,13 +328,21 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
         kind==='flap'?[[-.75,-.76],[.75,-.76]]:kind==='labelled'?[[-.28,.74],[.28,.74]]:[]
       for(const [x,y] of spare)block(x,y,Math.min(.045,X*.187),Math.min(.04,Y*space*.93),s.pick([0xf0eee6,0xd8d5ca,0xb7b5ac]))
       const {x:wx,y:wy,z:wz}=b.point([0,0,0]),digits=Math.abs(Math.round(wx*7919+wy*3571+wz*5023))
-      const serial=big&&!cargoLanguage()?['M01-1','M03-1','M02-1','M01-2'][digits%4]+String(digits%997).padStart(3,'0'):String(1010+digits%1187)
+      const serial=code??(big&&!cargoLanguage()?['M01-1','M03-1','M02-1','M01-2'][digits%4]+String(digits%997).padStart(3,'0'):String(1010+digits%1187))
       // A number between two straps has to fit there.
       const gap=straps&&!across?2*(place*X-wide*.84-.006)/(serial.length*.72):1
       const size=Math.min(big?.085:.062,small*.17,gap)
+      // A named transfer gets a sewn-on number tab. Draw on its actual
+      // triangles so the tab and its handwriting flex with the contents.
+      const number=(x:number,y:number,height:number)=>{
+        if(!code)return marker(b,at(x,y,.0036),serial,height,ink,Math.min(.0052,height*.11))
+        const size=Math.min(.023,height*.82),w=size*(1+serial.length*.72),h=size*1.66
+        const patch=clothGrid(block(x,y,w,h,0xf0ede2),2,2)
+        marker(b,(u,v)=>patch(.5+u/w,.5+v/h,.0018),serial,size,0x24272b,.12*size)
+      }
       if(big){
         const scale=Math.min(size,h*.12,w*.67/(serial.length*.72))
-        marker(b,at(0,-.51,.0036),serial,scale,ink,Math.min(.0052,scale*.11))
+        number(0,-.51,scale)
         // Continuous quilt seams turn at the same knots as the panel.
         // Leave the bottom field clear for the large marker inscription.
         for(const q of pair){
@@ -342,14 +353,18 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       }else if(kind==='transfer'){
         if(across){
           const start=width*.56/X+.033,scale=Math.min(size,(.81-start)*X/(serial.length*.72))
-          marker(b,at((start+.81)/2,0,.003),serial,scale,ink,Math.min(.0052,scale*.11))
-        }else if(h>.3)marker(b,at(0,-.743,.0036),serial,Math.min(size,h*.08),ink)
-      }else if(kind==='flap')marker(b,at(0,-.36,.0036),serial,Math.min(size,h*.118),ink)
+          number((start+.81)/2,0,scale)
+        }else if(h>.3||code)number(0,-.743,Math.min(size,h*.08))
+      }else if(kind==='flap')number(0,-.36,Math.min(size,h*.118))
+      else if(code){
+        if(net)number(-.493,-.86,Math.min(X*.45/(serial.length*.72),Y*.083))
+        else number(0,-.743,Math.min(size,h*.08))
+      }
       if(s.chance(big?.7:.3)){
         if(big){
           const label=Math.min(.105,X*.376,Y*.36)
           block(.703*noticeSide,-.785,label,label*.625,0xffffff,cargoNotice(1+index%2))
-        }else if((kind==='flap'||kind==='labelled')&&w>.3){
+        }else if((kind==='flap'||kind==='labelled'&&!code)&&w>.3){
           const label=Math.min(.108,X*.71,Y*.42)
           block(0,-.744,label,label*.625,0xffffff,cargoNotice(1+index%2))
         }

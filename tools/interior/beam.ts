@@ -3,7 +3,7 @@ import {Build, type XYZ, Random, palette as p, TAU, Z, Y, outline} from './mesh'
 import {bag, bolts} from './equipment'
 import {label} from './atlas'
 import {port} from './fittings/ports'
-import {bungee} from './fittings/stowed-cargo'
+import {Restraints} from './fittings/cargo-strap'
 import {anchor,collars,hub,lattice,slotted,wallCode,wallSensor} from './fittings/beam-bay'
 import {hatch} from './bulkheads'
 import type {Room} from '../../src/station/layout'
@@ -209,12 +209,13 @@ export function beam(b:Build,room:Room,r:Random){
       const h=r.range(.48,.65)
       const y=r.range(-.136,.081)
       const depth=(y:number)=>1.235-radius(y-.28)+.032
-      bag(b,r,[0,y,.011],.586,h,.277,r.range(-.12,.12),i===-1?undefined:{...sack,cloth:i%2?0xe4e1d6:0xebe9e2})
-      if(i<=0)bag(b,r,[0,y+h*.76+.13,.04],.553,.368,.218,r.range(-.07,.09),i===-2?{...sack,cloth:0xe8e5db}:undefined)
+      const load=new Restraints(b)
+      bag(b,r,[i===-1?-.04:0,y,.011],i===-1?.397:.498,h,.277,r.range(-.064,.066),i===-1?undefined:{...sack,cloth:i%2?0xe4e1d6:0xebe9e2})
+      if(i<=0)bag(b,r,[0,y+h*.76+.13,.04],.513,.368,.218,r.range(-.046,.054),i===-2?{...sack,cloth:0xe8e5db}:undefined)
       const top=i<=0?.8:.6
       for(const x of [-.17,.17]){
         const low=-.79
-        bungee(b,[[x,low+.03,depth(low)+.014],[x,-.6,.09],[x,y-h*.39,.302],[x,y+.16,.323],...(i<=0?[[x,.6,.27],[x,.76,.13]] as XYZ[]:[[x,y+h*.5,.2]] as XYZ[]),[x,top,depth(top)+.014]])
+        load.cord([x,low+.018,depth(low)+.018],[x,top,depth(top+.02)+.018])
         for(const t of [low,top+.02])anchor(b,[x,t,depth(t)],[0,(t<0?1:-1)*.12,1])
       }
     })
@@ -227,4 +228,3 @@ export function beam(b:Build,room:Room,r:Random){
     b.diffuser([0,0,.047],.081,.361,1.978,[.945,.974,1])
   })
 }
-
