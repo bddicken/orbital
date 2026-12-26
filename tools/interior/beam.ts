@@ -1,5 +1,6 @@
 import {Color, Vector3} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, Z, Y, outline} from './mesh'
+import {Restraints} from './fittings/cargo-strap'
 import {bag, bolts} from './equipment'
 import {label} from './atlas'
 import {hatch} from './bulkheads'
@@ -214,9 +215,10 @@ export function beam(b:Build,room:Room,r:Random){
     b.face([Math.sin(a)*1.235,-Math.cos(a)*1.235,-.28],normal,Z,()=>{
       const h=r.range(.48,.65)
       const y=r.range(-.136,.081)
-      bag(b,r,[0,y,.011],.586,h,.277,r.range(-.12,.12))
-      if(i<=0)bag(b,r,[0,y+h*.76+.13,.04],.553,.368,.218,r.range(-.07,.09))
-      for(const x of [-.17,.17])b.cable([[x,-.74,.114],[x,y-h*.39,.302],[x,y+.16,.323],[x,.728,.239],[x,.958,-.039]],.011,0x43454a,'soft',12,5)
+      const load=new Restraints(b)
+      bag(b,r,[0,y,.011],.499,h,.277,r.range(-.095,.095))
+      if(i<=0)bag(b,r,[0,y+h*.76+.13,.04],.515,.368,.218,r.range(-.07,.09))
+      for(const x of [-.17,.17])load.cord([x,-.74,.114],[x,.958,-.039],.011,0x43454a)
     })
   }
   // Compact work light, clipped to the upper retaining band.
@@ -227,4 +229,3 @@ export function beam(b:Build,room:Room,r:Random){
     b.diffuser([0,0,.047],.081,.361,1.978,[.945,.974,1])
   })
 }
-

@@ -13,7 +13,7 @@ import {warmer} from './fittings/warmer'
 import {ration} from './fittings/rations'
 import {meal} from './fittings/meal'
 import {workLight} from './fittings/work-light'
-import {ratchet} from './textiles'
+import {ratchet} from './fittings/cargo-strap'
 const cream=0xe1ded0,trim=0x2c6589,foodGreen=0x112719
 
 function table(b:Build,r:Random){
@@ -150,7 +150,7 @@ function forwardRacks(b:Build,r:Random,w:number,h:number,side:number){
         controls(b,[x,y,.222],.331,.41,(4*i+j+1)%16)
         handle(b,x,y+.181,.22,.223,p.silver,false,.008)
       }
-      bag(b,r,[x,-.698,.215],.347,.35,.216)
+      bag(b,r,[x,-.698,.215],.333,.35,.216)
       b.rod([x,.893,.048],[x,.893,.212],.011,trim)
     }
     b.rod([-.517,.893,.212],[.517,.893,.212],.016,trim)
@@ -209,8 +209,8 @@ export function unityPanel(b:Build,r:Random,w:number,h:number,up:boolean,section
       const y=section===1?-.471:.471
       handle(b,0,y,.115,1.26,trim,false,.019)
     }else{
-      const path:XYZ[]=[[0,-h/2,.08],[.001,-.444,.127],[0,.036,.131],[.002,.446,.128],[0,h/2,.079]]
-      ratchet(b,path,.045,p.gray,false,.53)
+      const path:XYZ[]=[[0,-h*.459,.062],[0,-h*.434,.171],[0,h*.434,.171],[0,h*.459,.062]]
+      ratchet(b,path,.045,p.gray,.53)
     }
   }else{
     b.box([0,0,.062],[w-.092,h-.085,.032],p.white,'paint',.01)

@@ -6,7 +6,8 @@ import {label,listCard} from './atlas'
 import {controls} from './fittings/controls'
 import {bag,bolts,fan,handle,laptop,vent} from './equipment'
 import {coiled,distribution,loom,serviceLoop,terminal} from './harness'
-import {duct,ratchet,stowage} from './textiles'
+import {duct,stowage} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {frame} from './labs'
 import {waterRecovery} from './fittings/water-recovery'
 import {plate} from './instruments'
@@ -205,12 +206,14 @@ function air(b:Build,r:Random,w:number,h:number,first:boolean){
 
 function logistics(b:Build,r:Random,w:number,h:number){
   b.box([0,0,.045],[w-.012,h-.012,.116],0x757671,'metal')
+  const load=new Restraints(b)
   for(const s of [-1,1]){
     for(let k=-1;k<=1;k++){
-      bag(b,r,[s*.224*w,k*h*.319,.109],w*.475,.318*h,.277+r.f()*.059,r.range(-.105,.103))
+      bag(b,r,[s*.237*w,k*h*.319,.109],w*.444,.301*h,.277+r.f()*.059,r.range(-.083,.08))
     }
-    ratchet(b,[[s*.315*w,-h*.481,.133],[s*.293*w,-h*.375,.386],[s*.186*w,-h*.157,.427],
-      [s*.039*w,.037,.441],[-s*.277*w,h*.361,.405],[-s*.384*w,h*.486,.143]],.03,0xb6b3a7,false,.71)
+  }
+  for(const s of [-1,1]){
+    load.strap([s*.315*w,-h*.481,.133],[-s*.384*w,h*.486,.143],.03,0xb6b3a7,.71)
   }
 }
 

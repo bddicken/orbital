@@ -5,7 +5,7 @@ import {russianPort} from './docking'
 import {label,listCard} from './atlas'
 import {russianControls as controls} from './fittings/controls'
 import {loom,coiled,terminal,serviceLoop} from './harness'
-import {ratchet} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {orlan} from './orlan'
 import {poiskHatchZ,type Room} from '../../src/station/layout'
 
@@ -144,8 +144,9 @@ export function poisk(b:Build,room:Room,r:Random){
     }
     loom(b,r,points,.042,4,0x92805c)
     b.face([s*.947,0,.897],X.clone().multiplyScalar(-s),Y,()=>{
+      const load=new Restraints(b)
       bag(b,r,[0,.011,0],.693,.542,.285,.067*s)
-      ratchet(b,[[-.347,.056,-.057],[-.27,.053,.279],[.069,.012,.305],[.281,.024,.281],[.351,.019,-.061]],.038,0x6e6c60,true,.723)
+      load.strap([-.347,.056,-.057],[.351,.019,-.061],.038,0x6e6c60,.723)
       handle(b,0,-.338,.069,.573,p.gray)
     })
   }

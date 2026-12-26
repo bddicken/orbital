@@ -10,7 +10,7 @@ import {tunnel} from './bulkheads'
 import {adapter,labSide,labDeck} from './nauka'
 import {serviceWall,mealTable,wardrobe,fittings} from './service'
 import {viewingPort} from './observatory'
-import {ratchet} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
 
 const panelGreen=0xb1b498,ochre=0xd09636
@@ -201,20 +201,20 @@ function cargoWall(b:Build,r:Random,w:number,h:number,side:number,i:number){
     b.at([0,y,0],()=>cupboard(b,r,w,h/3,cx,j+3*i,hue))
   }
   if(storage){
+    const load=new Restraints(b)
     const n=i%4===0?2:3
     const step=h*.878/n
     const span=w*r.range(.77,.95)
     const depth=r.range(.268,.411)
     for(let k=0;k<n;k++){
       const y=step*(k-(n-1)*.5)
-      bag(b,r,[r.range(-.041,.032),y,.107],span,step-.013,depth+r.range(-.018,.038),r.range(-.106,.106))
+      bag(b,r,[r.range(-.041,.032),y,.107],span,step-.026,depth+r.range(-.018,.038),r.range(-.071,.071))
     }
     for(const s of [-1,1]){
       const x=span*s*.327
-      ratchet(b,[[x,-h*.477,.071],[x+.042,-h*.381,depth+.145],[x,-.113,depth+.14],
-        [x+.029,.18,depth+.162],[x,h*.36,depth+.145],[x,h*.48,.066]],.031,r.pick([0x525e52,0x8d755d,0x2e5167,0xa79e85]))
+      load.strap([x,-h*.477,.071],[x,h*.48,.066],.031,r.pick([0x525e52,0x8d755d,0x2e5167,0xa79e85]))
     }
-    ratchet(b,[[-w*.48,.081,.113],[-w*.338,.079,depth+.177],[.018,.041,depth+.15],[w*.34,.021,depth+.181],[w*.486,.012,.091]],.038,0xb5b09f,true,.673)
+    load.strap([-w*.48,.081,.086],[w*.486,.012,.086],.038,0xb5b09f,.673)
   }else{
     if(m===6){
       b.box([0,.313,.146],[w*.7,.469,.175],0x8c999a,'metal',.017)

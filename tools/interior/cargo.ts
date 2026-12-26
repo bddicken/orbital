@@ -1,7 +1,8 @@
 import {luminaire} from './luminaire'
 import type {Room} from '../../src/station/layout'
 import {Build,Random,X,Y,Z,palette as p,type XYZ} from './mesh'
-import {bag,ratchet,stowage} from './textiles'
+import {bag,stowage} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {hatch} from './bulkheads'
 import {label,listCard} from './atlas'
 import {controls} from './fittings/controls'
@@ -59,8 +60,9 @@ function locker(b:Build,r:Random,w:number,h:number,col:number,face:number){
       })
     }
     if(id===3){
-      for(let j=-1;j<=1;j++)bag(b,r,[j*.336,-.3,.151],.343,.603,r.range(.216,.321),r.range(-.072,.072))
-      ratchet(b,[[-a*.485,-.21,.134],[-.423,-.195,.412],[0,-.226,.468],[.403,-.241,.429],[a*.485,-.264,.134]],.036,navy,true)
+      const load=new Restraints(b)
+      for(let j=-1;j<=1;j++)bag(b,r,[j*.34,-.3,.151],.322,.593,r.range(.216,.321),r.range(-.057,.057))
+      load.strap([-a*.485,-.21,.134],[a*.485,-.264,.134],.036,navy)
     }
   }else{
     b.box([0,0,.075],[a-.01,q,.061],p.white,'paint')
@@ -122,24 +124,21 @@ function cargoBay(b:Build,r:Random,w:number,h:number,col:number,face:number){
     b.rod([s*(w/2-.043),-.628,.139],[s*(w/2-.043),.628,.139],.015,col%2?p.blue:gray)
   }
   const rows=tender?2:3
-  const rowHeight=(h-.106)/rows
-  const projection:number[][]=[]
+  const rowHeight=(h-.127)/rows
+  const load=new Restraints(b)
   for(let j=0;j<rows;j++){
     const y=rowHeight*(j+.5-rows/2)
     const count=r.chance(.275)?1:2
     const dx=(w-.146)/count
-    const depth:number[]=[]
     for(let i=0;i<count;i++){
       const x=(i+.5-count/2)*dx
-      const roll=r.range(-.153,.151),tilt=r.range(-.172,.16)
-      const size=r.range(.216,.395)
-      const center=.095
+      const roll=r.range(-.093,.09),tilt=r.range(-.078,.072)
+      const size=tender?r.range(.213,.29):r.range(.216,.395)
+      const center=.066
       b.at([x,y,center],()=>{
-        bag(b,r,[0,0,0],dx*r.range(.94,1.01),rowHeight*r.range(.91,1.015),size,roll)
-      },[tilt,r.range(-.129,.111),0])
-      depth.push(center+size+.033)
+        bag(b,r,[0,0,0],dx*r.range(.893,.951),rowHeight*r.range(.903,.953),size,roll)
+      },[tilt,r.range(-.061,.058),0])
     }
-    projection.push(depth)
   }
   // Restrained oversize parcels stand proud of the standard racks.
   // Vary their volume and attitude to leave an irregular central aisle.
@@ -147,29 +146,21 @@ function cargoBay(b:Build,r:Random,w:number,h:number,col:number,face:number){
     const width=r.range(.61,.946),height=r.range(.491,.738)
     const x=r.range(-.14,.13),y=r.range(-.217,.267)
     const rot=r.range(-.579,.611),depth=r.range(.193,.264)
-    b.at([x,y,.411],()=>{
+    b.at([x,y,.437],()=>{
+      const parcel=new Restraints(b)
       bag(b,r,[0,0,0],width,height,depth,0)
       for(const sign of [-1,1]){
         const x0=sign*.314*width
-        ratchet(b,[[x0,-height*.54,-.014],[x0,-height*.46,depth*.813],[x0,-height*.319,depth+.018],
-          [x0,height*.174,depth+.032],[x0,height*.42,depth*.892],[x0,height*.52,-.048]],.031,r.pick(tape),false,sign===1?.364:0)
+        parcel.strap([x0,-height*.528,.006],[x0,height*.528,.006],.031,r.pick(tape),sign===1?.364:0)
       }
-    },[r.range(-.127,.21),r.range(-.176,.206),rot])
-    const reach=.411+depth+.075
+    },[r.range(-.049,.071),r.range(-.068,.06),rot])
     const y0=y+height*.206
-    ratchet(b,[[-w*.473,y0+.343,.128],[-.481,y0+.226,.462],[x-width*.29,y0+.101,reach-.019],[x,y0,reach],[x+width*.378,y0-.104,reach-.009],[.48,y0-.25,.489],[w*.476,y0-.333,.131]],.026,r.pick(tape),true,.229)
+    load.strap([-w*.473,y0+.343,.128],[w*.476,y0-.333,.131],.026,r.pick(tape),.229)
   }else{
     const shift=r.range(-.118,.113)
     for(let i=0;i<2;i++){
       const x=(i-.5)*w*.436+shift
-      const points:XYZ[]=[[x,-h*.487,.093]]
-      for(let j=0;j<rows;j++){
-        const z=projection[j][i]??projection[j][0]
-        const y=(j+.5-rows/2)*rowHeight
-        points.push([x-.032,y-.174,z-.018],[x,y+.012,z+.017],[x+.014,y+.178,z-.007])
-      }
-      points.push([x,h*.487,.093])
-      ratchet(b,points,.035,i?r.pick(tape):0x546b84,false,r.range(.446,.893))
+      load.strap([x,-h*.487,.058],[x,h*.487,.058],.035,i?r.pick(tape):0x546b84,r.range(.446,.893))
     }
   }
 }
@@ -186,22 +177,23 @@ function italianEnd(b:Build,room:Room,r:Random){
         for(let i=-2;i<=2;i++)b.box([i*.276,.655,.164],[.036,.061,.032],r.pick([p.bolt,p.blue,p.gold]),'metal',.006)
       },[0,0,j*Math.PI/2])
     }
+    const load=new Restraints(b)
     for(const s of [-1,1]){
-      const at=s*r.range(.559,.69)
-      bag(b,r,[at,.299,.186],.77,.593,.373,s*.16)
-      bag(b,r,[at,-.339,.182],.71,.612,.345,-s*.177)
+      const at=s*r.range(.51,.561)
+      bag(b,r,[at,.291,.149],.651,.529,.168,s*.085)
+      bag(b,r,[at,-.292,.145],.622,.532,.169,-s*.09)
       b.rod([s*.938,-.617,.193],[s*.938,.675,.193],.017,p.navy)
     }
-    bag(b,r,[.074,.678,.361],.856,.581,.3,-.177)
-    bag(b,r,[-.12,-.469,.413],.731,.667,.327,.27)
+    bag(b,r,[.036,.296,.349],.768,.407,.26,-.111)
+    bag(b,r,[-.048,-.264,.347],.746,.433,.276,.084)
     for(const s of [-1,1]){
-      const p0:XYZ=[-.915,s*.676,.19],p1:XYZ=[.901,-s*.699,.214]
-      b.cable([p0,[-.692,.546*s,.569],[-.343,.291*s,.66],[-.044,.026,.656],[.358,-.335*s,.653],[.646,-.528*s,.594],p1],.006,0x34343a,'rubber',23)
+      const p0:XYZ=[-.65,s*.633,.179],p1:XYZ=[.65,-s*.637,.182]
+      load.cord(p0,p1,.006,0x34343a)
       terminal(b,p0,.018)
       terminal(b,p1,.018)
     }
-    b.box([0,.068,.134],[.454,.147,.025],navy,'rubber',.009)
-    b.decal([0,.068,.148],.435,.124,label('LEONARDO','#243853','#ebecee',252,59))
+    b.box([0,.754,.135],[.454,.147,.025],navy,'rubber',.009)
+    b.decal([0,.754,.149],.435,.124,label('LEONARDO','#243853','#ebecee',252,59))
   })
 }
 

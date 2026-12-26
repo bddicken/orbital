@@ -1,6 +1,6 @@
 import {CatmullRomCurve3, Matrix4, Vector3} from 'three'
 import {ParametricGeometry} from 'three/addons/geometries/ParametricGeometry.js'
-import {Build, Random, TAU, V, Z, palette as p,type Paint, type XYZ} from './mesh'
+import {Build, Random, TAU, V, palette as p,type Paint, type XYZ} from './mesh'
 import {stitching} from './weave'
 import {storage} from './atlas'
 
@@ -171,39 +171,6 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
     b.loft(grip,strap)
     if(tab)textile(b,(u,v)=>onLid((u-.5)*.454,.756+(v-.5)*.082,u===0||u===1?-.001:.004),6,1,tab)
   },[0,0,rotation])
-}
-
-// A flat tie-down web lies across the soft parcels before the ratchet
-// pulls both ends back to the attachment points on the stowage rack.
-export function ratchet(b:Build,path:XYZ[],width:number,color:Paint,horizontal=false,clasp=.3){
-  const curve=new CatmullRomCurve3(path.map(V))
-  const count=Math.max(13,Math.ceil(curve.getLength()*14))
-  const points=Array.from({length:count+1},(_,i)=>curve.getPointAt(i/count))
-  const transverse=horizontal?new Vector3(0,1,0):new Vector3(1,0,0)
-  // Weave the pale selvedge into the strap. A second, narrower sheet
-  // on the same plane flickers along its whole length at grazing angles.
-  const section=[[-.5,-.0008],[-.47,0],[.41,0],[.48,0],[.5,-.0008],[.47,-.0016],[-.47,-.0016]]
-  const strap=points.map((center,i)=>{
-    const n=transverse.clone().cross(curve.getTangentAt(i/count)).multiplyScalar(horizontal?-1:1).normalize()
-    return section.map(([s,z])=>center.clone().addScaledVector(transverse,s*width).addScaledVector(n,z).toArray())
-  })
-  if(horizontal)strap.reverse()
-  b.loft(strap,(_,j)=>j===2?0xd4d0bb:color,'soft')
-  for(const t of [0,1]){
-    const pt=curve.getPointAt(t)
-    b.box(pt.toArray(),[width*1.55,width*1.55,.036],p.alum,'metal',.008)
-    b.disc(pt.addScaledVector(Z,.02).toArray(),width*.29,.012,p.bolt,'metal',6)
-  }
-  if(!clasp)return
-  const pt=curve.getPointAt(clasp)
-  const tangent=curve.getTangentAt(clasp)
-  const normal=transverse.clone().cross(tangent).multiplyScalar(horizontal?-1:1).normalize()
-  b.face(pt.toArray(),normal,tangent,()=>{
-    b.box([0,0,.006],[width*1.64,.071,.018],p.silver,'metal',.005)
-    b.box([0,0,.016],[width*1.159,.05,.006],p.dark,'rubber')
-    b.box([0,0,.022],[width,.051,.006],color,'soft')
-    b.rod([-width*.63,.005,.028],[width*.63,.005,.028],.007,p.gray,'metal',8)
-  })
 }
 
 // In a cargo bay the stacks on two adjacent walls meet at 90 degrees.

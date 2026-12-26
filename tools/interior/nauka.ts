@@ -8,7 +8,8 @@ import {loom,serviceLoop,coiled,terminal} from './harness'
 import {label,listCard} from './atlas'
 import {russianControls as controls} from './fittings/controls'
 import {arm} from './toru'
-import {duct,ratchet} from './textiles'
+import {duct} from './textiles'
+import {Restraints} from './fittings/cargo-strap'
 import {workshop} from './fittings/workshop'
 import {deckWindows,type Room} from '../../src/station/layout'
 
@@ -179,8 +180,9 @@ function storageBay(b:Build,r:Random,w:number,h:number,i:number,side:number){
     locker(b,r,[0,y,0],w,h*.294,k===0?cream:k===1?khaki:red,i+k)
   }
   if(i===1||i===5||i===7&&side<0){
+    const load=new Restraints(b)
     for(const s of [-1,1])bag(b,r,[0,s*h*.17,.176],w*.84,h*.298,.28,s*.061)
-    for(const s of [-1,1])ratchet(b,[[s*.31,-h*.389,.071],[s*.254,-h*.27,.458],[s*.272,.134,.459],[s*.313,h*.271,.452],[s*.321,h*.409,.075]],.034,0x676951)
+    for(const s of [-1,1])load.strap([s*.31,-h*.389,.071],[s*.321,h*.409,.075],.034,0x676951)
   }else{
     b.box([w*.216,.052,.129],[w*.37,.412,.106],0x666856,'metal',.013)
     controls(b,[w*.216,.052,.184],w*.346,.344,2,true)
