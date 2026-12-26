@@ -82,12 +82,14 @@ body:not([data-mode=orbit]) .ground,[data-mode=orbit] .flight{display:none}
 .flight-tools,.time-widget{padding:3px;--surface:rgba(9,15,23,.76)}
 #signal,#back-live{gap:6px;display:inline-flex;align-items:center;font-size:11px;font-weight:540;letter-spacing:.015em;height:24px}
 #signal{margin-left:5px;color:#aff5d9}
-#signal i,#back-live i{width:6px;height:6px;background:#82f7bd;border-radius:50%;box-shadow:0 0 8px #56efaeb0;display:inline-block}
+/* A solid bar is live. Any other clock shows its outline. */
+#signal i,#back-live i{width:3px;height:13px;background:#82f7bd;border-radius:2px;flex:none}
+#signal.simulated i,#back-live[data-live=false] i{width:4px;background:none;border:1px solid #82f7bd}
 #signal.simulated{color:#ffd6a7}
-#signal.simulated i{background:#edb57b;box-shadow:0 0 9px #eeae6366}
+#signal.simulated i{border-color:#edb57b}
 #clock{height:38px;border-radius:22px;padding:0 13px;gap:6px}
 .time-widget:has(#play:not([hidden])) #clock{padding-right:6px}
-/* A green dot is enough while the clock is live. */
+/* The green bar is enough while the clock is live. */
 #signal:not(.simulated) span{display:none}
 #utc{font:400 13px/1.2 var(--mono);letter-spacing:-.02em}
 #phase{margin-right:4px}
