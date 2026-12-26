@@ -167,13 +167,15 @@ export interface Closeout{
   track?:[number,number,number]
   hinge?:-1|1
   flags?:boolean
+  // Rectangles, as x, y, width and height, that other equipment covers.
+  avoid?:[number,number,number,number][]
 }
 // A removable aluminium closeout. The face carries what every such panel
 // on orbit collects: captive fasteners all round, hook-and-loop squares,
 // blind inserts, location cards and one or two labels.
 export function closeout(b:Build,p:XYZ,w:number,h:number,spec:Closeout){
   const r=new Random(spec.seed*7919+31),tint=spec.tint??0xd2cec1
-  const taken:[number,number,number,number][]=[]
+  const taken:[number,number,number,number][]=[...spec.avoid??[]]
   const free=(x:number,y:number,rw:number,rh:number)=>taken.every(([a,c,u,v])=>Math.abs(a-x)>(u+rw)*.5||Math.abs(c-y)>(v+rh)*.5)
   const place=(rw:number,rh:number,edge=.05):Spot|undefined=>{
     const mx=w*.5-edge-rw*.5,my=h*.5-edge-rh*.5
@@ -210,7 +212,9 @@ export function closeout(b:Build,p:XYZ,w:number,h:number,spec:Closeout){
     legend(b,[-w*.5+.065,h*.5-.037,.0005],.066,.0165,spec.code.split('_')[0],'dark')
     for(let i=0;i<(spec.cards??2);i++){
       const at=place(.1,.07)
-      if(at)stowageCard(b,[...at,0],Math.floor(r.range(0,400)),r.range(-.014,.014))
+      // Neighbouring panels have neighbouring seeds, and never the same card.
+      const lean=(r.f(),r.range(-.014,.014))
+      if(at)stowageCard(b,[...at,0],spec.seed*7+i*9,lean)
     }
     for(let i=0;i<(spec.pads??4);i++){
       const at=place(.052,.05)

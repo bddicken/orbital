@@ -138,8 +138,8 @@ function pump(b:Build){
   cover(b,[0,-.063,.086],.161,.109,.055,m.nickel,'metal',.015)
   for(const i of [-1,0,1]){
     const x=i*.053,y=-.078+.014*Math.abs(i)
-    b.disc([x,y,.1],.037,.037,finish,'metal',18)
-    b.disc([x,y,.12],.032,.004,lip,'metal',16)
+    b.disc([x,y,.1],.037,.037,finish,'metal',40)
+    b.disc([x,y,.12],.032,.004,lip,'metal',36)
     const h=i===0?.024:.01
     b.disc([x,y,.122+h*.5],.0094,h,m.aluminum,'metal',6)
     if(!i){
