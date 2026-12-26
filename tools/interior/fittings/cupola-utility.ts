@@ -147,7 +147,7 @@ function keypad(b:Build){
 
 // A single audio terminal hangs from the upper handrail. The separate
 // blue interface and short return cord follow ISS064-E-007861.
-export function audioTerminal(b:Build){
+export function audioTerminal(b:Build,place='CUPOLA'){
   for(const s of pair){
     const x=-.071+.053*s
     b.at([x,0,.099],()=>{
@@ -170,7 +170,7 @@ export function audioTerminal(b:Build){
       b.box([s*.096,-.037,-.012],[.006,.047,.03],0xb5b6af,'polymer',.001)
     }
     legend(b,[-.009,.105,.01239],.124,.01,'AUDIO TERMINAL UNIT','dark')
-    legend(b,[0,-.105,.01234],.073,.01,'CUPOLA  ATU','dark')
+    legend(b,[0,-.105,.01234],.073,.01,place+'  ATU','dark')
     speaker(b)
     keypad(b)
     for(const s of pair)led(b,.037+s*.008,.062,.012,s>0,0x60bf73,.00194)
@@ -181,7 +181,7 @@ export function audioTerminal(b:Build){
       port(b,[0,-.047,.026],.0077,'plug')
       stock(b,[0,-.024,.02621],.034,13)
       legend(b,[0,.017,.0264],.052,.013,'ATU / AUX','blue')
-      legend(b,[0,0,.0264],.053,.009,'CUPOLA','light')
+      legend(b,[0,0,.0264],.053,.009,place,'light')
       b.box([0,.011,-.027],[.119,.024,.023],m.tungsten,'metal',.002)
     })
     line(b,[[.053,.083,.047],[.053,.085,.068],[.072,.113,.079],[.114,.126,.071],

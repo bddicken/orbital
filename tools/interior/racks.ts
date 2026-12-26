@@ -1,6 +1,7 @@
 import {luminaire} from './luminaire'
 import {resistance,nodeThreeRack,nodeThreeSlab} from './tranquility'
 import {galleyWall,unityPanel} from './galley'
+import {endStrip,harmonyRack,harmonySlab,quarterCorners,shutPort} from './harmony'
 import {quarters} from './quarters'
 import {quarterZ,quarterWidth} from '../../src/station/berths'
 import {crewLock,ventilation} from './crewlock'
@@ -89,6 +90,7 @@ function scienceRack(b:Build,r:Random,w:number,h:number,n:number,room:Room,scree
 function slab(b:Build,r:Random,w:number,h:number,kind:'deck'|'ceiling',section:number,room:Room) {
   if(room.id==='tranquility')return nodeThreeSlab(b,r,w,h,section,kind==='ceiling')
   if(room.id==='quest'&&kind==='deck')return deckPanel(b,w,h,section)
+  if(room.id==='harmony'&&section>0)return harmonySlab(b,w,h,section,kind==='ceiling')
   if(room.id==='unity')return unityPanel(b,r,w,h,kind==='ceiling',section)
   const rus=room.isRussian
   const color=rus?(kind==='deck'?0x69877d:0xd8d5c2):kind==='deck'?0xc8cccb:0xdeddd5
@@ -152,6 +154,7 @@ function wallRack(b:Build,r:Random,w:number,h:number,section:number,side:number,
   if(room.id==='tranquility')return nodeThreeRack(b,r,w,h,section,side)
   if(room.id==='unity')return galleyWall(b,r,w,h,section,side)
   if(room.id==='quest')return airlockRack(b,r,w,h,n,room,side)
+  if(room.id==='harmony'&&section>0)return harmonyRack(b,w,h,section,side)
   scienceRack(b,r,w,h,n,room)
 }
 function wall(b:Build,r:Random,room:Room,side:number,vertical:boolean){
@@ -182,6 +185,8 @@ function wall(b:Build,r:Random,room:Room,side:number,vertical:boolean){
           if(port&&port.section===next){
             if(Math.abs(mid-port.offset)>.001)throw new Error('Deck window position mismatch '+room.id)
             viewingPort(b,room,flat*2,width)
+          }else if(width<.49&&room.kind==='node'){
+            endStrip(b,vertical?width:flat*2,vertical?flat*2:width,vertical,{unity:'NOD1',harmony:'NOD2',tranquility:'NOD3'}[room.id as 'unity']+(vertical?side>0?'P':'S':side>0?'O':'D')+'6',next+(vertical?side>0?1:2:side>0?3:4))
           }else if(width<.49){
             b.box([0,0,.03],vertical?[width-.01,flat*2,.07]:[flat*2,width-.01,.07],p.silver)
             if(width>.156)vent(b,0,0,.067,vertical?width*.6:.48,vertical?.415:width*.6,5)
@@ -205,9 +210,24 @@ function wall(b:Build,r:Random,room:Room,side:number,vertical:boolean){
         low=center+hatchSpan
       }
     }
+    if(room.id==='unity'&&!vertical&&side<0){
+      // Cargo ships berth below, between the openings to Quest and Node 3.
+      const center=room.openings.find(o=>o.destination.id==='quest')!.offset
+      slot(low,center-hatchSpan)
+      b.at([0,center,0],()=>shutPort(b,room,flat,hatchSpan,'NADIR','NADIR HATCH'))
+      low=center+hatchSpan
+    }
     if(room.id==='harmony'){
       slot(low,quarterZ-quarterWidth*.5)
       low=quarterZ+quarterWidth*.5
+      if(!vertical){
+        // The two docking ports that face Earth and space share a ring with
+        // the laboratories. Both are shut here.
+        const center=room.openings.find(o=>o.destination.id==='kibo')!.offset
+        slot(low,center-hatchSpan)
+        b.at([0,center,0],()=>shutPort(b,room,flat,hatchSpan,side<0?'NADIR':'ZENITH',side<0?'NADIR HATCH':'ZENITH HATCH',side>0))
+        low=center+hatchSpan
+      }
     }
     for(const o of openings.sort((a,c)=>a.offset-c.offset)){
       const half=Math.min(hatchSpan,length*.5-Math.abs(o.offset))
@@ -287,7 +307,10 @@ export function cabin(b:Build,room:Room){
   if(room.id==='zarya')return zarya(b,room,r)
   if(room.id==='nauka')return nauka(b,room,r)
   ends(b,room,r)
-  if(room.id==='harmony')quarters(b,r)
+  if(room.id==='harmony'){
+    quarters(b,r)
+    quarterCorners(b)
+  }
   for(const s of [-1,1]){
     wall(b,r,room,s,true)
     wall(b,r,room,s,false)

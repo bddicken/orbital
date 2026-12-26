@@ -6,6 +6,8 @@ import {audioTerminal,utilityPanel} from './cupola-utility'
 import {line} from './lines'
 import {pad} from './restraints'
 import {annulus} from './rings'
+import {document} from './papers'
+import {crewPatch} from './patches'
 
 const blue=0x125181,black=0x141719,plate=0x25272a,grey=0x9e9e98
 const sides=[-1,1]
@@ -144,7 +146,12 @@ export function skirt(b:Build,i:number){
       bundle(b,i)
       if(i===0||i===2)utilityPanel(b,i===0?1:-1)
       if(i===3)audioTerminal(b)
-      if(i===4)serviceBox(b,i)
+      if(i===4){
+        serviceBox(b,i)
+        // Today's list of places to photograph, and the photographer's patch.
+        document(b,[.177,-.172,.0004],.088,.128,'PHOTO LIST',['ETNA  06 14','NILE DELTA  06 21','ARAL SEA  07 46','AURORA  S PASS','LIMA AT NIGHT','*USE 400 MM'],{turn:-.04,hold:'tape',curl:.35})
+        crewPatch(b,[-.226,-.196,.0006],.074,20,.06)
+      }
     })
   })
 }

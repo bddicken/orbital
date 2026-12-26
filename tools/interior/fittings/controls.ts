@@ -10,7 +10,7 @@ const usa=['UTILITY POWER','AIR RETURN','PAYLOAD DATA','PROTECTION','AVIONICS','
 
 // Keep each switch physically separate from the recess. The paddle
 // tips in its well and the indicator occupies the upper lip of the key.
-export function rocker(b:Build,at:XYZ,w:number,h:number,on:boolean,tint:Paint=m.ceramic){
+export function rocker(b:Build,at:XYZ,w:number,h:number,on:boolean,tint:Paint=m.ceramic,cyrillic=false){
   b.at(at,()=>{
     const depth=Math.min(.012,.242*h)
     b.box([0,0,.21*depth],[w,h,.442*depth],m.iron,'metal')
@@ -19,7 +19,8 @@ export function rocker(b:Build,at:XYZ,w:number,h:number,on:boolean,tint:Paint=m.
       b.box([0,0,.059*depth],[w*.688,h*.701,.683*depth],tint)
       b.detail(()=>{
         b.box([0,h*.212,.415*depth],[.427*w,.067*h,.063*depth],on?m.green:m.red)
-        b.box([0,-.154*h,.463*depth],[.326*w,.043*h,.119*depth],m.nickel,'rubber')
+        if(cyrillic)legend(b,[0,-h*.051,.433*depth],w*.51,h*.184,on?'ВКЛ':'ОТКЛ','foil')
+        else b.box([0,-.154*h,.463*depth],[.326*w,.043*h,.119*depth],m.nickel,'rubber')
       })
     },[(on?-.129:.124)*Math.min(1,depth*5.4/h),0,0])
   })

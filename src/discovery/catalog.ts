@@ -225,7 +225,7 @@ export const exhibits:Exhibit[]=[
     source:['NASA','https://www.nasa.gov/blogs/spacestation/2016/05/28/beam-expanded-to-full-size/']},
   {id:'cargo-bags',name:'Cargo bags',topic:'Living',
     zones:[{room:'leonardo',min:[-1.3,-1.3,-2.62],max:[1.3,1.3,3],face:0},
-      deck('unity',[-2.3,2.3],[-.95,.95],.86,1.5),{room:'zarya',min:[-1.2,-1.2,-3.6],max:[1.2,1.2,6],face:0},
+      deck('unity',[.95,2.3],[-.95,.95],.86,1.5),{room:'zarya',min:[-1.2,-1.2,-3.6],max:[1.2,1.2,6],face:0},
       wall('columbus',1,[.03,1.07],[-.9,.9]),wall('kibo',-1,[1.38,2.42],[-.9,.9])],
     text:'White fabric bags like these carry nearly everything on board, from socks to pump parts. Tracked items have a barcode, and a team on the ground keeps an inventory of more than 90,000 of them. Things still go missing. Nothing falls to the floor here, so a loose object drifts until it catches on something.',
     source:['NASA','https://ntrs.nasa.gov/citations/20240004481']},

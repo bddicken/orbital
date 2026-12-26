@@ -2,17 +2,31 @@ import {Vector3} from 'three'
 import {Build,outline,Random,TAU,Z,palette as p,type XYZ} from './mesh'
 import {bag,handle} from './equipment'
 import {duct,ratchet} from './textiles'
-import {label,listCard,mealCard} from './atlas'
+import {label} from './atlas'
+import {cover} from './fittings/mechanical'
+import {document} from './fittings/papers'
+import {ration} from './fittings/rations'
+import {write} from './fittings/thread'
 import {terminal} from './harness'
 
 const coral=0xd6a28b
 const rail=0x216188
-const n=64
+const n=80
+// Distance from the centre to the edge of a unit square with round corners.
+function rounded(x:number,y:number,corner=.4){
+  const c=Math.abs(x),s=Math.abs(y),flat=1/Math.max(c,s),o=1-corner
+  if(flat*Math.min(c,s)<=o)return flat
+  const d=(c+s)*o
+  return d+Math.sqrt(Math.max(0,d*d-2*o*o+corner*corner))
+}
 
 // Unity's aft hatch is a US common berthing mechanism. The diameter
 // decreases along the sloped adapter, ending in a round docking ring.
 export function aftBulkhead(b:Build,r:Random,w:number,h:number){
-  const loop=(size:number,z:number)=>outline(size,size,z,.29,n)
+  const loop=(size:number,z:number)=>Array.from({length:n},(_,i):XYZ=>{
+    const x=Math.cos(TAU*i/n),y=Math.sin(TAU*i/n),k=size*rounded(x,y)
+    return [x*k,y*k,z]
+  })
   const shell=outline(w,h,0,.26,n)
   b.strip(shell,loop(.837,0),coral)
   const steps=[
@@ -41,8 +55,12 @@ export function aftBulkhead(b:Build,r:Random,w:number,h:number){
     b.box([side*1.07,-.39,.132],[.271,.023,.021],p.gray,'soft')
     terminal(b,[side*.768,-.804,.014],.019,p.gray)
     b.cable([[side*1.19,-.39,.138],[side*.944,-.545,.159],[side*.833,-.731,.052],[side*.768,-.804,.055]],.006,p.black)
-    b.box([side*.925,.898,.039],[.163,.196,.071],p.cream,'paint',.009)
-    b.decal([side*.925,.898,.078],.143,.184,listCard(0))
+    b.fitting(side<0?'Hatch procedure':'Fire procedure',[side*.925,.898,.01],.18,.22,()=>{
+      cover(b,[0,0,.006],.172,.212,.006,side<0?0x8f989c:0xb4392b,'polymer',.01)
+      document(b,[0,-.008,.0065],.156,.182,side<0?'CLOSE AFT HATCH':'FIRE IN NODE 1',side<0?
+        ['1  CLEAR DUCT AND CABLES','2  SWING LEAF ON HINGE','3  LATCH  CRANK CW X11','4  CHECK SEAL ALL ROUND','5  MPEV CLOSED','*REPORT TO MCC-H']:
+        ['1  MASKS ON','2  POWER OFF AT RACK','3  FIND PORT  READ LABEL','4  NOZZLE IN  FULL CAN','5  LEAVE  CLOSE HATCH','*MEET IN SOYUZ'],{hold:'pins',curl:.15,accent:side<0?0x1f4f7d:0xb03a2a})
+    })
   }
   // Stowed hatch leaf and geared opener above the entrance.
   b.box([0,.883,.083],[1.253,.439,.162],0x939599,'metal',.077)
@@ -55,18 +73,23 @@ export function aftBulkhead(b:Build,r:Random,w:number,h:number){
   b.hoop([.396,.897,.231],.046,.006,p.bolt)
   for(const x of [-.421,-.171,.055,.248])b.disc([x,.771,.184],.027,.009,0xd4c483,'soft',12)
   b.decal([0,1.027,.182],.112,.061,label('EXIT','#f7f3ed','#a12c24',112,54))
-  b.decal([-.42,.946,.181],.139,.121,listCard(1))
+  b.fitting('Hatch placard',[-.4,.925,.178],.17,.13,()=>{
+    cover(b,[0,0,.003],.16,.125,.003,0xbfc2be,'metal',.005)
+    b.detail(()=>{
+      write(b,[0,.045,.0032],.0105,'CLOSING HATCH',0x20262b,{lift:.0001,weight:.19})
+      for(const [i,text] of ['PULL LEAF DOWN','GUIDE INTO TRACK','TURN CRANK FULLY','CHECK BOTH FLAGS'].entries())
+        write(b,[-.068,.02-i*.0205,.0032],.0082,(i+1)+'  '+text,0x20262b,{align:'left',lift:.0001})
+    })
+  })
   b.box([0,-.852,.026],[.885,.038,.052],p.gray,'metal')
   handle(b,0,-.856,.053,.69,rail)
   b.decal([0,-.97,.003],.361,.078,label('To FGB','#e8e5d8','#1a1d22',289,62))
   b.decal([.503,-.949,.004],.236,.048,label('PMA-1   /   ZARYA','#eddabe','#222435',244,42))
   for(let j=0;j<4;j++){
     const x=1.011+(j%2)*.146,y=.79-Math.floor(j/2)*.196-.36*(j%2)
-    b.at([x,y,.037],()=>{
-      b.box([0,0,0],[.152,.181,.076],j%2?0xb67f3b:0xe3d4be,'soft',.017)
-      b.decal([0,-.013,.04],.106,.072,mealCard(4+j))
-      b.box([0,.081,.038],[.157,.017,.009],p.cream,'soft')
-    },[.039,.042,r.range(-.184,.181)])
+    // Snacks taped up within reach of the table.
+    b.fitting('Snack',[x,y,.034],.15,.18,()=>ration(b,r,[0,0,0],[.039,.042,r.range(-.184,.181)],[2,6,4,1][j],1.05))
+    b.at([x,y+.085,.012],()=>b.box([0,0,0],[.17,.024,.0012],0xe2ddcb,'soft'),[-.5,0,.05*Math.sin(j*3)])
   }
   b.box([-.974,.59,.039],[.116,.25,.067],0xa63526,'paint',.012)
   b.decal([-.974,.612,.074],.083,.043,label('CUT','#9d1e16','#fff9ee',94,44))
@@ -82,8 +105,7 @@ export function pma(b:Build,dx:number,dy:number,l:number){
   const path=(t:number,x=0,y=0):XYZ=>[dx*t+x,dy*t+y,-l*t]
   const radius=(t:number)=>.632+.224*Math.sin(Math.PI*t)-.102*t
   const extent=(a:number,t:number,grow=0)=>{
-    const x=Math.abs(Math.cos(a)),y=Math.abs(Math.sin(a))
-    const rect=1/Math.max(x,y,(x+y)/1.71)
+    const rect=rounded(Math.cos(a),Math.sin(a))
     const circular=Math.min(1,t*1.58)
     return (radius(t)+grow)*(rect+(1-rect)*circular)
   }
