@@ -10,12 +10,13 @@ import {cabinAssets} from './cabin-assets'
 
 const detail=new URL('../public/interior/detail/',import.meta.url)
 
-// Serve the packaged files to the loader and count the requests.
+// Serve the packaged files to the loader and count the requests for
+// models. Each also asks for the reduced triangle lists baked beside it.
 function served(){
   const previous=globalThis.fetch,requests:string[]=[]
   globalThis.fetch=(async(input:string)=>{
     const name=String(input).split('/').pop()!
-    requests.push(name)
+    if(name.endsWith('.glb'))requests.push(name)
     const bytes=await readFile(new URL(name,detail))
     return new Response(new Uint8Array(bytes))
   }) as typeof fetch

@@ -1,0 +1,220 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile,readdir} from 'node:fs/promises'
+import {inflateSync} from 'node:zlib'
+import {Frustum,Matrix4,Mesh,PerspectiveCamera,Vector3,type Group} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {CabinLevels,levelTolerances,minLevelIndices} from '../src/render/cabin-levels'
+import {cabinSections,sectionDetail} from '../src/render/cabin-sections'
+import {instrumentCopy} from '../src/station/instrument-scene'
+import {meshKey} from '../src/render/levels'
+
+const root=new URL('../public/interior/',import.meta.url)
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+const rebuild='Run: node --import tsx tools/build-interior-levels.ts'
+async function model(path:string){
+  const bytes=await readFile(new URL(path+'.glb',root))
+  return (await loader.parseAsync(new Uint8Array(bytes).buffer,'')).scene
+}
+async function baked(path:string){
+  const packed=inflateSync(await readFile(new URL(path+'.levels.bin',root)))
+  const levels=new CabinLevels()
+  const data=packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength)
+  assert.ok(levels.read(data),path+' is unreadable. '+rebuild)
+  return {levels,data}
+}
+const sectioned=(scene:Group)=>{
+  const meshes:Mesh[]=[]
+  scene.traverse(o=>{if(o instanceof Mesh&&o.geometry.userData.sections)meshes.push(o)})
+  return meshes
+}
+
+test('the reductions beside every cabin were baked from the build that is there now',async()=>{
+  await MeshoptDecoder.ready
+  let files=0,full=0,far=0
+  for(const folder of ['rooms','detail']){
+    const names=(await readdir(new URL(folder+'/',root))).filter(name=>name.endsWith('.glb')).map(name=>name.slice(0,-4))
+    for(const name of names){
+      const path=folder+'/'+name
+      const scene=await model(path)
+      const {levels,data}=await baked(path)
+      files++
+      // A rebuilt room has other keys, and would quietly draw in full.
+      const header=JSON.parse(new TextDecoder().decode(new Uint8Array(data,4,new DataView(data).getUint32(0,true))))
+      const keys=new Set<string>()
+      scene.traverse(o=>{if(o instanceof Mesh&&o.geometry.index)keys.add(meshKey(o.geometry))})
+      for(const key of Object.keys(header.meshes))assert.ok(keys.has(key),path+' has changed since its reductions were baked. '+rebuild)
+      for(const mesh of sectioned(scene)){
+        const g=mesh.geometry,parts:number[]=g.userData.sections
+        if(g.index!.count<minLevelIndices)continue
+        const found=levels.attach(g,parts.length/7)
+        if(!found)continue
+        const vertices=g.attributes.position.count
+        found.sections.forEach((options,i)=>{
+          let prior=parts[7*i]
+          full+=prior
+          options.forEach((level,tier)=>{
+            if(!level)return
+            assert.ok(level.count<=prior&&level.count%3===0)
+            assert.ok(level.error>=0&&level.error<=levelTolerances[tier]*1.0001,path+' deviates by '+level.error)
+            const index=found.tiers[tier]
+            assert.ok(level.start+level.count<=index.count)
+            for(let k=level.start;k<level.start+level.count;k+=97)assert.ok(index.getX(k)<vertices)
+            prior=level.count
+          })
+          far+=prior
+        })
+      }
+    }
+  }
+  assert.ok(files>=30)
+  // From far enough away, well under half of the triangles are left.
+  assert.ok(full>18_000_000&&far<.4*full,far+' of '+full)
+})
+
+test('a reduction draws only vertices of its own section',async()=>{
+  const scene=await model('rooms/unity')
+  const {levels}=await baked('rooms/unity')
+  let checked=0
+  for(const mesh of sectioned(scene)){
+    const g=mesh.geometry,parts:number[]=g.userData.sections
+    const found=levels.attach(g,parts.length/7)
+    if(!found)continue
+    let start=0
+    found.sections.forEach((options,i)=>{
+      const own=new Set<number>()
+      for(let k=start;k<start+parts[7*i];k++)own.add(g.index!.getX(k))
+      start+=parts[7*i]
+      options.forEach((level,tier)=>{
+        if(!level)return
+        for(let k=level.start;k<level.start+level.count;k++)assert.ok(own.has(found.tiers[tier].getX(k)))
+        checked++
+      })
+    })
+  }
+  assert.ok(checked>200)
+})
+
+test('a file from another build, a cut one and a missing one all leave the room whole',async()=>{
+  const scene=await model('rooms/unity')
+  const other=(await baked('rooms/quest')).levels
+  const mesh=sectioned(scene)[0]
+  assert.equal(other.attach(mesh.geometry,mesh.geometry.userData.sections.length/7),undefined)
+  const packed=inflateSync(await readFile(new URL('rooms/unity.levels.bin',root)))
+  const whole=packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength)
+  assert.equal(new CabinLevels().read(whole.slice(0,whole.byteLength-9)),false)
+  assert.equal(new CabinLevels().read(new ArrayBuffer(2)),false)
+  assert.equal(new CabinLevels().read(new TextEncoder().encode('<!doctype html><html></html>').buffer),false)
+  assert.equal(new CabinLevels().attach(mesh.geometry,1),undefined)
+  // The right file with the wrong number of sections is refused as well.
+  const right=(await baked('rooms/unity')).levels
+  assert.equal(right.attach(mesh.geometry,1),undefined)
+})
+
+test('distant sections draw their reductions, near ones every triangle, and all passes of a frame agree',async()=>{
+  const scene=await model('rooms/unity')
+  const {levels}=await baked('rooms/unity')
+  const room=scene.children.find(o=>o.userData.id)! as Group
+  scene.updateMatrixWorld(true)
+  const hosts=sectioned(scene).sort((a,b)=>b.geometry.index!.count-a.geometry.index!.count)
+  cabinSections(room,undefined,levels)
+  const host=hosts[0],full=host.geometry.index!.count
+  const draws=host.children.filter(o=>o instanceof Mesh&&Array.isArray(o.material)) as Mesh[]
+  assert.ok(draws.length>=3,'the full list and at least two reductions')
+  for(const draw of draws)assert.equal(draw.geometry.attributes,host.geometry.attributes)
+  const everything=new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-50,50,50,-50,-50,50))
+  const drawn=()=>{
+    const seen=draws.map(draw=>draw.intersectsFrustum(everything)?draw.geometry.groups.slice():[])
+    return {groups:seen,indices:seen.map(list=>list.reduce((n,g)=>n+g.count,0))}
+  }
+  // Nothing chosen yet, as in a test or a view from outside.
+  let frame=drawn()
+  assert.deepEqual(frame.indices.slice(1).filter(Boolean),[])
+  assert.equal(frame.indices[0],full)
+  // From thirty metres every section is at its coarsest.
+  const centre=new Vector3()
+  host.geometry.boundingBox!.getCenter(centre).applyMatrix4(host.matrixWorld)
+  const pixel=.75*2/(1178*1.73)
+  sectionDetail(centre.clone().add(new Vector3(0,0,30)),pixel)
+  frame=drawn()
+  const far=frame.indices.reduce((a,b)=>a+b,0)
+  assert.ok(far<.5*full,far+' of '+full)
+  assert.ok(frame.indices[0]<.2*full)
+  // A depth pass, a shadow and the colour pass of one frame see the same lists.
+  const again=drawn()
+  again.groups.forEach((list,i)=>{
+    assert.equal(list.length,frame.groups[i].length)
+    list.forEach((group,k)=>assert.equal(group,frame.groups[i][k]))
+  })
+  // Inside the room the near sections are whole and the far ones are not.
+  sectionDetail(centre,pixel)
+  frame=drawn()
+  const inside=frame.indices.reduce((a,b)=>a+b,0)
+  assert.ok(frame.indices[0]>.25*full,'near sections in full')
+  assert.ok(inside>far&&inside<=full)
+  // An eye pressed against the wall, or a very fine picture, leaves nothing reduced.
+  sectionDetail(centre,pixel*.001)
+  frame=drawn()
+  assert.equal(frame.indices[0],full)
+  assert.deepEqual(frame.indices.slice(1).filter(Boolean),[])
+  // Without an eye the room is whole again.
+  sectionDetail(centre.clone().add(new Vector3(0,0,30)),pixel)
+  assert.ok(drawn().indices[0]<.2*full)
+  sectionDetail()
+  assert.equal(drawn().indices[0],full)
+})
+
+test('every section is drawn exactly once whatever the mixture of reductions',async()=>{
+  const scene=await model('rooms/unity')
+  const {levels}=await baked('rooms/unity')
+  const room=scene.children.find(o=>o.userData.id)! as Group
+  scene.updateMatrixWorld(true)
+  const host=sectioned(scene).sort((a,b)=>b.geometry.index!.count-a.geometry.index!.count)[0]
+  const parts:number[]=host.geometry.userData.sections
+  const found=levels.attach(host.geometry,parts.length/7)!
+  cabinSections(room,undefined,levels)
+  const draws=host.children.filter(o=>o instanceof Mesh&&Array.isArray(o.material)) as Mesh[]
+  const camera=new PerspectiveCamera(70,1.5,.05,60)
+  const pixel=.75*2/(900*camera.projectionMatrix.elements[5])
+  const frustum=new Frustum()
+  let mixed=0
+  for(const [x,y,z,tx,ty,tz] of [[0,0,0,1,0,0],[0,0,0,-1,0,0],[.6,.2,-.4,0,0,1],[0,.3,1.5,0,0,-1],[1.2,-.5,0,-1,0,0],[-1.4,0,0,1,.1,.2],[0,0,-1.6,.1,0,1]]){
+    camera.position.copy(host.geometry.boundingBox!.getCenter(new Vector3()).applyMatrix4(host.matrixWorld)).add(new Vector3(x,y,z))
+    camera.lookAt(camera.position.clone().add(new Vector3(tx,ty,tz)))
+    camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    sectionDetail(camera.position,pixel)
+    // How often each section is covered, by its full range or by one of its reductions.
+    const covered=new Uint8Array(parts.length/7)
+    draws.forEach((draw,d)=>{
+      if(!draw.intersectsFrustum(frustum))return
+      for(const group of draw.geometry.groups){
+        let start=0
+        for(let i=0;i<covered.length;i++){
+          const span=d===0?{start,count:parts[7*i]}:found.sections[i][d-1]
+          start+=parts[7*i]
+          if(!span)continue
+          const overlap=Math.min(span.start+span.count,group.start+group.count)-Math.max(span.start,group.start)
+          if(overlap<=0)continue
+          assert.equal(overlap,span.count,'a section is drawn whole or not at all')
+          covered[i]++
+        }
+      }
+    })
+    assert.ok(covered.every(n=>n<=1),'no section is drawn twice')
+    if(draws.filter(draw=>draw.geometry.groups.length).length>1)mixed++
+  }
+  assert.ok(mixed>=3,'views that mix lists: '+mixed)
+  sectionDetail()
+})
+
+test('an instrument feed copies the room, not the draw lists made for the visitor',async()=>{
+  const scene=await model('rooms/unity')
+  const {levels}=await baked('rooms/unity')
+  const room=scene.children.find(o=>o.userData.id)! as Group
+  cabinSections(room,undefined,levels)
+  const lists=(o:Group)=>{let n=0;o.traverse(part=>{if(part instanceof Mesh&&Array.isArray(part.material))n++});return n}
+  assert.ok(lists(room)>10)
+  assert.equal(lists(instrumentCopy(room) as Group),0)
+})

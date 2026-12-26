@@ -39,6 +39,9 @@ const routes=process.argv.length>2?process.argv.slice(2):['orbit','eva','tour','
 const hz=Number(process.env.HZ??0)
 const top=Number(process.env.TOP??6)
 const only=process.env.ONLY?new RegExp(process.env.ONLY):undefined
+// A statement run once the simulator is up, for an A/B of one switch:
+// SIM='sim.reductions=0' draws every cabin triangle.
+const adjust=process.env.SIM
 mkdirSync('.work',{recursive:true})
 
 const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2',
@@ -492,6 +495,7 @@ async function record(){
   await page.goto(base,{waitUntil:'domcontentloaded'})
   await page.waitForFunction(()=>window.ready&&window.sim,null,{timeout:90000})
   const loadMs=Date.now()-opened
+  if(adjust)await page.evaluate(code=>{new Function('sim',code)(window.sim)},adjust)
   // Match the profile's clock to performance.now() with a recognisable spin.
   const calibrated=await page.evaluate(()=>{
     const at=performance.now()

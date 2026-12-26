@@ -1,4 +1,4 @@
-import {DisplaySize} from './render/display-size'
+import {DisplaySize,screenHeight} from './render/display-size'
 import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector3,Vector4,WebGLRenderer,type ColorSpace,type Material,type Mesh,type Object3D,type Scene} from 'three'
 import {Orbit,FlightTime,type OrbitFrame} from './orbit'
 import {startUpdates} from './data'
@@ -18,6 +18,7 @@ import {CabinPrograms} from './render/cabin-programs'
 import {CabinPipelines} from './render/cabin-pipelines'
 import {Graphics,cabinDetail,type GraphicsSettings,type Quality} from './render/graphics'
 import {expectFittings,swiftLink} from './station/fittings'
+import {sectionDetail} from './render/cabin-sections'
 import {Downlink} from './station/downlink'
 import {Exterior} from './station/exterior'
 import {Interior} from './station/interior'
@@ -233,6 +234,9 @@ export class Simulation {
   passage?:Passage
   private renderScale=1
   private automaticScale=1
+  /** The deviation a reduced cabin section may show, as a share of a
+   * pixel. Zero draws every triangle, to compare against the reductions. */
+  reductions=.6
   private automaticLimit=1
   private pacing=new FramePacing()
   private gpuClock:GpuClock
@@ -1301,6 +1305,9 @@ export class Simulation {
     const walker=eva&&this.avatar.active?this.avatar.outside:undefined
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
     if(!inside)exterior.details(camera.position)
+    // Distant sections of a cabin draw fewer triangles. The choice is made
+    // once for this eye and holds in every pass of the frame.
+    sectionDetail(inside?camera.position:undefined,this.reductions*2/(screenHeight(renderer)*camera.projectionMatrix.elements[5]))
     const {lighting,detail}=this.shown
     exterior.nearby.update(camera,exterior.sun,lighting>0&&(eva||
       mode==='orbit'&&!this.overview.following&&camera.position.length()<70),
