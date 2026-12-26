@@ -9,6 +9,8 @@ import {elbowArm,mountedLaptop,tetherLaptop} from './notebook'
 import {aquaticHardware} from './aquatic'
 import {furnaceHardware,furnaceDisplay} from './elf'
 import {blackout} from './wrapping'
+import {pen} from './stationery'
+import {annulus} from './rings'
 
 const sides=[-1,1]
 const centre=.448
@@ -115,12 +117,22 @@ function lid(b:Build,id:number){
     else{
       for(const s of sides){
         blackout(d,s)
-        const x=s*.213
-        d.box([x,.187,.056],[.161,.052,.006],m.tape,'soft')
-        legend(d,[x,.187,.0595],.151,.042,s<0?'ELF   /   MSPR 2':'LIGHT SHIELD')
+        // Small inventory tags in clear pouches, stitched to the cloth.
+        const x=s*.213+(s<0?.06:-.09)
+        d.box([x,.178,.0552],[.062,.05,.0022],0xd9d3b8,'soft')
+        stock(d,[x,.186,.0566],.052,s<0?8:15)
+        legend(d,[x,.168,.0566],.05,.011,s<0?'ELF  L':'ELF  R','light')
+        for(const t of [-1,1])for(const k of [-1,1])d.box([s*.213+k*.15,t*.225,.0535],[.038,.022,.0035],0xb3986a,'soft')
       }
-      d.box([0,-.204,.057],[.107,.06,.005],gold,'soft')
-      legend(d,[0,-.201,.06],.09,.024,'SECURE','red')
+      // Hook pad, wipes and small tools parked on the mullion.
+      d.box([0,-.115,.0445],[.03,.15,.0075],0xc9cfa0,'polymer',.002)
+      d.box([0,-.1,.0492],[.0135,.11,.002],0xe8e6dc,'soft')
+      pen(d,[.003,.09,.0475],0x1b1d20,1.56)
+      d.box([0,.09,.0435],[.017,.04,.006],0xe8e6dc,'soft')
+      d.at([.002,-.222,.0565],()=>{
+        for(const [q,r,c] of [[0,.032,0xb0713c],[.0125,.0322,0xb0713c]])annulus(d,[0,0,q+.012],r,.0235,.0118,c,'polymer',26)
+        annulus(d,[0,0,.0235],.0236,.0215,.023,0xcdb48a,'soft',24)
+      })
     }
     legend(d,[.234,-.299,.0415],.097,.016,'MSPR – '+id,'blue')
     stock(d,[.296,.301,.0414],.069,id)
