@@ -295,7 +295,7 @@ export function elektron(b:Build,w:number,h:number){
     lead(b,[.143,.74,.235],[.303,.02,.083],1.146,[[-.19,.47,.14]],[-.13,.475,z])
     b.box([.14,.5,z+.05],[.2,.05,.1],sm.brown,'anodized',.006)
     b.rod([.14,.5,z+.09],[.143,.6,.2],.013,m.iron,'metal',12)
-    switchboard(b,[-.36,.86,z],.2,.24,'ППС-23',4,3,1)
+    switchboard(b,[-.36,.86,z],.2,.24,'ППС-21',4,3,1)
     fuses(b,[-.36,.65,z],'БПП-31',14)
     plate(b,-.36,1.035,z,330)
     plate(b,.42,1.035,z,331)
@@ -383,7 +383,7 @@ export function vozdukh(b:Build,w:number,h:number){
     arm(b,[[.356,.236,.128],[.389,.401,.397],[.195,.481,.425]])
     laptop(b,[.168,.509,.486],[.231,-.127,.087],2,.899)
     lead(b,[.168,.509,.486],[.231,-.127,.087],.899,[[-.07,.3,.26],[.0,.39,.16]],[.03,.44,z])
-    switchboard(b,[.36,.86,z],.3,.24,'ППС-24',6,3,1)
+    switchboard(b,[.36,.86,z],.3,.24,'ППС-22',6,3,1)
     fuses(b,[-.4,.45,z],'БПП-29',14)
     screen(b,[-.17,.97,z],.5,.19,9)
     plate(b,.4,1.04,z,228,false)
@@ -524,7 +524,7 @@ export function bucket(b:Build,p:XYZ,n:number,body:Paint=0xb9bdb8){
   upright(b,p,()=>wrapLabel(b,[0,0,-.011],.1428,.075,-Math.PI/2-.52,-Math.PI/2+.52,paper('Zvezda bucket '+n,280,150,g=>{
     g.fillStyle='#eceae0';g.fillRect(0,0,280,150);g.fillStyle='#1f5f9b';g.fillRect(0,0,280,34)
     g.fillStyle='#f3f1e8';g.font='bold 24px Helvetica';g.textAlign='center';g.fillText('ЕДВ   №  '+(1180+n*4),140,26)
-    g.fillStyle='#22282c';g.font='bold 29px Helvetica';g.fillText(['ПИТЬЕВАЯ ВОДА','ТЕХНИЧЕСКАЯ'][n%2],140,72,262)
+    g.fillStyle='#22282c';g.font='bold 29px Helvetica';g.fillText(['ПИТЬЕВАЯ ВОДА','ТЕХНИЧЕСКАЯ ВОДА'][n%2],140,72,262)
     g.font='19px Helvetica';g.fillText('объём 22 л    годен 06.27',140,100,262)
     for(let i=0,q=44;q<236;i++){const s=1+(n*3+i*7)%4;g.fillRect(q,112,s,28);q+=s+2+(i*5)%3}
   }),9))
