@@ -8,7 +8,7 @@ import {controls} from './fittings/controls'
 import {handle,vent,bolts,flag} from './equipment'
 import {distribution,terminal} from './harness'
 import {plate} from './instruments'
-import {bungee,canister,coil,crate,lockers,net,storeDoor,waterBag} from './fittings/stowed-cargo'
+import {bulkheadDetail,bungee,canister,coil,crate,lockers,net,storeDoor,waterBag} from './fittings/stowed-cargo'
 
 const tape=[0x9a987e,0x676658,0xbfb78e,0xced1c4]
 const gray=0x77818a,navy=0x264262,green=0x78918a
@@ -108,6 +108,7 @@ function japaneseEnd(b:Build,room:Room){
     b.decal([0,.039,.096],.381,.069,label('KIBO   LOGISTICS   ELM-PS','#1a486a','#eef7ff',300,54))
     flag(b,-.022,-.088,.107,'JP',.135)
     bolts(b,.254,.228,.097)
+    bulkheadDetail(b)
     b.box([0,.965,.024],[.9,.126,.068],p.white,'paint')
     b.box([0,.965,.064],[.86,.084,.019],0xddedff,'lamp')
     b.diffuser([0,.965,.075],.837,.079,.381,[.88,.956,1])
@@ -135,7 +136,7 @@ function cargoBay(b:Build,r:Random,w:number,h:number,col:number,face:number){
     // A soft bag, a few coiled straps and a crate held in front of the doors.
     const y=rack?-h*.27:h*.26
     b.at([r.range(-.1,.1),y,.125],()=>bag(b,r,[0,0,0],.62,.44,.25,r.range(-.09,.09)))
-    for(const x of [-.17,.15])bungee(b,[[x-.03,y-.3,.13],[x,y-.22,.3],[x+.01,y,.415],[x-.01,y+.22,.3],[x+.03,y+.31,.13]])
+    for(const x of [-.17,.15])bungee(b,[[x-.03,y-.32,.13],[x-.01,y-.245,.27],[x,y-.17,.385],[x+.01,y,.425],[x,y+.17,.385],[x-.01,y+.245,.27],[x+.03,y+.33,.13]])
     coil(b,[.3,-y*.72,.115],.075,0x32506f)
     coil(b,[-.34,-y*1.4,.115],.06,0xd8d2bd,3)
     return
@@ -247,7 +248,7 @@ function italianEnd(b:Build,room:Room,r:Random){
     bag(b,r,[-.12,-.469,.413],.731,.667,.327,.27)
     for(const s of [-1,1]){
       const p0:XYZ=[-.915,s*.676,.19],p1:XYZ=[.901,-s*.699,.214]
-      b.cable([p0,[-.692,.546*s,.569],[-.343,.291*s,.66],[-.044,.026,.656],[.358,-.335*s,.653],[.646,-.528*s,.594],p1],.006,0x34343a,'rubber',23)
+      b.cable([p0,[-.7,.55*s,.6],[-.38,.31*s,.77],[-.044,.026,.79],[.36,-.335*s,.77],[.65,-.53*s,.62],p1],.006,0x34343a,'rubber',36,8)
       terminal(b,p0,.018)
       terminal(b,p1,.018)
     }

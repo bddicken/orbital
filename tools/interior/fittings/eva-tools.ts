@@ -1,3 +1,4 @@
+import {Matrix4,TorusGeometry} from 'three'
 import {Build,TAU,V,type Paint,type XYZ} from '../mesh'
 import {label} from '../atlas'
 import {cover,led,metal as m,screw} from './mechanical'
@@ -9,7 +10,7 @@ import {marker} from '../cargo-bag'
 
 // Tools and tethers for work outside. All of them hang from hooks, since
 // a gloved hand can only hold what it cannot drop.
-const pair=[-1,1],tan=0xb9a67d,steel=0xb9bab5
+const pair=[-1,1],tan=0xb9a67d,steel=0xb9bab5,eye=new TorusGeometry(.0115,.0028,5,12)
 const reelTag=(serial:number)=>label('RET  '+(1000+serial),'#e9e7dc','#1d2024',82,26)
 
 /** A flat strap through any path, always turned towards `face`. */
@@ -30,7 +31,7 @@ export function hook(b:Build,p:XYZ,angle:number,size=1){
     b.rod([-.0245*s,.018*s,.0005],[-.013*s,-.012*s,.0005],.0036*s,m.nickel,'metal',7)
     b.box([.0155*s,.002*s,.001],[.005*s,.036*s,.012*s],m.tungsten,'metal',.0015)
     b.box([-.014*s,-.022*s,.001],[.005*s,.022*s,.01*s],m.tungsten,'metal',.0015)
-    b.hoop([-.001*s,-.045*s,0],.0115*s,.0028*s,m.silver,'metal',14)
+    b.piece(eye,new Matrix4().makeScale(s,s,s).setPosition(-.001*s,-.045*s,0),m.silver,'metal')
     screw(b,.002*s,.002*s,.0062*s,.003*s)
     screw(b,-.004*s,-.026*s,.0062*s,.003*s)
   },[0,0,angle])

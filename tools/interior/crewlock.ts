@@ -32,8 +32,8 @@ export function ventilation(b:Build){
 }
 function gauge(b:Build,x:number,y:number,z:number,r:number){
   b.at([x,y,z],()=>{
-    b.disc([0,0,.007],r*1.095,.028,p.black)
-    b.disc([0,0,.019],r,.012,0xe9e6d8,'paint',32)
+    b.disc([0,0,.007],r*1.095,.028,p.black,'metal',36)
+    b.disc([0,0,.019],r,.012,0xe9e6d8,'paint',36)
     for(let i=0;i<=24;i++){
       const a=(.618-i/19)*Math.PI
       b.at([0,0,.027],()=>{
@@ -55,7 +55,8 @@ function placard(b:Build,x:number,y:number,z:number,heading:string){
       }
     }
     // Read from a hand's breadth away, so the steps are set in full.
-    b.decal([0,-.001,.0026],.124,.098,tile('Lock placard '+heading,248,196,c=>{
+    b.decal([0,-.001,.0026],.124,.098,tile('Lock placard '+heading,186,147,c=>{
+      c.scale(.75,.75)
       c.fillStyle='#f0ece5';c.fillRect(0,0,248,196)
       c.textAlign='center';c.fillStyle='#97271a';c.font='bold 31px Helvetica, sans-serif';c.fillText(heading,124,32,236)
       c.fillRect(12,42,224,2.5)
@@ -76,9 +77,9 @@ function endcap(b:Build,r:number){
   b.strip(ring(.672,.067),ring(.628,.076),0x9c9d98)
   b.disc([0,0,.022],.63,.123,0xb5b5ac,'metal',72)
   b.hoop([0,0,.103],.598,.025,0xbebfb6,'metal',72)
-  b.disc([0,0,.104],.147,.048,0xc1c0b6)
-  b.disc([0,0,.129],.121,.01,0x959591)
-  b.disc([0,0,.132],.106,.009,0xb9b9ae)
+  b.disc([0,0,.104],.147,.048,0xc1c0b6,'metal',56)
+  b.disc([0,0,.129],.121,.01,0x959591,'metal',56)
+  b.disc([0,0,.132],.106,.009,0xb9b9ae,'metal',56)
   for(let i=0;i<12;i++)b.at([0,0,0],()=>{
     b.box([.36,0,.104],[.46,.028,.056],0xc4c1b4,'metal',.006)
     for(const s of [-1,1]){
@@ -105,8 +106,8 @@ function consolePanel(b:Build){
   b.box([0,0,0],[.871,.263,.212],0xd7dbd9,'paint',.013)
   b.box([0,.003,.111],[.403,.232,.008],0xbcbfbc,'metal')
   b.box([0,.003,.118],[.395,.226,.009],0xe4e5df)
-  b.disc([0,.02,.143],.069,.041,p.alum)
-  b.disc([0,.02,.173],.057,.039,0x005b96)
+  b.disc([0,.02,.143],.069,.041,p.alum,'metal',36)
+  b.disc([0,.02,.173],.057,.039,0x005b96,'metal',36)
   for(let i=0;i<6;i++)b.at([0,.02,.178],()=>{
     b.box([.046,0,0],[.062,.042,.027],0x076da4,'metal',.008)
   },[0,0,i*TAU/6])
@@ -196,9 +197,9 @@ function leaf(b:Build){
   b.strip(dRing(.478,.121),dRing(.462,.129),p.alum,'metal')
   b.strip(dRing(.462,.129),outline(.001,.001,.135,1,112),0xc0bfba)
   for(const [i,[x,y]] of dRing(.474,.12).entries())if(i%4===0)b.disc([x,y,.122],.009,.008,p.bolt,'metal',6)
-  b.disc([0,0,.201],.115,.08,p.alum)
-  b.disc([0,0,.247],.087,.019,0x5f686b)
-  b.disc([0,0,.261],.067,.015,p.alum)
+  b.disc([0,0,.201],.115,.08,p.alum,'metal',48)
+  b.disc([0,0,.247],.087,.019,0x5f686b,'metal',48)
+  b.disc([0,0,.261],.067,.015,p.alum,'metal',48)
   for(let i=0;i<6;i++){
     const a=i*TAU/6+.086
     const n=a>4&&a<5?.405:.464

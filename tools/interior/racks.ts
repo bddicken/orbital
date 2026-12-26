@@ -22,7 +22,7 @@ import { ends, hatch } from './bulkheads'
 import { bag, bolts, handle, laptop, vent } from './equipment'
 import {label} from './atlas'
 import {controls} from './fittings/controls'
-import {batteryRack,bulkheadItems,deckPanel,doorItems,toolRack} from './fittings/suit-room'
+import {batteryRack,bulkheadItems,deckPanel,doorItems,overhead,toolRack} from './fittings/suit-room'
 
 const wireColors=[0x303234,0x20242b,0x50555b,0xb4b8ba,0xe5e0d5,0x515a61,0x354967,0x1e5790,0xc6c3af,0xcda53b]
 const rackNames=['EXPRESS','HRF','LIFE SCIENCES','RACK POWER','ECLSS','COOLING','PAYLOAD','AVIONICS','EXPERIMENT','FLUIDS']
@@ -112,7 +112,9 @@ function slab(b:Build,r:Random,w:number,h:number,kind:'deck'|'ceiling',section:n
     if(full){
       bag(b,r,[0,0,.05],w*.61,Math.min(h*.858,.612),.145)
     }else {
-      controls(b,[0,0,.05],w*.522,h*.768,r.pick([3,4,5,8,11,15]))
+      const panel=r.pick([3,4,5,8,11,15])
+      if(room.id==='quest')b.at([0,0,.047],()=>overhead(b,w*.522,h*.86,section))
+      else controls(b,[0,0,.05],w*.522,h*.768,panel)
       vent(b,w*.35,0,.057,.193,h*.61,14)
     }
     for(const s of [-1,1]){

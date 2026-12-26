@@ -2,7 +2,7 @@ import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {cargoCard,cargoNotice,cargoTag,tile} from '../atlas'
 import {marker} from '../cargo-bag'
 import {cover,latch,locker,metal as m,screw} from './mechanical'
-import {legend} from './markings'
+import {legend,stock} from './markings'
 import {pad} from './restraints'
 import {annulus,turned} from './rings'
 
@@ -139,7 +139,7 @@ const card=()=>tile('water bag card',132,74,c=>{
 // Contingency water container: a rubberised duffel with a drawn neck at
 // each end. `up` lays its axis along x or y in the plane of the wall.
 export function waterBag(b:Build,r:Random,p:XYZ,radius:number,length:number,upright:boolean,turn=0){
-  const s=new Random(Math.floor(r.f()*1e9)),phase=s.range(0,TAU),n=20
+  const s=new Random(Math.floor(r.f()*1e9)),phase=s.range(0,TAU),n=24
   const cloth=s.pick([0xe9e7df,0xe3e0d5,0xeeece6]),band=s.pick([0xd7d1bb,0xcfcabd])
   const at=(a:number,t:number,lift=0):XYZ=>{
     const end=Math.max(0,Math.abs(t)-.72)/.28,neck=Math.sqrt(Math.max(.012,1-end**2.4))
@@ -148,7 +148,7 @@ export function waterBag(b:Build,r:Random,p:XYZ,radius:number,length:number,upri
     return [R*Math.cos(a),t*length/2,R*Math.sin(a)]
   }
   b.at(p,()=>{
-    b.loft([-1,-.96,-.87,-.72,-.44,-.15,.15,.44,.72,.87,.96,1].map(t=>Array.from({length:n},(_,i)=>at(-i*TAU/n,t))),cloth)
+    b.loft([-1,-.975,-.93,-.86,-.77,-.6,-.44,-.15,.15,.44,.6,.77,.86,.93,.975,1].map(t=>Array.from({length:n},(_,i)=>at(-i*TAU/n,t))),cloth)
     for(const t of [-.44,.44])b.strip(Array.from({length:n},(_,i)=>at(-i*TAU/n,t-.045,.006)),Array.from({length:n},(_,i)=>at(-i*TAU/n,t+.045,.006)),band,'soft')
     b.fitting('Water container',[0,0,radius],radius*2,length,()=>b.detail(()=>b.at([0,0,-radius],()=>{
       const print=card(),u=.13/radius,v=.146/length,steps=5
@@ -186,7 +186,7 @@ export function storeDoor(b:Build,p:XYZ,w:number,h:number,serial:number,tint:Pai
         const bead=(x:number,y:number,l:number,up:boolean)=>{
           b.at([x,y,0],()=>{
             b.rod([-l/2,0,-.0015],[l/2,0,-.0015],.0055,tint,'paint',8)
-            for(const s of pair)b.sphere([s*l/2,0,-.0015],[.0055,.0055,.0055],tint)
+            for(const s of pair)b.at([s*l/2,0,-.0015],()=>b.box([0,0,0],[.0078,.0078,.0078],tint),[Math.PI/4,0,Math.PI/4])
           },[0,0,up?Math.PI/2:0])
         }
         if(wide){
@@ -221,7 +221,7 @@ export function storeDoor(b:Build,p:XYZ,w:number,h:number,serial:number,tint:Pai
       })
       b.detail(()=>{
         marker(b,wide?(u,v)=>[X-end-size*code.length*.36+u,v-(w<.68?h*.31:0),.0008]:(u,v)=>[u,-h*.4+v,.0008],code,size,0x26323e,.0044)
-        for(const [x,y] of wide?[[.2,.36],[-.4,-.36],[-.06,-.37]]:[[-.34,.02],[.34,.02],[.3,-.42]])pad(b,[x*w,y*h,0],.046,.042,0xe6e3d7)
+        for(const [x,y] of wide?[[.2,.36],[-.4,-.36],[-.06,-.37]]:[[-.34,.02],[.34,.02],[.33,-.24]])pad(b,[x*w,y*h,0],.046,.042,0xe6e3d7)
         if(serial%3===0)b.decal(wide?[w*.31,h*.33,.0006]:[-w*.2,-h*.22,.0006],.096,.06,cargoNotice(1+serial%2))
       })
     })
@@ -247,4 +247,60 @@ export function canister(b:Build,p:XYZ,radius:number,length:number,serial:number
       }
     }))
   })
+}
+
+/** Fasteners, tie-down track and stowed safety gear on Kibo's blind bulkhead. */
+export function bulkheadDetail(b:Build){
+  b.fitting('Bulkhead panels',[0,0,.093],1.75,1.75,()=>{
+    b.detail(()=>{
+      const frame=(x:number,y:number,w:number,h:number,z:number)=>{
+        const n=Math.max(2,Math.round(w/.13)),k=Math.max(2,Math.round(h/.13))
+        for(const s of pair){
+          for(let i=0;i<=n;i++)screw(b,x+(i/n-.5)*(w-.036),y+s*(h/2-.018),z,.0042)
+          for(let i=1;i<k;i++)screw(b,x+s*(w/2-.018),y+(i/k-.5)*(h-.036),z,.0042)
+        }
+      }
+      for(const s of pair){
+        for(const t of pair)frame(s*.537,t*.522,.437,.587,-.0005)
+        frame(s*.513,0,.393,.437,.0025)
+        legend(b,[s*.513,-.194,.003],.12,.017,'JLP1  AFT  '+(s>0?'P':'S'),'foil')
+        stock(b,[s*.513-.12,.18,.003],.075,s+13)
+        for(const t of pair){
+          legend(b,[s*.537,t*.29,.0004],.11,.014,'AIR  RETURN  '+((s+1)/2+t+2),'foil')
+          for(const x of [-.13,.13])pad(b,[s*.513+x,t*.105,.0025],.046,.042,0xe6e3d7)
+        }
+      }
+    })
+    // An extinguisher and a breathing mask bag in quick-release straps.
+    b.at([-.513,0,.0375],()=>{
+      turned(b,[0,0,0],[[.052,-.13],[.056,-.12],[.056,.09],[.05,.112],[.03,.128],[.018,.134],[.018,.15],[0,.15],[0,-.13]].map(([r,z])=>[r,z]),0xb23a26,'paint',28)
+    },[-Math.PI/2,0,0])
+    b.at([-.513,0,.0375],()=>{
+      b.rod([0,.15,0],[0,.172,0],.013,m.gun,'metal',12)
+      b.box([.012,.176,.004],[.075,.012,.022],m.gun,'metal',.003)
+      b.box([.02,.158,.012],[.062,.008,.02],m.iron,'metal',.002)
+      b.detail(()=>{
+        b.cable([[.012,.16,.012],[.05,.13,.03],[.066,.04,.034],[.064,-.06,.03]],.0075,0x1c1d1e,'rubber',16,8)
+        b.rod([.064,-.055,.03],[.064,-.09,.03],.011,0x1c1d1e,'rubber',10)
+        for(const y of [-.07,.055]){
+          b.strip(Array.from({length:21},(_,i):XYZ=>[.0585*Math.cos(i*Math.PI/20),y-.013,.0585*Math.sin(i*Math.PI/20)]).concat([[-.0585,y-.013,-.03],[.0585,y-.013,-.03]]),
+            Array.from({length:21},(_,i):XYZ=>[.0585*Math.cos(i*Math.PI/20),y+.013,.0585*Math.sin(i*Math.PI/20)]).concat([[-.0585,y+.013,-.03],[.0585,y+.013,-.03]]),0x2f4d73,'soft')
+          b.box([0,y,.061],[.032,.034,.007],m.aluminum,'metal',.002)
+        }
+        legend(b,[0,-.007,.0572],.052,.03,'PFE','red')
+      })
+    })
+    b.at([.513,.0,.004],()=>{
+      b.box([0,0,.045],[.25,.26,.085],0xc9572a,'soft',.022)
+      b.detail(()=>{
+        for(const s of pair)b.box([s*.075,0,.0885],[.026,.262,.003],0x2b2f35,'soft',.001)
+        for(const s of pair)b.box([s*.075,.05,.092],[.034,.03,.007],0x1d2023,'polymer',.002)
+        legend(b,[0,.0,.0891],.105,.034,'BREATHING  MASKS','light')
+        strapHandle(.0)
+      })
+    })
+  })
+  function strapHandle(y:number){
+    b.cable([[-.05,.128+y,.05],[-.03,.15+y,.07],[.03,.15+y,.07],[.05,.128+y,.05]],.006,0x2b2f35,'soft',12,6)
+  }
 }

@@ -1,4 +1,4 @@
-import {Matrix4} from 'three'
+import {CatmullRomCurve3,Matrix4,Vector3} from 'three'
 import {ParametricGeometry} from 'three/addons/geometries/ParametricGeometry.js'
 import {Build,Random,TAU,palette as p,type Paint,type Rect,type XYZ} from './mesh'
 import {stitching} from './weave'
@@ -43,7 +43,12 @@ export function marker(b:Build,at:Patch,text:string,size:number,ink:Paint=0x2324
   for(const letter of text){
     for(const line of strokes[letter]??[]){
       const pts:number[][]=[]
-      for(let i=0;i+3<line.length;i+=2){
+      if('0235689CJPB'.includes(letter)){
+        const knots=Array.from({length:line.length/2},(_,i)=>new Vector3(x+size*line[2*i],size*(line[2*i+1]-.5),0))
+        const curve=new CatmullRomCurve3(knots,false,'centripetal')
+        const n=Math.max(line.length,Math.ceil(curve.getLength()/.013))
+        for(let i=0;i<=n;i++){const q=curve.getPoint(i/n);pts.push([q.x,q.y])}
+      }else for(let i=0;i+3<line.length;i+=2){
         const [a,c,d,e]=line.slice(i,i+4),n=Math.max(1,Math.ceil(Math.hypot(d-a,e-c)*size/.016))
         for(let k=i?1:0;k<=n;k++)pts.push([x+size*(a+(d-a)*k/n),size*(c+(e-c)*k/n-.5)])
       }
@@ -61,7 +66,7 @@ export function marker(b:Build,at:Patch,text:string,size:number,ink:Paint=0x2324
 // Ladder-lock on webbing, drawn at the strap's own width.
 function buckle(b:Build,at:XYZ,w:number,tilt:XYZ,strap:Paint){
   b.at(at,()=>{
-    for(const s of pair)b.box([0,s*.0145,.003],[w*1.3,.005,.007],p.dark,'polymer',.0015)
+    for(const s of pair)b.box([0,s*.0145,.003],[w*1.3,.005,.007],p.dark,'polymer')
     for(const s of pair)b.box([s*w*.6,0,.003],[.005,.031,.006],p.dark,'polymer')
     b.box([0,0,.0055],[w*1.2,.004,.004],p.gray,'metal')
     b.box([0,-.033,.004],[w,.034,.0022],strap,'soft')
@@ -70,7 +75,7 @@ function buckle(b:Build,at:XYZ,w:number,tilt:XYZ,strap:Paint){
 }
 function pull(b:Build,at:XYZ,side:number,tint:Paint){
   const [x,y,z]=at
-  b.box([x,y,z+.003],[.02,.012,.008],p.bolt,'metal',.002)
+  b.box([x,y,z+.003],[.02,.012,.008],p.bolt,'metal')
   b.box([x,y,z+.008],[.011,.006,.004],p.silver,'metal')
   b.cable([[x,y,z+.007],[x-side*.005,y-.012,z+.014],[x-side*.013,y-.03,z+.012],[x-side*.016,y-.047,z+.004]],.0024,tint,'soft',6,4)
   b.box([x-side*.0165,y-.052,z+.003],[.009,.017,.005],tint,'soft')
@@ -128,7 +133,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
     }
     // Everything sewn or stuck to the bag follows the triangles of its
     // cloth, so a thin label can lie close without sinking into a fold.
-    const columns=16,rows=14
+    const columns=14,rows=12
     const mesh=Array.from({length:rows+1},(_,j)=>Array.from({length:columns+1},(_,i)=>drape(2*i/columns-1,2*j/rows-1)))
     const skin=(x:number,y:number,lift=0):XYZ=>{
       const u=(x+1)*columns/2,v=(y+1)*rows/2
@@ -152,7 +157,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       const well=Math.min(.045,d*.3)
       b.loft([ring(1,0),ring(.9,-.003),ring(frame,0),ring(frame*.97,well)],i=>i===1?edge:cloth)
       b.box([0,0,d*.8-well],[w*.75,h*.74,.012],0x3c3f42,'soft')
-      const nx=Math.max(2,Math.round(w/.17)),ny=Math.max(2,Math.round(h/.15))
+      const nx=Math.max(2,Math.round(w/.2)),ny=Math.max(2,Math.round(h/.18))
       for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
         const px=((i+.5)/nx*2-1)*frame*.94,py=((j+.5)/ny*2-1)*frame*.94,pw=w*.72/nx,ph=h*.7/ny
         const [x,y,z]=skin(px,py,-well*s.range(.5,.62))
@@ -296,7 +301,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
         }
       }
       // Hook-and-loop squares hold cue cards and other bags.
-      const spare=kind==='transfer'?across?[[-.86,.72],[.86,-.72]]:[[-.24,.74],[.24,.74]]:big?[[-.78,-.6],[.78,.7]]:
+      const spare=kind==='transfer'?across?[[-.86,.72],[.86,-.72]]:[[-.24,.74],[.24,.74]]:big?[[.8,-.12],[.78,.7]]:
         kind==='flap'?[[-.3,-.62],[.3,-.62]]:kind==='labelled'?[[-.8,-.76],[.8,.76]]:[]
       for(const [x,y] of spare)block(x,y,.045,.04,.0055,s.pick([0xf0eee6,0xd8d5ca,0xb7b5ac]))
       // Reinforced corners.
@@ -304,7 +309,9 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
         b.quad(skin(x*.93,y*.93,.0062),skin(x*(k?.93:.8),y*(k?.8:.93),.0062),skin(x*(k?.9:.8),y*(k?.8:.9),.0062),skin(x*.9,y*.9,.0062),edge,'soft')
       const {x:wx,y:wy,z:wz}=b.point([0,0,0]),digits=Math.abs(Math.round(wx*7919+wy*3571+wz*5023))
       const serial=big?['M01-1','M03-1','M02-1','M01-2'][digits%4]+String(digits%997).padStart(3,'0'):String(1010+digits%1187)
-      const size=Math.min(big?.085:.062,small*.17)
+      // A number between two straps has to fit there.
+      const gap=straps&&!across?2*(place*w*.467-wide*1.15)/(serial.length*.72):1
+      const size=Math.min(big?.085:.062,small*.17,gap)
       if(big){
         marker(b,at(0,-.45,.0026),serial,Math.min(size,w*.72/(serial.length*.72)),ink)
         // Quilting seams across the panel.

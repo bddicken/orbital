@@ -98,8 +98,9 @@ export function hub(b:Build){
         for(const s of pair)for(const t of pair){screw(b,s*.11,t*.053,.07,.0036);screw(b,s*.135,t*.033,.014,.0045)}
       })
     })
-    line(b,[[-.098,-.323,.128],[-.1,-.3,.16],[-.16,-.22,.13],[-.24,-.13,.04],[-.27,.02,.025],[-.24,.2,.028]],.0075,{color:0x6d6a63,ties:[.2,.42,.64,.86],tie:m.tape})
-    line(b,[[.006,-.323,.128],[.02,-.29,.16],[.12,-.24,.12],[.23,-.15,.04],[.28,.03,.026],[.22,.24,.026],[.1,.33,.03]],.0065,{color:0x6d6a63,ties:[.2,.42,.64,.86],tie:m.tape})
+    line(b,[[-.098,-.323,.128],[-.1,-.3,.16],[-.16,-.22,.13],[-.24,-.13,.04],[-.27,.02,.025],[-.255,.12,.04],[-.24,.175,.075],[-.232,.187,.045]],.0075,{color:0x6d6a63,ties:[.2,.42,.64,.86],tie:m.tape})
+    line(b,[[.006,-.323,.128],[.02,-.29,.16],[.12,-.24,.12],[.23,-.15,.04],[.28,.03,.026],[.24,.17,.03],[.2,.235,.075],[.193,.244,.045]],.0065,{color:0x6d6a63,ties:[.2,.42,.64,.86],tie:m.tape})
+    port(b,[-.232,.187,0],.0145,'plug');port(b,[.193,.244,0],.013,'plug',-1)
     b.detail(()=>{
       const r=new Random(9182)
       // Fine sensor wires are taped down wherever they turn.
@@ -111,29 +112,26 @@ export function hub(b:Build){
         b.at([d[0]*1.05,d[1]*1.05,.008],()=>{b.box([0,0,.001],[.032,.032,.0024],0xb8bab6,'metal');b.disc([0,0,.005],.0075,.007,0x2f3133,'polymer',12)},[0,0,a])
       }
       // Fasteners around the plate's joints.
-      for(const [R,n] of [[.36,24],[.62,40]])for(let i=0;i<n;i++)screw(b,R*Math.cos((i+.5)*TAU/n),R*Math.sin((i+.5)*TAU/n),.0065,.0045)
-      for(const R of [.36,.62])annulus(b,[0,0,.0072],R+.013,R-.013,.0015,0xd3d3cd,'metal',72)
+      for(const [R,n] of [[.415,28],[.62,40]])for(let i=0;i<n;i++)screw(b,R*Math.cos((i+.5)*TAU/n),R*Math.sin((i+.5)*TAU/n),.0065,.0045)
+      for(const R of [.415,.62])annulus(b,[0,0,.0072],R+.013,R-.013,.0015,0xd3d3cd,'metal',72)
     })
   })
 }
 
-/** Webbing laced across the tank brackets to hold cargo off them. */
+/** Cargo webbing over the four open corners. The middle stays clear, so
+ * the sensors can be reached and read. */
 export function lattice(b:Build){
-  b.fitting('Aft webbing',[0,0,0],1.6,1.6,()=>{
-    for(const q of pair)for(let i=-1;i<=1;i++){
-      const o=i*.105+.02,R=.79,k=Math.SQRT1_2
-      const at=(t:number,z:number):XYZ=>[k*(t+q*o)*q,k*(t-q*o),z]
-      const path:XYZ[]=[at(-R,.31),at(-R*.94,.42)]
-      for(let j=-6;j<=6;j++)path.push(at(j/7*R,.487+q*.0045+.004*Math.sin(j*1.7+i)))
-      path.push(at(R*.94,.42),at(R,.31))
-      strap(b,path,.03,i?0xaeaca0:0x9e9c90)
+  for(let q=0;q<4;q++)b.at([0,0,0],()=>b.fitting('Corner webbing',[0,0,0],.8,.8,()=>{
+    for(const [i,[d,half,lean]] of [[.648,.285,.03],[.7,.3,-.035],[.752,.32,.012]].entries()){
+      const at=(t:number,z:number):XYZ=>[d+lean*t/half,t*half,z]
+      strap(b,[at(-1,.34),at(-.97,.392),...Array.from({length:9},(_,j)=>at((j-4)*.225,.404+.004*i+.003*Math.sin(j*1.7+q))),at(.97,.392),at(1,.34)],.03,i===1?0x9e9c90:0xb1afa3)
       b.detail(()=>{
-        const p=at(-R*.62,.4935+q*.0045)
-        b.at(p,()=>{for(const s of pair)b.box([0,s*.014,.002],[.042,.005,.007],m.gun,'polymer',.001);b.box([0,0,.004],[.04,.004,.004],m.nickel,'metal')},[0,0,q*Math.PI/4+Math.PI/2])
-        for(const e of [path[0],path[path.length-1]])b.disc([e[0],e[1],e[2]],.012,.02,m.nickel,'metal',10)
+        const p=at(-.45+.3*i,.409+.004*i)
+        b.at(p,()=>{for(const s of pair)b.box([s*.014,0,.002],[.005,.042,.007],m.gun,'polymer',.001);b.box([0,0,.004],[.004,.04,.004],m.nickel,'metal')})
+        for(const s of pair)b.disc(at(s,.34),.011,.02,m.nickel,'metal',10)
       })
     }
-  })
+  }),[0,0,(q+.5)*TAU/4])
 }
 
 /** Sewn loop on the liner, where a bungee or strap is hooked. */

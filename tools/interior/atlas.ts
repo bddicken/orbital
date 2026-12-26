@@ -33,21 +33,35 @@ export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):R
 }
 const mapping:Rect[]=[]
 function pack(primitives:Primitive[]){
-  const rows:{x:number,y:number,h:number}[]=[]
-  let usedHeight=0
+  // Keep every empty rectangle, overlapping ones too, and set each card
+  // as low as it goes. Shelves of equal height wasted an eighth of the
+  // sheet once the cabins held a few thousand labels.
+  let free:Rect[]=[[0,0,size,size]],usedHeight=0
   for(const {id,index,w,h,source:c} of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
-    let row=rows.filter(s=>s.h>=h&&s.x+w+4<=size).sort((a,b)=>a.h-b.h)[0]
-    if(!row){
-      row={x:0,y:usedHeight,h}
-      rows.push(row)
-      usedHeight+=h+4
+    const u=w+4,v=h+4
+    let best:Rect|undefined,low=Infinity,slack=Infinity
+    for(const f of free){
+      if(f[2]<u||f[3]<v)continue
+      const bottom=f[1]+v,spare=Math.min(f[2]-u,f[3]-v)
+      if(bottom<low||bottom===low&&spare<slack){best=f;low=bottom;slack=spare}
     }
-    const {x,y}=row
-    if(usedHeight>size)throw Error('Atlas out of space at '+id)
+    if(!best)throw Error('Atlas out of space at '+id)
+    const [x,y]=best
+    usedHeight=Math.max(usedHeight,low)
     g.drawImage(c,x,y,w+4,h+4)
     g.drawImage(c,x+2,y+2)
     mapping[index]=[(x+2.5)/size,(y+2.5)/size,(w-1)/size,(h-1)/size]
-    row.x+=w+4
+    const split:Rect[]=[]
+    for(const f of free){
+      const [a,d,k,l]=f
+      if(x>=a+k||x+u<=a||y>=d+l||y+v<=d){split.push(f);continue}
+      if(x>a)split.push([a,d,x-a,l])
+      if(x+u<a+k)split.push([x+u,d,a+k-x-u,l])
+      if(y>d)split.push([a,d,k,y-d])
+      if(y+v<d+l)split.push([a,y+v,k,d+l-y-v])
+    }
+    free=split.filter((f,i)=>!split.some((o,j)=>j!==i&&o[0]<=f[0]&&o[1]<=f[1]&&o[0]+o[2]>=f[0]+f[2]&&o[1]+o[3]>=f[1]+f[3]&&
+      (j<i||o.some((n,k)=>n!==f[k]))))
   }
   mapLabels(primitives)
   console.log('Atlas',tiles.size,'entries,',usedHeight,'rows')

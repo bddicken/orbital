@@ -218,13 +218,14 @@ export function wiring(b:Build,boxes:{a:number;y:number;x:number}[]){
     for(const [i,{a,y,x}] of boxes.entries())for(const k of i%2?[-1,0,1]:[-1,1]){
       const t=a+(x+k*.085)/.86,p=radial(t,.852,y),q=radial(t,.866,y+.075),e=radial(t+.05*k,.885,.205)
       shellPlug(b,p,[0,0,1],.0125,k<0)
-      harness(b,[radial(t,.852,y+.045),q,radial(t+.02*k,.884,y+.13),e,radial(t+.14*(k||1),.888,.214)],.0092,wrap,.045)
+      b.detail(()=>harness(b,[radial(t,.852,y+.045),q,radial(t+.02*k,.884,y+.13),e,radial(t+.14*(k||1),.888,.214)],.0092,wrap,.045))
     }
     // Slack is dressed in two flat coils tied to the joint ring.
     const P:XYZ=[.5,.5,.262],Q:XYZ=[.33,.61,.272]
     for(const [c,r,turns] of [[P,.118,4],[Q,.105,3]] as [XYZ,number,number][]){
       const coil=loops(c,r,r*1.06,turns,.0085,.8)
-      line(b,[...coil],.0052,{jacket:'fabric',color:0xc4c7c6,tie:lace,ties:[.09,.34,.62,.86]})
+      b.cable(coil,.0052,0xc4c7c6,'soft',turns*22,6)
+      b.detail(()=>{for(const a of [.5,2.6,4.7])b.at([c[0]+r*Math.cos(a),c[1]+r*1.06*Math.sin(a),c[2]+turns*.0042],()=>b.box([0,0,0],[.022,.01,turns*.0085+.014],lace,'soft'),[0,0,a])})
     }
     line(b,[[.5+.118*Math.cos(.8),.5+.12*Math.sin(.8),.262],[.62,.66,.24],radial(.86,.885,.226)],.0052,{jacket:'fabric',color:0xc4c7c6})
     harness(b,[[.33,.5,.286],[.4,.36,.31],[.52,.1,.33],[.46,-.18,.35],[.5,-.38,.31],[.62,-.52,.27],radial(-.78,.89,.228)],.0056,0xcfd2cf,.17)
@@ -237,7 +238,7 @@ export function wiring(b:Build,boxes:{a:number;y:number;x:number}[]){
         cover(b,[0,0,.03],.024,.028,.023,0x2e2b2a,'polymer',.004)
         b.disc([0,.004,.032],.007,.006,m.silver,'metal',10)
       })
-      if(i!==1)harness(b,[radial(a,.868,.27),radial(a-.05,.85,.24),radial(a-.12,.872,.18),radial(a-.05,.9,.13),radial(a+.06,.904,.16),radial(a+.1,.893,.22)],.0055,0xcfd2cf,.06)
+      if(i!==1)b.detail(()=>harness(b,[radial(a,.868,.27),radial(a-.05,.85,.24),radial(a-.12,.872,.18),radial(a-.05,.9,.13),radial(a+.06,.904,.16),radial(a+.1,.893,.22)],.0055,0xcfd2cf,.06))
     }
   })
   b.fitting('Harness tags',[0,0,0],1.8,1.8,()=>b.detail(()=>{

@@ -274,7 +274,7 @@ export function deckPanel(b:Build,w:number,h:number,section:number){
       cover(b,[0,0,.012],u-.008,H,.014,side?0xd4d6d1:0xcbcdc9,'paint',.012)
       b.fitting('Floor panel',[0,0,.012],u,H,()=>{
         b.detail(()=>{
-          for(const s of pair)for(const t of pair){annulus(b,[s*(u/2-.028),t*(H/2-.028),.0025],.013,.007,.0025,m.nickel,'metal',16);screw(b,s*(u/2-.028),t*(H/2-.028),-.001,.006,true)}
+          for(const s of pair)for(const t of pair){annulus(b,[s*(u/2-.028),t*(H/2-.028),.0025],.013,.007,.0025,m.nickel,'metal',10);screw(b,s*(u/2-.028),t*(H/2-.028),-.001,.006,true)}
           for(let j=1;j<Math.round(H/.11);j++)for(const s of pair)screw(b,s*(u/2-.014),-H/2+j*H/Math.round(H/.11),0,.0032)
           // Finger hole with a sprung cover.
           annulus(b,[0,H*.33,.003],.024,.016,.003,m.aluminum,'metal',22);b.disc([0,H*.33,-.0005],.016,.001,0x2b2e30,'rubber',18)
@@ -366,5 +366,58 @@ function checkTimer(b:Build,p:XYZ){
     digits(b,[0,.018,.006],.05,.022,'02.30',0x9fc06b)
     for(let i=0;i<3;i++)b.box([(i-1)*.017,-.014,.008],[.012,.012,.004],i?0x2e3338:0xa33a2b,'rubber',.0015)
     legend(b,[0,-.029,.0064],.04,.008,'TIMER','foil')
+  })
+}
+
+/** Overhead of the equipment lock: closeouts, a smoke detector, an audio
+ * unit and flat kits held under cord. Everything stays close to the panel. */
+export function overhead(b:Build,w:number,h:number,section:number){
+  cover(b,[0,0,.012],w,h,.016,0xd3d4ce,'paint',.018)
+  b.fitting('Overhead closeout',[0,0,.012],w,h,()=>b.detail(()=>{
+    const n=Math.round(h/.12),k=Math.round(w/.12)
+    for(const s of pair){
+      for(let i=0;i<=n;i++)screw(b,s*(w/2-.018),(i/n-.5)*(h-.036),0,.0042)
+      for(let i=1;i<k;i++)screw(b,(i/k-.5)*(w-.036),s*(h/2-.018),0,.0042)
+    }
+    legend(b,[0,h/2-.045,.0006],.2,.02,'AL1  O'+(section+1)+'     CLOSEOUT')
+    stock(b,[w*.36,-h/2+.045,.0006],.075,section+18)
+    for(const x of pair)for(const y of [-.36,.36])pad(b,[x*w*.4,y*h,0],.048,.044,0xe9e6da)
+  }))
+  b.fitting('Overhead equipment',[0,h*.24,.012],w*.8,h*.35,()=>{
+    if(section%2){
+      // Audio terminal with its handset cradle and a coiled lead.
+      cover(b,[-w*.18,0,.05],.25,.2,.05,0xb9bcb6,'paint',.012)
+      digits(b,[-w*.18-.05,.058,.05],.09,.026,'02',0x9fc06b)
+      for(let i=0;i<6;i++)b.box([-w*.18-.078+(i%3)*.03,.012-Math.floor(i/3)*.026,.053],[.021,.016,.007],i===5?m.red:0xe3e1d7,'polymer',.002)
+      vent(b,[-w*.18+.068,.02,.05],.08,.11,true)
+      for(let i=0;i<3;i++)port(b,[-w*.18-.075+i*.046,-.07,.05],.0115,i===1?'plug':'signal')
+      b.detail(()=>{for(const s of pair)for(const t of pair)screw(b,-w*.18+s*.112,t*.088,.05,.004);legend(b,[-w*.18+.06,.082,.0506],.09,.013,'AUDIO  1','foil')})
+      line(b,[[-w*.18-.029,-.07,.085],[-w*.18-.02,-.11,.075],[0,-.14,.02],[w*.16,-.1,.016],[w*.3,-.02,.016],[w*.33,.07,.02]],.0055,{color:0x33363a,ties:[.4,.7]})
+      cover(b,[w*.33,.09,.03],.07,.05,.03,0x44494c,'polymer',.006)
+    }else{
+      // Smoke detector in its perforated can.
+      annulus(b,[-w*.2,0,.03],.085,.062,.03,0xd9d8d0,'paint',32)
+      b.disc([-w*.2,0,.016],.062,.012,0x2e3234,'metal',28)
+      b.detail(()=>{
+        for(let i=0;i<20;i++)b.box([-w*.2+.074*Math.cos(i*Math.PI/10),.074*Math.sin(i*Math.PI/10),.0305],[.006,.006,.002],0x26292b,'rubber')
+        b.hoop([-w*.2,0,.024],.03,.002,m.silver,'metal',20)
+        led(b,-w*.2,0,.023,true,0x63c96f,.004)
+        legend(b,[-w*.2,-.105,.0006],.13,.017,'SMOKE  DETECTOR  2')
+      })
+      grab(b,[w*.2,0,0],.34,.05,.0125,0x1f6ea6)
+    }
+  })
+  b.fitting('Overhead kits',[0,-h*.17,.012],w*.86,h*.4,()=>{
+    for(const [i,[x,u,v,t]] of ([[-.24,.3,.27,0xe5e1d5],[.21,.34,.23,section%2?0x35548a:0xc6b38f]] as [number,number,number,number][]).entries()){
+      const X=x*w
+      b.box([X,0,.034],[u,v,.066],t,'soft',.02)
+      b.detail(()=>{
+        b.cable([[X-u*.44,-v*.3,.055],[X-u*.44,v*.44,.055],[X,v*.45,.066],[X+u*.44,v*.44,.055],[X+u*.44,-v*.3,.055]],.0034,0x5b5e60,'rubber',24,5)
+        b.box([X+u*.44,-v*.31,.057],[.012,.02,.008],m.nickel,'metal',.002)
+        legend(b,[X,v*.12,.0676],Math.min(.17,u*.56),.022,[['PREBREATHE  MASKS','HELMET  LIGHTS'],['GLOVE  BAG','WIPES  /  TOWELS']][section%2][i])
+        stock(b,[X-u*.12,-v*.16,.0676],.07,i+section*4)
+        for(const s of pair)strap(b,[[X+s*u*.34,-v*.5-.035,.001],[X+s*u*.34,-v*.49,.05],[X+s*u*.34,-v*.36,.0715],[X+s*u*.34,v*.36,.0715],[X+s*u*.34,v*.49,.05],[X+s*u*.34,v*.5+.035,.001]],.022,0xb9b29c)
+      })
+    }
   })
 }
