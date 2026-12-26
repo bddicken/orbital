@@ -357,7 +357,7 @@ export function tubes(b:Build,at:XYZ,n:number,h:number){
     for(let i=0;i<n;i++){
       const x=(i-(n-1)/2)*pitch,dy=i%3===1?-.02:i%3*.008
       b.cable([[x,-h/2+dy,.024],[x+.002*Math.sin(i*2),0,.026],[x,h/2+dy,.024]],.0162,i%2?0xdad8cd:0xe2e0d6,'soft',5,10)
-      for(const s of sides)b.sphere([x,s*h/2+dy,.024],[.0158,.01,.0158],0xd0cdc0,'soft')
+      for(const s of sides)b.rod([x,s*(h/2-.002)+dy,.024],[x,s*(h/2+.012)+dy,.024],.0115,0xb8b6ab,'metal',10)
     }
     for(const s of sides){
       b.box([0,s*h*.29,.004],[n*pitch+.05,.03,.007],railClamp,'paint')

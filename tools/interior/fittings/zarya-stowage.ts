@@ -20,12 +20,33 @@ export interface Cloth {
   folds?:number
   pleats?:(t:number)=>number
   columns?:number
-  hem?:(row:number)=>Paint|undefined
+  /** Colour of a band at a given height. */
+  hem?:(t:number)=>Paint|undefined
+}
+// Round off the listed profile with extra rows wherever they are far apart.
+function smooth(rows:Cloth['rows']):Cloth['rows']{
+  const slope=(i:number,k:number)=>{
+    const a=rows[Math.max(0,i-1)],c=rows[Math.min(rows.length-1,i+1)]
+    const left=(rows[i][k]-a[k])/(rows[i][0]-a[0]||1),right=(c[k]-rows[i][k])/(c[0]-rows[i][0]||1)
+    return left*right<=0?0:(left+right)/2
+  }
+  return rows.flatMap((row,i)=>{
+    const next=rows[i+1]
+    if(!next)return [row]
+    const span=next[0]-row[0],n=span>.21?3:span>.07?2:1
+    return Array.from({length:n},(_,j):[number,number,number]=>{
+      const f=j/n,at=(k:number)=>row[k]*(1+2*f)*(1-f)**2+next[k]*f*f*(3-2*f)+slope(i,k)*span*f*(1-f)**2-slope(i+1,k)*span*f*f*(1-f)
+      return [row[0]+span*f,at(1),at(2)]
+    })
+  })
 }
 // A filled bag standing on its bottom seam, its back against z=0. Returns a
 // point on the front, so that prints and webbing can follow the cloth.
-export function cloth(b:Build,s:Cloth){
-  const [w,h,d]=s.size,n=s.columns??26,r=new Random(9173*s.seed+77)
+export function cloth(b:Build,cut:Cloth){
+  const s={...cut,rows:smooth(cut.rows)}
+  const [w,h,d]=s.size,n=s.columns??26,visible=Math.ceil(n*.58),
+    // Few columns are spent on the side that lies against the wall.
+    turns=[...Array.from({length:visible},(_,i)=>Math.PI*i/visible),...Array.from({length:Math.ceil(n*.2)},(_,i,list=Math.ceil(n*.2))=>Math.PI*(1+i/list))],r=new Random(9173*s.seed+77)
   const p=r.range(0,TAU),q=r.range(0,TAU),bend=r.range(-.4,.4),amp=s.folds??1
   const ripple=(a:number,t:number)=>amp*(.0042*Math.sin(3*a+7*t+p)+.0034*Math.sin(5*a-11*t+q)+.0028*Math.sin(9*a+16*t*bend+p)+
     .0026*Math.sin(23*t+2*a+q))
@@ -36,11 +57,11 @@ export function cloth(b:Build,s:Cloth){
     const f=e<0?.35:1
     return [(w*.5*k+swell)*c+.012*Math.sin(3*t+q)*amp,h*t+.004*Math.sin(2*a+p)*amp*Math.min(1,k),d*.5+(d*.5*l+swell*f)*e]
   }
-  const rings=s.rows.map(([t,k,l])=>Array.from({length:n},(_,i)=>point(TAU*i/n,t,k,l))).reverse()
+  const rings=s.rows.map(([t,k,l])=>turns.map(a=>point(a,t,k,l))).reverse()
   const first=s.rows[0],last=s.rows.at(-1)!
-  const cap=([t,k,l]:[number,number,number],y:number)=>Array.from({length:n},(_,i)=>point(TAU*i/n,t,.02*k,.02*l).map((v,j)=>j===1?v+y:v) as XYZ)
+  const cap=([t,k,l]:[number,number,number],y:number)=>turns.map(a=>point(a,t,.02*k,.02*l).map((v,j)=>j===1?v+y:v) as XYZ)
   const all=[cap(last,.003),...rings,cap(first,-.003)]
-  b.loft(all,(i)=>s.hem?.(s.rows.length-i)??s.tint,'soft')
+  b.loft(all,(i)=>s.hem?.(s.rows[Math.max(0,s.rows.length-i-1)][0])??s.tint,'soft')
   // Follow the facets rather than the ideal surface, so a print never dips
   // below a flat between two folds.
   const mesh=[...rings].reverse(),mix=(p:XYZ,q:XYZ,f:number)=>p.map((v,k)=>v+(q[k]-v)*f) as XYZ
@@ -49,9 +70,9 @@ export function cloth(b:Build,s:Cloth){
     if(j<1)j=j<0?s.rows.length-1:1
     const f=Math.max(0,Math.min(1,(t-s.rows[j-1][0])/(s.rows[j][0]-s.rows[j-1][0])))
     let left=mix(mesh[j-1][0],mesh[j][0],f)
-    for(let i=1;i<=n/2;i++){
+    for(let i=1;i<=visible;i++){
       const next=mix(mesh[j-1][i],mesh[j][i],f)
-      if(next[0]<=x||i===Math.floor(n/2)){
+      if(next[0]<=x||i===visible){
         const g=Math.max(0,Math.min(1,(left[0]-x)/(left[0]-next[0]||1)))
         const [,y,z]=mix(left,next,g)
         return [x,y,z+lift]
@@ -77,12 +98,15 @@ export function belt(b:Build,at:Skin,h:number,y:number,half:number,w:number,tint
 export function lettering(lines:string[],bg:string,ink:string,w=150,h=84,frame=false){
   return tile('FGB cloth '+[bg,ink,w,h,...lines].join('|'),w,h,g=>{
     g.fillStyle=bg;g.fillRect(0,0,w,h)
-    if(frame){g.strokeStyle=ink;g.lineWidth=2;g.strokeRect(4,4,w-8,h-8)}
+    g.strokeStyle=ink;g.lineWidth=2
+    // An unframed name sits on a sewn patch.
+    if(!frame){g.globalAlpha=.45;g.lineWidth=1;g.setLineDash([4,3])}
+    g.strokeRect(4,4,w-8,h-8);g.globalAlpha=1
     g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle'
-    const row=(h-(frame?14:4))/lines.length
+    const row=(h-14)/lines.length
     for(const [i,t] of lines.entries()){
       g.font='bold '+Math.floor(Math.min(row*.8,h*.4))+'px Helvetica, sans-serif'
-      g.fillText(t,w/2,(frame?7:2)+row*(i+.54),w*.88)
+      g.fillText(t,w/2,7+row*(i+.54),w*.88)
     }
   })
 }
@@ -108,6 +132,7 @@ export function pack(b:Build,at:XYZ,size:XYZ,o:Pack,turn=0){
       b.box([x,yy,z+.003],[.018,.011,.007],m.nickel,'metal')
       b.box([x-.004,yy-.017,z+.006],[.006,.026,.002],o.straps??m.bone,'soft')
     }
+    for(const s of sides)b.cable([.03,.12,.3,.5,.7,.88,.97].map(t=>skin(s*w*.487,t,.0008)),.0028,0x6d6a60,'soft',16,4)
     if(o.handle!==false){
       const a=skin(-.06,.8),z=a[2]
       band(b,[[-.066,h*.8,z],[-.045,h*.785,z+.02],[0,h*.777,z+.027],[.045,h*.785,z+.02],[.066,h*.8,z]],.022,o.straps??o.tint,[0,1,0],10)
@@ -121,7 +146,7 @@ export function sack(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,text?:string
   b.at(at,()=>b.at([0,-h*1.02,-.008],()=>{
     const skin=cloth(b,{size,plan:.62,seed,tint,folds:1.5,columns:30,
       rows:[[0,.62,.6],[.02,.83,.8],[.07,.97,.96],[.2,1.03,1.03],[.42,1.02,1.05],[.6,.98,1],[.72,.86,.88],[.8,.6,.66],[.855,.3,.36],[.88,.2,.27],[.905,.26,.33],[.94,.38,.44],[1,.46,.5]],
-      pleats:t=>t<.6?0:t<.88?.009*(t-.6)/.28:.012,hem:row=>row>=11?neck:undefined})
+      pleats:t=>t<.6?0:t<.88?.009*(t-.6)/.28:.012,hem:t=>t>.9?neck:undefined})
     if(text)patch(b,skin,h,0,h*.42,w*.72,h*.27,lettering(text,css(tint),ink,Math.round(w*560),Math.round(h*210)))
     const y=h*.88,z=size[2]*.5
     b.cable(Array.from({length:9},(_,i):XYZ=>[w*.115*Math.cos(TAU*i/8),y+.002*Math.sin(i*2),z+size[2]*.15*Math.sin(TAU*i/8)]),.0033,0xdedacb,'soft',16,5)
@@ -156,7 +181,7 @@ export function edv(b:Build,at:XYZ,rot:XYZ=[0,0,0],seed=1,tint:Paint=0x24539b,no
   b.at(at,()=>b.at([0,-h/2,-r],()=>{
     const skin=cloth(b,{size:[2*r,h,2*r],plan:1,tint,seed,folds:.75,columns:28,
       rows:[[0,.9,.9],[.02,.97,.97],[.07,1,1],[.25,1,1],[.27,1.025,1.025],[.31,1.025,1.025],[.33,1,1],[.52,.995,.995],[.7,1,1],[.72,1.025,1.025],[.76,1.025,1.025],[.78,1,1],[.93,1,1],[.985,.97,.97],[1,.92,.92]],
-      hem:row=>row===5||row===10?0x1a3d76:undefined})
+      hem:t=>t>.265&&t<.315||t>.715&&t<.765?0x1a3d76:undefined})
     patch(b,skin,h,0,h*.515,.15,.056,lettering(['ЭДВ   № '+no],'#ecebe2','#1c2126',150,56,true))
     b.at([0,h,r],()=>{
       turned(b,[0,0,0],[[r*.93,-.004],[r*.93,.012],[r*.88,.017],[r*.55,.019],[r*.5,.013],[0,.013],[0,-.004]],0xb9bbb6,'metal',28)
@@ -177,10 +202,12 @@ export function edv(b:Build,at:XYZ,rot:XYZ=[0,0,0],seed=1,tint:Paint=0x24539b,no
 }
 
 // Ration container: thin aluminium box with swaged ribs and a colour strip.
-export function ration(b:Build,at:XYZ,w:number,h:number,d:number,red:boolean,no:number,turn=0){
-  const skin=0xa3b0b2,strip=red?'#b9392d':'#2f5fa0'
+export function ration(b:Build,at:XYZ,w:number,h:number,d:number,red:boolean,no:number,turn=0,buried=false){
+  const skin=0xa5aaa6,strip=red?'#b9392d':'#2f5fa0'
   b.at(at,()=>{
     b.box([0,0,d/2],[w,h,d],skin,'paint',.008)
+    for(const s of sides)b.box([s*(w/2+.001),0,d*.62],[.006,.05,.022],m.nickel,'metal')
+    if(buried)return
     b.loft([roundRect(w-.02,h-.02,.016,d-.001,2),roundRect(w-.026,h-.026,.014,d+.004,2),roundRect(w-.034,h-.034,.012,d+.0046,2),roundRect(w*.1,h*.1,.004,d+.005,2)],skin,'paint')
     for(let i=0;i<4;i++)b.box([(i-1.5)*w*.215,-h*.13,d+.0055],[.014,h*.56,.0045],0xaebabb,'paint')
     b.decal([0,h*.34,d+.0058],w*.88,h*.155,tile('Ration strip '+red+(no%7),236,34,g=>{
@@ -192,10 +219,7 @@ export function ration(b:Build,at:XYZ,w:number,h:number,d:number,red:boolean,no:
       g.font='bold 6px Helvetica';g.fillText('N '+(1100+no%7*37),157,29)
       g.fillStyle='#f4f1e6';g.font='bold 24px Helvetica';g.fillText(String(5+no%7),208,26,26)
     }))
-    for(const s of sides){
-      b.box([s*(w/2+.001),0,d*.62],[.006,.05,.022],m.nickel,'metal')
-      b.box([0,s*(h/2+.001),d*.62],[.05,.006,.022],m.nickel,'metal')
-    }
+    for(const s of sides)b.box([0,s*(h/2+.001),d*.62],[.05,.006,.022],m.nickel,'metal')
   },[0,0,turn])
 }
 

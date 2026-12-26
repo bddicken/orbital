@@ -41,47 +41,53 @@ export class Relief {
     return i<0||j<0||i>=this.nx||j>=this.ny?front:this.grid![j*this.nx+i]
   }
   // The taut line between two anchors: the upper hull of the section below.
-  over(x0:number,y0:number,x1:number,y1:number,half:number,n:number):XYZ[]{
+  over(x0:number,y0:number,x1:number,y1:number,half:number,step:number):XYZ[]{
     this.measure()
     const long=Math.hypot(x1-x0,y1-y0),u=(x1-x0)/long,v=(y1-y0)/long,count=Math.ceil(long/this.cell)
     const hull:[number,number][]=[]
     for(let i=0;i<=count;i++){
       const s=long*i/count
       let z=front+.011
-      if(i&&i<count)for(const k of [-1,-.5,0,.5,1])z=Math.max(z,this.at(x0+u*s-v*k*half,y0+v*s+u*k*half)+.0035)
+      if(i&&i<count)for(const k of [-1,-.5,0,.5,1])z=Math.max(z,this.at(x0+u*s-v*k*half,y0+v*s+u*k*half)+.0045)
       while(hull.length>1){
         const [a,b]=hull.slice(-2)
         if((b[0]-a[0])*(z-a[1])-(s-a[0])*(b[1]-a[1])>=0)hull.pop();else break
       }
       hull.push([s,z])
     }
-    const path:XYZ[]=[]
+    // Even steps along the web itself, so it bends closely over a round drum.
+    const reach=[0]
+    for(let i=1;i<hull.length;i++)reach.push(reach[i-1]+Math.hypot(hull[i][0]-hull[i-1][0],hull[i][1]-hull[i-1][1]))
+    const path:XYZ[]=[],n=Math.ceil(reach.at(-1)!/step)
     for(let i=0,k=0;i<=n;i++){
-      const s=long*i/n
-      while(k<hull.length-2&&hull[k+1][0]<s)k++
-      const [a,c]=[hull[k],hull[k+1]],z=a[1]+(c[1]-a[1])*(s-a[0])/(c[0]-a[0])
-      path.push([x0+u*s,y0+v*s,z])
+      const d=reach.at(-1)!*i/n
+      while(k<hull.length-2&&reach[k+1]<d)k++
+      const [a,c]=[hull[k],hull[k+1]],f=(d-reach[k])/(reach[k+1]-reach[k]),s=a[0]+(c[0]-a[0])*f
+      path.push([x0+u*s,y0+v*s,a[1]+(c[1]-a[1])*f])
     }
     return path
   }
 }
 const vertical=(x0:number,y0:number,x1:number,y1:number)=>Math.abs(y1-y0)>Math.abs(x1-x0)
 export function lash(b:Build,r:Relief,x0:number,y0:number,x1:number,y1:number,tint:Paint=ochre,width=.028){
-  const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/.05),path=r.over(x0,y0,x1,y1,width*.55,n)
+  const full=r.over(x0,y0,x1,y1,width*.55,.02)
+  // Long free spans need no intermediate points.
+  const path=full.filter((p,i)=>!i||i===full.length-1||i%8===0||(()=>{
+    const a=full[i-1],c=full[i+1];return Math.hypot(...p.map((v,k)=>v-(a[k]+c[k])/2))>.00022
+  })()),n=path.length-1
   const angle=Math.atan2(y1-y0,x1-x0)
-  band(b,path,width,tint,vertical(x0,y0,x1,y1)?[1,0,0]:[0,1,0],n)
+  band(b,path,width,tint,vertical(x0,y0,x1,y1)?[1,0,0]:[0,1,0],n,'soft',true)
   buckle(b,[x0,y0,front],width,angle)
   buckle(b,[x1,y1,front],width,angle+Math.PI)
   // Cam buckle where the free end was pulled through.
-  const k=Math.round(n*.36),p=path[k],q=path[k+1]
+  const k=Math.round(full.length*.36),p=full[k],q=full[k+1]
   b.at([p[0],p[1],p[2]+.004],()=>b.at([0,0,0],()=>{
     b.box([0,0,0],[.036,width*1.3,.008],0x3a3d3e,'metal')
     b.box([.006,0,.005],[.02,width*1.05,.005],0x8e9293,'metal')
-    b.box([-.05,.001,.0005],[.07,width*.9,.0022],tint,'soft')
   },[0,-Math.atan2(q[2]-p[2],Math.hypot(q[0]-p[0],q[1]-p[1])),0]),[0,0,angle])
+  band(b,full.slice(k-4,k+1).map(([x,y,z],i):XYZ=>[x,y,z+.0024+(i?0:.004)]),width*.94,tint,vertical(x0,y0,x1,y1)?[1,0,0]:[0,1,0],4,'soft',true)
 }
 export function cord(b:Build,r:Relief,x0:number,y0:number,x1:number,y1:number,tint:Paint=0xd9d4c4,rad=.0032){
-  const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/.045)
-  const path=r.over(x0,y0,x1,y1,.004,n)
-  b.cable(path.map(([x,y,z]):XYZ=>[x,y,z+rad*.4]),rad,tint,'soft',n+4,5)
+  const path=r.over(x0,y0,x1,y1,.004,.045)
+  b.cable(path.map(([x,y,z]):XYZ=>[x,y,z+rad*.4]),rad,tint,'soft',path.length+3,5)
 }

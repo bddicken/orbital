@@ -9,7 +9,7 @@ import {hole,polygon,sheet as plate,stamp} from './punch'
 // held by quarter-turn catches along the frames. Heights are measured from
 // the frame behind the wall, so the fleece finishes at `front`.
 export const front=.09
-export const fleece=0xd8cba8,railGrey=0xa3b3c1,bandYellow=0xe3b321,ochre=0xb8721f,beige=0xb9a184,frameGrey=0x8d917f
+export const fleece=0xd8cba8,railGrey=0xa3b3c1,bandYellow=0xe3b321,ochre=0xad7629,beige=0xb9a184,frameGrey=0x8d917f
 const sides=[-1,1],steel=0xb6b6b0
 
 // A countersunk head cheap enough to use by the hundred.
@@ -85,8 +85,8 @@ const foot=polygon([[0,0],[.027,0],[.019,.012],[.0085,.032],[.0035,.054],[-.006,
 export function rail(b:Build,at:XYZ,length:number,vertical=false,reach=.074){
   b.at(at,()=>{
     const a=length/2,r=.0117
-    b.cable([[-a,0,.008],[-a+.004,0,reach*.52],[-a+.019,0,reach*.86],[-a+.048,0,reach],[-a+.12,0,reach],[0,0,reach],
-      [a-.12,0,reach],[a-.048,0,reach],[a-.019,0,reach*.86],[a-.004,0,reach*.52],[a,0,.008]],r,railGrey,'paint',26,9)
+    b.cable([[-a,0,.008],[-a+.004,0,reach*.52],[-a+.019,0,reach*.86],[-a+.048,0,reach],[-a+.1,0,reach],
+      [a-.1,0,reach],[a-.048,0,reach],[a-.019,0,reach*.86],[a-.004,0,reach*.52],[a,0,.008]],r,railGrey,'paint',22,8)
     for(const s of sides){
       b.box([s*(a+.004),0,.004],[.058,.045,.008],railGrey,'paint')
       b.at([s*(a-.002),0,.006],()=>stamp(b,foot,.004,.008,railGrey,'paint'),[Math.PI/2,0,s>0?0:Math.PI])
@@ -100,16 +100,16 @@ export function rail(b:Build,at:XYZ,length:number,vertical=false,reach=.074){
 
 // Flat web pulled over a path. The four-sided section keeps smooth normals
 // along the run and a real thickness at the edge.
-export function band(b:Build,path:XYZ[],width:number,tint:Paint,across:XYZ=[0,1,0],n=0,finish:Finish='soft'){
+export function band(b:Build,path:XYZ[],width:number,tint:Paint,across:XYZ=[0,1,0],n=0,finish:Finish='soft',exact=false){
   const curve=new CatmullRomCurve3(path.map(V),false,'centripetal')
   const count=n||Math.max(6,Math.ceil(curve.getLength()/.045)),side=V(across).normalize()
   const sign=Math.sign(V(path.at(-1)!).sub(V(path[0])).cross(side).z)||1
   const rows:XYZ[][]=[]
   for(let i=0;i<=count;i++){
-    const p=curve.getPointAt(i/count),t=curve.getTangentAt(i/count)
+    const p=exact?V(path[i]):curve.getPointAt(i/count),t=exact?V(path[Math.min(count,i+1)]).sub(V(path[Math.max(0,i-1)])).normalize():curve.getTangentAt(i/count)
     const u=side.clone().addScaledVector(t,-side.dot(t)).normalize(),up=new Vector3().crossVectors(t,u).multiplyScalar(sign)
     const at=(s:number,z:number):XYZ=>p.clone().addScaledVector(u,s*width).addScaledVector(up,z).toArray()
-    rows.push([at(-.5,.0003),at(-.42,.0016),at(.42,.0016),at(.5,.0003),at(.42,-.001),at(-.42,-.001)])
+    rows.push(exact?[at(-.5,.0014),at(.5,.0014),at(.5,-.001),at(-.5,-.001)]:[at(-.5,.0003),at(-.42,.0016),at(.42,.0016),at(.5,.0003),at(.42,-.001),at(-.42,-.001)])
     if(sign>0)rows.at(-1)!.reverse()
   }
   b.loft(rows,tint,finish)
