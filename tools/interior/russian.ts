@@ -1,4 +1,4 @@
-import {CatmullRomCurve3,Matrix4,Vector3} from 'three'
+import {CatmullRomCurve3,Matrix4,Quaternion,Vector3} from 'three'
 import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
 import {handle,laptop,bag} from './equipment'
 import {russianPort,sphericalFace} from './docking'
@@ -353,8 +353,9 @@ function section(b:Build,r:Random,part:Segment){
           for(const [n,[pts,radius]] of runs.entries()){
             const curve=new CatmullRomCurve3(pts.map(q=>new Vector3(...q)))
             const ring=(t:number,w:number,extra:number,color:number,f:'rubber'|'soft'|'metal')=>{
-              const c=curve.getPoint(t),d=curve.getTangent(t).multiplyScalar(w/2)
-              b.rod(c.clone().sub(d).toArray(),c.add(d).toArray(),radius+extra,color,f,9)
+              // Open at the ends, which lie on the cable.
+              const turn=new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(Z,curve.getTangent(t)))
+              b.local(turn.setPosition(curve.getPoint(t)),()=>b.loft([-w/2,w/2].map(z=>outline(radius+extra,radius+extra,z,1,9)),color,f))
             }
             for(let k=1;k<count;k++)ring((k-.035)/count,.012,.0022,0x2b2e2f,'rubber')
             for(let k=n%2;k<count;k+=3)ring((k+.42)/count,.034,.0012,n?0xd9b13c:0xe8e5d8,'soft')
@@ -451,7 +452,7 @@ export function zvezda(b:Build,room:Room,r:Random){
     const path:XYZ[]=[[x,.954,a+.184],[x+.041,.854,a+.451],[x-.028,.941,a+1.086],[x+.035,.893,a+2.112],[x,.91,split-.492],[x,.749,split-.231],
       [x*.98,.84,split+.19],[x*1.45,1.053,split+.609],[x*1.73,1.027,aft-.61],[x*1.74,1.152,aft-.043]]
     loom(b,r,path,.051,4,p.white)
-    b.cable(path.map(([x,y,z]):XYZ=>[x-.061*s,y-.018,z]),.021,0x343432,'rubber',42)
+    b.cable(path.map(([x,y,z]):XYZ=>[x-.061*s,y-.018,z]),.021,0x343432,'rubber',120,9)
     // All of it comes out of a distribution box under the ceiling.
     b.at([x-.022*s,.943,a+.133],()=>{
       b.box([0,0,0],[.212,.107,.103],0xa3a797,'paint',.009)

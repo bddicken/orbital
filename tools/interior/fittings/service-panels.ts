@@ -225,7 +225,9 @@ export function grille(b:Build,w:number,h:number,tint:Paint=0xc9c8bd){
 }
 
 const commands=['НАСОС 1','НАСОС 2','ВЕНТ 1','ВЕНТ 2','ОСВЕЩ','ОБОГРЕВ','КЛАПАН','РЕЗЕРВ','ДАТЧИКИ','СВЯЗЬ','ТВ','ЗАПИСЬ','МАГИСТР 1','МАГИСТР 2','ПОДКАЧКА','ОСУШКА','ФИЛЬТР','ПИТАНИЕ']
-const states=['НОРМА','РАБОТА','РЕЗЕРВ','ПЕРЕГРЕВ','ДАВЛЕНИЕ','АВАРИЯ','УРОВЕНЬ','ФИЛЬТР','ОБЩИЙ']
+// The sign tells which lamps may be lit: + burns green in normal work,
+// ~ is a reminder in amber, and - stays dark until something is wrong.
+const states=['+НОРМА','+РАБОТА','-ПЕРЕГРЕВ','+РЕЗЕРВ','-АВАРИЯ','+ПИТАНИЕ','~ФИЛЬТР','+СЕТЬ А','-УТЕЧКА','+СЕТЬ Б','~УРОВЕНЬ','+НАСОС','-ДАВЛЕНИЕ','+ВЕНТ','+ОБОГРЕВ','~РУЧН УПР','+АВТОМАТ','-ОБРЫВ']
 // Legend windows by meaning. Emergencies stay dark on a healthy station,
 // green ones report what is running and a few amber ones ask for notice.
 const alarms=['ПОЖАР','ДЫМ','РАЗГЕРМЕТИЗАЦИЯ','АММИАК']
@@ -241,9 +243,9 @@ function assemble(b:Build,w:number,h:number,mode:number,serial:number,style:Styl
   const lamps=(rows=1):Row=>({weight:.8*rows,min:.027*rows,draw:(W,H)=>{
     const n=fit(W,.052,2,9),dy=H/rows
     for(let j=0;j<rows;j++)for(const [i,x] of spread(n,W).entries()){
-      const k=i+j*n,y=(rows-1)/2*dy-j*dy,q=hot(k)
-      lamp(b,x,y-dy*.17,q===3?scarlet:q===5?amber:green,q<6&&q!==3||q===3&&serial%4===0)
-      write(x,y+dy*.2,at(k,states),W/n*.94,Math.min(.0074,dy*.3))
+      const k=i+j*n,y=(rows-1)/2*dy-j*dy,name=at(k,states),tone=name[0]
+      lamp(b,x,y-dy*.17,tone==='-'?scarlet:tone==='~'?amber:green,tone==='+'&&hot(k)<8||tone==='~'&&hot(k)===5)
+      write(x,y+dy*.2,name.slice(1),W/n*.94,Math.min(.0074,dy*.3))
     }
   }})
   const toggles=(guards=false):Row=>({weight:1.7,min:.056,draw:(W,H)=>{

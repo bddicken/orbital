@@ -118,7 +118,7 @@ export function sensor(b:Build,lead:XYZ[]){
   b.rod([0,.047,.0115],[0,.066,.0115],.0084,0x9a8560,'metal',12)
   b.cable([[0,.064,.0115],...lead],.0038,m.ceramic,'rubber',lead.length*4,5)
   b.detail(()=>{
-    b.at([0,-.004,.0224],()=>inscription(b,[0,0,0],.043,.021,['*ДАТЧИК','КРЫШКИ'],0xd2d1c8),[0,0,Math.PI/2])
+    b.at([0,-.004,.0224],()=>inscription(b,[0,0,0],.043,.021,['*ДАТЧИК','КРЫШКИ'],0xd2d1c8),[0,0,-Math.PI/2])
     for(const s of sides)head(b,s*.017,-.027,.022,.003)
   })
 }
