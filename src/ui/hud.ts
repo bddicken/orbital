@@ -64,6 +64,7 @@ export class Hud {
   private selection?:Site
   private markUntil=0
   private markAt=new Vector3()
+  private markFrom=new Vector3()
   private lastStatus=''
   private lastAction=''
   private lastPhase=''
@@ -614,10 +615,12 @@ export class Hud {
     if(!site||mark.hidden)return
     const left=this.markUntil-now
     if(left<0){mark.hidden=true;return}
-    const pixel=site.position(this.markAt).project(camera)
+    const pixel=site.position(this.markAt)
+    const behind=this.markFrom.copy(pixel).applyMatrix4(camera.matrixWorldInverse).z>-camera.near
+    pixel.project(camera)
     const x=(pixel.x+1)*innerWidth*.5,y=(1-pixel.y)*innerHeight*.5
     mark.style.transform=`translate(${x}px, ${y}px)`
-    mark.style.opacity=Math.abs(pixel.z)>1?'0':String(Math.min(1,left/800))
+    mark.style.opacity=behind?'0':String(Math.min(1,left/800))
   }
   private update(now:number){
     this.pointMarker(now)

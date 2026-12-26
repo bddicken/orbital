@@ -92,7 +92,7 @@ export class Sightlines {
     const width=right-left,height=top-bottom
     this.crop.set(2/width,0,0,-(left+right)/width,
       0,2/height,0,-(top+bottom)/height,0,0,1,0,0,0,0,1)
-    volume.setFromProjectionMatrix(this.crop.multiply(this.projection))
+    volume.setFromProjectionMatrix(this.crop.multiply(this.projection),undefined,this.reversed)
   }
   // Three also culls sections from the Sun, visor and window cameras.
   // Only restrict the main view that produced the hatch rectangles.
@@ -157,11 +157,13 @@ export class Sightlines {
       if(b)this.walk(destination,room,b,aperture??undefined)
     }
   }
+  private reversed=false
   update(room:Room,camera:Camera){
     this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     this.tick++
     this.partial=false
-    this.lens.setFromProjectionMatrix(this.projection)
+    this.reversed=camera.reversedDepth
+    this.lens.setFromProjectionMatrix(this.projection,camera.coordinateSystem,this.reversed)
     this.visible.clear()
     this.areas.clear()
     const tube=transitAt(camera.position)

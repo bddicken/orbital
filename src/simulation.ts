@@ -6,6 +6,7 @@ import {Space} from './render/space'
 import {orbitNear} from './render/orbit-depth'
 import {SunGlare} from './render/sun-glare'
 import {Optics} from './render/optics'
+import {ViewDepth} from './render/view-depth'
 import {FramePacing} from './render/frame-pacing'
 import {recallPlaces,storePlaces,type Places} from './render/pacing-memory'
 import {GpuClock} from './render/gpu-clock'
@@ -68,6 +69,7 @@ export class Simulation {
   readonly controls:Controls
   readonly space:Space
   readonly optics:Optics
+  private depth:ViewDepth
   readonly exterior:Exterior
   readonly interior:Interior
   readonly avatar=new Avatar()
@@ -276,7 +278,8 @@ export class Simulation {
     this.gpuClock=new GpuClock(renderer.getContext() as WebGL2RenderingContext)
     installUploads(renderer)
     this.space=new Space(renderer,this.limited)
-    this.optics=new Optics(renderer,this.limited)
+    this.depth=new ViewDepth(renderer,this.camera)
+    this.optics=new Optics(renderer,this.limited,this.depth)
     this.graphics=new Graphics({limited:this.limited,available:this.optics.available,
       samples:this.optics.samples,canvasSamples:this.optics.canvasSamples,
       anisotropy:renderer.capabilities.getMaxAnisotropy()})
@@ -926,7 +929,7 @@ export class Simulation {
     // lip, the far lip, and the flaps occlude one another from either side.
     const enhanced=this.optics.active
     renderer.info.reset()
-    renderer.clear()
+    this.depth.clear(()=>renderer.clear())
     this.space.render(frame,camera,now)
     if(enhanced)this.optics.begin(camera,pose.field<.5,this.interior.lighting.response.shadows.value)
     renderer.render(exterior.scene,camera)
@@ -1175,7 +1178,7 @@ export class Simulation {
   }
   private clearCabin(shaded:boolean){
     const {renderer}=this
-    if(!shaded){renderer.clear();return}
+    if(!shaded){this.depth.clear(()=>renderer.clear());return}
     // A matte blue-grey shade follows orbital daylight without sampling
     // Earth, the exterior station or the glass reflection cameras.
     const light=.32+.68*this.frame.illumination
@@ -1183,7 +1186,7 @@ export class Simulation {
     renderer.getClearColor(this.priorClear)
     const alpha=renderer.getClearAlpha()
     renderer.setClearColor(this.shade,1)
-    renderer.clear()
+    this.depth.clear(()=>renderer.clear())
     renderer.setClearColor(this.priorClear,alpha)
   }
   private windowClip=new WindowClip()
@@ -1354,7 +1357,7 @@ export class Simulation {
       reuse=this.resting&&activity==='window'
       if(draw==='window'&&view){
         renderer.info.reset()
-        renderer.clear()
+        this.depth.clear(()=>renderer.clear())
         this.throughWindow(view,frame,now)
         this.optics.composite(reuse)
         this.updated(now,true)
@@ -1372,7 +1375,7 @@ export class Simulation {
     }
     // Keep all canvas draws together. The HDR cabin and its filters use
     // offscreen targets and can finish before drawing the view outside.
-    if(!inside)renderer.clear()
+    if(!inside)this.depth.clear(()=>renderer.clear())
     else if(!enhanced)this.clearCabin(shaded)
     if(!inside){
       this.space.render(frame,camera,now,false,this.capture?'photo':'live')
@@ -1404,7 +1407,7 @@ export class Simulation {
         const caster=occupant&&field?{profile:this.avatar.profile,rig:occupant,light:field}:
           worker?.person&&worker.field?{profile:worker.person.profile,rig:worker.person.rig,light:worker.field}:undefined
         this.optics.begin(camera,true,this.interior.lighting.response.shadows.value,region,caster)
-      }else renderer.clearDepth()
+      }else this.depth.clear(()=>renderer.clearDepth())
       if(region)this.interior.sightlines.scissor(region,this.display.size.x,this.display.size.y)
       // On a phone at Basic detail, FXAA and Off can use a separate
       // render target. Neither needs a second pass over all the racks.

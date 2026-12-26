@@ -15,14 +15,16 @@ export class WindowClip {
     if(p.constant>=-.025)return false
     // Use the far corner furthest into the visible half-space. Scale
     // the new near plane so that corner remains on the far plane.
-    const q=this.corner.set(Math.sign(n.x),Math.sign(n.y),1,1).applyMatrix4(camera.projectionMatrixInverse)
+    const reversed=camera.reversedDepth
+    const q=this.corner.set(Math.sign(n.x),Math.sign(n.y),reversed?0:1,1).applyMatrix4(camera.projectionMatrixInverse)
     const extent=n.x*q.x+n.y*q.y+n.z*q.z+p.constant*q.w
     if(extent<.00001)return false
-    const k=2/extent
+    const k=(reversed?1:2)/extent
     this.projection.copy(camera.projectionMatrix)
     this.inverse.copy(camera.projectionMatrixInverse)
     const m=camera.projectionMatrix.elements
-    m[2]=n.x*k;m[6]=n.y*k;m[10]=n.z*k+1;m[14]=p.constant*k
+    if(reversed){m[2]=-n.x*k;m[6]=-n.y*k;m[10]=-1-n.z*k;m[14]=-p.constant*k}
+    else{m[2]=n.x*k;m[6]=n.y*k;m[10]=n.z*k+1;m[14]=p.constant*k}
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
     return true
   }
