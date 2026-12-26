@@ -109,6 +109,10 @@ export class Simulation {
   private applyGraphics(resize:boolean,linked=false){
     this.refresh.wake()
     const {aa,effects,filtering,lighting,windows}=this.graphics.values
+    // The old picture can stay up while Low links. New rooms should
+    // already skip any downloads the selected settings won't use.
+    this.interior.downloads.fittings=this.graphics.values.detail>0
+    this.interior.downloads.lightmaps=lighting>0
     // Low draws straight to the canvas, which takes another version of
     // every material. Keep the current picture while those link.
     if(!linked&&this.last>0&&!this.graphicsLost&&this.optics.active&&!this.optics.needed(aa,effects)){
@@ -596,10 +600,7 @@ export class Simulation {
     this.interior.workstations??=new Workstations(this.orbit,this.track,this.limited,this.optics.canvasSamples)
     const setup=this.setupCabin()
     this.discovery.keepsakes.prefetch(id,this.frame.when)
-    // What is on screen now, as the frame reads it: a change to Low that
-    // is still linking has not taken the fittings away yet.
-    const detail=cabinDetail[this.shown.detail]
-    if(detail!=='fast'&&!this.interior.fittings?.furnished(id))expectFittings(id)
+    if(this.interior.downloads.fittings&&!this.interior.fittings?.furnished(id))expectFittings(id)
     await Promise.all([setup,this.cabinStream.require(id),
       this.graphics.values.windows||windowView?this.setupWindows():undefined])
     // Open on the furnished room. Its racks and loose equipment used to
@@ -609,7 +610,8 @@ export class Simulation {
     // three seconds at most. On a slow one it has only now been asked
     // for: the room is complete enough to fly through, has been waited
     // for long enough already, and opens at once as it always did.
-    const furnished=this.interior.furnish(id,detail,this.shown.lighting>0,performance.now())
+    const {detail,lighting}=this.graphics.values
+    const furnished=this.interior.furnish(id,cabinDetail[detail],lighting>0,performance.now())
       .catch(error=>console.warn('Cabin detail deferred',error))
     if(swiftLink())await Promise.race([furnished,new Promise(resolve=>setTimeout(resolve,3000))])
   }
@@ -922,8 +924,8 @@ export class Simulation {
     controls.afterFrame()
     this.suit.update(pose.outside&&pose.hands>0,camera,pilot,now,dt,pose.hands)
     exterior.details(camera.position)
-    exterior.nearby.update(camera,exterior.sun,this.shown.lighting>0,
-      pose.hands>.5&&this.suit.showHands&&!this.suit.focus,false,this.suit.focus)
+    exterior.nearby.update(camera,exterior.sun,true,
+      pose.hands>.5&&this.suit.showHands&&!this.suit.focus,false,this.suit.focus,this.shown.lighting>0)
     // In the opening both worlds share the same depth buffer. The near
     // lip, the far lip, and the flaps occlude one another from either side.
     const enhanced=this.optics.active
@@ -1309,9 +1311,9 @@ export class Simulation {
     // once for this eye and holds in every pass of the frame.
     sectionDetail(inside?camera.position:undefined,this.reductions*2/(screenHeight(renderer)*camera.projectionMatrix.elements[5]))
     const {lighting,detail}=this.shown
-    exterior.nearby.update(camera,exterior.sun,lighting>0&&(eva||
-      mode==='orbit'&&!this.overview.following&&camera.position.length()<70),
-      eva&&!walker&&this.suit.showHands&&!this.suit.focus,eva&&!!pilot.ride,this.suit.focus)
+    exterior.nearby.update(camera,exterior.sun,eva||
+      mode==='orbit'&&!this.overview.following&&camera.position.length()<70,
+      eva&&!walker&&this.suit.showHands&&!this.suit.focus,eva&&!!pilot.ride,this.suit.focus,lighting>0)
     this.space.clear=!!pilot.tracking?.pass.clear
     const room=inside?pilot.room:modules.unity
     if(inside&&!this.waiting){

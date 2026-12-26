@@ -88,7 +88,7 @@ export class CabinFittings {
   private now=0
   private point?:Vector3
   constructor(private material:Finish,private limited:boolean,private prepare?:(group:Group,id:RoomId)=>Promise<void>,
-    private installed?:(id:RoomId)=>void,private ready?:(id:RoomId)=>boolean){}
+    private installed?:(id:RoomId)=>void,private ready?:(id:RoomId)=>boolean,private canLoad=()=>true){}
   register(id:RoomId,parent:Group,covers:Mechanism[]=[],view?:SectionView){
     this.rooms.set(id,{parent,covers,view,bays:[],last:0,retry:0,used:0})
   }
@@ -102,14 +102,14 @@ export class CabinFittings {
   }
   /** A neighbouring room is being fetched. Fetch its fittings beside it. */
   expect(id:RoomId){
-    if(this.memory<this.limit&&!this.limited&&!this.furnished(id))expectFittings(id)
+    if(this.canLoad()&&this.memory<this.limit&&!this.limited&&!this.furnished(id))expectFittings(id)
   }
   /** True while fittings that will be drawn are still to come, where the
    * first appearance of the room beyond a hatch can wait for them. On a
    * slow connection they are seconds away, and the room is not held. */
   awaited(id:RoomId){
     const entry=this.rooms.get(id)
-    return !!entry&&!entry.root&&this.memory<this.limit&&!this.limited&&entry.retry<=this.now&&this.swift(this.now)
+    return !!entry&&!entry.root&&this.canLoad()&&this.memory<this.limit&&!this.limited&&entry.retry<=this.now&&this.swift(this.now)
   }
   private held=new Set<RoomId>()
   /** A room in view that is kept back until its fittings arrive. It is
@@ -145,7 +145,7 @@ export class CabinFittings {
     const entry=this.rooms.get(id)
     this.limit=sizes(quality,this.limited)
     this.radius=reach(quality,this.limited)
-    if(!entry||!this.limit){
+    if(!entry||!this.limit||!this.canLoad()){
       discard(id)
       return
     }
@@ -252,7 +252,7 @@ export class CabinFittings {
         if(this.memory<=this.limit)break
       }
     }
-    if(next&&(next===id||this.memory<this.limit)){
+    if(next&&this.canLoad()&&(next===id||this.memory<this.limit)){
       const entry=this.rooms.get(next)!
       entry.last=now
       entry.requested=this.fetch(next,entry)
