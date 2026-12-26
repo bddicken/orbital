@@ -1,16 +1,76 @@
-import {Build,TAU,type XYZ} from '../mesh'
-import {cover,grab,led,metal as m,studs} from './mechanical'
-import {inscription} from './markings'
+import {Build,Random,TAU,type XYZ} from '../mesh'
+import {cover,gauge,grab,led,metal as m,studs} from './mechanical'
 import {annulus,turned} from './rings'
 import {digits} from './digits'
 import {port,selector,toggle} from './ports'
-import {catchPlate,crossRail,dataPlate,dot,head,sides} from './service-wall'
+import {inscription,keyText,strap,tan,catchPlate,crossRail,dataPlate,dot,head,sides} from './service-wall'
 
-const olive=0x7a8556,edge=0x5b6642
+const olive=0x747a5b,edge=0x565c42
+
+// Sunk pull with a folding bail, flush with the felt around it.
+function pull(b:Build,x:number,y:number,z:number){
+  b.at([x,y,z],()=>{
+    cover(b,[0,0,.003],.138,.05,.003,m.iron,'metal',.006)
+    b.box([0,-.003,.0033],[.108,.03,.0008],m.black,'rubber')
+    b.cable([[-.046,.006,.004],[-.046,-.008,.0065],[-.038,-.0125,.007],[.038,-.0125,.007],[.046,-.008,.0065],[.046,.006,.004]],.0032,m.silver,'metal',22,7)
+    for(const s of sides)dot(b,s*.061,0,.0034,.0042,m.nickel,'metal',7)
+  })
+}
+// The felt is laid in separate covers over the lockers below the deck.
+// Each has a bound edge, its own pulls and whatever is fixed to it.
+function deckCovers(b:Build,main:number,h:number,i:number){
+  const z=.0142,r=new Random(7103+i*941),seams=[[-.12,.21],[],[.13],[]][i]
+  const cuts=[-h*.5+.03,...seams,h*.5-.03]
+  for(const y of seams){
+    b.box([0,y,z],[main-.05,.006,.0016],0x20221b,'rubber')
+    for(const s of sides)b.box([0,y+s*.0095,z+.0006],[main-.05,.011,.0014],edge,'soft')
+    b.detail(()=>{for(let k=0;k<7;k++)for(const s of sides)dot(b,(k-3)*main*.142,y+s*.03,z+.0012,.0046,m.nickel,'metal',7)})
+  }
+  if(seams.length)for(let k=1;k<cuts.length;k++){
+    const y=(cuts[k]+cuts[k-1])*.5
+    if(i===2&&k===1||i===0&&k===3)continue
+    if(i===0&&k===2){
+      // Mid seam splits the central cover into two doors.
+      b.box([0,y,z],[.006,cuts[2]-cuts[1]-.045,.0016],0x20221b,'rubber')
+      for(const s of sides){
+        pull(b,s*.13,y,z)
+        b.at([0,0,z],()=>dataPlate(b,s*.36,y+.09,0,['*Л-'+(s<0?3:4),'ИНСТРУМЕНТ'],.08))
+      }
+    }else pull(b,k%2?-.16:.2,y,z)
+  }
+  if(i===2){
+    // Return air grille beside the desk, with fixed foot loops ahead.
+    b.at([.2,-.19,z],()=>{
+      cover(b,[0,0,.004],.34,.17,.004,m.aluminum,'metal',.008)
+      b.box([0,0,.0043],[.3,.128,.0008],m.black,'rubber')
+      for(let k=0;k<9;k++)b.at([0,(k-4)*.0138,.006],()=>b.box([0,0,0],[.296,.0085,.002],m.nickel,'metal'),[-.45,0,0])
+      b.box([0,0,.008],[.008,.128,.003],m.aluminum,'metal')
+      b.detail(()=>{for(const s of sides)for(const t of sides)head(b,s*.158,t*.073,.004,.0048)})
+    })
+    pull(b,-.27,-.4,z)
+    for(const s of sides){
+      const x=-.27,y=-.12+s*.075
+      strap(b,[[x-.12,y,z],[x-.075,y,z+.026],[x,y,z+.05],[x+.075,y,z+.026],[x+.12,y,z]],.034,tan,false)
+    }
+    b.at([0,0,z],()=>dataPlate(b,.2,-.06,0,['*ЗАБОР ВОЗДУХА','НЕ ЗАКРЫВАТЬ'],.105))
+  }
+  if(i===0)for(const s of sides){
+    const x=s*.2,y=.34
+    strap(b,[[x-.12,y,z],[x-.075,y,z+.026],[x,y,z+.05],[x+.075,y,z+.026],[x+.12,y,z]],.034,tan,false)
+  }
+  b.detail(()=>{
+    // Hook strips laid across the working positions.
+    for(let k=0;k<9;k++){
+      const x=r.range(-.42,.42)*main,y=r.range(-.44,.44)*h
+      if(seams.some(s=>Math.abs(s-y)<.05)||(i===2&&y<.05)||(i===3&&Math.abs(y+.07)<.2)||i===1&&Math.abs(Math.abs(y)-.32)<.05)continue
+      b.at([x,y,z+.0006],()=>b.box([0,0,0],[r.pick([.03,.05,.1]),.028,.0022],r.pick([0xc9c4b2,0xb6b4a4,0x6b7058]),'soft'),[0,0,r.range(-.06,.06)])
+    }
+  })
+}
 
 // Felt-faced floor panel with bound edges, sunk catches and foot rails
 // at the working positions. The last panel covers two deck windows.
-export function deckPanel(b:Build,w:number,h:number,i:number){
+export function consoleDeck(b:Build,w:number,h:number,i:number){
   const main=w*.6,wing=(w-main)*.5
   b.fitting('Deck panel',[0,0,.045],w,h,()=>{
     b.box([0,0,.004],[main-.008,h-.012,.02],olive,'soft',.005)
@@ -28,6 +88,7 @@ export function deckPanel(b:Build,w:number,h:number,i:number){
     b.detail(()=>{
       for(const s of sides)for(let k=0;k<5;k++)dot(b,s*(main*.5+wing-.024),(k-2)*h*.22,.0112,.0052,m.nickel)
     })
+    deckCovers(b,main,h,i)
     if(i===1)for(const s of sides){
       // Inserts for the crew seat are capped while it is stowed.
       annulus(b,[s*.17,-.05,.021],.036,.025,.008,m.nickel,'metal',28)
@@ -78,7 +139,8 @@ function deckWindowCover(b:Build,at:XYZ,side:number){
 
 // Ceiling panel between two lamps: fused distribution plate, a speaker
 // box and the grab rail that crosses the compartment.
-export function ceilingPanel(b:Build,h:number,i:number){
+export function consoleCeiling(b:Build,h:number,i:number){
+  if(i===3)return airPanel(b,h)
   const plate=0x8fa8b6
   b.fitting('Ceiling distribution',[0,0,.05],.58,h*.9,()=>{
     cover(b,[0,0,.016],.56,h*.88,.016,0xc7c4b3,'paint',.012)
@@ -87,7 +149,7 @@ export function ceilingPanel(b:Build,h:number,i:number){
       cover(b,[0,0,.012],.5,.4,.012,plate,'paint',.008)
       studs(b,[0,0,.012],.476,.376,false,.0048)
       inscription(b,[0,.166,.0127],.3,.016,['*РАСПРЕДЕЛИТЕЛЬНЫЙ ЩИТ'],plate)
-      inscription(b,[0,.139,.0127],.12,.0125,['РЩ-'+(i+3)],plate)
+      inscription(b,[0,.139,.0127],.12,.0125,['РЩ-4'],plate)
       for(let j=0;j<4;j++)for(let k=0;k<5;k++){
         if(j===0&&k===4)continue
         const x=-.184+k*.092,y=.095-j*.066
@@ -111,6 +173,72 @@ export function ceilingPanel(b:Build,h:number,i:number){
     inscription(b,[.15,-.275,.0168],.12,.014,['ПОРУЧЕНЬ'],0xc7c4b3)
   })
   b.at([0,0,.052],()=>crossRail(b,-.72,.72,-h*.5+.06,.075,[.2,.8]))
+}
+// The second panel overhead looks after the air: two swivelling outlets
+// and the controls of the fans behind them.
+function airPanel(b:Build,h:number){
+  const plate=0x9aa79c
+  b.fitting('Ceiling air panel',[0,0,.05],.58,h*.9,()=>{
+    cover(b,[0,0,.016],.56,h*.88,.016,0xc7c4b3,'paint',.012)
+    studs(b,[0,0,.016],.52,h*.84,false,.006)
+    for(const s of sides)b.at([s*.135,.225,.016],()=>{
+      turned(b,[0,0,0],[[.112,0],[.112,.006],[.106,.011],[.094,.011],[.088,.004],[.088,-.004],[.0001,-.004]],m.aluminum,'metal',36)
+      b.disc([0,0,-.0015],.088,.002,m.black,'rubber',24)
+      // Vanes turn together inside a ring, a little different each side.
+      b.at([0,0,.004],()=>{
+        turned(b,[0,0,0],[[.084,-.005],[.084,.012],[.0815,.014],[.079,.012],[.079,-.005]],0x5e655f,'polymer',34)
+        for(let k=-4;k<=4;k++){
+          const y=k*.0168,half=Math.sqrt(.079**2-y*y)-.001
+          b.at([0,y,.004],()=>b.box([0,0,0],[half*2,.0135,.0018],0x767d74,'polymer'),[.62,0,0])
+        }
+        b.box([0,0,.0125],[.0055,.15,.004],0x5e655f,'polymer')
+        b.disc([0,0,.0155],.011,.006,m.gun,'polymer',18)
+      },[0,0,s*.45])
+      b.detail(()=>{for(let k=0;k<8;k++)head(b,.1*Math.cos(TAU*(k+.5)/8),.1*Math.sin(TAU*(k+.5)/8),.011,.004)})
+      inscription(b,[0,-.13,.0008],.12,.0135,['ВЕНТ  В'+(s<0?1:2)],0xc7c4b3)
+    })
+    b.at([0,-.06,.016],()=>{
+      cover(b,[0,0,.01],.5,.2,.01,plate,'paint',.008)
+      studs(b,[0,0,.01],.476,.176,false,.0048)
+      b.at([0,0,.01],()=>{
+        inscription(b,[0,.078,.0008],.3,.0145,['*ВЕНТИЛЯЦИЯ  РО'],plate)
+        for(const [k,x] of [-.19,-.105].entries()){
+          selector(b,[x,.015,0],.021,k?.7:-.5,m.gun)
+          inscription(b,[x,-.03,.0008],.07,.0105,['ОБОРОТЫ В'+(k+1)],plate)
+          led(b,x,-.055,.0004,k===0,0x7fbf5e,.0042)
+        }
+        gauge(b,[-.005,.008,0],.04,.52,5,'м/с','ПОТОК')
+        for(let k=0;k<4;k++){
+          const x=.075+k*.044
+          toggle(b,[x,.025,0],.0068,k!==2,false)
+          inscription(b,[x,.053,.0008],.04,.0095,[['В1','В2','РЕЗ','СКВ-1'][k]],plate)
+        }
+        for(let k=0;k<3;k++){
+          const x=.085+k*.059,tint=[0x4f7a45,0xa83c2b,m.bone][k] as number
+          cover(b,[x,-.045,.009],.05,.028,.009,tint,'polymer',.002)
+          if(k<2)keyText(b,[x,-.045,.0096],.042,.0125,k?'ОТКЛ':'ВКЛ',tint)
+          else inscription(b,[x,-.045,.0096],.042,.0135,['*ТЕСТ'],tint)
+        }
+      })
+    })
+    grab(b,[-.06,-.27,.016],.28,.05,.0095,0xd8a02e)
+    smokeDetector(b,.185,-.265)
+  })
+  b.at([0,0,.052],()=>crossRail(b,-.72,.72,-h*.5+.06,.075,[.2,.8]))
+}
+// Small smoke detector: a vented cap on a turned base.
+function smokeDetector(b:Build,x:number,y:number){
+  b.at([x,y,.016],()=>{
+    turned(b,[0,0,0],[[.052,0],[.052,.012],[.046,.018],[.04,.018],[.037,.034],[.03,.039],[.0001,.04],[.0001,0]],m.ceramic,'polymer',28)
+    b.detail(()=>{
+      for(let k=0;k<14;k++){
+        const a=TAU*k/14
+        b.at([.0392*Math.cos(a),.0392*Math.sin(a),.026],()=>b.box([0,0,0],[.002,.0095,.009],m.black,'rubber'),[0,0,a])
+      }
+      led(b,.012,.004,.0403,true,0xd84a30,.0028)
+    })
+    inscription(b,[0,-.067,.0008],.06,.0125,['ИДЭ-3'],0xc7c4b3)
+  })
 }
 // Removable trim on either side of the lamp housing.
 export function lampSurround(b:Build,w:number,h:number,i:number){
@@ -168,14 +296,15 @@ export function integratedPanel(b:Build,at:XYZ){
       }
       for(let j=0;j<2;j++)for(let k=0;k<7;k++){
         const x=-.4+k*.047,y=-.045-j*.038
-        cover(b,[x,y,.008],.04,.028,.008,k===6?(j?0xb3402d:0x7da36c):m.bone,'polymer',.002)
-        b.detail(()=>inscription(b,[x,y,.0086],.032,.0145,['*'+[['7','8','9','А','Б','В','ВВОД'],['4','5','6','1','2','3','СБРОС']][j][k]],k===6?(j?0xdf9d90:0xb5cda9):m.bone))
+        cover(b,[x,y,.008],.04,.028,.008,k===6?(j?0xa83c2b:0x4f7a45):m.bone,'polymer',.002)
+        b.detail(()=>k===6?keyText(b,[x,y,.0086],.034,.0115,j?'СБРОС':'ВВОД',j?0xa83c2b:0x4f7a45):
+          inscription(b,[x,y,.0086],.032,.0145,['*'+['789АБВ','456123'][j][k]],m.bone))
       }
       // Mode keys grouped by system, each group under one legend bar.
       for(let g=0;g<4;g++){
         const x=-.02+g*.108
         cover(b,[x,.071,.003],.098,.016,.003,0x3c5563,'metal',.002)
-        inscription(b,[x,.071,.0036],.088,.0125,['*'+['СУДН','СЭС','СОЖ','СВЯЗЬ'][g]],0xb9cad2)
+        inscription(b,[x,.071,.0036],.088,.0125,['*'+['СУДН','СЭС','СОЖ','СВЯЗЬ'][g]],0xb9cad2,true)
         for(let j=0;j<3;j++)for(let k=0;k<2;k++){
           const u=x-.0245+k*.049,v=.041-j*.035,lit=(g*5+j*2+k)%7===1
           cover(b,[u,v,.008],.043,.026,.008,lit?0x9fbf7c:m.bone,'polymer',.002)
@@ -183,8 +312,11 @@ export function integratedPanel(b:Build,at:XYZ){
           b.detail(()=>inscription(b,[u,v-.002,.0086],.036,.0105,[[['ОСН','РЕЗ'],['ВКЛ','ОТКЛ'],['АВТ','РУЧН']][j][k]],lit?0x9fbf7c:m.bone))
         }
       }
-      for(let k=0;k<6;k++)toggle(b,[-.05+k*.036,-.087,0],.006,k%4!==2,false)
-      inscription(b,[.04,-.068,.0008],.2,.009,['1        2        3        4        5        6'],face)
+      for(let k=0;k<6;k++){
+        toggle(b,[-.05+k*.036,-.089,0],.006,k%4!==2,false)
+        inscription(b,[-.05+k*.036,-.0665,.0008],.034,.0085,[['ОСН','РЕЗ','ТВ','СВЕТ','ВД-1','ВД-2'][k]],face)
+      }
+      for(const [k,t] of ['ЯРК','ЗВУК'].entries())inscription(b,[.205+k*.055,-.1085,.0008],.04,.008,[t],face)
       selector(b,[.205,-.083,0],.0165,.4,m.gun)
       selector(b,[.26,-.083,0],.0165,-.8,m.gun)
       port(b,[.345,-.06,0],.0135,'signal',1)

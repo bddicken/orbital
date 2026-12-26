@@ -1,11 +1,10 @@
 import {Build,TAU,type XYZ} from '../mesh'
 import {tile} from '../atlas'
 import {cover,led,metal as m,screw,studs} from './mechanical'
-import {inscription} from './markings'
 import {annulus,turned} from './rings'
 import {port,selector,toggle} from './ports'
 import {knurl} from './telephoto'
-import {assetTag,sides,skein,strap,tan} from './service-wall'
+import {inscription,assetTag,sides,skein,strap,tan} from './service-wall'
 
 const plate=0x9fb0b8,black=0x1b1c1e
 
@@ -82,7 +81,7 @@ export function amateurStation(b:Build,at:XYZ){
         selector(b,[-.13,.045,0],.021,-.55,m.gun)
         inscription(b,[-.13,.0135,.0007],.07,.0085,['ДИАПАЗОН'],plate)
         cover(b,[-.018,.046,.004],.11,.052,.004,m.bone,'polymer',.003)
-        inscription(b,[-.018,.046,.0046],.1,.044,['*RS0ISS','145,800   ВНИЗ','144,490   ВВЕРХ'],m.bone)
+        inscription(b,[-.018,.046,.0046],.1,.044,['*RS0ISS','145,800   ВНИЗ','144,490   ВВЕРХ'],m.bone,true)
         for(let i=0;i<3;i++)toggle(b,[.074+i*.03,.045,0],.0056,i!==1,false)
         inscription(b,[.104,.071,.0007],.084,.0085,['УКВ   КВ   ПИТ'],plate)
       })
@@ -133,18 +132,18 @@ export function amateurStation(b:Build,at:XYZ){
         .033*u**3+3*.07*u*u*t+3*.2*u*t*t+.166*t**3]
     }
     const coil:XYZ[]=[]
-    for(let j=0;j<=208;j++){
-      const t=j/208,a=t*TAU*26,[x,y,z]=guide(t),k=.0085*Math.min(1,14*t,14*(1-t))
+    for(let j=0;j<=182;j++){
+      const t=j/182,a=t*TAU*26,[x,y,z]=guide(t),k=.0085*Math.min(1,14*t,14*(1-t))
       coil.push([x+k*Math.cos(a),y+k*.5*Math.sin(a),z+k*Math.sin(a)])
     }
-    b.cable(coil,.0027,black,'rubber',208,5)
+    b.cable(coil,.0027,black,'rubber',182,4)
     // Coax to the antenna patch at the ceiling edge of the panel.
     for(const [i,[x,c]] of ([[.24,0x1d1f21],[.27,0xd8d5c8]] as [number,number][]).entries()){
       b.cable([[x,.243,.03],[x,.29,.045],[x-.03,.34,.05],[x-.05,.382,.03]],.0046,c,'rubber',18,8)
       port(b,[x-.05,.386,.004],.0105,'signal',i?1:-1)
       b.rod([x-.05,.386,.012],[x-.05,.386,.036],.0098,m.nickel,'metal',12)
     }
-    skein(b,[-.23,-.31,.004],.125,.078,.0068,12,0x1a1b1d,204,.12)
+    skein(b,[-.23,-.31,.004],.125,.078,.0068,8,0x1a1b1d,204,.12)
     strap(b,[[-.23,-.42,.004],[-.23,-.395,.045],[-.23,-.36,.052],[-.23,-.26,.052],[-.23,-.225,.045],[-.23,-.2,.004]],.03,tan,true,.6)
     assetTag(b,-.36,-.215,.004,.05,15)
   })

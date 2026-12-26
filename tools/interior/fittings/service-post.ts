@@ -2,13 +2,12 @@ import {Build,TAU,type Paint,type XYZ} from '../mesh'
 import {label,tile} from '../atlas'
 import {sheet} from './flexible'
 import {cover,grab,led,metal as m,screw,studs} from './mechanical'
-import {inscription} from './markings'
 import {annulus,turned} from './rings'
 import {hole,polygon,stamp} from './punch'
 import {port,selector,toggle} from './ports'
 import {headset} from './headset'
 import {digits} from './digits'
-import {assetTag,sides,strap,tan} from './service-wall'
+import {inscription,assetTag,sides,strap,tan} from './service-wall'
 
 const plate=0xa9b8be,rim=0x7f8f97,red=0xb7281d,amber=0xe0a52b,steel=0xb9bab5
 
@@ -57,8 +56,8 @@ export function manometer(b:Build,x:number,y:number,reading:number,serial:number
         const a=(1.25-.5*i)*Math.PI
         engraved(b,.043*Math.cos(a),.043*Math.sin(a),.0209,.0078,String(300*i))
       }
-      cover(b,[0,-.027,.0216],.041,.0165,.0012,m.ceramic,'polymer',.0015)
-      inscription(b,[0,-.027,.0219],.037,.0145,['*МВ-900   № '+(4071+serial*13),'мм рт. ст.'],m.ceramic)
+      cover(b,[0,-.027,.0216],.034,.0165,.0012,m.ceramic,'polymer',.0015)
+      inscription(b,[0,-.027,.0219],.031,.0145,['*МВ-900   № '+(4071+serial*13),'мм рт. ст.'],m.ceramic)
       for(let i=0;i<2;i++)screw(b,.034-i*.068,-.006,.0205,.0026)
     })
     b.at([0,0,.024],()=>{
@@ -242,14 +241,14 @@ export function gasAnalyser(b:Build,at:XYZ){
     b.rod([-.119,-.05,.055],[-.119,.05,.055],.0085,m.gun,'polymer',16)
     b.rod([-.119,.05,.055],[-.119,.085,.055],.0045,m.nickel,'metal',12)
     for(const y of [-.03,.03])b.box([-.108,y,.055],[.022,.01,.014],m.gun,'polymer',.002)
-    strap(b,[[-.13,-.1,.004],[-.108,-.1,.075],[-.09,-.1,.1085],[.09,-.1,.1085],[.108,-.1,.075],[.13,-.1,.004]],.022,tan,false,.35)
-    assetTag(b,.05,-.125,.1002,.05,9)
+    strap(b,[[-.13,-.115,.004],[-.108,-.115,.075],[-.09,-.115,.1085],[.09,-.115,.1085],[.108,-.115,.075],[.13,-.115,.004]],.017,tan,false,.35)
+    assetTag(b,.05,-.1345,.1002,.045,9)
   })
 }
 
 // Distribution panel beside the hatch with paired white rockers.
 export function hatchPanel(b:Build,at:XYZ){
-  const green=0x6b8f76
+  const green=0x82928a
   b.fitting('Hatch power panel',at,.17,.33,()=>{
     b.box([0,0,.011],[.15,.31,.022],0x4c6153,'metal',.004)
     cover(b,[0,0,.027],.16,.322,.007,green,'paint',.006)

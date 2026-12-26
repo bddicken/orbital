@@ -1,10 +1,9 @@
 import {Color} from 'three'
 import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {cover,metal as m} from './mechanical'
-import {inscription} from './markings'
 import {sheet} from './flexible'
 import {annulus,turned} from './rings'
-import {net,parcel,sides,strap,tan} from './service-wall'
+import {inscription,net,parcel,sides,strap,tan} from './service-wall'
 
 export interface Load {
   at:[x:number,y:number]
@@ -81,8 +80,7 @@ function binder(b:Build,w:number,h:number,tint:Paint,lines:string[],serial:numbe
   for(let i=0;i<4;i++)b.at([.005+r.range(-.002,.002),r.range(-.002,.002),.0055+i*.0042],()=>
     b.box([0,0,0],[w-.016,h-.012,.0039],[0xece9de,0xe2dfd3][i%2],'soft'),[0,0,r.range(-.008,.008)])
   const front=(u:number,v:number):XYZ=>[(u-.5)*w,(v-.5)*h,.0228+.011*(u*(1-v))**3]
-  for(let i=0;i<5;i++)for(let j=0;j<4;j++)
-    b.quad(front(i/5,j/4),front((i+1)/5,j/4),front((i+1)/5,(j+1)/4),front(i/5,(j+1)/4),tint,'polymer')
+  sheet(b,8,8,front,tint,'polymer')
   inscription(b,[0,h*.16,.0238],w*.8,lines.length*.017,lines,tint)
   b.detail(()=>inscription(b,[-w*.12,h*.4,.0236],w*.6,.0115,['МКС  •  БОРТОВАЯ ДОКУМЕНТАЦИЯ'],tint))
   for(const s of sides){
@@ -121,6 +119,12 @@ export function kitCase(b:Build,at:XYZ,w:number,h:number,d:number,tint:Paint,lin
       const k=Math.max(Math.abs(x),Math.abs(y))/Math.max(1e-6,(Math.abs(x)**7+Math.abs(y)**7)**(1/7))
       return [x*k*w*.478,y*k*h*.478,d*.995+slack*(.018+.0032*Math.sin(7*x+3*y+a)+.0026*Math.sin(11*y-5*x+c)+.0018*Math.sin(19*x+6*y+c))]
     }
+    // A stiff label bridges the ripples of the cloth below it.
+    const crest=(x:number,y:number,lw:number,lh:number)=>{
+      let z=0
+      for(let i=0;i<=8;i++)for(let j=0;j<=6;j++)z=Math.max(z,face((x+(i/8-.5)*lw)/(w*.956)+.5,(y+(j/6-.5)*lh)/(h*.956)+.5)[2])
+      return z+.0012
+    }
     sheet(b,14,10,face,tint,'canvas')
     const zip=ring(.992,d*.9,.4)
     b.cable([...zip,zip[0]],.0068,0x34302b,'soft',n+8,5)
@@ -137,10 +141,11 @@ export function kitCase(b:Build,at:XYZ,w:number,h:number,d:number,tint:Paint,lin
     b.cable([[-.07,h*.35,d+.012],[-.06,h*.36,d+.045],[0,h*.365,d+.053],[.06,h*.36,d+.045],[.07,h*.35,d+.012]],.009,0x3a362f,'soft',18,9)
     // Dark cloth carries its stencil on a white patch.
     const pale=new Color(tint).getHSL({h:0,s:0,l:0}).l>.38,wide=Math.min(.24,w*.45),tall=lines.length*.021
-    if(!pale)b.box([0,.02,d+.0205],[wide+.012,tall+.01,.002],0xd9d5c8,'soft')
-    inscription(b,[0,.02,d+.0225],wide,tall,lines,pale?tint:0xe6e2d5)
-    cover(b,[-w*.02,-h*.24,d+.0205],.085,.04,.002,m.tape,'soft',.003)
-    inscription(b,[-w*.02,-h*.24,d+.0212],.076,.033,['ИНВ. № 00'+(41230+serial*17),'СМ  '+(420+serial)],0xe4e1d3)
+    const top=crest(0,.02,wide+.012,tall+.01),low=crest(-w*.02,-h*.24,.085,.04)
+    b.box([0,.02,top-.0025],[wide+.012,tall+.01,.005],pale?tint:0xd9d5c8,'soft',.001)
+    inscription(b,[0,.02,top+.0007],wide,tall,lines,pale?tint:0xe6e2d5,true)
+    cover(b,[-w*.02,-h*.24,low],.085,.04,.005,m.tape,'soft',.003)
+    inscription(b,[-w*.02,-h*.24,low+.0007],.076,.033,['ИНВ. № 00'+(41230+serial*17),'СМ  '+(420+serial)],0xe4e1d3,true)
   },[0,0,angle]))
 }
 

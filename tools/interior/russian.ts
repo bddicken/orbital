@@ -9,7 +9,7 @@ import {tunnel} from './bulkheads'
 import {adapter,labSide,labDeck} from './nauka'
 import {serviceWall,mealTable,wardrobe,fittings} from './service'
 import {viewingPort} from './observatory'
-import {ceilingPanel,ceilingWing,deckPanel,integratedPanel,junctionBox,lampSurround} from './fittings/service-deck'
+import {ceilingWing,consoleCeiling,consoleDeck,integratedPanel,junctionBox,lampSurround} from './fittings/service-deck'
 import {ratchet} from './textiles'
 import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
 
@@ -114,7 +114,7 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
   b.box([0,0,-.021],[w,h,.048],0x3d433a,'metal')
   b.box([0,0,.021],[w-.014,h-.016,.043],paint,'paint',.007)
   const main=w*.567
-  if(d==='console'&&deck)deckPanel(b,w,h,i)
+  if(d==='console'&&deck)consoleDeck(b,w,h,i)
   else if(deck){
     b.box([0,0,.045],[main,h-.09,.019],paint)
     for(const s of [-1,1]){
@@ -154,7 +154,7 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
       b.diffuser([0,0,.171],sw*.861,.203,power*ballast,lab?[.958,.987,1]:[1,.955,.879])
       for(const t of [-1,1])b.box([t*sw*.468,0,.143],[.023,.244,.062],0xd7d2c2,'paint')
       if(d==='console')lampSurround(b,w*.44,h,i)
-    }else if(d==='console')ceilingPanel(b,h,i)
+    }else if(d==='console')consoleCeiling(b,h,i)
     else{
       b.box([0,0,.054],[.526,h*.876,.049],0xc7c5ac,'paint')
       controls(b,[0,.117,.082],.472,.357,5)

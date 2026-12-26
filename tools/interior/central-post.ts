@@ -6,7 +6,7 @@ import {telephoto} from './observatory'
 import {timePanel} from './fittings/service-clock'
 import {files} from './fittings/procedures'
 import {toolBoard,pouchCase} from './fittings/tool-board'
-import {catchPlate,crossRail,fabricWall,laptopSupply,rail,run,skein,strap,tan,type Pane} from './fittings/service-wall'
+import {catchPlate,crossRail,fabricWall,laptopPost,laptopSupply,rail,run,skein,strap,tan,type Pane} from './fittings/service-wall'
 import {dosimeter,extinguisher,gasAnalyser,gauges,hatchPanel,headsetStation,warningPanel} from './fittings/service-post'
 import {cameraCradle,chargers,clampArm,hardCase,lensHood,photoAccessories,photoCable,stowedLens} from './fittings/service-photo'
 import {amateurStation} from './fittings/service-comms'
@@ -30,17 +30,18 @@ function pressureWall(b:Build,w:number,h:number){
   headsetStation(b,[-.36,.5,wall])
   extinguisher(b,[-.105,.47,wall])
   gauges(b,[.24,.5,wall])
-  hatchPanel(b,[.402,.09,wall])
-  skein(b,[-.33,-.13,wall],.12,.075,.0072,11,0xe3e0d5,31,-.1)
+  // Kept clear of the lead that hangs beside the hatch.
+  hatchPanel(b,[.335,.09,wall])
+  skein(b,[-.33,-.13,wall],.12,.075,.0072,8,0xe3e0d5,31,-.1)
   b.fitting('Cable strap',[0,0,0],1,.1,()=>strap(b,[[-.53,-.13,wall],[-.46,-.13,wall+.03],[-.33,-.13,wall+.06],[-.2,-.13,wall+.03],[-.05,-.13,wall]],.026,tan,false,.7))
   run(b,[[-.45,.76,.075],[-.455,.83,.09],[-.45,.9,.1],[-.445,.99,.05]],.0062,0x25272a,'Ш 12')
-  run(b,[[.47,.2,.075],[.482,.32,.082],[.478,.6,.08],[.484,.86,.09],[.48,.99,.05]],.0078,0xdedbcf,'W 031')
-  run(b,[[.38,-.05,.07],[.39,-.16,.082],[.4,-.27,.078],[.405,-.33,.045]],.0066,0xdedbcf)
+  run(b,[[.405,.2,.075],[.434,.24,.082],[.466,.36,.082],[.478,.6,.08],[.484,.86,.09],[.48,.99,.05]],.0078,0xdedbcf,'W 031')
+  run(b,[[.315,-.05,.07],[.325,-.16,.082],[.335,-.27,.078],[.34,-.33,.045]],.0066,0xdedbcf)
   nettedStowage(b,[-.03,-.6,wall],.98,.5,[
     {at:[-.31,.03],size:[.32,.4,.17],tint:0xdedbd0,note:['*САЛФЕТКИ','ВЛАЖНЫЕ'],angle:.05},
-    {at:[.02,-.06],size:[.31,.31,.2],tint:0x355d8f,note:['*БЕЛЬЁ','КОМПЛ. 3'],angle:-.07},
+    {at:[.02,-.06],size:[.31,.31,.2],tint:0x3d5a7c,note:['*БЕЛЬЁ','КОМПЛ. 3'],angle:-.07},
     {at:[.33,.02],size:[.27,.37,.15],tint:0xc9b991,note:['*ФИЛЬТР','ПФ-2'],angle:.04},
-    {at:[.0,.17],size:[.3,.13,.11],tint:0xb8542c},
+    {at:[.0,.17],size:[.3,.13,.11],tint:0xa8563a,note:['*АПТЕЧКА']},
   ],2)
   rail(b,.531,-.86,.87,.135,[.32,.68])
 }
@@ -49,7 +50,7 @@ function pressureWall(b:Build,w:number,h:number){
 // the fan that moves air out through the hatch.
 function warningWall(b:Build,w:number,h:number){
   fabricWall(b,w,h,panes.warning,42)
-  warningPanel(b,[-.205,.17,wall+.018])
+  warningPanel(b,[-.155,.17,wall+.018])
   gasAnalyser(b,[.33,.2,wall])
   penPouch(b,[-.44,.65,wall],2,.04)
   penPouch(b,[-.29,.67,wall],5,-.03)
@@ -58,14 +59,14 @@ function warningWall(b:Build,w:number,h:number){
   b.box([-.141,.427,wall+.004],[.044,.044,.008],p.gray,'metal',.002)
   b.disc([-.143,.427,wall+.014],.0125,.024,0x24272a,'polymer',18)
   arm(b,[[.387,.501,.101],[.334,.348,.144],[.151,.475,.226]])
-  run(b,[[.09,.31,.085],[.128,.33,.085],[.15,.4,.09],[.153,.62,.088],[.15,.86,.095],[.152,.99,.05]],.0085,0xdedbcf,'ПСС  А')
-  run(b,[[.09,.27,.08],[.14,.29,.08],[.172,.4,.085],[.175,.62,.084],[.171,.86,.09],[.17,.99,.05]],.0062,0x26282b,'ПСС  Б')
+  run(b,[[.14,.31,.085],[.17,.335,.085],[.18,.42,.09],[.178,.62,.088],[.17,.86,.095],[.166,.99,.05]],.0085,0xdedbcf,'ПСС  А')
+  run(b,[[.14,.27,.08],[.18,.29,.08],[.201,.4,.085],[.2,.62,.084],[.193,.86,.09],[.188,.99,.05]],.0062,0x26282b,'ПСС  Б')
   run(b,[[.41,.3,.1],[.452,.32,.1],[.47,.42,.088],[.47,.7,.085],[.468,.88,.09],[.466,.99,.05]],.0056,0x26282b)
   emergencyBooks(b,[-.3,-.2,wall])
   nettedStowage(b,[-.24,-.63,wall],.56,.44,[
     {at:[-.12,.03],size:[.27,.35,.19],tint:0xd8d6cb,note:['*ПОЛОТЕНЦА','СУХИЕ'],angle:-.05},
-    {at:[.14,-.03],size:[.24,.3,.16],tint:0x6e7f5f,note:['*ШНУРЫ','РЕЗИНОВЫЕ'],angle:.08},
-    {at:[.14,.15],size:[.2,.11,.1],tint:0x2f5f98},
+    {at:[.14,-.03],size:[.24,.3,.16],tint:0x747a66,note:['*ШНУРЫ','РЕЗИНОВЫЕ'],angle:.08},
+    {at:[.14,.15],size:[.2,.11,.1],tint:0x3a5a80,note:['*МЕШКИ']},
   ],5)
   const c:XYZ=[.29,-.21,.27]
   ventilator(b,c,.084,[-.8,0,0])
@@ -88,14 +89,16 @@ function purifierWall(b:Build,w:number,h:number){
   b.cable([[-.25,.47,.275],[-.236,.38,.281],[-.32,.27,.2],[-.44,.24,.09],[-.45,.22,.062]],.004,p.rubber)
   run(b,[[.3,.62,.1],[.31,.7,.1],[.308,.86,.1],[.3,.99,.05]],.0105,0xdedbcf,'ПОТОК')
   run(b,[[-.12,.62,.09],[-.13,.71,.09],[-.12,.86,.1],[-.125,.99,.05]],.0066,0x26282b)
-  feltDesk(b,[.02,-.172,wall],.68,.34)
+  // The desk stops short of the power tail of the computer.
+  feltDesk(b,[.07,-.172,wall],.58,.34)
+  laptopPost(b,[.018,.069,.342],[.067,-.213,-.047],1.132,[.06,-.16,wall+.27])
   laptop(b,[.018,.069,.342],[.067,-.213,-.047],3,1.132)
   laptopSupply(b,[.018,.069,.342],[.067,-.213,-.047],1.132,[-.34,-.12,wall])
   chargers(b,[.17,-.4,wall],2)
   photoCable(b,[-.25,-.4,wall])
   nettedStowage(b,[.0,-.73,wall],1.0,.3,[
     {at:[-.31,0],size:[.33,.25,.17],tint:0xd8d5c9,note:['*ОДЕЖДА','ЭКИПАЖ'],angle:.03},
-    {at:[.03,-.01],size:[.32,.24,.14],tint:0x73806a,angle:-.04},
+    {at:[.03,-.01],size:[.32,.24,.14],tint:0x757b69,note:['*ОБУВЬ','ВЕЛО  /  БД-2'],angle:-.04},
     {at:[.34,.0],size:[.27,.26,.18],tint:0xb99f74,note:['*КАБЕЛИ','USB  /  LAN'],angle:.06},
   ],8)
 }
@@ -104,8 +107,8 @@ function radioWall(b:Build,w:number,h:number){
   fabricWall(b,w,h,panes.radio,44)
   amateurStation(b,[.03,.01,wall])
   penPouch(b,[.45,.63,wall],7,-.05)
-  run(b,[[.24,.41,.1],[.24,.5,.09],[.245,.68,.084],[.24,.87,.095],[.24,.99,.05]],.0072,0x1d1f21,'АФУ  УКВ')
-  run(b,[[.27,.41,.1],[.272,.5,.09],[.274,.68,.084],[.27,.87,.095],[.27,.99,.05]],.0064,0xdedbcf,'АФУ  КВ')
+  run(b,[[.22,.404,.085],[.222,.46,.087],[.245,.68,.084],[.24,.87,.095],[.24,.99,.05]],.0072,0x1d1f21,'АФУ  УКВ')
+  run(b,[[.25,.404,.085],[.254,.46,.087],[.274,.68,.084],[.27,.87,.095],[.27,.99,.05]],.0064,0xdedbcf,'АФУ  КВ')
   dosimeter(b,[-.012,.62,wall])
   kitCase(b,[-.01,-.655,wall],.8,.41,.185,0xb9a585,['*СВЕТИЛЬНИК','*ПЕРЕНОСНОЙ'],4,.02)
   rail(b,.531,-.86,.87,.135,[.24,.7])

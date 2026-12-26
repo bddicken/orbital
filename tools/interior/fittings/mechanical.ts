@@ -105,12 +105,12 @@ export function led(b:Build,x:number,y:number,z:number,lit=true,color:Paint=0x4e
   indicator(b,[x,y,z],r,color,lit)
 }
 
-export function gauge(b:Build,p:XYZ,r:number,reading=.42,scale=100){
+export function gauge(b:Build,p:XYZ,r:number,reading=.42,scale=100,unit?:string,note?:string){
   b.at(p,()=>{
     b.disc([0,0,.004],r,.01,m.iron,'metal',24)
     b.disc([0,0,.009],r*.943,.006,m.aluminum,'metal',24)
     b.disc([0,0,.013],r*.847,.005,m.black,'rubber',26)
-    const tile=scalePlate(scale)
+    const tile=scalePlate(scale,unit,note)
     // Fit the marked face to a circular dial without the square corners
     // of a decal. Ring, glass rim, pointer and arbor have separate depth.
     const point=(i:number):XYZ=>[Math.cos(TAU*i/24)*r*.818,Math.sin(TAU*i/24)*r*.818,.0158]

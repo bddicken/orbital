@@ -3,7 +3,9 @@ import {Build,Random,TAU,V,type Paint,type XYZ} from '../mesh'
 import {cover,metal as m} from './mechanical'
 import {line} from './lines'
 import {port} from './ports'
-import {inscription,stock} from './markings'
+import {inscription as printed,stock} from './markings'
+import {createCanvas} from '@napi-rs/canvas'
+import {tile} from '../atlas'
 
 // Flush heads, drilled holes and pads need only their front face.
 const faces=new Map<number,CircleGeometry>()
@@ -14,6 +16,30 @@ export function dot(b:Build,x:number,y:number,z:number,r:number,tint:Paint,finis
 export function head(b:Build,x:number,y:number,z:number,r=.004,dark=false){
   b.disc([x,y,z+.0008],r,.0016,dark?m.gun:m.nickel,'metal',7)
   b.box([x,y,z+.0017],[r*1.3,r*.28,.0003],m.black,'rubber')
+}
+
+const ruler=createCanvas(8,8).getContext('2d')
+const width=(text:string)=>{
+  const strong=text.startsWith('*')
+  ruler.font=(strong?'bold ':'')+'40px Helvetica, sans-serif'
+  return ruler.measureText(strong?text.slice(1):text).width/40
+}
+// Lettering on a face. The print is trimmed to the words, because its
+// ground can differ slightly in shade from the panel around it. A tag
+// that is itself a label keeps its full ground.
+export function inscription(b:Build,p:XYZ,w:number,h:number,lines:string[],color:Paint,full=false){
+  if(full)return printed(b,p,w,h,lines,color)
+  const size=h*.773/lines.length
+  printed(b,p,Math.min(w,(Math.max(...lines.map(width))+.25)*size/.952),h,lines,color)
+}
+// Pale lettering on a coloured key.
+export function keyText(b:Build,p:XYZ,w:number,h:number,text:string,color:number){
+  const wide=Math.min(w,(width('*'+text)+.3)*h*.82),W=Math.round(wide*2200),H=Math.round(h*2200)
+  b.decal(p,wide,h,tile('Key '+text+color+' '+W+' '+H,W,H,g=>{
+    g.fillStyle='#'+color.toString(16).padStart(6,'0');g.fillRect(0,0,W,H)
+    g.fillStyle='#f4efe4';g.font='bold '+Math.round(H*.82)+'px Helvetica, sans-serif'
+    g.textAlign='center';g.textBaseline='middle';g.fillText(text,W/2,H*.55,W-3)
+  }))
 }
 
 export const felt=0xb3ae9f,tan=0xb89d73,extrusion=0xc3c7c6,sides=[-1,1]
@@ -27,14 +53,14 @@ export function catchPlate(b:Build,x:number,y:number,z:number,angle=0){
     dot(b,.019,-.01,.0034,.0034,m.nickel,'metal',6)
     b.quad([-.0185,-.011,.0034],[.0105,-.011,.0034],[.0105,.011,.0034],[-.0185,.011,.0034],m.black,'rubber')
     b.cable([[-.015,-.007,.004],[.004,-.0085,.007],[.009,0,.008],[.004,.0085,.007],[-.015,.007,.004]],
-      .0018,m.silver,'metal',6,3)
+      .0018,m.silver,'metal',10,3)
   },[0,0,angle])
 }
 export function dataPlate(b:Build,x:number,y:number,z:number,lines:string[],w=.062){
   const h=w*.46
   b.at([x,y,z],()=>{
     cover(b,[0,0,.0018],w,h,.0018,m.aluminum,'metal',.002)
-    inscription(b,[0,0,.0024],w*.8,h*.78,lines,0xc4c6c2)
+    inscription(b,[0,0,.0024],w*.8,h*.78,lines,0xc4c6c2,true)
     b.detail(()=>{for(const s of sides)dot(b,s*w*.445,0,.0021,.0018,m.iron,'metal',6)})
   })
 }
@@ -171,13 +197,13 @@ export function parcel(b:Build,p:XYZ,w:number,h:number,d:number,tint:Paint,seria
   const r=new Random(serial*6151+17),a=r.range(0,TAU),c=r.range(0,TAU),e=r.range(0,TAU)
   b.at(p,()=>{
     const rows:XYZ[][]=[],n=32
-    for(const [scale,z] of [[.95,-.02],[.99,.2],[1.01,.45],[1,.7],[.965,.86],[.89,.945],[.72,.98],[.4,1],[.02,1]]){
+    for(const [scale,z] of [[.95,-.02],[.99,.2],[1.01,.45],[1,.7],[.965,.86],[.89,.945],[.72,.98],[.4,1],[.0001,1]]){
       rows.push(Array.from({length:n},(_,i)=>{
         const t=TAU*i/n,x=Math.cos(t),y=Math.sin(t)
         const k=1/Math.pow(Math.abs(x)**6+Math.abs(y)**6,1/6)
-        const fold=.009*Math.sin(5*t+a+z*3)+.011*Math.sin(11*t+c-z*4)+.008*Math.sin(17*t+e+z*6)
+        const fold=scale<.5?0:.009*Math.sin(5*t+a+z*3)+.011*Math.sin(11*t+c-z*4)+.008*Math.sin(17*t+e+z*6)
         return [x*k*w*.5*scale*(1+fold*scale),y*k*h*.5*scale*(1+fold*scale),
-          d*z*(1+.04*Math.sin(3*t+c)*scale**3)+(z>.6?(.004*Math.sin(7*t+a)+.0035*Math.sin(13*t+e))*scale*scale:0)]
+          d*z*(1+.04*Math.sin(3*t+c)*scale**3)+(z>.6&&scale>.5?(.004*Math.sin(7*t+a)+.0035*Math.sin(13*t+e))*scale*scale:0)]
       }))
     }
     b.loft(rows,tint,'soft')
@@ -186,7 +212,7 @@ export function parcel(b:Build,p:XYZ,w:number,h:number,d:number,tint:Paint,seria
     if(note){
       const width=Math.min(.12,w*.55)
       b.box([0,0,d+.0025],[width+.006,width*.5+.006,.005],m.tape,'soft')
-      inscription(b,[0,0,d+.0056],width,width*.5,note,0xeeeade)
+      inscription(b,[0,0,d+.0056],width,width*.5,note,0xeeeade,true)
     }
   },[0,0,angle])
 }
@@ -203,7 +229,7 @@ export function skein(b:Build,at:XYZ,rx:number,ry:number,wire:number,laps:number
         return [rx*scale*Math.cos(t)*(1+.02*Math.sin(3*t+a)),ry*scale*Math.sin(t)*(1+.024*Math.cos(2*t+a)),
           z+wire*.7*Math.sin(3*t+a)]
       })
-      b.cable(pts,wire,tint,'rubber',24,5)
+      b.cable(pts,wire,tint,'rubber',wire>.005?40:30,wire>.005?6:5)
     }
     const deep=wire*(2.6+1.7*Math.ceil(laps/4))
     for(const s of sides)b.at([s*rx*.97,0,deep*.45],()=>{
@@ -225,6 +251,25 @@ export function run(b:Build,path:XYZ[],r:number,tint:Paint=0xdedbcf,tag?:string,
     const q=r*1.9,[x,y,z]=path[0]
     if(socket)port(b,[x,y,z],q,'plug')
     line(b,socket?[[x,y,z+q*2.55],...path.slice(1)]:path,r,{color:tint,ties:[.28,.57,.85],tags:tag?[[.43,tag]]:[]})
+  })
+}
+
+// Swivel post that carries a portable computer above a desk.
+export function laptopPost(b:Build,at:XYZ,angle:XYZ,scale:number,desk:XYZ){
+  const local=new Matrix4().makeRotationFromEuler(new Euler(...angle)).setPosition(...at)
+  // Its base is folded 72 degrees out from the display.
+  const tray=local.clone().multiply(new Matrix4().makeRotationX(-1.26).setPosition(0,-.122*scale,0))
+  const top=V([0,-.106*scale,-.0105]).applyMatrix4(tray),axis=V([0,0,1]).transformDirection(tray)
+  const foot=V(desk),knee=top.clone().addScaledVector(axis,-.03)
+  b.fitting('Laptop post',[0,0,0],.2,.2,()=>{
+    const rod=(p:Vector3,q:Vector3,r:number,c:Paint,f:'metal'|'polymer'|'rubber'='metal',n=20)=>b.rod(p.toArray() as XYZ,q.toArray() as XYZ,r,c,f,n)
+    const up=(p:Vector3,d:number)=>p.clone().add(new Vector3(0,d,0))
+    rod(foot,up(foot,.008),.043,m.gun,'metal',30)
+    rod(up(foot,.008),up(foot,.02),.017,m.nickel)
+    rod(up(foot,.014),knee,.0095,m.aluminum)
+    b.sphere(knee.toArray() as XYZ,[.0165,.0165,.0165],m.gun,'polymer')
+    rod(knee,top,.011,m.nickel)
+    rod(top.clone().addScaledVector(axis,-.006),top,.038,m.gun,'metal',30)
   })
 }
 

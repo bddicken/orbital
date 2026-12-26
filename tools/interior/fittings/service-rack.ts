@@ -1,9 +1,8 @@
 import {Build,type Paint} from '../mesh'
 import {cover,gauge,led,metal as m,studs} from './mechanical'
-import {inscription} from './markings'
 import {annulus} from './rings'
 import {port,selector,toggle} from './ports'
-import {assetTag,catchPlate,dot,head,sides,strap} from './service-wall'
+import {inscription,keyText,assetTag,catchPlate,dot,head,sides,strap} from './service-wall'
 
 const amber=0xd9a52a,sand=0xb8b4a2,blue=0x93a9b6,grey=0x9ea39f,orange=0xc9822f
 
@@ -52,13 +51,19 @@ function face(b:Build,x:number,y:number,w:number,h:number,z:number,tint:Paint,ti
 }
 
 // Hinged grey instrument box: two flush catches, a pull and paper tags.
-function instrument(b:Build,x:number,y:number,w:number,h:number,z:number,serial:number,title:string){
+function instrument(b:Build,x:number,y:number,w:number,h:number,z:number,serial:number,title:string,straps:number[]){
+  // Catches, plates and tags are fitted where no strap crosses them.
+  const free=(u:number,half:number,step:number)=>{
+    for(let k=0;k<12&&straps.some(s=>Math.abs(s-x-u)<half+.021);k++)u+=step
+    return u
+  }
+  const place=free(-w*.5+.115,.085,.03)
   b.at([x,y,z],()=>{
     b.box([0,0,-.065],[w-.012,h-.012,.12],0x7a7f7b,'metal')
     cover(b,[0,0,0],w-.01,h-.01,.012,serial%2?grey:0xaeb1a8,'paint',.007)
-    b.box([0,h*.5-.052,.0012],[w*.62,.026,.0024],m.aluminum,'metal')
-    inscription(b,[0,h*.5-.052,.0028],w*.56,.02,['*'+title,'17КС.'+(4100+serial*37)],0xbabcb8)
-    for(const s of sides)catchPlate(b,s*(w*.5-.045),-h*.5+.036,0,Math.PI/2)
+    b.box([place,h*.5-.052,.0012],[.17,.026,.0024],m.aluminum,'metal')
+    inscription(b,[place,h*.5-.052,.0028],.15,.02,['*'+title,'17КС.'+(4100+serial*37)],0xbabcb8,true)
+    for(const s of sides)catchPlate(b,free(s*(w*.5-.045),.017,-s*.012),-h*.5+.036,0,Math.PI/2)
     for(const s of sides)b.box([s*(w*.5-.008),h*.22,.004],[.016,.05,.012],m.nickel,'metal',.002)
     b.at([0,-.012,0],()=>{
       cover(b,[0,0,.003],w*.34,.042,.003,m.iron,'metal',.004)
@@ -71,7 +76,7 @@ function instrument(b:Build,x:number,y:number,w:number,h:number,z:number,serial:
       for(let i=0;i<n;i++)b.box([(i-(n-1)*.5)*.03,h*.5-.022,.0003],[.018,.005,.001],m.black,'rubber')
       for(const s of sides)for(const t of sides)head(b,s*(w*.5-.016),t*(h*.5-.014),0,.0038)
     })
-    assetTag(b,(serial%2?-.21:.2)*w,-h*.27,0,.052,serial)
+    assetTag(b,free((serial%2?-.21:.2)*w,.027,serial%2?-.012:.012),-h*.27,0,.052,serial)
   })
 }
 
@@ -83,10 +88,10 @@ export function electronics(b:Build,w:number,h:number){
     face(b,x0+.17,.735,.34,.255,z,sand,'РАСПРЕДЕЛЕНИЕ ПИТАНИЯ  БРП-1',()=>b.at([0,-.017,0],()=>fuses(b,.32,.2,6,3,1,sand)))
     face(b,x0+.69,.735,.7-.0,.255,z,blue,'КОНТРОЛЬ СИСТЕМ  ПКС-2',()=>{
       for(const [i,x] of [-.265,-.135].entries()){
-        b.at([x,.006,0],()=>gauge(b,[0,0,0],.046,.38+i*.21,i?30:60))
-        inscription(b,[x,-.064,.0008],.08,.0095,[i?'ТОК  А':'НАПРЯЖ  В'],blue)
+        b.at([x,.006,0],()=>gauge(b,[0,0,0],.046,i?.59:.7,i?30:40,i?'А':'В','ПОСТ. ТОК'))
+        inscription(b,[x,-.064,.0008],.08,.0095,[i?'ТОК НАГРУЗКИ':'НАПРЯЖЕНИЕ'],blue)
       }
-      b.at([.155,.012,0],()=>switches(b,.36,.15,7,2,['ОСН','РЕЗ','СЕТЬ 1','СЕТЬ 2','НАГР','ВЕНТ','СБРОС','ТЕСТ','ЗУ'],blue))
+      b.at([.155,.012,0],()=>switches(b,.36,.15,7,2,['ОСН','РЕЗ','СЕТЬ 1','СЕТЬ 2','НАГР','ВЕНТ','СБРОС','ТЕСТ','ЗУ 1','ЗУ 2','СБ 1','СБ 2','БВС','ТЛМ'],blue))
       for(let i=0;i<9;i++)led(b,-.02+i*.04,-.1,.0003,i%4!==2,i===5?0xe2ae39:0x7fbf5e,.0036)
       inscription(b,[-.2,-.1,.0008],.17,.0095,['ИСПРАВНОСТЬ КАНАЛОВ'],blue)
     })
@@ -96,7 +101,7 @@ export function electronics(b:Build,w:number,h:number){
         port(b,[x,y,.0002],.0155,(['plug','signal','blank','power','signal','blank','plug','signal'] as const)[i],i%2?1:-1)
         b.detail(()=>inscription(b,[x+.036,y+.018,.0008],.026,.0095,['Х'+(i+11)],sand))
       }
-      inscription(b,[.185,-.01,.0008],.05,.06,['27 В','БОРТ'],sand)
+      inscription(b,[.185,-.01,.0008],.05,.034,['27 В','БОРТ'],sand)
     })
     face(b,x0+.6,.505,.3,.195,z,blue,'РЕЖИМ',()=>{
       for(const [i,t] of ['КАНАЛ','ЯРКОСТЬ','СКОРОСТЬ'].entries()){
@@ -111,28 +116,32 @@ export function electronics(b:Build,w:number,h:number){
       }
       for(let i=0;i<5;i++){
         cover(b,[-.1+i*.05,-.069,.006],.038,.02,.006,i===4?0xb84330:m.bone,'polymer',.002)
-        b.detail(()=>inscription(b,[-.1+i*.05,-.069,.0066],.032,.011,[['1','2','3','4','СТОП'][i]],i===4?0xe2a79d:m.bone))
+        b.detail(()=>i===4?keyText(b,[.1,-.069,.0066],.033,.011,'СТОП',0xb84330):inscription(b,[-.1+i*.05,-.069,.0066],.032,.011,[String(i+1)],m.bone))
       }
     })
     // Commemorative plate, etched blue aluminium.
     face(b,x0+.9,.505,.28,.195,z,sand,'17КС  №  12801',()=>{
       cover(b,[0,-.012,.004],.22,.112,.004,0x315f86,'anodized',.006)
-      inscription(b,[0,-.012,.0046],.19,.088,['*ЗВЕЗДА','СЛУЖЕБНЫЙ МОДУЛЬ','12 ИЮЛЯ 2000'],0x9fc0d8)
+      inscription(b,[0,-.012,.0046],.19,.078,['*ЗВЕЗДА','СЛУЖЕБНЫЙ МОДУЛЬ','12 ИЮЛЯ 2000'],0x9fc0d8,true)
     })
-    face(b,x0+.26,.29,.52,.225,z,sand,'АВТОМАТЫ ЗАЩИТЫ',()=>b.at([0,-.012,0],()=>switches(b,.5,.165,9,3,['A1','A2','A3','B1','B2','B3','C1','C2','D1','D2'],sand)))
+    face(b,x0+.26,.29,.52,.225,z,sand,'АВТОМАТЫ ЗАЩИТЫ',()=>b.at([0,-.012,0],()=>switches(b,.5,.165,9,3,Array.from({length:27},(_,i)=>'АБВ'[Math.floor(i/9)]+(i%9+1)),sand)))
     face(b,x0+.78,.29,.52,.225,z,blue,'ТЕРМОКОНТРОЛЬ  СОТР',()=>{
       for(let i=0;i<3;i++){
         const x=-.18+i*.105
-        gauge(b,[x,.012,0],.041,.3+i*.17,[40,100,60][i])
-        inscription(b,[x,-.05,.0008],.074,.0095,[['КОНТУР 1','КОНТУР 2','РАСХОД'][i]],blue)
+        gauge(b,[x,.012,0],.041,[.31,.47,.64][i],[40,40,100][i],i<2?'°C':'кг/ч',i<2?'КОНТУР '+(i+1):'РАСХОД')
+        inscription(b,[x,-.05,.0008],.074,.0095,[['ВХОД','ВЫХОД','НАСОС'][i]],blue)
       }
       b.at([.165,.002,0],()=>switches(b,.15,.14,3,2,['НАСОС 1','НАСОС 2','РРЖ','АВТ','РУЧН','СБРОС'],blue))
-      for(let i=0;i<4;i++)b.box([-.18+i*.05,-.086,.004],[.036,.013,.008],i===2?orange:m.bone,'polymer',.0015)
+      for(let i=0;i<4;i++){
+        cover(b,[-.18+i*.05,-.0835,.007],.043,.018,.007,i===2?orange:m.bone,'polymer',.0015)
+        b.detail(()=>inscription(b,[-.18+i*.05,-.0835,.0076],.038,.0095,[['КЛ 1','КЛ 2','КАВИТ','СБРОС'][i]],i===2?orange:m.bone))
+      }
     })
     const names=['БЛОК БУ-7','ПРИБОР ПЗ-11','АККУМ. БЛОК','КОММУТАТОР','УСИЛИТЕЛЬ','ПРЕОБР. 27/120']
     const lower:[number,number,number,number][]=[[.21,-.005,.42,.3],[.73,-.005,.62,.3],[.29,-.32,.58,.29],[.81,-.32,.46,.29],[.22,-.635,.44,.31],[.74,-.635,.6,.31]]
-    for(const [i,[x,y,ww,hh]] of lower.entries())instrument(b,x0+x,y,ww,hh,z+.004,i+1,names[i])
-    for(const x of [-.33,.12,.39])strap(b,[[x,-.815,.17],[x,-.79,.204],[x,-.5,.206],[x,-.2,.206],[x,.135,.204],[x,.158,.17]],.031,orange,true,[.31,.52,.72][[-.33,.12,.39].indexOf(x)])
+    const webs=[-.33,.12,.39]
+    for(const [i,[x,y,ww,hh]] of lower.entries())instrument(b,x0+x,y,ww,hh,z+.004,i+1,names[i],webs)
+    for(const x of webs)strap(b,[[x,-.815,.17],[x,-.79,.204],[x,-.5,.206],[x,-.2,.206],[x,.135,.204],[x,.158,.17]],.031,orange,true,[.31,.52,.72][webs.indexOf(x)])
     for(const s of sides)perforated(b,s*(W*.5+.012),-h*.49,s*(W*.5+.012),h*.49,z+.012)
     for(const y of [.168,-.83])perforated(b,-W*.5,y,W*.5,y,z+.012)
     // Jumpers between the numbered sockets, each with a slack loop.

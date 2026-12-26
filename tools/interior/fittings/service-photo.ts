@@ -3,11 +3,10 @@ import {Build,type Paint,type XYZ} from '../mesh'
 import {cover,led,metal as m,screw} from './mechanical'
 import {label} from '../atlas'
 import {sheet} from './flexible'
-import {inscription} from './markings'
 import {annulus,turned} from './rings'
 import {cameraBody} from './camera-body'
 import {glass,knurl} from './telephoto'
-import {sides,skein,strap,tan} from './service-wall'
+import {inscription,sides,skein,strap,tan} from './service-wall'
 
 const body=0x232426,ink=0x141516,foam=0x3d3e3d
 
@@ -76,7 +75,10 @@ export function stowedLens(b:Build,p:XYZ,kind:keyof typeof optics,angle:number,s
     }
     const spots=l>.16?[-.17*l,.3*l]:[l>.1?.08*l:-.1*l]
     for(const [i,y] of spots.entries()){
-      const r=sectionAt(y)+.0042
+      // Clear the ribbed rings and bright trim under the webbing.
+      const h=y+l*.5,reach=.016
+      const r=Math.max(sectionAt(y-reach),sectionAt(y+reach),...optics[kind].rubber.filter(([c,d])=>Math.abs(c-h)<d*.5+reach).map(([,,q])=>q+.001),
+        ...optics[kind].trim.filter(([c])=>Math.abs(c-h)<reach).map(([,q])=>q+.0014))+.0024
       const path:XYZ[]=[[-widest-.026,y,.003]]
       for(let k=0;k<=8;k++){
         const a=Math.PI*(1.06-k*1.12/8)
@@ -178,7 +180,7 @@ export function chargers(b:Build,at:XYZ,count=2){
 // Speedlight, filters in a slotted case and the spare memory cards.
 export function photoAccessories(b:Build,at:XYZ){
   b.fitting('Photo accessories',at,.42,.2,()=>{
-    cover(b,[-.105,0,.004],.205,.18,.004,0x5f6760,'soft',.008)
+    cover(b,[-.105,0,.004],.205,.18,.004,0x858b80,'soft',.008)
     for(let i=0;i<4;i++){
       const x=-.171+i*.044
       b.at([x,-.004,.03],()=>{
@@ -187,7 +189,7 @@ export function photoAccessories(b:Build,at:XYZ){
       },[0,1.02,0])
     }
     for(const y of [-.042,.032])strap(b,[[-.208,y,.004],[-.19,y,.05],[-.105,y,.062],[-.024,y,.05],[-.004,y,.004]],.012,0x2c2d2e,false)
-    inscription(b,[-.105,-.077,.0045],.13,.0105,['*СВЕТОФИЛЬТРЫ'],0x5f6760)
+    inscription(b,[-.105,-.077,.0045],.13,.0105,['*СВЕТОФИЛЬТРЫ'],0x858b80)
     // Flash head tilts on its foot.
     b.at([.066,-.02,.032],()=>{
       b.box([0,-.02,0],[.062,.096,.042],0x202124,'polymer',.006)
@@ -220,7 +222,7 @@ export function photoAccessories(b:Build,at:XYZ){
 
 export function photoCable(b:Build,at:XYZ){
   b.fitting('Release cable',at,.17,.17,()=>{
-    skein(b,[0,0,.003],.066,.058,.0032,5,0x17181a,61,.35)
+    skein(b,[0,0,.003],.066,.058,.0032,3,0x17181a,61,.35)
     b.disc([0,0,.004],.01,.02,m.gun,'polymer',14)
     b.cable([[.052,-.035,.008],[.074,-.062,.012],[.071,-.092,.011]],.0032,0x17181a,'rubber',10,6)
     b.rod([.071,-.09,.011],[.069,-.125,.011],.008,m.gun,'polymer',16)
@@ -248,7 +250,7 @@ export function hardCase(b:Build,at:XYZ,w:number,h:number,d:number,lines:string[
     b.box([0,0,d*.62],[w+.007,h+.007,.012],0x3a3e3d,'rubber',.003)
     b.box([0,.012,d],[w*.84,h*.64,.014],0x878d89,'polymer',.006)
     cover(b,[0,-h*.225,d+.0082],w*.4,.05,.002,m.tape,'polymer',.004)
-    inscription(b,[0,-h*.225,d+.0088],w*.37,.042,lines,0xe4e1d3)
+    inscription(b,[0,-h*.225,d+.0088],w*.37,.042,lines,0xe4e1d3,true)
     for(const s of sides){
       b.box([s*w*.31,h*.5+.004,d*.62],[.042,.02,.05],0x2a2d2e,'polymer',.004)
       b.box([s*w*.31,h*.5-.004,d+.004],[.034,.03,.012],0x2a2d2e,'polymer',.003)

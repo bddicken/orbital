@@ -1,10 +1,9 @@
 import {CatmullRomCurve3} from 'three'
 import {Build,TAU,V,type Paint,type XYZ} from '../mesh'
 import {cover,grab,led,metal as m,screw,studs} from './mechanical'
-import {inscription} from './markings'
 import {annulus,turned} from './rings'
 import {selector} from './ports'
-import {assetTag,sides} from './service-wall'
+import {inscription,keyText,assetTag,sides} from './service-wall'
 
 // Fabric air sleeve over a wire helix. Normals run around and along the
 // sleeve, so the folds stay soft and the outline has no corners.
@@ -94,13 +93,14 @@ export function purifier(b:Build,at:XYZ){
       inscription(b,[0,-.088,.0008],.18,.013,['ВЫХОД ВОЗДУХА'],tint)
     })
     door(.172,-.115,.336,.246,()=>{
-      cover(b,[0,.018,.003],.29,.165,.003,0x8fa3ac,'metal',.005)
+      cover(b,[0,.018,.003],.29,.165,.003,0x8fa3ac,'paint',.005)
       b.at([0,.018,.003],()=>{
         selector(b,[-.095,.002,0],.028,.5,m.gun)
         inscription(b,[-.095,-.049,.0007],.082,.011,['СКОРОСТЬ'],0x8fa3ac)
         for(let i=0;i<3;i++){
-          cover(b,[-.018+i*.054,.033,.009],.042,.034,.009,i===0?0x7da769:i===2?0xb4412e:m.bone,'polymer',.002)
-          b.detail(()=>inscription(b,[-.018+i*.054,.033,.0096],.034,.012,['*'+['ПУСК','ТЕСТ','СТОП'][i]],i===0?0xb4d0a5:i===2?0xe6b0a5:m.bone))
+          cover(b,[-.018+i*.054,.033,.009],.042,.034,.009,i===0?0x4f7a45:i===2?0xa83c2b:m.bone,'polymer',.002)
+          b.detail(()=>i===1?inscription(b,[-.018+i*.054,.033,.0096],.034,.012,['*ТЕСТ'],m.bone):
+            keyText(b,[-.018+i*.054,.033,.0096],.036,.0125,i?'СТОП':'ПУСК',i?0xa83c2b:0x4f7a45))
           led(b,-.018+i*.054,-.005,.0004,i===0,0x7fbf5e,.0042)
         }
         inscription(b,[.036,-.041,.0007],.15,.024,['РАБОТА     РЕСУРС     ОТКАЗ','=27В   4А'],0x8fa3ac)
@@ -115,7 +115,11 @@ export function purifier(b:Build,at:XYZ){
       b.detail(()=>inscription(b,[x,-.288,front-.0052],.034,.0105,['Ш'+(i+1)],0x9a9f94))
     }
     for(const [x,e,c] of [[-.24,-.3,0xd9d5c6],[-.14,-.12,0x24262a],[.1,.13,0x24262a],[.2,.27,0xd9d5c6]] as [number,number,number][])
-      b.cable([[x,-.322,front+.03],[x,-.33,front+.055],[(x+e)*.5,-.37,front+.05],[e,-.41,front+.01],[e,-.44,.02]],.0085,c,'rubber',20,9)
+{
+      b.cable([[x,-.322,front+.03],[x,-.33,front+.055],[(x+e)*.5,-.37,front+.05],[e,-.41,front+.01],[e,-.436,.05],[e,-.44,.02]],.0085,c,'rubber',30,9)
+      // Rubber grommet where the lead passes behind the wall panel.
+      turned(b,[e,-.4385,.031],[[.0165,0],[.0165,.004],[.0125,.0065],[.0085,.004],[.0085,0]],m.gun,'rubber',14)
+    }
     for(const s of sides)grab(b,[s*(w*.5-.008),.06,front],.3,.038,.008,m.aluminum,true)
     assetTag(b,-.02,-.345,front-.006,.06,21)
   })
@@ -124,7 +128,7 @@ export function purifier(b:Build,at:XYZ){
 // Folding desk covered with green felt. Struts carry the front edge back
 // to the wall below the work surface.
 export function feltDesk(b:Build,at:XYZ,w:number,d:number){
-  const green=0x66804a
+  const green=0x68734f
   b.fitting('Felt desk',at,w,.2,()=>{
     b.box([0,0,d*.5+.02],[w,.014,d],m.aluminum,'metal',.003)
     b.box([0,.009,d*.5+.02],[w-.012,.006,d-.012],green,'soft',.002)

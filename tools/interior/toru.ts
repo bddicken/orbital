@@ -18,7 +18,7 @@ const steel=0x8c9499,gray=0x999f9d,bronze=0xb48d55,rubber=0x212122
 // Articulated clamp on a vertical rail. End positions remain explicit
 // so the camera bodies, lamp heads and portable computers can share it.
 export function arm(b:Build,path:XYZ[]){
-  b.disc(path[0],.058,.024,p.dark,'metal',16)
+  b.disc(path[0],.058,.024,p.dark,'metal',32)
   let previous=path[0]
   for(const [i,pt] of path.entries()){
     if(i){
@@ -26,8 +26,8 @@ export function arm(b:Build,path:XYZ[]){
       const mid=previous.map((v,axis)=>.72*v+.28*pt[axis]) as XYZ
       b.rod(previous,mid,.019,0x4b4b49,'metal')
     }
-    b.disc(pt,.031,.046,rubber,'rubber',16)
-    b.disc([pt[0],pt[1],pt[2]+.021],.02,.014,p.alum,'metal',14)
+    b.disc(pt,.031,.046,rubber,'rubber',26)
+    b.disc([pt[0],pt[1],pt[2]+.021],.02,.014,p.alum,'metal',22)
     b.disc([pt[0],pt[1],pt[2]+.03],.011,.009,p.dark,'metal',6)
     previous=pt
   }
@@ -107,7 +107,7 @@ function gasStrut(b:Build,from:XYZ,to:XYZ){
     b.disc([.046,0,l*.485],.009,.013,p.black,'polymer',12)
     const folds:number[][]=[]
     for(let i=0;i<=11;i++)folds.push([i%2?.041:.034,l*(.55+.034*i)])
-    turned(b,[0,0,0],[[.0001,l*.53],...folds,[.036,l*.945],[.036,l],[.0001,l]],bronze,'metal',28)
+    turned(b,[0,0,0],[[.0001,l*.53],...folds,[.036,l*.945],[.036,l],[.0001,l]],bronze,'metal',40)
   })
 }
 
@@ -181,12 +181,12 @@ export function toru(b:Build,r:Random,w:number){
   vent(b,-.394,-.558,.111,.203,.312)
   terminal(b,[.4,-.396,.104],.027)
   terminal(b,[.4,-.55,.104],.027)
-  loom(b,r,[[.386,-.397,.163],[.47,-.456,.244],[.471,-.688,.302],[.385,-.801,.284],[.121,-.741,.176],[.03,-.79,.17],[.008,-.8,.158]],.026,4,p.black)
+  loom(b,r,[[.386,-.397,.163],[.47,-.456,.244],[.471,-.688,.302],[.385,-.801,.284],[.121,-.741,.176],[.03,-.79,.17],[.008,-.8,.158]],.026,4,p.black,true,true)
   terminal(b,[.008,-.8,.104],.024,p.gray)
-  coiled(b,r,[.022,-.563,.142],.128,p.white,6)
+  coiled(b,r,[.022,-.563,.142],.128,p.white,6,true)
   for(let i=0;i<4;i++){
     const s=i%2?1:-1
     const d=r.range(.03,.15)
-    b.cable([[s*.411,.322,.057],[s*(.378+d),.158,.259],[s*.471,-.117,.361],[s*.459,-.22-d,.483],[s*.326,-.35-d,.377],[s*.32,-.531,.193],[s*.196,-.686,.086]],.004,r.pick([p.black,0xd2d1c2,0xc6c7c3,0x747776]),'rubber',27)
+    b.cable([[s*.411,.322,.057],[s*(.378+d),.158,.259],[s*.471,-.117,.361],[s*.459,-.22-d,.483],[s*.326,-.35-d,.377],[s*.32,-.531,.193],[s*.196,-.686,.086]],.004,r.pick([p.black,0xd2d1c2,0xc6c7c3,0x747776]),'rubber',40,6)
   }
 }
