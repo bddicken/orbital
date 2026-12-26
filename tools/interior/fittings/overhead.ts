@@ -3,7 +3,7 @@ import {Build,Random,palette as p,type Paint,type XYZ} from '../mesh'
 import {cover,grab,led,metal as m,screw,studs,vent} from './mechanical'
 import {closeout,fasteners,perforated,seatTrack,stowageCard,stowageTile} from './closeout'
 import {handrail} from './handrail'
-import {cargoBag} from './cargo-bag'
+import {cargoBag,crowd,spread} from './cargo-bag'
 import {legend,stock,warning} from './markings'
 import {pad,webbing} from './restraints'
 import {facets,sheet} from './flexible'
@@ -25,33 +25,35 @@ function beams(b:Build,w:number,h:number,z:number){
 }
 
 // Zero-g stowage rack: a grid of cloth-fronted pockets sewn to a common
-// web, with a snap at every crossing and a tan loop to pull each one open.
+// web, with a snap at every crossing and a blue loop to pull each one open.
 export function pockets(b:Build,w:number,h:number,z:number,seed:number,calm?:[number,number,number,number],cols=5,rows=4){
   const W=w-.13,H=h-.075,dx=W/cols,dy=H/rows,r=new Random(seed*97+11)
-  b.box([0,0,z-.02],[W+.01,H+.01,.016],0xb9b2a1,'soft')
+  b.box([0,0,z-.02],[W+.01,H+.01,.016],0xcfc9ba,'soft')
   for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
     const x=(i-(cols-1)*.5)*dx,y=((rows-1)*.5-j)*dy,k=i+j*cols
     const quiet=calm&&Math.abs(x-calm[0])<calm[2]+dx*.5&&Math.abs(y-calm[1])<calm[3]+dy*.5
-    const puff=quiet?.004:r.range(.013,.036),a=r.range(0,6.28),c=r.range(0,6.28)
-    const tint=r.pick([0xe4ddca,0xe7e1d0,0xdfd8c4,0xe9e5d8])
+    const puff=quiet?.003:r.range(.009,.027),a=r.range(0,6.28),c=r.range(0,6.28)
+    const tint=r.pick([0xefebdf,0xf2eee3,0xebe6d8,0xf3f0e8])
     const skin=(u:number,v:number,lift=0):XYZ=>{
       const s=2*u-1,t=2*v-1,slack=Math.max(0,(1-s**4)*(1-t**4))
-      return [x+s*dx*.494,y+t*dy*.494,z-.006+slack*(puff+(quiet?0:.0042*Math.sin(6*s+4*t+a)+.003*Math.sin(11*t-5*s+c)))+
+      return [x+s*dx*.494,y+t*dy*.494,z-.002+slack*(puff+(quiet?0:.0042*Math.sin(6*s+4*t+a)+.003*Math.sin(11*t-5*s+c)))+
         (quiet?0:.0024*(1-slack)*Math.sin(13*s+9*t+c))+lift]
     }
-    sheet(b,9,8,(u,v)=>skin(u,v),tint,'canvas')
+    const lay=facets((s,t)=>skin(crowd(s),crowd(t)),9,8)
+    // Rows crowd at the seams, so the shade in the valley stays a thin line.
+    sheet(b,9,8,(u,v)=>skin(crowd(u),crowd(v)),tint,'canvas')
     b.detail(()=>{
       const edge:XYZ[]=[]
-      for(let q=0;q<=8;q++)edge.push(skin(q/8,0,.0008))
+      for(let q=0;q<=8;q++)edge.push(skin(crowd(q/8),0,.0008))
       b.cable(edge,.0017,0xb7ad95,'soft',8,4)
-      b.cable(Array.from({length:9},(_,q)=>skin(0,q/8,.0008)),.0017,0xb7ad95,'soft',8,4)
+      b.cable(Array.from({length:9},(_,q)=>skin(0,crowd(q/8),.0008)),.0017,0xb7ad95,'soft',8,4)
       b.disc([x-dx*.5,y-dy*.5,z-.001],.0066,.006,m.nickel,'metal',12)
-      for(const s of pair)sheet(b,2,2,(u,v)=>skin(.5+s*.31+(u-.5)*.17,.11+(v-.5)*.12,.0016),0xcac2ae,'canvas')
+      for(const s of pair)sheet(b,2,1,(u,v)=>{const q=lay(spread(.5+s*.31+(u-.5)*.17),spread(.13+(v-.5)*.12));return [q[0],q[1],q[2]+.0022]},0xd8d2c1,'canvas')
     })
     if(!quiet&&r.chance(.75)){
       // Pocket and card bend with the cloth they are sewn to.
-      const u=r.range(.32,.56),lay=facets(skin,9,8),over=(du:number,dv:number,lift:number)=>(s:number,t:number):XYZ=>{
-        const q=lay(u+(s-.5)*du/dx,.66+(t-.5)*dv/dy);return [q[0],q[1],q[2]+lift]}
+      const u=r.range(.32,.56),over=(du:number,dv:number,lift:number)=>(s:number,t:number):XYZ=>{
+        const q=lay(spread(u+(s-.5)*du/dx),spread(.66+(t-.5)*dv/dy));return [q[0],q[1],q[2]+lift]}
       sheet(b,9,6,over(.118,.086,.0022),0xd9d5bd,'canvas')
       sheet(b,9,6,over(.092,.0586,.0034),0xffffff,'print',stowageTile(Math.floor(r.range(0,400))))
     }
@@ -62,7 +64,7 @@ export function pockets(b:Build,w:number,h:number,z:number,seed:number,calm?:[nu
         loop.push([[at[0]+t*.082,at[1]-.009+lean*(1-4*t*t),at[2]+lz],[at[0]+t*.082,at[1]+.009+lean*(1-4*t*t),at[2]+lz],
           [at[0]+t*.082,at[1]+.009+lean*(1-4*t*t),at[2]+lz+.0022],[at[0]+t*.082,at[1]-.009+lean*(1-4*t*t),at[2]+lz+.0022]])
       }
-      b.loft(loop,0xcdae6f,'soft')
+      b.loft(loop,0x5d7a96,'soft')
     }
   }
 }

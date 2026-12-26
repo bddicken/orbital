@@ -23,10 +23,15 @@ export function standoffWall(b:Build,room:Room,side:number,front:boolean,span:nu
     b.box([0,0,.025],[span-.006,height-.006,.05],0x73797a,'metal')
     const inner=span-.05,cols=wide?2:1,cw=inner/cols
     const rows:[number,number][]=[[height*.345,height*.29],[height*.012,height*.365],[-height*.335,height*.315]]
+    // Where the gear below will hang, so that no card ends up behind it.
+    const gear:[number,number,number,number][]=camera?[[0,.2,.43,.72],[0,-.42,.42,.31],[-.06,-.64,.3,.3],[.02,.59,.1,.1],[.15,-.765,.2,.26]]:[
+      [wide?-.2:.0,.3,.32,.56],[wide?-.2:0,-.2,.31,.36],[wide?-.2:0,-.629,.37,.21],[wide?.13:inner*.33,wide?-.24:.12,.07,.34],[.2,.3,.24,.34],[.19,-.6,.33,.34]]
     for(let i=0;i<cols;i++)for(const [j,[y,rh]] of rows.entries()){
-      closeout(b,[(i-(cols-1)*.5)*cw,y,z],cw-.005,rh-.005,{code:code+'_'+'AB'[i]+(j+1),seed:seed+i*3+j,
+      const x=(i-(cols-1)*.5)*cw
+      closeout(b,[x,y,z],cw-.005,rh-.005,{code:code+'_'+'AB'[i]+(j+1),seed:seed+i*3+j,
         tint:(i+j)%2?tint:other,cards:wide&&i===(side>0?1:0)?2:1,pads:3,flags:j!==1,hinge:j===0&&i===0?1:undefined,
-        port:j===2&&i===cols-1?[wide?cw*.18:-.02,-rh*.36]:undefined})
+        avoid:gear.map(([gx,gy,gw,gh])=>[gx-x,gy-y,gw,gh]),
+        port:j===2&&i===cols-1&&(!wide||camera)?[wide?cw*.18:-.02,-rh*.36]:undefined})
     }
     if(!camera){
       if(room.id==='kibo'){
@@ -61,7 +66,8 @@ export function standoffSlab(b:Build,room:Room,w:number,h:number,top:boolean,fro
     for(const [i,share] of shares.entries()){
       const pw=inner*share,cx=x+pw*.5;x+=pw
       closeout(b,[cx,0,z],pw-.005,h-.03,{code:code+'_'+'ABC'[i],seed:seed+i*5,tint:i%2?other:tint,cards:deep?3:1,pads:deep?4:2,
-        port:!top&&i===shares.length-1?[pw*.2,-h*.33]:undefined,hinge:deep&&i===0?1:undefined})
+        port:!top&&i===shares.length-1?[pw*.2,-h*.33]:undefined,hinge:deep&&i===0?1:undefined,
+        avoid:top?[...pair.map((s):[number,number,number,number]=>[s*w*.352-cx,-h*.09,w*.18,h*.7]),[-cx,h*.2,.76,.06],[-cx,-h*.12-.06,w*.46,.2]]:[[-w*.4-cx,-h*.3,.12,.09]]})
     }
     if(top){
       for(const s of pair){

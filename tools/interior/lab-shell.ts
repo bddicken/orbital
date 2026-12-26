@@ -59,7 +59,7 @@ function deck(b:Build,r:Random,room:Room,w:number,n:number){
         seatTrack(b,[0,0,-.052],.6,true,.024)
       },[0,s*Math.PI/2,0])
     }
-    coiled(b,r,[.176,.093,.293],.087,p.black,4)
+    coiled(b,r,[.176,.093,.293],.087,p.black,4,true)
   }),[0,-.089,.036])
 }
 function ceiling(b:Build,room:Room,w:number,n:number){
@@ -90,7 +90,7 @@ function conduits(b:Build,r:Random,room:Room){
             if(jp?i%4===1:eu?i===1||i===3||i===6:i%3===1){
               vent(b,.01,.029,.043,half*1.01,.373,17)
               plate(b,'power',[0,-.303*len,.063],.189,.12)
-              if(eu||!jp)coiled(b,r,[-.089,.157,.091],.084,p.padded,3)
+              if(eu||!jp)coiled(b,r,[-.089,.157,.091],.084,p.padded,3,true)
             }else{
               const tint:XYZ=jp?[.936,.974,1]:[1,.974,.926]
               luminaire(b,[0,0,.132],u*Math.PI/2,jp?1.725:eu?2.044:1.968,tint,i+11*(u+1))
@@ -147,7 +147,7 @@ function endPanels(b:Build,r:Random,w:number,h:number,side:number,top:boolean,fr
   b.rod([x,.579,.062],[x,.642,.335],.019,p.gray)
   b.rod([x,.642,.33],[x,.529,.334],.023,p.rubber)
   telephoto(b,[x,.426,.329],[.154,front?-.918*side:side*.874,-.069],.223)
-  coiled(b,r,[-.062,-.639,.131],.125,p.black,5)
+  coiled(b,r,[-.062,-.639,.131],.125,p.black,5,true)
 }
 export function laboratory(b:Build,room:Room,r:Random){
   const L=room.length*.5,rad=room.radius,flat=rad*.74,width=2*flat

@@ -73,8 +73,9 @@ function mechanism(b:Build){
   b.detail(()=>{
     for(let i=0;i<=9;i++)b.at([0,0,0],()=>b.box([.2775,0,front+.0078],[.022,.0022,.0014],m.silver,'metal'),[0,0,(161+i*4.8)*Math.PI/180])
   })
-  for(const [deg,text] of [[156,'CLOSE'],[210,'OPEN']] as const){
-    const [x,y]=polar(.279,deg)
+  // The crank rests over the far end of the scale, so its word sits inside.
+  for(const [deg,rad,text] of [[164,.23,'CLOSE'],[210,.279,'OPEN']] as const){
+    const [x,y]=polar(rad,deg)
     b.at([x,y,front+.0066],()=>legend(b,[0,0,0],.045,.013,text),[0,0,0])
   }
   // Hub with a hexagonal flange below its clear cap.

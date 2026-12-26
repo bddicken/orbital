@@ -2,6 +2,10 @@ import {Build,Random,TAU,outline,palette as p,type XYZ} from './mesh'
 import {handle,fan,laptop,vent} from './equipment'
 import {coiled,terminal,loom,serviceLoop} from './harness'
 import {label,tile} from './atlas'
+import {controller} from './fittings/hand-controls'
+import {hook,taskLamp} from './fittings/arms'
+import {elbowArm} from './fittings/notebook'
+import {pumpPanel} from './fittings/pump-panel'
 import {controls} from './fittings/controls'
 import {cover,grab,screw} from './fittings/mechanical'
 import {legend,warning} from './fittings/markings'
@@ -64,18 +68,15 @@ export function columbusEnd(b:Build,r:Random,radius:number){
   b.at([.353,.303,.466],()=>banner(b),[.013,.034,-.081])
   // Medical bag in red cloth, and a soft case for the ground-link radio.
   b.fitting('Emergency equipment',[.448,-.572,.134],.42,.3,()=>{
-    cargoBag(b,[0,0,0],.4,.275,.3,{seed:19,tint:0xb52f22,quilt:.4,fill:1.4,bands:[{x:0,tint:0xe9e5d8,reach:.15,foot:.04}]})
-    b.box([.092,-.052,.3215],[.158,.047,.004],0xf1ebdd,'soft')
-    b.decal([.092,-.052,.324],.148,.036,label('MEDICAL','#f1ebdd','#a5281a',157,38))
-    b.box([-.11,-.052,.322],[.062,.0185,.0035],0xf1ebdd,'soft')
-    b.box([-.11,-.052,.3224],[.0185,.062,.0035],0xf1ebdd,'soft')
+    cargoBag(b,[0,0,0],.4,.275,.3,{seed:19,tint:0xb52f22,quilt:.4,fill:1.4,bands:[-.142,.142].map(x=>({x,tint:0xe9e5d8,reach:.15,foot:.04})),tags:[
+      {x:.043,y:-.02,w:.15,h:.044,tint:0xf1ebdd,art:label('MEDICAL','#f1ebdd','#a5281a',157,38)},
+      {x:-.082,y:-.02,w:.066,h:.021,tint:0xf1ebdd},{x:-.082,y:-.02,w:.021,h:.066,tint:0xf1ebdd}]})
     grab(b,[0,.139,.21],.16,.044,.0085,0x24262a)
     b.box([0,.137,.19],[.19,.02,.06],0x8c2219,'soft',.006)
   })
   b.fitting('Radio case',[.422,-.224,.196],.45,.25,()=>{
-    cargoBag(b,[0,0,0],.44,.24,.165,{seed:23,tint:0x274a72,quilt:.12,bands:[-.13,.13].map(x=>({x,tint:0x8b98a6,reach:.128,foot:.02}))})
-    b.box([0,0,.185],[.17,.047,.003],0xe9e6db,'soft')
-    b.decal([0,0,.187],.16,.038,label('HAM RADIO','#e9e6db','#23416a',172,41))
+    cargoBag(b,[0,0,0],.44,.24,.165,{seed:23,tint:0x274a72,quilt:.12,bands:[-.135,.135].map(x=>({x,tint:0x8b98a6,reach:.128,foot:.02})),
+      tags:[{x:0,y:0,w:.17,h:.046,tint:0xe9e6db,art:label('HAM RADIO','#e9e6db','#23416a',172,41)}]})
   })
   loom(b,r,[[.014,.775,.156],[.061,.632,.451],[.114,.454,.503],[.097,.158,.5],[.121,.028,.462],[.119,-.033,.408]],.023,3,p.black)
   terminal(b,[.119,-.033,.355],.021)
@@ -87,8 +88,12 @@ export function columbusEnd(b:Build,r:Random,radius:number){
     for(const t of [-1,1])b.box([s*(t<0?.039:.077),t*.829,.242],[.026,.018,.018],p.silver,'metal',.004)
   }})
   for(const s of [-1,1]){
-    serviceLoop(b,r,s*.814,-.396,.254,.288,-s,3)
-    coiled(b,r,[s*.676,.66,.341],.113,s>0?p.cream:p.black,5)
+    // Jumpers bridge the utility panel on the side column, clear of the bags.
+    terminal(b,[s*.93,-.105,.178],.02)
+    terminal(b,[s*.93,-.632,.178],.02,p.gray)
+    loom(b,r,[[s*.93,-.105,.222],[s*.93,-.122,.272],[s*.915,-.22,.312],[s*.893,-.37,.318],[s*.906,-.52,.308],[s*.93,-.614,.27],[s*.93,-.632,.222]],
+      .022,3,s>0?p.black:0x3f6f52,true,true)
+    coiled(b,r,[s*.826,.655,.292],.083,s>0?p.cream:p.black,5,true)
   }
 }
 
@@ -125,11 +130,7 @@ function workbench(b:Build,r:Random){
     for(const y of [.128,-.137])b.box([0,y,.0105],[.27,.0065,.0022],0x24282d,'rubber')
     pen(b,[.052,.128,.0175],0x1f4e8c,.03)
   },[-Math.PI/2,.0,.134])
-  b.box([-.366,-.205,.341],[.136,.071,.204],p.silver,'metal',.012)
-  b.box([-.366,-.167,.341],[.09,.024,.181],p.blue,'metal')
-  b.rod([-.371,-.139,.343],[-.371,.015,.343],.017,p.gray)
-  b.rod([-.371,.006,.347],[-.291,.04,.39],.018,p.black,'rubber')
-  b.box([-.254,.037,.417],[.099,.069,.053],p.dark,'metal')
+  b.at([-.366,-.2435,.341],()=>taskLamp(b),[-Math.PI/2,0,0])
 }
 
 export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:boolean){
@@ -182,13 +183,12 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
     b.fitting('Maintenance bench',[.603,0,0],1,.8,()=>workbench(b,r))
     for(const k of [-1,1]){
       const x=.27+k*.303,y=.379+k*.121
-      b.rod([x,.106,.111],[x,.106,.374],.021,p.alum)
-      b.rod([x,.106,.373],[x,y,.377],.017,p.bolt)
+      b.fitting('Laptop arm',[x,.106,.099],.1,.3,()=>elbowArm(b,[0,0,0],[k*.035,(y-.211)*.45,.125],[-.056,y-.211,.205]))
       laptop(b,[x,y,.407],[.112,-.213*k,.014*k],k===1?1:2,1.004)
     }
     b.fitting('Lens bag',[-.938,.048,.1],.43,.55,()=>cargoBag(b,[0,0,0],.43,.55,.24,{seed:61,angle:.049,marks:['Spare lens','J1177'],bands:[-.12,.12].map(x=>({x,tint:0x2b5488,reach:.31,foot:.03}))}))
-    b.rod([-.928,.436,.135],[-.935,.436,.308],.022,p.gray)
-    coiled(b,r,[-.947,.427,.311],.146,p.black,4)
+    b.fitting('Cable hook',[-.93,.436,.1],.1,.1,()=>hook(b,.2))
+    coiled(b,r,[-.93,.4,.272],.13,p.black,4,true)
     b.fitting('Outboard handrail',[1.222,-.008,0],.1,1,()=>handrail(b,[0,0,.138],.946,true))
   }else{
     b.fitting('Arm control desk',[0,0,0],.8,.5,()=>{
@@ -214,16 +214,14 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
       b.rod([x,-.262,.125],[x,-.155,.42],.0125,p.alum,'metal',14)
       b.rod([x-.02,-.155,.42],[x+.02,-.155,.42],.011,p.bolt,'metal',12)
     }
+    // Translation is on the left and rotation on the right, as at every
+    // arm station.
     for(const s of [-1,1]){
-      const x=-.583+s*.221
-      b.rod([x,-.1,.36],[x,-.083,.4],.034,0x23272b,'rubber',20)
-      b.rod([x,-.09,.39],[x+.042*s,.041,.476],.022,p.gray,'metal',18)
-      b.rod([x+.042*s,.041,.476],[x+.049*s,.095,.457],.031,p.black,'rubber',22)
-      b.detail(()=>{for(let k=0;k<4;k++)b.rod([x+(.0425+.0015*k)*s,.047+.012*k,.4742-.0042*k],[x+(.0428+.0015*k)*s,.0505+.012*k,.473-.0042*k],.0325,0x2c3035,'rubber',22)})
-      b.box([x+.049*s,.108,.453],[.044,.021,.053],p.rubber,'rubber',.008)
-      b.box([x+.048*s,.122,.471],[.018,.009,.017],p.red)
-      b.rod([x,.151,.123],[x,.307,.279],.021,p.gray)
+      const x=-.58+s*.268
+      b.at([x,-.0445,.352],()=>controller(b,s),[-1.18,0,s*-.16])
+      b.box([x,-.092,.33],[.1,.045,.075],0x33393e,'metal',.008)
     }
+    elbowArm(b,[-.6,.135,.099],[-.56,.225,.2],[-.65,.262,.213])
     })
     laptop(b,[-.589,.369,.301],[.15,.188,.034],2,1.18)
     b.fitting('Satellite case',[.684,.047,.1],.57,.74,()=>cargoBag(b,[0,0,0],.57,.74,.26,{seed:67,angle:.061,marks:['Satellite case','ZERO G ONLY'],bands:[-.17,.17].map(x=>({x,tint:0xcbb27c,reach:.41,foot:.03}))}))
@@ -289,10 +287,7 @@ export function kiboEnd(b:Build,r:Random,rad:number){
     bag(b,r,[sign*.974,-.669,.164],.376,.519,.27,.156*sign)
   }
   b.box([0,(-rad+rad*.226)*.5,-.052],[rad*2,rad*1.226,.109],0xcecfc6)
-  b.box([0,.624,.043],[.224,.329,.101],p.alum,'metal',.014)
-  b.box([0,.647,.104],[.183,.072,.024],0x33383e,'metal')
-  b.disc([0,.643,.13],.031,.046,p.black,'metal')
-  b.decal([0,.536,.099],.187,.058,label('JEM   A/L','#2b4d6c','#e9eeec',166,50))
+  b.fitting('Airlock pump panel',[0,.624,0],.23,.34,()=>pumpPanel(b))
   // The experiment lock projects into the work bay. Its inner hatch
   // has a small inspection port, a pressure dial and an offset crank.
   b.at([0,-.387,.016],()=>{
@@ -306,7 +301,8 @@ export function kiboEnd(b:Build,r:Random,rad:number){
       b.box([0,.088,0],[.31,.006,.05],0x31537f,'soft')
       b.decal([.03,.073,.1238],.07,.015,label('A/L TABLE KIT','#f0efe5','#171b20',185,28))
     },[-.05,0,0])
-    b.cable([[.17,.73,1.09],[.2,.7,.901],[.187,.7,.468],[.12,.754,.141],[0,.813,.029]],.009,p.black)
+    b.cable([[.186,.74,1.04],[.212,.735,1.03],[.222,.712,.93],[.19,.7,.5],[.12,.754,.141],[.02,.79,.05],[0,.813,.029]],.0085,p.black,'rubber',40,10)
+    b.rod([.155,.74,1.04],[.192,.74,1.04],.0135,p.gray,'metal',18)
   })
   flagLine(b,[0,1.19,.01],1.72)
   for(const sign of [-1,1]){

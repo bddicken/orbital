@@ -117,7 +117,7 @@ function distro(b:Build){
       const y=.112-.064*k
       const at:XYZ=[-.033,y,.008]
       const text=['GAS SUPPLY','EXP CONTROL','RGB VIDEO','HOUSEKEEPING','EXP POWER'][k]
-      inscription(b,[.095,y,.00075],.11,.017,[text],bone)
+      inscription(b,[.128,y,.00075],.12,.0175,[text],bone)
       if(k===3)continue
       if(k===2)socket(b,at,.014,-1)
       else{
@@ -129,7 +129,7 @@ function distro(b:Build){
           tags:[[.436,'J'+(k+4)]],ties:[.674]})
       }
     }
-    warning(b,[.161,.061,.0008],.076,'power')
+    warning(b,[.165,.08,.0008],.066,'power')
   })
 }
 export function physiology(b:Build,w:number,h:number){

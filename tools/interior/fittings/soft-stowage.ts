@@ -60,8 +60,8 @@ function shelves(b:Build,w:number){
     for(const [i,share] of split.entries()){
       const bw=W*share-.012,cx=x+W*share*.5;x+=W*share
       cargoBag(b,[cx,y,-.012],bw,rh*.97,d-.012*i,{seed:k*7+i+40,tint:k===3&&i===1?0xdedacd:tint,quilt:.085,angle:(i-.5)*.012,
-        marks:[['Crew clothing','J0412'],['Return','0977'],['Camera'],['1201']][k].slice(0,2),
-        bands:(share>.5?[-.28,.27]:[0]).map(f=>({x:f*bw,tint:(k+i)%2?0x2b5488:0xcbb27c,reach:rh*.515,foot:.056}))})
+        marks:[[['Crew clothing','J0412']],[['Return','0977'],['Filters']],[['Camera'],['Lamps','0650']],[['1201'],['Socks'],['1187']]][k][i],
+        bands:(share>.5?[-.28,.27]:[i%2?.3:-.3]).map(f=>({x:f*bw,tint:(k+i)%2?0x2b5488:0xcbb27c,reach:rh*.515,foot:.056}))})
     }
     stowageCard(b,[-W*.5+.075,y-rh*.53,.0505],k*13+5,0,.05)
   }

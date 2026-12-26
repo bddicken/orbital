@@ -9,17 +9,17 @@ const serial=['J12   102','P5 / 01','W0038','91-23A','CB 110','DATA L','W0017','
 export function terminal(b:Build,pos:XYZ,r:number,c:Paint=p.alum){
   b.at(pos,()=>{
     b.box([0,0,.002],[r*2.72,r*2.46,.011],p.bolt,'metal')
-    b.disc([0,0,.01],r*1.15,.016,p.gray,'metal',10)
-    b.disc([0,0,.019],r,.016,p.rubber,'rubber',12)
-    b.disc([0,0,.032],r*.91,.022,c,'metal',8)
-    b.disc([0,0,.044],r*.67,.014,p.silver,'metal',10)
-    b.disc([0,0,.053],r*.55,.009,p.black,'rubber',10)
+    b.disc([0,0,.01],r*1.15,.016,p.gray,'metal',18)
+    b.disc([0,0,.019],r,.016,p.rubber,'rubber',18)
+    b.disc([0,0,.032],r*.91,.022,c,'metal',18)
+    b.disc([0,0,.044],r*.67,.014,p.silver,'metal',16)
+    b.disc([0,0,.053],r*.55,.009,p.black,'rubber',16)
   })
 }
 
 // A bundle follows one support curve. Use parallel transport along its
 // length so that the individual wires never switch sides at a bend.
-export function loom(b:Build,r:Random,path:XYZ[],diameter=.033,strands=4,shade?:Paint,tag=true){
+export function loom(b:Build,r:Random,path:XYZ[],diameter=.033,strands=4,shade?:Paint,tag=true,close=false){
   const curve=new CatmullRomCurve3(path.map(V))
   const length=curve.getLength()
   const n=Math.max(15,Math.ceil(length*20))
@@ -37,7 +37,7 @@ export function loom(b:Build,r:Random,path:XYZ[],diameter=.033,strands=4,shade?:
       run.push(curve.getPointAt(t).addScaledVector(frame.normals[j],width*Math.cos(phase))
         .addScaledVector(frame.binormals[j],width*Math.sin(phase)).toArray())
     }
-    b.cable(run,radius*(strands>4?.356:.459),color,'rubber',n,5)
+    b.cable(run,radius*(strands>4?.356:.459),color,'rubber',close?n*2:n,close?6:5)
   }
   const count=Math.max(1,Math.round(length/r.range(.165,.288)))
   const zip=r.pick([p.black,0x34302d,0xe5ddcc,p.padded,p.padded])
@@ -70,7 +70,7 @@ export function serviceLoop(b:Build,r:Random,x:number,y:number,z:number,span:num
   const mid=x+side*span*.5
   loom(b,r,[[x,y,z+.05],[x,y-.035,z+.128],[x-side*offset,y-bow*.64,z+.162],
     [mid,y-bow,z+.138],[end[0]+side*offset*.5,y-bow*.791,z+.103],[end[0]+side*.015,end[1]-.042,z+.095],
-    [end[0],end[1],end[2]+.047]],thick,count)
+    [end[0],end[1],end[2]+.047]],thick,count,undefined,true,true)
 }
 
 export function distribution(b:Build,r:Random,x:number,h:number,z:number,heavy=false){
@@ -95,7 +95,7 @@ export function distribution(b:Build,r:Random,x:number,h:number,z:number,heavy=f
   }
 }
 
-export function coiled(b:Build,r:Random,at:XYZ,radius:number,shade:Paint=p.white,count=5) {
+export function coiled(b:Build,r:Random,at:XYZ,radius:number,shade:Paint=p.white,count=5,close=false) {
   b.at(at,()=>{
     for(let k=0;k<count;k++){
       const phase=r.f()*Math.PI*2
@@ -105,11 +105,11 @@ export function coiled(b:Build,r:Random,at:XYZ,radius:number,shade:Paint=p.white
         pts.push([Math.cos(t)*radius*(.8+.085*Math.sin(3*t+phase)),
           Math.sin(t)*radius*(1+.076*Math.cos(4*t+phase)),k*.008+.012*Math.cos(3*t+phase)])
       }
-      b.cable(pts,.0041,shade,'rubber',24,5)
+      b.cable(pts,.0041,shade,'rubber',close?40:24,close?6:5)
     }
     for(const side of [-1,1]){
       b.box([side*radius*.798,0,count*.004],[.024,.018,.042+count*.008],p.black,'rubber')
     }
-    b.cable([[0,-radius,0],[radius*.82,-radius,.03],[radius*1.14,-radius*.15,.01],[radius*.9,.214,-.064]],.0041,shade)
+    b.cable([[0,-radius,0],[radius*.82,-radius,.03],[radius*1.14,-radius*.15,.01],[radius*.9,.214,-.064]],.0041,shade,'rubber',close?30:15)
   },[0,0,r.range(-.71,.71)])
 }

@@ -1,10 +1,8 @@
 import {Build,TAU,type XYZ} from '../mesh'
 import {cover,gauge,metal as m,screw} from './mechanical'
-import {legend,stock} from './markings'
-import {turned} from './rings'
-import {webbing} from './restraints'
+import {legend} from './markings'
 import {cargoBag} from './cargo-bag'
-import {tile} from '../atlas'
+import {label,tile} from '../atlas'
 
 const pair=[-1,1]
 // Portable extinguisher in its wall cradle. The black horn fits over a
@@ -15,18 +13,19 @@ export function extinguisher(b:Build,at:XYZ,lean=0){
     const r=.0665,z=.09,red=0xb4261f
     b.at([0,0,z],()=>{
       // Turned along the wall: shoulder, barrel and foot in one profile.
-      b.at([0,0,0],()=>turned(b,[0,0,0],[[.018,-.215],[r*.72,-.212],[r*.96,-.196],[r,-.17],[r,.115],[r*.93,.145],[r*.68,.172],[.03,.188],[.024,.214],[.018,.214]],red,'paint',36),[-Math.PI/2,0,0])
+      const profile=[[.001,-.213],[r*.4,-.2125],[r*.72,-.209],[r*.9,-.2],[r*.98,-.187],[r,-.17],[r,-.1],[r,0],[r,.112],[r*.985,.127],[r*.93,.144],[r*.82,.16],[r*.66,.1725],[.034,.182],[.0275,.191],[.0245,.203],[.024,.215]]
+      b.loft(profile.map(([q,y])=>Array.from({length:40},(_,i):XYZ=>[q*Math.cos(TAU*i/40),y,-q*Math.sin(TAU*i/40)])),red,'paint')
       turned2(b,[0,.228,0],.026,.03,m.nickel)
       b.box([.012,.252,.004],[.052,.026,.034],m.gun,'metal',.005)
       b.rod([.02,.262,.012],[.108,.232,.03],.0075,m.gun,'metal',12)
       b.rod([.02,.246,.02],[.1,.205,.034],.0065,m.gun,'metal',12)
       b.at([-.021,.245,.024],()=>gauge(b,[0,0,0],.017,.55),[0,0,0])
-      b.cable([[-.008,.262,.008],[-.055,.288,.012],[-.1,.262,.01],[-.106,.18,.01],[-.1,.1,.012]],.0088,0x3b2026,'rubber',20,10)
+      b.cable([[-.008,.262,.008],[-.055,.288,.012],[-.1,.262,.01],[-.106,.18,.01],[-.1,.1,.012]],.0088,0x1b1c1e,'rubber',28,12)
       // Flared discharge horn.
       const horn:XYZ[][]=[[.0105,.1],[.013,.07],[.022,.01],[.034,-.055],[.0385,-.085]].map(([rad,y])=>
         Array.from({length:22},(_,i):XYZ=>[-.1+rad*Math.cos(TAU*i/22),y,.012+rad*Math.sin(TAU*i/22)]))
-      b.loft(horn,0x33181d,'rubber')
-      b.loft([...horn].reverse().slice(0,3).map(row=>row.map(([x,y,q]):XYZ=>[-.1+(x+.1)*.9,y+.001,.012+(q-.012)*.9])),0x150c0e,'rubber')
+      b.loft(horn,0x1d1e21,'rubber')
+      b.loft([...horn].reverse().slice(0,3).map(row=>row.map(([x,y,q]):XYZ=>[-.1+(x+.1)*.9,y+.001,.012+(q-.012)*.9])),0x0c0d0f,'rubber')
       b.at([0,-.03,r+.0006],()=>{
         const art=tile('Extinguisher plate',150,190,g=>{
           g.fillStyle='#f1eee4';g.fillRect(0,0,150,190);g.fillStyle='#b0261d';g.fillRect(0,0,150,38)
@@ -62,13 +61,9 @@ function turned2(b:Build,at:XYZ,r:number,h:number,tint:number){
 
 // Emergency breathing mask in a quick-opening bag.
 export function maskBag(b:Build,at:XYZ,w=.27,h=.3){
-  cargoBag(b,at,w,h,.13,{seed:41,tint:0x2f62a3,quilt:.3,fill:1.3})
-  b.at(at,()=>{
-    webbing(b,[0,h*.05,.139],h*1.02,.034,Math.PI/2,0xd7352b,.01)
-    legend(b,[w*.2,-h*.21,.1405],.076,.026,'MASK','blue')
-    b.box([-w*.27,h*.24,.141],[.06,.022,.004],0xe6e4da,'soft')
-    stock(b,[-w*.27,h*.24,.1435],.054,7)
-  })
+  cargoBag(b,at,w,h,.13,{seed:41,tint:0x2f62a3,quilt:.3,fill:1.3,bands:[{x:0,tint:0xd7352b,reach:h*.52,foot:.05}],tags:[
+    {x:w*.2,y:-h*.22,w:.088,h:.034,tint:0xe6e4da,art:label('MASK','#e6e4da','#1d4a86',110,36)},
+    {x:-w*.24,y:h*.22,w:.07,h:.036,tint:0xe6e4da,art:label('EMERGENCY','#e6e4da','#a5281a',110,36)}]})
 }
 
 // Wall-mounted hand lamp for flying through a dark module.
