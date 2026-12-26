@@ -13,8 +13,13 @@ import {FloatType,UnsignedIntType,type PerspectiveCamera,type WebGLRenderer} fro
 // Three can reverse every camera it draws, including shadow maps, mirrors
 // and instrument screens. Those have their own ranges, comparisons and
 // biases, tuned to close subjects. Leave them alone and change over only
-// while the visitor's own lens is drawing.
+// while the visitor's own lens or its pipeline warm-up is drawing.
 export class ViewDepth {
+  static reverse(camera:PerspectiveCamera){
+    // Projection, culling and sorting read this flag from the camera.
+    ;(camera as unknown as {_reversedDepth:boolean})._reversedDepth=true
+    camera.updateProjectionMatrix()
+  }
   readonly reversed:boolean
   private on=false
   private offset:[number,number]=[0,0]
@@ -22,9 +27,7 @@ export class ViewDepth {
     const gl=renderer.getContext() as WebGL2RenderingContext
     this.reversed=!!gl.getExtension('EXT_clip_control')
     if(!this.reversed)return
-    // Projection, culling and sorting read this flag from the camera.
-    ;(camera as unknown as {_reversedDepth:boolean})._reversedDepth=true
-    camera.updateProjectionMatrix()
+    ViewDepth.reverse(camera)
     const offset=gl.polygonOffset.bind(gl)
     gl.polygonOffset=(factor,units)=>{
       this.offset=[factor,units]
@@ -33,7 +36,7 @@ export class ViewDepth {
     const render=renderer.render
     renderer.render=(scene,lens)=>{
       const before=this.on
-      this.use(lens===camera)
+      this.use(lens.reversedDepth)
       try{render.call(renderer,scene,lens)}
       finally{this.use(before)}
     }

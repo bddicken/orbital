@@ -17,6 +17,7 @@
 //   HEADED=1 opens a window. Each run is saved to .work/session.json (or OUT).
 //   ANALYZE=.work/session.json ONLY='glide|look' WORST=30 node tools/profile-session.mjs
 import {chromium} from 'playwright'
+import {backendURL,gpuFlags} from './packaged.mjs'
 import {createServer} from 'node:http'
 import {createReadStream,existsSync,mkdirSync,mkdtempSync,readFileSync,statSync,writeFileSync} from 'node:fs'
 import {extname,join,normalize} from 'node:path'
@@ -44,7 +45,7 @@ const only=process.env.ONLY?new RegExp(process.env.ONLY):undefined
 const adjust=process.env.SIM
 mkdirSync('.work',{recursive:true})
 
-const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2',
+const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2','.wasm':'application/wasm',
   '.json':'application/json','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml',
   '.glb':'model/gltf-binary','.bin':'application/octet-stream','.txt':'text/plain','.m4a':'audio/mp4'}
 
@@ -459,7 +460,7 @@ async function record(){
       '--remote-debugging-port='+port,'--user-data-dir='+profile,'--no-first-run','--no-default-browser-check',
       '--window-position=60,80','--window-size='+viewport.width+','+(viewport.height+90),
       '--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--disable-background-timer-throttling',
-      '--disable-features=CalculateNativeWinOcclusion','about:blank'])
+      '--disable-features=CalculateNativeWinOcclusion',...gpuFlags,'about:blank'])
     for(let i=0;!browser;i++){
       try{browser=await chromium.connectOverCDP('http://127.0.0.1:'+port)}
       catch(error){
@@ -467,7 +468,7 @@ async function record(){
         await new Promise(resolve=>setTimeout(resolve,250))
       }
     }
-  }else browser=await chromium.launch({channel:'chromium',headless:process.env.HEADED!=='1',args:['--enable-gpu']})
+  }else browser=await chromium.launch({channel:'chromium',headless:process.env.HEADED!=='1',args:['--enable-gpu',...gpuFlags]})
   try{
   const page=onDisplay?await browser.contexts()[0].newPage():
     await browser.newPage({viewport,deviceScaleFactor,isMobile:mobile,hasTouch:mobile})
@@ -492,7 +493,7 @@ async function record(){
   const tracing=process.env.TRACE==='1'
   if(tracing)await browser.startTracing(page,{categories:['gpu','angle','disabled-by-default-gpu.service']})
   const opened=Date.now()
-  await page.goto(base,{waitUntil:'domcontentloaded'})
+  await page.goto(backendURL(base),{waitUntil:'domcontentloaded'})
   await page.waitForFunction(()=>window.ready&&window.sim,null,{timeout:90000})
   const loadMs=Date.now()-opened
   if(adjust)await page.evaluate(code=>{new Function('sim',code)(window.sim)},adjust)
@@ -507,9 +508,10 @@ async function record(){
     if(quality==='high'){s.quality=quality;s.tuneGraphics(graphics)}
     window.__p.hook()
     if(window.__watch)window.__p.watch()
-    return {gpu:s.deviceName(),limited:s.limited,quality:s.quality,graphics:s.graphics.values,
+    return {renderer:s.canvas.dataset.renderer,gpu:s.deviceName(),limited:s.limited,quality:s.quality,graphics:s.graphics.values,
       window:innerWidth+'×'+innerHeight+' @'+devicePixelRatio}
   },{quality,graphics})
+  if(process.env.RENDERER&&hardware.renderer!==process.env.RENDERER)throw Error('Unexpected renderer '+hardware.renderer)
   const phases=[{name:'load',from:0}]
   for(const route of routes){
     if(!scripts[route])throw Error('Unknown route '+route+'. Choose from '+Object.keys(scripts).join(', '))

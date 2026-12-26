@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {
-  BackSide,Group,Mesh,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Plane,Scene,SkinnedMesh,
+  BackSide,Group,Mesh,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Plane,Scene,Skeleton,SkinnedMesh,
   Texture,WebGLRenderTarget,type WebGLRenderer,
 } from 'three'
 import {CabinPrograms} from '../src/render/cabin-programs'
@@ -105,6 +105,7 @@ test('crew sunlight preparation matches cutout and side settings without touchin
   const cloth=new MeshStandardMaterial({map:new Texture(),alphaToCoverage:true})
   const body=new SkinnedMesh(undefined,cloth),ignored=new SkinnedMesh()
   body.castShadow=true
+  body.skeleton=new Skeleton()
   scene.add(body,ignored)
   let released=0
   preparation.prepare=async(root,target,linear)=>{
@@ -114,6 +115,7 @@ test('crew sunlight preparation matches cutout and side settings without touchin
     const caster=root.children[0] as SkinnedMesh
     assert.notEqual(caster,body)
     assert.equal(caster.geometry,body.geometry)
+    assert.equal(caster.skeleton,body.skeleton)
     const depth=caster.material
     assert.ok(depth instanceof MeshDepthMaterial)
     assert.equal(depth.map,cloth.map)

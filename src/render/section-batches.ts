@@ -1,4 +1,5 @@
 import type {BufferAttribute,Frustum,GeometryGroup,Mesh,WebGLRenderer} from 'three'
+import type {WebGPUContext} from './webgpu/context'
 
 // Only group draws in the cabin render. Other consumers (picking,
 // instrument previews and pipeline warmup) can use ordinary groups.
@@ -40,7 +41,14 @@ export class SectionBatch implements GeometryGroup {
     groups[0]=this
   }
   submit(renderer:WebGLRenderer){
-    const gl=renderer.getContext()
+    const gl=renderer.getContext() as WebGL2RenderingContext & Partial<Pick<WebGPUContext,'drawSections'>>
+    // WebGPU can append all the other ranges to the current pass with
+    // the same index buffer, vertex streams, textures and uniform offset.
+    if(gl.drawSections){
+      gl.drawSections(this.counts,this.offsets,this.n,this.width)
+      renderer.info.update(this.total,gl.TRIANGLES,1)
+      return
+    }
     const type=this.width===2?gl.UNSIGNED_SHORT:this.width===4?gl.UNSIGNED_INT:gl.UNSIGNED_BYTE
     // Query Three's own cache, which is renewed on context restoration.
     const extensions=renderer.extensions

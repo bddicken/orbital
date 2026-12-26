@@ -1,5 +1,6 @@
 // Exercise the packaged UI through real controls. This works against an
 // already running dev or preview server, with all live feeds unavailable.
+import {backendURL,gpuFlags,packaged} from './packaged.mjs'
 import {PerspectiveCamera} from 'three'
 import {spindles} from '../src/station/shutter-controls.ts'
 import {windows} from '../src/station/viewpoints.ts'
@@ -7,14 +8,15 @@ import {Pilot} from '../src/flight/pilot.ts'
 import {chromium,webkit} from 'playwright'
 import assert from 'node:assert/strict'
 
-const base=process.env.ORBITAL_URL??'http://localhost:5173/'
+const respond=process.env.BENCH_BUILD==='1'?await packaged():undefined
+const base=backendURL(respond?'http://localhost/':process.env.ORBITAL_URL??'http://localhost:5173/')
 const targets=process.argv.length>2?process.argv.slice(2):['chromium','webkit-touch']
 for(const target of targets){
   const touch=target.includes('touch')
   const webKit=target.startsWith('webkit')
   const viewport=touch?{width:390,height:820}:{width:1365,height:768}
   const browser=await (webKit?webkit:chromium).launch(webKit?{}:{
-    channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist'],
+    channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist',...gpuFlags],
   })
   const page=await browser.newPage({viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1})
   const errors=[]
@@ -92,12 +94,14 @@ for(const target of targets){
       if(r.status()>=400&&new URL(r.url()).origin===new URL(base).origin)
         errors.push(r.status()+' '+r.url())
     })
-    page.on('console',m=>{if(m.type()==='error'&&/WebGL|shader|vertex|egl/i.test(m.text()))errors.push(m.text().slice(0,500))})
+    page.on('console',m=>{if(m.type()==='error'&&/WebGL|WebGPU|shader|vertex|egl/i.test(m.text()))errors.push(m.text().slice(0,500))})
     await page.route('https://**/*',route=>new URL(route.request().url()).origin===new URL(base).origin?
       route.continue():route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'},body:''}))
     await page.route('**/api/iss-*',route=>route.fulfill({status:204}))
+    if(respond)await page.route('http://localhost/**',route=>respond(route))
     await page.goto(base,{waitUntil:'domcontentloaded'})
     await wait(()=>document.body.classList.contains('ready'))
+    if(process.env.RENDERER)assert.equal(await page.locator('#flight').getAttribute('data-renderer'),process.env.RENDERER)
     await body('orbit')
     phase='graphics'
     const tune=page.locator('#hud [data-action=graphics]')

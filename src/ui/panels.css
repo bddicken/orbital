@@ -185,6 +185,7 @@ body[data-panel=graphics] .panel{
 }
 @keyframes expand-graphics{from{opacity:0;transform:translateY(-6px)}}
 [data-panel=graphics] #shade{background:transparent}
+.graphics-api{margin-left:auto;color:#a9b6c6;font:12px/1.2 var(--mono)}
 [data-panel=graphics] .panel-header{padding:10px var(--pad) 8px;gap:10px}
 [data-panel=graphics] h2{font-size:18px}
 .levels{width:auto;margin:2px var(--pad) 4px}

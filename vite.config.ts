@@ -84,7 +84,7 @@ export default defineConfig({
   base:'./',
   plugins:[missionData()],
   worker:{format:'es'},
-  optimizeDeps:{include:['@azohra/meteo.grib']},
+  optimizeDeps:{exclude:['naga-wasm'],include:['@azohra/meteo.grib']},
   server:{watch:{ignored:['**/.work/**','**/test-results/**','**/playwright-report/**']}},
   build:{target:'es2022',chunkSizeWarningLimit:850},
 })

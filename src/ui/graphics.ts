@@ -31,7 +31,7 @@ export function levelIcon(quality?:Quality){
   return `<svg class="glyph" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="currentColor">${cells}</svg>`
 }
 
-export function graphicsPanel({graphics}:Simulation){
+export function graphicsPanel({graphics,graphicsAPI}:Simulation){
   const rows=settings.map(key=>{
     const auto=automatic(key)?`<button type="button" data-auto="${key}" aria-label="Auto ${key}">Auto</button>`:''
     return `<div class="graphics-setting">
@@ -43,7 +43,7 @@ export function graphicsPanel({graphics}:Simulation){
   // Ultra is only for devices that can draw it.
   const levels=presets.filter(([id])=>id!=='max'||graphics.finest)
   return `<div class="panel-header">
-    <h2 id="panel-title">Graphics</h2>${tool('close','X','Close (Esc)')}
+    <h2 id="panel-title">Graphics</h2><span class="graphics-api">${graphicsAPI}</span>${tool('close','X','Close (Esc)')}
   </div>
   <div class="chooser levels" role="group" aria-label="Graphics level">${levels.map(([id,name])=>
     `<button type="button" data-quality="${id}">${name}</button>`).join('')}</div>

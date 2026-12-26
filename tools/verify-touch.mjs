@@ -2,17 +2,24 @@
 // simulation: ORBITAL_URL=http://localhost:5173/ node tools/verify-touch.mjs
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
+import {backendURL,gpuFlags,packaged} from './packaged.mjs'
 
-const base=process.env.ORBITAL_URL??'http://localhost:5173/'
+const respond=process.env.BENCH_BUILD==='1'?await packaged():undefined
+const base=backendURL(respond?'http://localhost/':process.env.ORBITAL_URL??'http://localhost:5173/')
 const sizes=[[390,664],[393,852],[360,560],[320,460],[844,390],[667,331],[820,1100],[1100,820]]
-const browser=await chromium.launch({channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist']})
+const browser=await chromium.launch({channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist',...gpuFlags]})
 try{
   const page=await browser.newPage({viewport:{width:390,height:664},hasTouch:true,isMobile:true,deviceScaleFactor:1})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
+  page.on('console',m=>{
+    if(m.type()==='error'&&/WebGPU|WebGL|shader/i.test(m.text()))errors.push(m.text().slice(0,500))
+  })
+  if(respond)await page.route(/^https?:/,route=>route.request().url().startsWith('http://localhost/')?respond(route):route.abort())
   await page.goto(base,{waitUntil:'domcontentloaded'})
   const wait=(fn,arg)=>page.waitForFunction(fn,arg,{timeout:60000})
   await wait(()=>document.body.classList.contains('ready'))
+  if(process.env.RENDERER)assert.equal(await page.locator('#flight').getAttribute('data-renderer'),process.env.RENDERER)
   const cdp=await page.context().newCDPSession(page)
   const fingers=new Map()
   const send=type=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:[...fingers].map(([id,[x,y]])=>({id,x,y}))})

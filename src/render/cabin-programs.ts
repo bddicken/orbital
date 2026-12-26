@@ -19,7 +19,7 @@ export class CabinPrograms {
   // The window's sunlight pass uses Three's PCF depth shaders in
   // addition to the local crew shadows. Match the shadow side, cutouts,
   // skinning and facial morphs before a distant hatch reveals a person.
-  prepareSunShadows(meshes:SkinnedMesh[],scene:Scene){
+  async prepareSunShadows(meshes:SkinnedMesh[],scene:Scene){
     const root=new Group()
     for(const mesh of meshes){
       if(!mesh.castShadow)continue
@@ -30,9 +30,15 @@ export class CabinPrograms {
         alphaTest:m.alphaToCoverage?.5:m.alphaTest,
       })
       m.addEventListener('dispose',()=>depth.dispose())
-      root.add(new SkinnedMesh(mesh.geometry,depth))
+      // The native pipeline warm-up also binds the real skeleton and
+      // morph targets. Share them without reparenting the live figure.
+      const caster=mesh.clone(false)
+      caster.material=depth
+      caster.visible=true
+      root.add(caster)
     }
-    return this.prepare(root,scene,true)
+    await this.prepare(root,scene,true)
+    return root
   }
 
   // Objects grouped so that each batch holds a few materials. Every link

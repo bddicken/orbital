@@ -1,3 +1,4 @@
+import type {WebGPUContext} from './render/webgpu/context'
 import {DisplaySize,screenHeight} from './render/display-size'
 import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector3,Vector4,WebGLRenderer,type ColorSpace,type Material,type Mesh,type Object3D,type Scene} from 'three'
 import {Orbit,FlightTime,type OrbitFrame} from './orbit'
@@ -245,7 +246,7 @@ export class Simulation {
   reductions=.6
   private automaticLimit=1
   private pacing=new FramePacing()
-  private gpuClock:GpuClock
+  private gpuClock:Pick<GpuClock,'read'|'begin'|'end'|'mark'|'finished'>
   private loopCost=0
   private refresh=new CabinRefresh()
   private cabinRegion=new CabinRegion()
@@ -257,14 +258,16 @@ export class Simulation {
   private cameraChange=0
   private parked:Partial<Record<'inside'|'eva',Stop>>={}
   private lastShip?:Ship
-  constructor(canvas:HTMLCanvasElement) {
+  constructor(canvas:HTMLCanvasElement,private backend?:WebGPUContext) {
     this.canvas=canvas
     const coarse=matchMedia('(pointer:coarse)').matches
     // On macOS Chromium, retaining the multisampled canvas between
     // presents is faster at large sizes. We still clear every frame.
     // Keep the default on mobile and other browsers to conserve memory.
     const preserveDrawingBuffer=!coarse&&/Macintosh.*Chrome\//.test(navigator.userAgent)
-    const renderer=this.renderer=new WebGLRenderer({canvas,antialias:true,alpha:false,preserveDrawingBuffer,powerPreference:'high-performance'})
+    canvas.dataset.renderer=backend?'webgpu':'webgl'
+    const renderer=this.renderer=new WebGLRenderer({canvas,antialias:true,alpha:false,preserveDrawingBuffer,
+      powerPreference:'high-performance',context:backend as unknown as WebGL2RenderingContext|undefined})
     this.limited=renderer.capabilities.maxTextureSize<8192||coarse||
       /swiftshader|llvmpipe/i.test(this.deviceName())
     renderer.toneMapping=ACESFilmicToneMapping
@@ -278,8 +281,8 @@ export class Simulation {
     this.controls=new Controls(canvas)
     this.controls.enabled=false
     this.controls.onTap=(x,y)=>this.tap(x,y)
-    cacheUniformArrays(renderer.getContext() as WebGL2RenderingContext)
-    this.gpuClock=new GpuClock(renderer.getContext() as WebGL2RenderingContext)
+    if(!backend)cacheUniformArrays(renderer.getContext() as WebGL2RenderingContext)
+    this.gpuClock=backend?.clock??new GpuClock(renderer.getContext() as WebGL2RenderingContext)
     installUploads(renderer)
     this.space=new Space(renderer,this.limited)
     this.depth=new ViewDepth(renderer,this.camera)
@@ -292,7 +295,7 @@ export class Simulation {
     this.interior=new Interior(this.exterior.scene.environment!)
     if(this.graphics.finest)this.interior.fine=this.optics.fine
     this.programs=new CabinPrograms(renderer,this.camera)
-    this.pipelines=new CabinPipelines(renderer,this.camera,()=>this.waiting,this.optics)
+    this.pipelines=new CabinPipelines(renderer,this.camera,()=>this.waiting,this.optics,backend)
     this.interior.prepare=(group,source,prop)=>this.prepareCabin(group,source,prop)
     this.interior.invalidate=()=>this.refresh.invalidate()
     this.pilot.quarters=this.interior.quarters
@@ -354,6 +357,7 @@ export class Simulation {
       }
     })
   }
+  get graphicsAPI(){return this.backend?'WebGPU':'WebGL 2'}
   private deviceName(){
     const context=this.renderer.getContext()
     const ext=context.getExtension('WEBGL_debug_renderer_info')
@@ -389,7 +393,11 @@ export class Simulation {
       this.warmShadows(scene),
     ])
     for(let i=0;i<2;i++){
-      this.step(performance.now())
+      // Only skip disposable main-camera draws in the first warm-up.
+      // The shadows and other cached views must still be populated.
+      if(this.backend&&!i)await this.backend.prepare(()=>this.step(performance.now()),true)
+      else this.step(performance.now())
+      this.backend?.present()
       // Never let a driver that fails to report completion hold the door.
       await Promise.race([this.pipelines.idle(),new Promise(resolve=>setTimeout(resolve,5000))])
     }
@@ -495,7 +503,9 @@ export class Simulation {
     }
     const yieldToTurn=async()=>{
       let start=performance.now()
-      const delay=prop||cabin&&!this.pipelines.busy?860:7600
+      // Start the requested room's asynchronous pipelines during the
+      // glide. Background rooms still yield while the pilot is turning.
+      const delay=cabin&&this.backend?0:prop||cabin&&!this.pipelines.busy?860:7600
       while(held<(wanted()?delay:Math.max(delay,5200))&&this.mode==='inside'&&!this.waiting&&(this.pilot.traveling||this.refresh.turning(this.last))){
         await new Promise(resolve=>setTimeout(resolve,32))
         const now=performance.now()
@@ -519,7 +529,9 @@ export class Simulation {
     // Start linking while the camera is turning. Only the GPU uploads
     // have to wait. Rooms with a second, reflected view need both sets
     // of programs before we can submit their buffers.
-    const warm=cabin&&!this.waiting&&!reflected?
+    // Native pipelines can compile concurrently once the materials are
+    // linked. A per-link upload here would serialize them in tiny groups.
+    const warm=cabin&&!this.waiting&&!reflected&&!this.backend?
       (batch:Object3D)=>this.pipelines.prepare(batch,scene,output,false,yieldToTurn):undefined
     const views=this.interior.workstations?.views(root)??[]
     const displays=cabin&&!this.waiting?views:undefined
@@ -527,36 +539,46 @@ export class Simulation {
       this.programs.stream(root,scene,offscreen,upload,undefined,screens):
       this.programs.prepare(root,scene,offscreen)
     const tasks=[program(this.optics.active,warm,displays)]
+    // Shells are visible on the first turn. During a glide the collision
+    // hull can open the passage before the final room materials are ready.
+    if(this.backend&&(!source||cabin&&!this.waiting)){
+      const samples=this.interior.passageSamples(root)
+      tasks.push(this.pipelines.prepare(samples,scene,output,false))
+    }
     // The dome glass and airlock visors render linear cubemap faces even
     // on Low, where the main view goes straight to the canvas.
     if(!this.optics.active&&(!source||reflected))tasks.push(program(true))
     // A visor sees the room behind the pilot, including the other end of
     // an open hatch. Prepare those meshes for a single-sample HDR draw.
-    if(cabin&&visor&&output!==0){
+    if(cabin&&visor&&(output!==0||this.backend)){
       for(const {destination} of modules[source].openings){
         const neighbor=this.interior.cabins.get(destination.id)
         if(neighbor)tasks.push(this.programs.stream(neighbor,scene,true,
-          batch=>this.pipelines.prepare(batch,scene,0,false,yieldToTurn)))
+          batch=>this.pipelines.prepare(batch,scene,'linear',false,yieldToTurn)))
       }
     }
-    if(typeof source==='object'){
-      if(!this.limited)tasks.push(this.programs.prepareSunShadows(source.meshes,this.interior.scene))
-      if(this.optics.active)tasks.push(this.programs.prepare(this.optics.shadowScene(source),undefined,true))
-    }
-    if(this.windowSetup&&root===this.interior.cabins.get('cupola')){
-      this.panes??=new Panes(this.renderer,this.interior,this.limited)
-      tasks.push(this.programs.prepare(this.panes.optics,this.interior.scene,this.optics.active))
-    }
+    const rig=typeof source==='object'?source:undefined
+    const sun=rig&&!this.limited?this.programs.prepareSunShadows(rig.meshes,scene):undefined
+    const lamps=rig&&this.optics.active?this.optics.shadowScene(rig):undefined
+    if(lamps)tasks.push(this.programs.prepare(lamps,undefined,true))
+    const dome=this.windowSetup&&root===this.interior.cabins.get('cupola')
+    if(dome)this.panes??=new Panes(this.renderer,this.interior,this.limited)
+    const glass=dome?this.panes?.optics:undefined
+    if(glass)tasks.push(this.programs.prepare(glass,scene,this.optics.active))
     if(!displays)for(const view of views)tasks.push(this.programs.prepare(view.scene,undefined,true))
-    await Promise.all(tasks)
+    const [casters]=await Promise.all([sun,...tasks])
     if(source){
       if(!warm)await this.pipelines.prepare(root,this.interior.scene,output,reflected,yieldToTurn)
+      // Sunlight uses the cabin lights' PCF variant. Lamp shadows
+      // render single-sample, half-float depth moments in their own scene.
+      if(this.backend&&casters)await this.pipelines.prepare(casters,scene,'sun',false,yieldToTurn)
+      if(this.backend&&lamps)await this.pipelines.prepare(lamps,lamps,'linear',false,yieldToTurn)
+      if(this.backend&&glass)await this.pipelines.prepare(glass,scene,output,false,yieldToTurn)
       if(views.length)await this.pipelines.instruments(views,yieldToTurn)
     }
   }
   private setupCabin(){
     if(this.cabinSetup)return this.cabinSetup
-    const {station,scene}=this.exterior
     const assets=this.interior.load(this.limited)
     // Station cameras and windows both use the display programs.
     // The camera feeds can be active even with the windows shaded.
@@ -566,11 +588,7 @@ export class Simulation {
         .catch(error=>console.warn('Cabin texture upload deferred',error))),
       // Start the requested cabin download before queuing the station.
       Promise.resolve().then(()=>Promise.all([
-        this.optics.active?
-          this.programs.stream(station,scene,false,async(batch,added)=>{
-            if(added)await this.pipelines.prepare(batch,scene,'canvas',false)
-          }).then(()=>this.pipelines.station(scene)):
-          this.programs.prepare(station,scene,false),
+        this.prepareStationDisplays(),
         this.programs.prepare(this.space.scene,undefined,false),
         this.programs.prepare(this.space.aurora.sky,undefined,true),
       ])),
@@ -578,6 +596,17 @@ export class Simulation {
       this.cabinSetup=undefined
       throw error
     })
+  }
+  private async prepareStationDisplays(){
+    const {station,scene}=this.exterior
+    if(!this.optics.active&&!this.backend)return this.programs.prepare(station,scene,false)
+    // In WebGPU the wide shot starts compilation for every visible layout
+    // in one batch. Waiting for each material in turn serialized this work.
+    if(this.backend)await this.programs.prepare(station,scene,false)
+    else await this.programs.stream(station,scene,false,async(batch,added)=>{
+      if(added)await this.pipelines.prepare(batch,scene,'canvas',false)
+    })
+    await this.pipelines.station(scene,[this.space.screen,this.space.scene])
   }
   private setupWindows(){
     if(this.windowSetup)return this.windowSetup
@@ -635,7 +664,7 @@ export class Simulation {
     this.pacingKey=''
   }
   private recallPacing(){
-    this.pacingKey=this.quality+' '+JSON.stringify(this.graphics.values)
+    this.pacingKey=(this.backend?'WebGPU ':'')+this.quality+' '+JSON.stringify(this.graphics.values)
     const places:Places={}
     for(const [place,pixels] of Object.entries(recallPlaces(this.pacingKey))){
       const scale=Math.round(Math.sqrt(pixels/this.viewArea)*100)/100
@@ -1225,14 +1254,18 @@ export class Simulation {
   // Time each drawn frame. A skipped tick can check the previous frame
   // for completion without waiting on the GPU or submitting any work.
   private loop=(now:number)=>{
-    if(document.hidden||this.graphicsLost)return
+    if(document.hidden||this.graphicsLost||this.backend?.lost)return
     if(!this.pacing.gate(now,this.gpuClock.finished())&&!this.snap&&this.last&&!this.capture)return
     hurryUploads(this.waiting)
     const start=performance.now()
     // adapt() discards idle samples. Avoid sending empty timer queries
     // to the GPU on every tick while the room is resting.
     if(!this.resting)this.gpuClock.begin()
-    try{this.step(now)}
+    try{
+      this.step(now)
+      this.backend?.present()
+    }
+    catch(error){if(!this.backend?.recover(error))throw error}
     finally{
       this.gpuClock.end()
       if(this.pacing.checkCompletion&&!this.resting&&!this.waiting&&!this.capture)this.gpuClock.mark()
@@ -1431,6 +1464,7 @@ export class Simulation {
   private savePhoto(){
     this.capture=false
     const name='Orbital-'+this.label.replaceAll(' ','-')+'-'+new Date(this.frame.when).toISOString().replaceAll(':','-').slice(0,19)+'Z.png'
+    this.backend?.present()
     const photo=this.display.photo(this.canvas)
     if(!photo){this.announcements('Photo failed');return}
     photo.toBlob(blob=>{

@@ -1,4 +1,4 @@
-import {DoubleSide,Group,Mesh,PlaneGeometry,ShaderMaterial,Vector3,type Texture} from 'three'
+import {DoubleSide,Group,Mesh,PlaneGeometry,ShaderMaterial,Vector3,type Object3D,type Texture} from 'three'
 import type {RoomId} from '../station/layout'
 import type {CabinLighting} from '../station/lighting'
 import {cabinTone} from './cabin-response'
@@ -76,17 +76,47 @@ export class CabinPass {
     sample.visible=false
     return sample
   }
+  private surface(o:Mesh,shells=false){
+    if(Array.isArray(o.material)||o.material.transparent||
+      !o.geometry.hasAttribute('color')||o.userData.control)return
+    if(shells)return o.material===this.plain?this.plain:o.material===this.marked?this.marked:undefined
+    const key=o.material.name
+    return key==='lamp'||key==='growLight'?this.lamp:key==='screen'?this.panel:
+      key==='print'||key==='laminate'?this.marked:this.plain
+  }
+  // WebGPU also specializes the program for the vertex layout. A shell
+  // has no normals, while a transit view can have packed sunlight,
+  // powered fixtures and floating-point instrument geometry. Warm the
+  // smallest real mesh of each kind without building the whole view.
+  samples(root:Object3D,shells:boolean){
+    const variants=new Map<string,Mesh>()
+    root.traverse(o=>{
+      if(!(o instanceof Mesh))return
+      const material=this.surface(o,shells)
+      if(!material)return
+      const g=o.geometry
+      const layout=['position','normal','color','uv','_irradiance','_powered','_sky','_sky_1'].map(name=>{
+        const field=g.getAttribute(name)
+        return field?field.array.constructor.name+field.itemSize+field.normalized:''
+      }).join('/')
+      const key=material.id+'/'+layout
+      const prior=variants.get(key)
+      if(!prior)variants.set(key,new Mesh(g,material))
+      else if(g.getAttribute('position').count<prior.geometry.getAttribute('position').count)prior.geometry=g
+    })
+    const group=new Group()
+    for(const sample of variants.values())group.add(sample)
+    return group
+  }
   build(root:Group,id:RoomId){
     const group=new Group()
     const weights=this.lighting.daylight.weights(id==='tranquility'?'cupola':id)
     const sky=Array.from({length:7},(_,i)=>weights?.[i]??new Vector3())
     group.name=root.name+' transit'
     for(const child of root.children)child.traverseVisible(o=>{
-      if(!(o instanceof Mesh)||Array.isArray(o.material)||o.material.transparent||
-        !o.geometry.hasAttribute('color')||o.userData.control)return
-      const key=o.material.name
-      const m=key==='lamp'||key==='growLight'?this.lamp:key==='screen'?this.panel:
-        key==='print'||key==='laminate'?this.marked:this.plain
+      if(!(o instanceof Mesh))return
+      const m=this.surface(o)
+      if(!m)return
       const draw=new Mesh(o.geometry,m)
       // Door and shutter animations still own the original transforms.
       draw.matrixAutoUpdate=false

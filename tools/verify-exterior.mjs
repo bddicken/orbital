@@ -1,15 +1,17 @@
 // Run against the Vite dev server with node tools/verify-exterior.mjs
 // or node tools/verify-exterior.mjs webkit-touch. Uses the DEV simulation
 // handle to step the same orbit and rigidly follow each wing.
+import {backendURL,gpuFlags,packaged} from './packaged.mjs'
 import {chromium,webkit} from 'playwright'
 import assert from 'node:assert/strict'
 
-const base=process.env.ORBITAL_URL??'http://localhost:5173/'
+const respond=process.env.BENCH_BUILD==='1'?await packaged():undefined
+const base=backendURL(respond?'http://localhost/':process.env.ORBITAL_URL??'http://localhost:5173/')
 const targets=process.argv.length>2?process.argv.slice(2):['chromium']
 for(const target of targets){
   const touch=target.includes('touch'),safari=target.startsWith('webkit')
   const browser=await (safari?webkit:chromium).launch(safari?{}:{
-    channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist'],
+    channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist',...gpuFlags],
   })
   try{
     const page=await browser.newPage({viewport:{width:600,height:366},hasTouch:touch,isMobile:touch})
@@ -20,8 +22,10 @@ for(const target of targets){
     })
     await page.route('https://**/*',r=>r.abort())
     await page.route('**/api/iss-*',r=>r.fulfill({status:204}))
+    if(respond)await page.route('http://localhost/**',route=>respond(route))
     await page.goto(base)
     await page.waitForFunction(()=>window.ready&&window.sim,null,{timeout:45000})
+    if(process.env.RENDERER)assert.equal(await page.locator('#flight').getAttribute('data-renderer'),process.env.RENDERER)
     const report=await page.evaluate(async()=>{
       const {renderer,depth,exterior,orbit,space,camera,optics,sunGlare,pilot}=window.sim
       renderer.setAnimationLoop(null)
@@ -29,8 +33,10 @@ for(const target of targets){
       const gl=renderer.getContext(),start=Date.parse('2026-12-24T06:13:02Z')
       const {width,height}=renderer.domElement
       const w=Math.floor(width*.42),h=Math.floor(height*.25),data=new Uint8Array(w*h*4)
-      const brightness=()=>{
-        gl.readPixels((width-w)>>1,(height-h)>>1,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data)
+      const read=(x,y,w,h,bytes)=>window.sim.backend?window.sim.backend.pixels(x,y,w,h,bytes):
+        gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
+      const brightness=async()=>{
+        await read((width-w)>>1,(height-h)>>1,w,h,data)
         let sum=0
         for(let i=0;i<data.length;i+=4)sum+=.299*data[i]+.587*data[i+1]+.114*data[i+2]
         return sum/(w*h)
@@ -45,11 +51,19 @@ for(const target of targets){
       const {arrays,scene,station,sun,nearby}=exterior
       const rows=[],shadows=[],wide=[]
       const a=new Uint8Array(width*height*4),b=new Uint8Array(a.length)
+      const changedFraction=()=>{
+        let changed=0
+        for(let i=0;i<a.length;i+=4){
+          const delta=.299*(a[i]-b[i])+.587*(a[i+1]-b[i+1])+.114*(a[i+2]-b[i+2])
+          if(Math.abs(delta)>32)changed++
+        }
+        return changed/(width*height)
+      }
       for(const {wing,group} of arrays.betas){
         const sign=Math.sign(group.position.x)
         const point=group.position.clone()
         const eye=point.clone()
-        const draw=(ms,front,close,x=26,y=2.84)=>{
+        const draw=async(ms,front,close,x=26,y=2.84)=>{
           const frame=orbit.frame(start+ms)
           exterior.point(frame)
           exterior.light(frame,ms)
@@ -66,14 +80,14 @@ for(const target of targets){
           nearby.update(camera,sun,close,false)
           depth.clear(()=>renderer.clear())
           renderer.render(scene,camera)
-          return {casting,value:brightness()}
+          return {casting,value:await brightness()}
         }
         for(const front of [true,false])for(const close of [false,true]){
           sun.shadow.needsUpdate=true
           const series=[]
           let refreshed=0
           for(const ms of [0,86,171,257,343,429,515,601,687,773,859,945,1031]){
-            const {value,casting}=draw(ms,front,close)
+            const {value,casting}=await draw(ms,front,close)
             if(casting)refreshed++
             series.push(value)
           }
@@ -84,13 +98,13 @@ for(const target of targets){
         let rollout
         group.traverse(o=>{if(o.material?.name==='Roll-out blanket')rollout=o})
         if(rollout){
-          const measure=()=>{
+          const measure=async()=>{
             sun.shadow.needsUpdate=true
-            return draw(0,false,false,11,1.4).value
+            return (await draw(0,false,false,11,1.4)).value
           }
-          const covered=measure()
+          const covered=await measure()
           rollout.castShadow=false
-          const clear=measure()
+          const clear=await measure()
           rollout.castShadow=true
           shadows.push({wing,covered,clear})
         }
@@ -98,7 +112,7 @@ for(const target of targets){
         // refresh policy. Hold a map long enough for the original bug
         // to darken a whole wing, then compare with a fresh projection.
         for(const front of [true,false]){
-          const wideView=(dt,refresh,pixels)=>{
+          const wideView=async(dt,refresh,pixels)=>{
             const frame=orbit.frame(Date.parse('2026-12-24T06:03:17Z')+dt)
             exterior.point(frame)
             exterior.light(frame,dt)
@@ -114,26 +128,49 @@ for(const target of targets){
             nearby.update(camera,sun,true,false)
             depth.clear(()=>renderer.clear())
             renderer.render(scene,camera)
-            if(pixels)gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+            if(pixels)await read(0,0,width,height,pixels)
           }
-          wideView(0,true)
-          wideView(1140,false,a)
-          wideView(1140,true,b)
-          let changed=0
-          for(let i=0;i<a.length;i+=4){
-            const delta=.299*(a[i]-b[i])+.587*(a[i+1]-b[i+1])+.114*(a[i+2]-b[i+2])
-            if(Math.abs(delta)>32)changed++
-          }
-          wide.push({wing,front,fraction:changed/(width*height)})
+          await wideView(0,true)
+          await wideView(1140,false,a)
+          await wideView(1140,true,b)
+          wide.push({wing,front,fraction:changedFraction()})
         }
+      }
+      // Move the arm under a fixed Sun. The scissored clear must erase
+      // the previous silhouette without disturbing the surrounding map.
+      // Compare each update with a complete redraw of the same pose.
+      const arm=[]
+      exterior.point(first)
+      exterior.light(first,0)
+      nearby.reset()
+      camera.position.set(11,-25,9)
+      camera.up.set(0,0,1)
+      camera.lookAt(6,-9,1)
+      camera.updateMatrixWorld()
+      exterior.details(camera)
+      const drawArm=async(full,pixels)=>{
+        if(full)sun.shadow.needsUpdate=true
+        depth.clear(()=>renderer.clear())
+        renderer.render(scene,camera)
+        await read(0,0,width,height,pixels)
+        const map=sun.shadow.map
+        if(map.scissorTest===full)throw Error('Incorrect arm shadow refresh')
+        return map.scissor.z*map.scissor.w/(map.width*map.height)
+      }
+      await drawArm(true,b)
+      for(const angle of [.05,.14,.23,.12,0]){
+        exterior.arm.pose([0,angle,0,-1.5*angle,.5*angle,0,0])
+        const area=await drawArm(false,a),motion=changedFraction()
+        await drawArm(true,b)
+        arm.push({area,motion,fraction:changedFraction()})
       }
       // Aim through a solid blanket, then move the same sightline into
       // the gap next to the mast. Check both the resolved alpha path
       // and the ray tests used by the fast renderer.
       const glints=[]
       const group=arrays.betas[0].group
-      const readCenter=()=>{
-        gl.readPixels((width>>1)-2,(height>>1)-2,4,4,gl.RGBA,gl.UNSIGNED_BYTE,data)
+      const readCenter=async()=>{
+        await read((width>>1)-2,(height>>1)-2,4,4,data)
         let sum=0
         for(let i=0;i<64;i+=4)sum+=data[i+1]
         return sum/16
@@ -157,9 +194,9 @@ for(const target of targets){
         if(resolved)optics.begin(camera,false)
         renderer.render(scene,camera)
         if(resolved)optics.end()
-        const before=readCenter()
+        const before=await readCenter()
         sunGlare.draw(renderer,camera,frame,1,pilot.hull,resolved?optics.coverage:undefined)
-        glints.push({resolved,blocked,gain:readCenter()-before})
+        glints.push({resolved,blocked,gain:await readCenter()-before})
       }
       // Look directly into each pair of reflectors, then down the beam
       // onto the real pressure shell. An intervening helmet should shade
@@ -192,11 +229,11 @@ for(const target of targets){
         }
         camera.position.copy(helmet)
         camera.lookAt(origin)
-        const lens=sample(1)-sample(0)
+        const lens=await sample(1)-await sample(0)
         camera.position.copy(origin)
         camera.lookAt(helmet)
-        const dark=sample(0),on=sample(1),blocked=sample(1,helmet)
-        const clear=sample(1,helmet.clone().addScalar(10))
+        const dark=await sample(0),on=await sample(1),blocked=await sample(1,helmet)
+        const clear=await sample(1,helmet.clone().addScalar(10))
         lamps.push({i,lens,light:on-dark,shadow:on-blocked,restored:clear-on})
       }
       // A turn of the head or a camera toggle with both hands planted
@@ -221,7 +258,7 @@ for(const target of targets){
       // Lose the context while the helmet depth buffer is still a
       // placeholder. Restore a lamp-off view first, then resize and light
       // the hull. This previously left a 2x2 attachment on a 1024px map.
-      if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL error in exterior views')
+      if(gl.getError()!==gl.NO_ERROR)throw Error('Graphics error in exterior views')
       if(gl.getExtension('WEBGL_lose_context')){
         const canvas=renderer.domElement
         await new Promise((resolve,reject)=>{
@@ -246,21 +283,25 @@ for(const target of targets){
           return brightness()
         }
         const strength=lamp.intensity
-        illuminate(0)
+        await illuminate(0)
         renderer.setSize((width+4)/renderer.getPixelRatio(),(height+4)/renderer.getPixelRatio(),false)
-        const dark=illuminate(0),lit=illuminate(strength)
+        const dark=await illuminate(0),lit=await illuminate(strength)
         if(!(lit>dark+5))throw Error('No lamp after graphics reset '+JSON.stringify({dark,lit,strength}))
       }
-      return {rows,shadows,wide,glints,lamps,mismatch,alignment,error:gl.getError()}
+      return {rows,shadows,wide,arm,glints,lamps,mismatch,alignment,error:gl.getError()}
     })
     console.log(target,report.rows.length,'wing views, peak luminance range',
       Math.max(...report.rows.map(r=>r.high-r.low)).toFixed(3),
-      'peak wide-view change', (100*Math.max(...report.wide.map(r=>r.fraction))).toFixed(3)+'%')
+      'peak wide-view change', (100*Math.max(...report.wide.map(r=>r.fraction))).toFixed(3)+'%',
+      'peak arm shadow difference', (100*Math.max(...report.arm.map(r=>r.fraction))).toFixed(3)+'%')
     assert.equal(report.error,0)
     assert.deepEqual(errors,[])
     assert.equal(report.rows.length,32)
     assert.equal(report.shadows.length,8)
     assert.equal(report.wide.length,16)
+    for(const row of report.arm)
+      assert.ok(row.area>0&&row.area<.05&&row.motion>.001&&row.fraction<.001,
+        'Arm shadow differs from a full redraw '+JSON.stringify(row))
     assert.ok(report.mismatch<.00001&&report.alignment>.96,
       'Helmet lamp drifted on a camera switch '+JSON.stringify([report.mismatch,report.alignment]))
     assert.equal(report.lamps.length,2)

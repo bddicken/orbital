@@ -124,8 +124,7 @@ void main(){
   vec3 N=normalize(cross(dx,dy));
   #ifdef FINE_LIGHT
     gl_FragColor=vec4(crew(at,N),z,0.,1.);
-    return;
-  #endif
+  #else
   float span=clamp(.32*z,.113,.32+.023*z);
   float pixels=min(110.,span/(2.*z*uFov.y*uPixel.y));
   float bias=max(.0013,z*.00095);
@@ -148,4 +147,5 @@ void main(){
   if(uCabin)ao*=.41;
   if(uCrewSize>0)ao+=crew(at,N);
   gl_FragColor=vec4(ao,z,0.,1.);
+  #endif
 }

@@ -1,4 +1,9 @@
 // Use the Vite dev server, or set BENCH_BUILD=1 for an offline production build.
+// RENDERER=webgpu or RENDERER=webgl selects a backend and fails on fallback.
+// STABLE=1 waits for crew, furnishings and room streaming to settle before a pan.
+// Chromium also disables WebGL in forced WebGPU runs. The GPU timings use
+// each backend's asynchronous timer when available. This includes any
+// passes issued between the beginning and end of the frame.
 // QUALITY=high FRAMES=360 node tools/benchmark-render.mjs kibo window/dome eva/truss
 // WIDTH=1920 HEIGHT=1200 RATE=30 FRAMES=480 npm run bench:render -- cupola
 // BENCH_BUILD=1 WIDTH=1280 HEIGHT=760 DPR=1 QUALITY=high PAN=0 SETTLE_MS=9000 FRAMES=150 npm run bench:render -- destiny kibo cupola
@@ -49,34 +54,7 @@
 // Compare the same browser, hardware, window size and quality with other GPU jobs idle.
 import {chromium,webkit} from 'playwright'
 import assert from 'node:assert/strict'
-import {existsSync} from 'node:fs'
-import {extname,join} from 'node:path'
-
-// Keep the simulator handle private to this in-memory build. Playwright
-// fulfills requests locally so the benchmark never writes to dist or
-// competes with a running dev server for its port.
-async function packaged(){
-  const {build}=await import('vite')
-  const result=await build({
-    logLevel:'error',build:{write:false,copyPublicDir:false},
-    plugins:[{name:'benchmark-entry',enforce:'pre',transform(code,id){
-      if(id.endsWith('/src/main.ts'))return code.replace('import.meta.env.DEV','true')
-    }}],
-  })
-  const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2'}
-  const files=new Map()
-  for(const {output} of [result].flat())for(const file of output){
-    const body=file.type==='chunk'?file.code:file.source
-    files.set(file.fileName,{body:typeof body==='string'?body:Buffer.from(body),contentType:types[extname(file.fileName)]})
-  }
-  return (route,url)=>{
-    const name=decodeURIComponent(url.pathname.slice(1))||'index.html'
-    if(name.includes('..')||name.includes('\\'))return route.abort()
-    if(files.has(name))return route.fulfill(files.get(name))
-    const path=join('public',name)
-    return existsSync(path)?route.fulfill({path}):route.fulfill({status:404})
-  }
-}
+import {backendURL,gpuFlags,packaged} from './packaged.mjs'
 
 const offline=process.env.BENCH_BUILD==='1'
 const base=offline?'http://localhost/':process.env.ORBITAL_URL??'http://localhost:5173/'
@@ -97,6 +75,8 @@ const rate=Number(process.env.RATE??1)
 const pan=Number(process.env.PAN??1.5)
 const turn=process.env.TURN==='1'
 const immediate=process.env.IMMEDIATE==='1'
+const stable=process.env.STABLE==='1'
+assert.ok(!stable||!immediate,'Choose either STABLE or IMMEDIATE')
 const glide=process.env.GLIDE==='1'
 const gpuQueue=process.env.GPU_QUEUE==='1'
 const memory=process.env.MEMORY==='1'
@@ -128,7 +108,7 @@ assert.ok(!touch||touchHz||mobile&&engine==='chromium'&&views.every(v=>v.startsW
   'TOUCH requires MOBILE=1, Chromium and hatch routes')
 assert.ok(Object.values(viewport).every(v=>Number.isInteger(v)&&v>0)&&Number.isFinite(deviceScaleFactor)&&deviceScaleFactor>0,'Invalid display size')
 const respond=offline?await packaged():undefined
-const browser=engine==='webkit'?await webkit.launch():await chromium.launch({channel:'chromium',args:['--enable-gpu']})
+const browser=engine==='webkit'?await webkit.launch():await chromium.launch({channel:'chromium',args:['--enable-gpu',...gpuFlags]})
 try{
   const page=await browser.newPage({viewport,deviceScaleFactor,isMobile:mobile,hasTouch:mobile})
   const errors=[]
@@ -152,8 +132,10 @@ try{
   await page.addInitScript(prefs=>{
     localStorage.setItem('orbital.preferences.1',JSON.stringify(prefs))
   },{quality,graphics})
-  await page.goto(base,{waitUntil:'domcontentloaded'})
+  const opened=Date.now()
+  await page.goto(backendURL(base),{waitUntil:'domcontentloaded'})
   await page.waitForFunction(()=>window.ready&&window.sim,null,{timeout:45000})
+  const startupMs=Date.now()-opened
   const hardware=await page.evaluate(async ({quality,graphics})=>{
     const s=window.sim
     s.renderer.setAnimationLoop(null)
@@ -165,9 +147,10 @@ try{
       s.tuneGraphics(graphics)
     }
     await s.pilot.hull.prepare(s.exterior.meshes)
-    return {gpu:s.deviceName(),limited:s.limited,quality:s.quality,initialScale:s.automaticScale,
+    return {renderer:s.canvas.dataset.renderer,gpu:s.deviceName(),limited:s.limited,quality:s.quality,initialScale:s.automaticScale,
       graphics:s.graphics.values,msaa:s.optics.active?s.optics.full.samples:s.optics.canvasSamples}
   },{quality,graphics})
+  if(process.env.RENDERER)assert.equal(hardware.renderer,process.env.RENDERER)
   assert.equal(hardware.quality,quality)
   if(mobile)assert.ok(hardware.limited,'The touch configuration must exercise compact assets')
   for(const [key,value] of Object.entries(graphics))assert.equal(hardware.graphics[key],value,'Unsupported setting '+key)
@@ -213,12 +196,12 @@ try{
     await Promise.all(events)
     await send('end',width)
   })
-  console.log({engine,browser:browser.version(),mobile,touch,mouseHz,touchHz,offline,preset,...hardware,viewport,deviceScaleFactor,
-    frames,rate,pan,turn,immediate,settle,glide,gpuQueue,roomDelay,cpu,memory:natural?'natural':memory})
+  console.log({engine,browser:browser.version(),mobile,touch,mouseHz,touchHz,offline,startupMs,preset,...hardware,viewport,deviceScaleFactor,
+    frames,rate,pan,turn,immediate,stable,settle,glide,gpuQueue,roomDelay,cpu,memory:natural?'natural':memory})
   if(/swiftshader|llvmpipe/i.test(hardware.gpu))console.warn('Software rendering detected')
   const results=[]
   for(const view of views){
-    const result=await page.evaluate(async({view,frames,rate,pan,turn,touch,dragHz,immediate,settle,glide,gpuQueue,initialScale})=>{
+    const result=await page.evaluate(async({view,frames,rate,pan,turn,touch,dragHz,immediate,stable,settle,glide,gpuQueue,initialScale})=>{
       const s=window.sim,r=s.renderer,epoch=Date.parse('2026-12-24T06:13:00Z')
       const hatch=view.startsWith('hatch/')
       const destination=hatch?view.split('/')[1]:view
@@ -261,11 +244,25 @@ try{
       const entryMs=Math.round(performance.now()-startEntry)
       // Allow streaming, reflections and shaders to settle before the timed pan.
       if(!immediate){
-        for(let i=0;i<180;i++){
+        const start=performance.now()
+        let quiet=start
+        for(let i=0;stable||i<180;i++){
           s.loop(await tick())
-          if(i>=60&&!s.interior.fittings?.active&&!s.cabinStream.active&&
-            !s.space.terrain.requests.size&&!s.space.terrain.pending.length)break
+          const rooms=s.interior.fittings?.active||s.cabinStream.active
+          const terrain=s.space.terrain.requests.size||s.space.terrain.pending.length||s.space.terrain.transfer
+          if(!stable){
+            if(i>=60&&!rooms&&!terrain)break
+            continue
+          }
+          // Closed cabins don't consume queued Earth tiles. An operator
+          // may still be finishing a rig after the cabin itself is ready.
+          const busy=s.mode==='inside'?[...s.crew.assignments.values()].some(job=>!job.person):terrain
+          const now=performance.now()
+          if(rooms||busy)quiet=now
+          if(i>=60&&now-quiet>=650)break
+          if(now-start>120000)throw Error('Streaming did not settle in '+view)
         }
+        if(stable)await s.pipelines.idle()
         await enter()
       }
       s.time.seek(epoch,rate)
@@ -287,7 +284,13 @@ try{
       s.loop(last)
       // rAF timestamps can snap to refresh boundaries even when callbacks
       // arrive between them. Record both clocks without waiting on the GPU.
-      const intervals=[],arrivals=[],draws=[]
+      const intervals=[],arrivals=[],draws=[],gpu=[],cpu=[]
+      const clock=s.gpuClock,read=clock.read
+      clock.read=function(){
+        const ms=read.call(clock)
+        if(ms!==undefined)gpu.push(ms)
+        return ms
+      }
       let lastDraw=wall,lastPose=last
       // Count actual links, including background submissions between ticks.
       const link=gl.linkProgram
@@ -351,6 +354,7 @@ try{
             previous.copy(s.camera.quaternion)
             lastPose=now
           }
+          cpu.push(s.loopCost)
           draws.push(start-lastDraw)
           lastDraw=start
           if(lastMove){lag=Math.max(lag,performance.now()-lastMove);lastMove=0}
@@ -371,6 +375,7 @@ try{
         last=now
       }
       gl.linkProgram=link
+      clock.read=read
       if(drag){
         r.domElement.removeEventListener('pointermove',move)
         const degrees=Math.round(facing.angleTo(s.camera.quaternion)*180/Math.PI)
@@ -430,10 +435,13 @@ try{
       intervals.sort((a,b)=>a-b)
       arrivals.sort((a,b)=>a-b)
       draws.sort((a,b)=>a-b)
+      gpu.sort((a,b)=>a-b)
+      cpu.sort((a,b)=>a-b)
       const percentile=(p,values=intervals)=>values.length?Number(values[Math.ceil(p*values.length)-1].toFixed(1)):null
       return {view,resolution:sizes.join(' → '),entryMs,
         fps:Number((1000*drawn/elapsed).toFixed(1)),drawn,callsPerSec:Math.round(1000*calls/elapsed),
         trianglesPerFrame:Math.round(triangles/Math.max(1,drawn)),
+        cpuP50ms:percentile(.5,cpu),gpuP50ms:percentile(.5,gpu),gpuP95ms:percentile(.95,gpu),timerSamples:gpu.length,
         syncLinks,backgroundLinks:links-syncLinks,p50ms:percentile(.5),p95ms:percentile(.95),
         p99ms:percentile(.99),over25ms:intervals.filter(t=>t>25).length,
         wallP50ms:percentile(.5,arrivals),wallP95ms:percentile(.95,arrivals),
@@ -441,7 +449,7 @@ try{
         drawOver100:draws.filter(t=>t>100).length,
         ...(gpuQueue?{gpuSamples:completed.length,gpuByP50Ms:percentile(.5,completed),gpuByP95Ms:percentile(.95,completed)}:{}),
         wallMaxMs:percentile(1,arrivals),over100ms:arrivals.filter(t=>t>100).length,...swipe,...crossing}
-    },{view,frames,rate,pan,turn,touch,dragHz,immediate,settle,glide,gpuQueue,initialScale:hardware.initialScale})
+    },{view,frames,rate,pan,turn,touch,dragHz,immediate,stable,settle,glide,gpuQueue,initialScale:hardware.initialScale})
     if(memory){
       await session.send('HeapProfiler.collectGarbage')
       const {backingStorageSize}=await session.send('Runtime.getHeapUsage')
@@ -467,5 +475,6 @@ try{
     results.push(result)
     assert.deepEqual(errors,[])
   }
-  console.table(results)
+  if(process.env.JSON)console.log(JSON.stringify({startupMs,...hardware,results}))
+  else console.table(results)
 }finally{await browser.close()}

@@ -1,7 +1,7 @@
 import {
   DoubleSide, Group, Material,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Scene,
-  SRGBColorSpace, Texture, Vector3, type Camera, type WebGLCubeRenderTarget, type WebGLRenderer,
+  SRGBColorSpace, Texture, Vector3, type Camera, type Object3D, type WebGLCubeRenderTarget, type WebGLRenderer,
 } from 'three'
 import {cabinModel} from '../render/cabin-model'
 import {geometryBuffers,releaseBuffers,retireGeometry} from '../render/cabin-buffers'
@@ -217,6 +217,9 @@ export class Interior {
     atlas.anisotropy=limited?4:8
     this.configure(atlas,surfaces,limited)
     this.installDistant(shells)
+  }
+  passageSamples(root:Object3D){
+    return this.pass.samples(root,root===this.scene)
   }
   installDistant(geometry:Group){
     for(const node of [...geometry.children]){
