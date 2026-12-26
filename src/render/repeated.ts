@@ -1,3 +1,4 @@
+import type {ShellOcclusion} from './shell-occlusion'
 import {BufferGeometry,InstancedMesh,Mesh,Sphere,type BufferAttribute,type Frustum,type Vector3} from 'three'
 
 export interface Reduction {error:number;index:BufferAttribute}
@@ -60,12 +61,12 @@ export class Repeated {
       caster.computeBoundingSphere()
     }
   }
-  view(frustum:Frustum,eye:Vector3,step:number,fixed:boolean,main:boolean,budget:number){
+  view(frustum:Frustum,eye:Vector3,step:number,fixed:boolean,main:boolean,budget:number,cover?:ShellOcclusion){
     for(const g of this.groups)g.draw.count=0
     const local=this.mounts[0].geometry.boundingSphere!
     for(let i=0;i<this.mounts.length;i++){
       const m=this.mounts[i]
-      if(!m.visible||!frustum.intersectsSphere(sphere.copy(local).applyMatrix4(m.matrixWorld)))continue
+      if(!m.visible||!frustum.intersectsSphere(sphere.copy(local).applyMatrix4(m.matrixWorld))||cover?.outside(sphere))continue
       const footprint=fixed?step:step*Math.max(0,sphere.distanceToPoint(eye))
       const tier=reduction(this.levels,footprint,main?this.last[i]:0,budget)
       if(main)this.last[i]=tier

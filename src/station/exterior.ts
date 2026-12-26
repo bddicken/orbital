@@ -64,13 +64,13 @@ export class Exterior {
   readonly scene=new Scene()
   readonly body=new Group()
   readonly nearby:LocalShadow
-  readonly levels=new ExteriorLevels()
+  readonly station=new Group()
+  readonly levels=new ExteriorLevels(this.station)
   readonly filtering=new TextureFiltering()
   private railProfiles=new RailProfiles()
   private sockets=new ShieldHardware()
   private guides=new BlanketGuides()
   readonly earthshine:Texture
-  readonly station=new Group()
   readonly cover=new Group()
   readonly arm=new Canadarm()
   readonly shutters=new Shutters()
@@ -250,7 +250,9 @@ export class Exterior {
         if(this.sun.shadow.needsUpdate)this.nearby.disc.invalidate()
         this.nearby.track(camera,this.sun.shadow.needsUpdate,partial)
       }
+      renderer.setOpaqueSort(this.levels.order)
     }
+    this.scene.onAfterRender=renderer=>renderer.setOpaqueSort(null)
   }
   private closeups=true
   // Keep resident textures while a hatch sweeps past. Let the actual

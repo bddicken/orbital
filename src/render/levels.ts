@@ -1,5 +1,6 @@
+import {ShellOcclusion} from './shell-occlusion'
 import {pixelScale} from './display-size'
-import {Frustum,Matrix4,Box3,BufferAttribute,BufferGeometry,Mesh,SkinnedMesh,Sphere,Vector3,Vector4,type Camera,type Object3D,type WebGLRenderer} from 'three'
+import {Frustum,InstancedMesh,Matrix4,Box3,BufferAttribute,BufferGeometry,Mesh,SkinnedMesh,Sphere,Vector3,Vector4,type Camera,type Object3D,type RenderItem,type WebGLRenderer} from 'three'
 import {auxiliaryView} from './feed-target'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {Repeated,reduction,type Reduction} from './repeated'
@@ -137,6 +138,20 @@ export class ExteriorLevels {
   private singles:Mesh[]=[]
   private repeated:Repeated[]=[]
 
+  private source=new WeakMap<Object3D,number>()
+  // A combined draw takes its sort depth from the first visible section.
+  // Letting that depth change the order of nearly flush parts made them
+  // flicker on conventional depth buffers. Keep each material together,
+  // then follow the same source and section order as the packed indices.
+  readonly order=(a:RenderItem,b:RenderItem)=>
+    a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||
+    a.material.id-b.material.id||a.materialVariant-b.materialVariant||
+    (this.source.get(a.object)??a.id)-(this.source.get(b.object)??b.id)||a.id-b.id
+
+  private shells?:ShellOcclusion
+  constructor(private station?:Object3D){
+    if(station)this.shells=new ShellOcclusion()
+  }
   async load(){
     try{
       const response=await fetch('./models/exterior-levels.bin?rev=11')
@@ -229,13 +244,15 @@ export class ExteriorLevels {
     const fixed=camera.projectionMatrix.elements[15]===1
     const main=!depth&&!fixed&&!auxiliaryView(camera,renderer.getRenderTarget())
     const wide=main&&point.lengthSq()>70**2
+    const cover=main&&!wide?this.shells?.view(camera,projection,point):undefined
     const step=pixelScale(renderer,camera)
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(projection,camera.matrixWorldInverse),
       camera.coordinateSystem,camera.reversedDepth)
     const budget=depth?(fixed?.25:.55):.5
-    for(const family of this.repeated)family.view(frustum,point,step,fixed,main,budget)
+    for(const family of this.repeated)family.view(frustum,point,step,fixed,main,budget,cover)
     for(const mesh of this.singles){
-      if(wide||frustum.intersectsBox(bounds.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld)))mesh.layers.set(0)
+      if(wide||frustum.intersectsBox(bounds.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld))
+        &&!cover?.hidden(bounds))mesh.layers.set(0)
       else mesh.layers.set(castSections)
     }
     for(const batch of this.batches){
@@ -269,7 +286,7 @@ export class ExteriorLevels {
         item.span=undefined
         // A draw shared with a neighbour must also survive Three's
         // per-object sphere test on the first section of the run.
-        if(!frustum.intersectsBox(item.bounds)||!frustum.intersectsObject(node)){
+        if(!frustum.intersectsBox(item.bounds)||cover?.hidden(item.bounds)||!frustum.intersectsObject(node)){
           node.layers.set(castSections)
           run=undefined
           continue
@@ -291,6 +308,12 @@ export class ExteriorLevels {
       }
     }
   }
+  private single(mesh:Mesh){
+    if(!mesh.frustumCulled||Array.isArray(mesh.material)||mesh.material.transparent)return
+    if(mesh.layers.mask!==1||mesh.morphTargetInfluences||mesh instanceof SkinnedMesh||mesh instanceof InstancedMesh)return
+    if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox()
+    this.singles.push(mesh)
+  }
   install(root:Object3D,split?:(mesh:Mesh,sections:Mesh[],runs:number[][])=>void){
     const meshes:Mesh[]=[]
     const copies=new Map<Object3D,Map<BufferGeometry,Mesh[]>>()
@@ -305,6 +328,7 @@ export class ExteriorLevels {
         group.push(o)
         siblings.set(o.geometry,group)
       }else if(this.data&&o.geometry.index.count>=minIndices)meshes.push(o)
+      else if(root===this.station)this.single(o)
     })
     for(const siblings of copies.values())for(const [geometry,group] of siblings){
       let levels:Level[]=[{index:geometry.index!,error:0}]
@@ -318,10 +342,13 @@ export class ExteriorLevels {
       let parts:Part[]
       try{parts=this.decode(mesh.geometry)}
       catch{continue} // A damaged optional stream must not block entry.
-      if(!parts.length)continue
+      if(!parts.length){
+        if(root===this.station)this.single(mesh)
+        continue
+      }
       if(parts.length===1){
         new Detail(mesh,parts[0].levels)
-        if(!mesh.morphTargetInfluences&&!(mesh instanceof SkinnedMesh)&&mesh.layers.mask===1)this.singles.push(mesh)
+        this.single(mesh)
         continue
       }
       // Keep the original node, transform, assembly metadata and complete
@@ -330,6 +357,7 @@ export class ExteriorLevels {
       const sections:Mesh[]=[],items:Detail[]=[]
       for(const {geometry,levels} of parts){
         const section=new Mesh(geometry,mesh.material)
+        this.source.set(section,mesh.id)
         section.matrixAutoUpdate=false
         section.renderOrder=mesh.renderOrder
         section.castShadow=mesh.castShadow

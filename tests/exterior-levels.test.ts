@@ -340,7 +340,25 @@ test('grouping fittings preserves every visible triangle and off-camera solar ca
   scene.traverse(o=>{
     if(o instanceof Mesh&&o.userData.layer==='solid'&&o.children.length>2)assemblies.push(o)
   })
-  assert.ok(assemblies.length>0)
+  // Sections split and join as the eye moves. When the depth buffer
+  // rounds two faces together, the same source must win in either case.
+  assert.ok(assemblies.length>=2)
+  const [first,second]=assemblies.sort((a,b)=>a.id-b.id)
+  assert.equal(first.material,second.material)
+  assert.ok(!Array.isArray(first.material))
+  const material=first.material
+  const item=(object:Mesh,z:number)=>({
+    object,id:object.id,geometry:object.geometry,material,group:null,
+    groupOrder:0,renderOrder:0,materialVariant:0,z,
+  })
+  for(const sign of [1,-1]){
+    const start=item(first.children[0] as Mesh,sign)
+    const end=item(first.children.at(-1) as Mesh,-sign)
+    const next=item(second,sign)
+    assert.ok(levels.order(start,end)<0)
+    assert.ok(levels.order(end,next)<0)
+    assert.ok(levels.order(item(first,-sign),next)<0)
+  }
   const station=new Scene(),group=new Group()
   const size=new Vector2(1440,874)
   const renderer={getRenderTarget:()=>null,getDrawingBufferSize:()=>size} as unknown as WebGLRenderer
