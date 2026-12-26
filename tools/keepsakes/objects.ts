@@ -370,42 +370,6 @@ export function spatula():Part[]{
   return [{name:'spatula',build:b}]
 }
 
-export function toolbag():Part[]{
-  const b=new Build(true)
-  const white=(q:{x:number;y:number;z:number}):XYZ=>mix(rgb(0xe7e4da),rgb(0xc7c2b3),noise(q.x*9,q.y*9,q.z*9)*.35+.25)
-  const body=(x:number,y:number,z:number)=>slab([0,0,0],[.56,.31,.25],.052)(x,y,z)+.011*noise(x*9,y*10,z*9)+.0048*noise(x*24,y*22,z*24)
-  b.piece(mesh(body,[-.32,-.2,-.17],[.32,.2,.17],.0115,white),still,0xffffff,'cloth')
-  const lid=(x:number,y:number,z:number)=>Math.max(body(x,y,z)-.011,.055+.012*Math.sin(x*12)-y)
-  b.piece(mesh(lid,[-.33,.02,-.19],[.33,.21,.19],.0105,q=>white(q).map(v=>v*.96) as XYZ),still,0xffffff,'cloth')
-  for(const x of [-.17,.17]){
-    const ring:XYZ[]=[]
-    for(let i=0;i<=26;i++){
-      const a=i/26*TAU,c=Math.cos(a),s=Math.sin(a),k=1/Math.max(Math.abs(c)/.146,Math.abs(s)/.176)
-      const r=k*.93+.012
-      ring.push([x+.004*Math.sin(a*3),s*r,c*r])
-    }
-    for(let i=0;i<26;i++){
-      const [p0,p1]=[ring[i],ring[i+1]]
-      b.quad([p0[0]-.017,p0[1],p0[2]],[p0[0]+.017,p0[1],p0[2]],[p1[0]+.017,p1[1],p1[2]],[p1[0]-.017,p1[1],p1[2]],0xb8b09a,'cloth')
-    }
-    b.box([x,.05,.152],[.046,.034,.014],0x9da3a5,'metal',.004)
-  }
-  b.cable([[-.17,.168,0],[-.1,.225,.012],[.02,.236,.014],[.12,.222,.004],[.17,.166,0]],.011,0xc6bea8,'cloth',30,10)
-  for(const s of [-1,1]){
-    b.hoop([s*.31,.05,0],.027,.0048,0xb4b9ba,'metal',26)
-    b.at([s*.337,.026,.004],()=>{
-      b.hoop([0,-.03,0],.02,.0042,0x9b8f63,'metal',22)
-      b.box([0,-.062,0],[.02,.04,.012],0x8f959a,'metal',.004)
-    },[0,.6,s*.5])
-  }
-  // The tether that was not hooked to anything.
-  b.cable([[.337,-.06,.004],[.39,-.14,.05],[.36,-.25,.11],[.44,-.33,.07],[.56,-.35,.1],[.6,-.27,.16]],.0058,0xd8cba5,'cloth',60,7)
-  for(let i=0;i<4;i++)b.box([-.09+i*.06,-.03,.141+.004*(i%2)],[.047,.105,.02],i%2?0xd6d2c5:0xcac5b5,'cloth',.007)
-  b.rod([-.09,.04,.15],[-.092,-.02,.15],.008,0xd6a13a,'metal',12)
-  b.rod([.03,.05,.152],[.029,-.02,.151],.0065,0x2f6faa,'grip',12)
-  return [{name:'bag',build:b}]
-}
-
 export function stockings():Part[]{
   const cord=new Build(true)
   const parts:Part[]=[{name:'cord',build:cord}]

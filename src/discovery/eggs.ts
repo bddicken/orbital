@@ -2,7 +2,7 @@ import type {RoomId,XYZ} from '../station/layout'
 import type {Exhibit} from './catalog'
 
 export interface Berth {
-  /** Undefined for something drifting outside. */
+  /** Undefined for something outside. */
   room?:RoomId
   at:XYZ
   /** Euler angles in the same frame as the position. */
@@ -79,16 +79,6 @@ export const eggs:Egg[]=[
     spots:[{at:[-3.494,-5.475,5.952],turn:[1.705,.11,-2.458]}],
     text:'In July 2006, Piers Sellers was testing heat shield repairs on a spacewalk when a 36 cm spatula floated away. “That was my favorite spatch,” he reportedly said. “Don’t tell the other spatulas.” People tracking space junk named it Spatsat. It burned up a few months later.',
     source:['NBC News','https://www.nbcnews.com/id/wbna14839475']},
-  {id:'tool-bag',name:'Tool bag',model:'toolbag',action:'Wave',
-    hint:'Search the sky just ahead of the station.',
-    spots:[{at:[31,-7,7],turn:[0,0,0]}],
-    text:'Jasmin Moghbeli and Loral O’Hara were finishing a spacewalk in November 2023 when a white tool bag got loose. It orbited just ahead of the station, bright enough to spot from the ground with binoculars. The bag burned up in the atmosphere the following summer. The tools were not needed for the job.',
-    source:['EarthSky','https://earthsky.org/human-world/orbital-oopsy-a-tool-bag-is-now-orbiting-earth/']},
-  {id:'suitsat',name:'SuitSat',model:'suitsat',action:'Wave',
-    hint:'Look far behind the station. Is that person all right?',
-    spots:[{at:[-61,5,-13],turn:[0,0,0]}],
-    text:'Nobody is inside. In February 2006, Valery Tokarev and Bill McArthur stuffed a worn-out Russian spacesuit with old clothes and a radio, then pushed it off into space. SuitSat broadcast greetings in several languages to radio amateurs and schools. Its batteries lasted two weeks, and the suit burned up that September.',
-    source:['collectSPACE','https://www.collectspace.com/news/news-020306a.html']},
   {id:'stockings',name:'Station stockings',model:'stockings',action:'Peek',seasonal:true,
     hint:'It is that time of year again in Unity.',
     spots:[{room:'unity',at:[0,.79,2.16],turn:[0,Math.PI,0]}],

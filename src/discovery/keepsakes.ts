@@ -18,7 +18,7 @@ const {clamp,damp,smoothstep}=MathUtils
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const finishes:Record<string,[metalness:number,roughness:number]>={
   fur:[0,.94],mask:[0,.52],gloss:[0,.11],varnish:[0,.27],metal:[.92,.34],anodized:[.3,.42],brass:[1,.2],felt:[0,1],
-  cloth:[0,.95],brick:[0,.29],shell:[0,.42],skin:[0,.5],grip:[0,.68],soft:[0,.95],rubber:[0,.7],paint:[0,.6],visor:[.82,.1],
+  brick:[0,.29],shell:[0,.42],skin:[0,.5],grip:[0,.68],soft:[0,.95],rubber:[0,.7],paint:[0,.6],
 }
 const v=new Vector3(),q=new Quaternion(),m=new Matrix4(),ray=new Ray(),grown=new Box3(),part=new Box3(),turn=new Euler()
 const frustum=new Frustum(),bubble=new Sphere()
@@ -281,24 +281,6 @@ const behaviours:Record<string,Behaviour>={
       k.pose()
     },
     act(k){k.state.arcv=(k.state.arcv??0)+1.9},
-  },
-  'tool-bag':{
-    update(k,_dt,now){
-      now*=calm
-      k.spin.set(now*.00011,now*.00017,now*.00006)
-      k.pose()
-      drift(k,now,.8,.2)
-    },
-    act(){return 'Goodbye, tools'},
-  },
-  suitsat:{
-    update(k,_dt,now){
-      now*=calm
-      k.spin.set(now*.00005+.4,now*.00007+2.4,now*.00004)
-      k.pose()
-      drift(k,now,1.1,.14)
-    },
-    act(){return 'No answer'},
   },
   stockings:{
     update(k,dt,now){

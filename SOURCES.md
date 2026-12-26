@@ -211,7 +211,7 @@ The equipment along each wall was modeled from photographs of the module it belo
 
 The labels, the cards and the guide come from `src/discovery/catalog.ts`. Each entry links to the page behind it. The text describes the real equipment and notes where the reconstruction shows an earlier arrangement, such as the oxygen generator and the European life support rack, which [swapped modules in 2022](https://www.nasa.gov/blogs/stationreport/2022/09/06/iss-daily-summary-report-9-06-2022/). The boxes that select an exhibit are drawn around the reconstruction and are not engineering boundaries.
 
-The Easter eggs in `src/discovery/eggs.ts` recall real events. Their hiding places, sizes and behavior are invented for Orbital. None of these objects is presented as being on board today. Several burned up in the atmosphere years ago.
+The Easter eggs in `src/discovery/eggs.ts` recall real events. Their hiding places, sizes and behavior are invented for Orbital. None of these objects is presented as being on board today. The spatula burned up in the atmosphere years ago.
 
 - The [ship’s bell](https://www.nasa.gov/history/space-station-20th-sts-97-brings-power-to-the-international-space-station/) hung in Unity in December 2000. The bell and its lanyard are generic. The sound is synthesized.
 - The [gorilla suit](https://www.iflscience.com/this-is-the-actual-truth-behind-the-gorilla-in-space-prank-62300), the [small Larrivée guitar](https://www.larrivee.com/news/signed-p-01-auction), [the lost tomatoes](https://www.nasa.gov/missions/station/iss-research/nasa-lets-ketchup-on-international-space-station-tomato-research/) and [Little Earth](https://www.space.com/spacex-crew-dragon-left-celestial-buddy-earth-behind.html) are original models that approximate the objects in the linked reports. The plush continents are traced from the Blue Marble mosaic.
@@ -219,10 +219,10 @@ The Easter eggs in `src/discovery/eggs.ts` recall real events. Their hiding plac
 - The chessboard replays the first five moves of the 2008 Earth versus Space match, as [reported by the school team’s coach](https://www.wachess.com/blog/earth-vs-space-chess-match). The later moves are not included.
 - The brick station is an original design inspired by [the LEGO model built on board in 2011](http://www.collectspace.com/news/news-022412a.html). It is not a reproduction of a LEGO set, and the LEGO Group is not affiliated with Orbital.
 - The water ball follows the lowest shape modes of a free drop. It refracts a picture of the room taken from its own position.
-- The [spatula](https://www.nbcnews.com/id/wbna14839475), the [tool bag](https://earthsky.org/human-world/orbital-oopsy-a-tool-bag-is-now-orbiting-earth/) and [SuitSat](https://www.collectspace.com/news/news-020306a.html) are outside. The real tool bag flew minutes ahead of the station and SuitSat drifted far behind. Here they stay within sight. SuitSat reuses the Orlan model from Poisk with an added antenna.
+- The [spatula](https://www.nbcnews.com/id/wbna14839475) is caught on the hull near Quest.
 - The stockings recall [the row at Unity’s hatch in 2012](https://www.space.com/19104-space-station-expedition-34-mission-photos/2.html). They appear from 15 December to 6 January on the simulated calendar.
 
-Rebuild the models with `node --import tsx tools/build-keepsakes.ts`, adding names to rebuild only those. SuitSat needs `glove.glb` and `emu.glb` in `.work/raw`, as the cabins do. The props load separately from the cabin files and take their light from the cabin light volumes at runtime, so they do not affect the light bake.
+Rebuild the models with `node --import tsx tools/build-keepsakes.ts`, adding names to rebuild only those. The props load separately from the cabin files and take their light from the cabin light volumes at runtime, so they do not affect the light bake.
 
 ## Flight data and clock
 
