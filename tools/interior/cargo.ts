@@ -8,7 +8,7 @@ import {controls} from './fittings/controls'
 import {handle,vent,bolts,flag} from './equipment'
 import {distribution,terminal} from './harness'
 import {plate} from './instruments'
-import {bulkheadDetail,bungee,canister,coil,crate,lockers,net,storeDoor,waterBag} from './fittings/stowed-cargo'
+import {bulkheadDetail,bungee,canister,coil,crate,lockers,net,storeDoor,tiedown,waterBag} from './fittings/stowed-cargo'
 
 const tape=[0x9a987e,0x676658,0xbfb78e,0xced1c4]
 const gray=0x77818a,navy=0x264262,green=0x78918a
@@ -71,7 +71,10 @@ function locker(b:Build,r:Random,w:number,h:number,col:number,face:number){
         else if(id===1)plate(b,'gauges',[0,y,.128],a-.033,q*.299)
         else{
           for(const x of [-.25,.25])waterBag(b,r,[x*a,y,.24],.14,a*.47,false,x*.16)
-          for(const x of [-.36,-.14,.14,.36])bungee(b,[[x*a,y-q*.158,.1],[x*a,y-q*.1,.35],[x*a,y,.392],[x*a,y+q*.1,.35],[x*a,y+q*.158,.1]])
+          for(const x of [-.36,-.14,.14,.36]){
+            bungee(b,[[x*a,y-q*.158,.121],[x*a,y-q*.1,.35],[x*a,y,.392],[x*a,y+q*.1,.35],[x*a,y+q*.158,.121]])
+            for(const s of [-1,1])tiedown(b,x*a,y+s*q*.163,.1055)
+          }
         }
       }else for(const j of [-1,1]){
         bag(b,r,[j*.243*a,y,.11],a*.471,q*.326,r.range(.173,.309),r.range(-.108,.103))
@@ -136,7 +139,10 @@ function cargoBay(b:Build,r:Random,w:number,h:number,col:number,face:number){
     // A soft bag, a few coiled straps and a crate held in front of the doors.
     const y=rack?-h*.27:h*.26
     b.at([r.range(-.1,.1),y,.125],()=>bag(b,r,[0,0,0],.62,.44,.25,r.range(-.09,.09)))
-    for(const x of [-.17,.15])bungee(b,[[x-.03,y-.32,.13],[x-.01,y-.245,.27],[x,y-.17,.385],[x+.01,y,.425],[x,y+.17,.385],[x-.01,y+.245,.27],[x+.03,y+.33,.13]])
+    for(const x of [-.17,.15]){
+      for(const s of [-1,1])tiedown(b,x+s*.0305,y+(s>0?.338:-.328),.1092)
+      bungee(b,[[x-.03,y-.32,.133],[x-.01,y-.245,.27],[x,y-.17,.385],[x+.01,y,.425],[x,y+.17,.385],[x-.01,y+.245,.27],[x+.03,y+.33,.133]])
+    }
     coil(b,[.3,-y*.72,.115],.075,0x32506f)
     coil(b,[-.34,-y*1.4,.115],.06,0xd8d2bd,3)
     return
@@ -148,8 +154,8 @@ function cargoBay(b:Build,r:Random,w:number,h:number,col:number,face:number){
       if(i===2&&rack%2||i===0&&!(rack%2))b.at([x,y,.095],()=>bag(b,r,[0,0,0],u,v,d,r.range(-.03,.03)))
       else crate(b,r,[x,y,.095],u-.02,v-.02,d,r.range(-.05,.05),name)
     }
-    for(const [x,z] of [[-.3,.56],[.24,.6]])bungee(b,[[x-.05,-h*.49,.1],[x-.03,-h*.4,z-.06],[x,-h*.13,z-.01],[x+.02,h*.12,z-.02],[x,h*.4,z-.06],[x+.04,h*.49,.1]])
-    bungee(b,[[-w*.48,.34,.13],[-w*.39,.3,.5],[-.1,.2,.565],[.2,.12,.56],[w*.38,-.02,.55],[w*.48,-.1,.13]],r.pick(elastic))
+    for(const [x,z] of [[-.3,.56],[.24,.6]])bungee(b,[[x-.05,-h*.49,.1],[x-.045,-h*.481,.3],[x-.035,-h*.458,z-.05],[x-.02,-h*.38,z-.012],[x,-h*.13,z-.008],[x+.02,h*.12,z-.012],[x,h*.38,z-.012],[x+.02,h*.458,z-.05],[x+.035,h*.481,.3],[x+.04,h*.49,.1]])
+    bungee(b,[[-w*.48,.34,.13],[-w*.468,.33,.3],[-w*.44,.31,.52],[-w*.37,.28,.565],[-.1,.2,.572],[.2,.12,.572],[w*.37,.01,.562],[w*.44,-.03,.52],[w*.468,-.06,.3],[w*.48,-.1,.13]],r.pick(elastic))
     return
   }
   if(rack===9){

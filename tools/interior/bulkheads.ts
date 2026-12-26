@@ -13,8 +13,8 @@ export function hatch(b:Build,room:Room,w:number,h:number,cut:number,port:Openin
   const russian=room.isRussian
   const dest=port.destination
   const {radius:r,round}=port.connection
-  const shape=round?1:.31,ny=round?64:48
   const lock=dest.id==='crewlock'
+  const shape=round?1:.31,ny=lock?96:round?64:48
   if(!lock&&!round)return rim(b,room,w,h,cut,port)
   const ring=(size:number,z:number)=>lock?seal(size,z,ny):outline(size,size,z,shape,ny)
   const border=outline(w,h,0,cut,ny)
@@ -32,7 +32,7 @@ export function hatch(b:Build,room:Room,w:number,h:number,cut:number,port:Openin
   b.strip(ring(r+.016,.057),ring(r,.044),p.alum,'metal')
   b.strip(ring(r,.044),ring(r,-.013),0x989586,'metal')
   const fasteners=ring(r+.50*trim,.052)
-  for(let i=0;i<fasteners.length;i+=2){
+  for(let i=0;i<fasteners.length;i+=lock?4:2){
     const a=fasteners[i]
     b.disc(a,.009,.007,p.bolt,'metal',6)
   }
@@ -86,7 +86,7 @@ export function tunnel(b:Build,room:Room,opening:Opening){
   const right=up.clone().cross(inward)
   const delta=to.clone().sub(from),dx=delta.dot(right),dy=delta.dot(up)
   const l=gate.length,shape=gate.round?1:.31,r=gate.radius
-  const sections=gate.round?64:48
+  const sections=opening.destination.id==='crewlock'?96:gate.round?64:48
   b.face(from.toArray(),inward,up,()=>{
     if(room.id==='unity'&&opening.destination.id==='zarya')return pma(b,dx,dy,l)
     if(!gate.round&&opening.destination.id!=='crewlock')return vestibule(b,opening)

@@ -9,7 +9,8 @@ export function duct(b:Build,points:XYZ[],width=.076,color:Paint=0xd7d6ce,pitch=
   const steps=bands*3
   const frame=curve.computeFrenetFrames(steps,false)
   const center=frame.tangents.map((_,i)=>curve.getPointAt(i/steps))
-  let prior:XYZ[]=[]
+  // One set of normals over the whole sleeve, so the ribs roll over softly.
+  const sides=width>.05?22:14,rings:XYZ[][]=[]
   for(let i=0;i<=steps;i++){
     const at=center[i]
     const a=frame.normals[i],d=frame.binormals[i]
@@ -17,10 +18,10 @@ export function duct(b:Build,points:XYZ[],width=.076,color:Paint=0xd7d6ce,pitch=
     a.multiplyScalar(rad)
     d.multiplyScalar(rad)
     const ring:XYZ[]=[]
-    for(let n=0;n<16;n++)ring.push(at.clone().addScaledVector(a,Math.cos(TAU*n/16)).addScaledVector(d,Math.sin(TAU*n/16)).toArray())
-    if(i>0)b.strip(prior,ring,i%3===1?0xc1bfb7:color,'soft')
-    prior=ring
+    for(let n=0;n<sides;n++)ring.push(at.clone().addScaledVector(a,Math.cos(TAU*n/sides)).addScaledVector(d,Math.sin(TAU*n/sides)).toArray())
+    rings.push(ring)
   }
+  b.loft(rings,i=>i%3===0?0xc1bfb7:color)
   for(const t of [0,1]){
     const i=t*steps
     const dir=frame.tangents[i]

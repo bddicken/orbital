@@ -1,7 +1,8 @@
-import {Matrix4,TorusGeometry} from 'three'
+import {CatmullRomCurve3,Matrix4,TorusGeometry} from 'three'
 import {Build,TAU,V,type Paint,type XYZ} from '../mesh'
 import {label} from '../atlas'
-import {cover,led,metal as m,screw} from './mechanical'
+import {cover,led,metal as m} from './mechanical'
+import {rivet as screw} from './fasteners'
 import {legend,stock} from './markings'
 import {annulus,turned} from './rings'
 import {polygon,stamp} from './punch'
@@ -23,11 +24,25 @@ export function strap(b:Build,path:XYZ[],w:number,tint:Paint,face:XYZ=[0,0,1]){
   for(let i=1;i<path.length;i++)b.quad(edge[i-1][0],edge[i][0],edge[i][1],edge[i-1][1],tint,'soft')
 }
 
+/** Webbing that hangs in a loop and comes back up behind itself. Its weave
+ * stays level along `side`, so the strap folds at the bottom like cloth. */
+export function hanging(b:Build,path:XYZ[],w:number,tint:Paint,side:XYZ=[1,0,0]){
+  const n=(path.length-1)*3,curve=new CatmullRomCurve3(path.map(V)),s=V(side).normalize().multiplyScalar(w/2)
+  const at=(i:number,k:number)=>curve.getPoint(i/n).addScaledVector(s,k).toArray()
+  for(let i=0;i<n;i++)b.quad(at(i,-1),at(i+1,-1),at(i+1,1),at(i,1),tint,'soft')
+}
+const arc=(x:number,y:number,r:number,from:number,to:number,n:number)=>Array.from({length:n+1},(_,i)=>{
+  const a=from+(to-from)*i/n
+  return [x+r*Math.cos(a),y+r*Math.sin(a)]
+})
+const claw=[[-.012,-.034],[-.009,-.038],[.007,-.038],[.0105,-.034],[.0135,-.012],...arc(-.006,.0185,.0215,-.1,Math.PI+.12,9),
+  [-.026,.0125],[-.0215,.0125],...arc(-.0065,.0185,.0125,Math.PI+.1,-.1,7),[.004,-.003],[-.0115,-.011]]
+
 // Tether hook with its sprung gate, two levers and the webbing eye.
 export function hook(b:Build,p:XYZ,angle:number,size=1){
   b.at(p,()=>{
     const s=size
-    stamp(b,polygon([[-.012,-.036],[.01,-.036],[.014,-.01],[.016,.022],[.008,.038],[-.012,.042],[-.026,.033],[-.028,.018],[-.02,.016],[-.017,.026],[-.006,.028],[.002,.02],[.003,-.004],[-.012,-.012]].map(([x,y])=>[x*s,y*s])),.006*s,.011*s,steel)
+    stamp(b,polygon(claw.map(([x,y])=>[x*s,y*s])),.006*s,.011*s,steel)
     b.rod([-.0245*s,.018*s,.0005],[-.013*s,-.012*s,.0005],.0036*s,m.nickel,'metal',7)
     b.box([.0155*s,.002*s,.001],[.005*s,.036*s,.012*s],m.tungsten,'metal',.0015)
     b.box([-.014*s,-.022*s,.001],[.005*s,.022*s,.01*s],m.tungsten,'metal',.0015)

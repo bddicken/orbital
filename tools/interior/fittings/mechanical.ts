@@ -137,7 +137,7 @@ export function gauge(b:Build,p:XYZ,r:number,reading=.42,scale=100){
   })
 }
 
-export function locker(b:Build,p:XYZ,w:number,h:number,index:number,tint:Paint=m.shell){
+export function locker(b:Build,p:XYZ,w:number,h:number,index:number,tint:Paint=m.shell,title='PAYLOAD HARDWARE'){
   const r=new Random(index*4917+2857)
   b.at(p,()=>{
     const k=Math.min(w,h),face=.012
@@ -150,7 +150,7 @@ export function locker(b:Build,p:XYZ,w:number,h:number,index:number,tint:Paint=m
     if(k>.197){
       for(const s of sides)b.box([s*w*.289,0,face+.0019],[k*.124,k*.112,.004],0xc0bdb0,'soft')
       if(index%3===0)warning(b,[0,.073*h,face+.00043],Math.min(.133,.33*w),'impact')
-      else if(w>.38)legend(b,[0,.073*h,face+.00042],Math.min(.27,w*.48),.025,'PAYLOAD HARDWARE')
+      else if(w>.38)legend(b,[0,.073*h,face+.00042],Math.min(.27,w*.48),.025,title)
       stock(b,[-.236*w,.35*h,face+.00048],.083,index)
       if(h>.26)grab(b,[0,-.27*h,face],Math.min(.24,w*.461),.032,.007)
     }

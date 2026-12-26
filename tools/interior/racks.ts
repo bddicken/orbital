@@ -20,7 +20,7 @@ import {viewingPort} from './observatory'
 import { Build, type XYZ, palette as p, Random, X,Y,Z } from './mesh'
 import { ends, hatch } from './bulkheads'
 import { bag, bolts, handle, laptop, vent } from './equipment'
-import {label} from './atlas'
+import {cargoLanguage,label} from './atlas'
 import {controls} from './fittings/controls'
 import {batteryRack,bulkheadItems,deckPanel,doorItems,overhead,toolRack} from './fittings/suit-room'
 
@@ -269,6 +269,7 @@ function corners(b:Build,r:Random,room:Room){
 export function cabin(b:Build,room:Room){
   const seed=room.id.split('').reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,337)
   const r=new Random(seed)
+  cargoLanguage(room.isRussian&&room.id!=='zarya')
   if(room.id==='leonardo'||room.id==='logistics')return cargoModule(b,room,r)
   if(room.kind==='lab')return laboratory(b,room,r)
   if(room.id==='crewlock')return crewLock(b,room,r)

@@ -174,7 +174,15 @@ export function suit(b:Build,x:number,y:number,z:number,angle:number) {
     for(const [ax,az,h,tint] of loops){
       const sign=Math.sign(ax)
       b.disc([ax,-.113,az],.033,.089,sign>0?p.blue:p.red)
-      b.cable([[ax,-.113,az+.04],[ax,-.142,az+.13],[ax*1.3,-h*.55,az+.103],[sign*.202,-h,.35],[sign*.446,-h*.86,.254],[sign*.522,-.391,.1]],ax===.071?.009:.019,tint,'soft',23,8)
+      b.cable([[ax,-.113,az+.04],[ax,-.142,az+.13],[ax*1.3,-h*.55,az+.103],[sign*.202,-h,.35],[sign*.446,-h*.86,.254],[sign*(ax===.071?.478:.522),-.391,.1]],ax===.071?.009:.019,tint,'soft',36,12)
+      // Quick disconnects on the wall outlet.
+      if(sign<0||ax>.1){
+        b.rod([sign*.522,-.42,.112],[sign*.522,-.384,.096],.027,p.alum,'metal',18)
+        b.box([sign*.522,-.372,.04],[.075,.085,.13],p.silver,'metal',.008)
+      }else{
+        b.rod([.478,-.415,.108],[.478,-.386,.098],.013,p.bolt,'metal',14)
+        b.box([.478,-.378,.05],[.03,.04,.12],p.silver,'metal',.004)
+      }
     }
   },[0,angle,0])
 }

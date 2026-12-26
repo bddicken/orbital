@@ -5,12 +5,13 @@ import {Build, Random, TAU, Y, Z, V, outline, palette as p, type XYZ} from './me
 import {label,tile} from './atlas'
 import {handle,bolts} from './equipment'
 import {duct,bag} from './textiles'
-import {led,metal as m,screw} from './fittings/mechanical'
+import {led,metal as m} from './fittings/mechanical'
+import {dot,rivet as screw} from './fittings/fasteners'
 import {legend,stock,warning} from './fittings/markings'
 import {line} from './fittings/lines'
 import {annulus,turned} from './fittings/rings'
 import {pad} from './fittings/restraints'
-import {hook,reel,strap,tether,toolCaddy,umbilicalHead} from './fittings/eva-tools'
+import {hanging,hook,reel,strap,tether,toolCaddy,umbilicalHead} from './fittings/eva-tools'
 
 // The inboard bulkhead has a square hatch with large blended corners.
 // All three rings (equipment lock, vestibule and crew lock) share the profile.
@@ -28,7 +29,16 @@ export function ventilation(b:Build){
     b.disc([0,0,.013],.108,.042,p.silver)
     b.hoop([0,0,.04],.083,.014,p.bolt)
   })
-  b.box([.584,.274,1.214],[.05,.028,.532],p.alum,'metal')
+  // A strap around the sleeve hangs it from an arm on the bulkhead.
+  b.face([.588,.3,.955],V([-.03,-.36,.075]).normalize(),Z,()=>{
+    b.strip(outline(.071,.071,-.014,1,24),outline(.071,.071,.014,1,24),p.dark,'soft')
+    b.box([0,.076,0],[.034,.012,.034],p.alum,'metal',.002)
+  })
+  b.cable([[.592,.303,1.03],[.6,.304,1.09],[.72,.268,1.25],[.87,.21,1.33],[.9,.2,1.392]],.011,p.alum,'metal',20,12)
+  b.face([.9,.2,1.398],Z.clone().negate(),Y,()=>{
+    b.box([0,0,.004],[.07,.07,.01],p.silver,'metal',.003)
+    b.fitting('Duct arm foot',[0,0,.009],.07,.07,()=>b.detail(()=>{for(const x of [-1,1])for(const y of [-1,1])screw(b,x*.024,y*.024,0,.005)}))
+  })
 }
 function gauge(b:Build,x:number,y:number,z:number,r:number){
   b.at([x,y,z],()=>{
@@ -301,9 +311,9 @@ export function crewLock(b:Build,room:Room,rng:Random){
     }))
   })
   umbilical(b,1,[[.742,-.19,-.79],[.747,-.17,-.68],[.757,-.02,-.53],[.742,.17,-.445],[.644,.371,-.404],[.471,.549,-.171],
-    [.508,.496,.23],[.712,.135,.358],[.7,-.15,.415],[.6,-.3,.46],[.45,-.345,.475],[.389,-.4,.466],[.386,-.468,.464]])
+    [.508,.496,.23],[.717,.135,.358],[.757,-.09,.405],[.735,-.235,.44],[.6,-.35,.47],[.46,-.365,.478],[.389,-.4,.466],[.386,-.468,.464]])
   umbilical(b,-1,[[-.742,-.19,-.79],[-.747,-.17,-.7],[-.757,-.02,-.6],[-.609,.414,-.526],
-    [-.312,.666,-.394],[-.203,.711,.031],[-.434,.568,.389],[-.713,.184,.404],[-.7,-.15,.425],[-.6,-.3,.465],[-.45,-.345,.477],[-.389,-.4,.466],[-.386,-.468,.464]])
+    [-.312,.666,-.394],[-.203,.711,.031],[-.434,.568,.389],[-.717,.184,.404],[-.757,-.09,.42],[-.735,-.235,.445],[-.6,-.35,.47],[-.46,-.365,.478],[-.389,-.4,.466],[-.386,-.468,.464]])
   for(const s of [-1,1])b.face([s*.742,-.19,-L],Z,Y,()=>umbilicalHead(b,[0,0,.022],s,s>0?2:1))
   walls(b,r,L)
   for(const s of [-1,1]){
@@ -328,8 +338,9 @@ export function crewLock(b:Build,room:Room,rng:Random){
     b.face([s*.171,.812,-.01],V([-s*.2,-.98,0]).normalize(),Z,()=>{
       b.box([0,0,0],[.034,1.44,.024],0x2f3338,'anodized',.003)
       b.fitting('Overhead rail',[0,0,.012],.04,1.44,()=>b.detail(()=>{
-        for(let i=-7;i<=7;i++)b.box([0,i*.096,.0006],[.017,.05,.001],0xa9aca9,'metal')
-        for(let i=-3;i<=3;i++)screw(b,0,i*.192+.048,0,.0042)
+        for(const s of [-1,1])b.box([s*.0135,0,.0015],[.004,1.43,.003],0x565b60,'anodized')
+        for(let i=-27;i<=27;i++)dot(b,0,i*.0254,.0008,.0085,0x0d0f11)
+        for(let i=-3;i<=3;i++)screw(b,0,i*.2032+.0127,0,.0042)
       }))
     })
   }
@@ -353,7 +364,7 @@ function walls(b:Build,r:number,L:number){
     b.face([s*.655,-.17,s>0?.36:.26],V([-s,.2,0]).normalize(),Y,()=>b.fitting('Tether reel',[0,-.085,.008],.1,.3,()=>b.detail(()=>reel(b,[0,-.02,0],s*.1,s+4))))
     b.face([s*.655,-.17,s>0?.26:-.36],V([-s,.2,0]).normalize(),Y,()=>b.fitting('Tether hooks',[0,-.02,.006],.1,.2,()=>b.detail(()=>{
       hook(b,[0,0,0],.1);hook(b,[.055,.002,0],-.12,.9)
-      strap(b,[[0,-.045,0],[.004,-.1,.012],[.03,-.135,.018],[.054,-.1,.01],[.055,-.04,0]],.02,0xb9a67d)
+      hanging(b,[[0,-.047,.001],[.004,-.09,.009],[.018,-.133,.014],[.036,-.134,.004],[.052,-.09,-.004],[.055,-.042,-.001]],.02,0xb9a67d)
     })))
   }
   tether(b,[[-.17,.79,-.56],[-.22,.72,-.55],[-.3,.62,-.57],[-.42,.52,-.6],[-.52,.46,-.61],[-.6,.4,-.64]],[.6,-.8,0])

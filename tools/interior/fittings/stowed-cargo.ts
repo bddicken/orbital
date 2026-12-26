@@ -1,7 +1,8 @@
 import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {cargoCard,cargoNotice,cargoTag,tile} from '../atlas'
 import {marker} from '../cargo-bag'
-import {cover,latch,locker,metal as m,screw} from './mechanical'
+import {cover,grab,latch,locker,metal as m} from './mechanical'
+import {rivet as screw} from './fasteners'
 import {legend,stock} from './markings'
 import {pad} from './restraints'
 import {annulus,turned} from './rings'
@@ -19,6 +20,15 @@ export function bungee(b:Build,path:XYZ[],tint:Paint=0x1f2124,r=.0042,hooks=true
     b.rod(along(.004),along(.034),r*1.75,m.iron,'metal',7)
     b.cable([along(.006),along(-.012,.002),along(-.02,.009),along(-.012,.017),along(-.002,.013)],.0021,m.nickel,'metal',7,5)
   }
+}
+
+/** Footman loop screwed to a panel, for the hook of a cord. */
+export function tiedown(b:Build,x:number,y:number,z:number,turn=0){
+  b.fitting('Tie-down',[x,y,z],.05,.05,()=>b.detail(()=>b.at([0,0,0],()=>{
+    b.box([0,0,.002],[.05,.02,.004],m.aluminum,'metal',.0015)
+    b.cable([[-.013,0,.003],[-.012,0,.02],[0,0,.0245],[.012,0,.02],[.013,0,.003]],.0026,m.nickel,'metal',10,6)
+    for(const s of pair)screw(b,s*.02,0,.004,.0036)
+  },[0,0,turn])))
 }
 
 // White polyethylene foam crate. A lid rests on the tray, tape holds the
@@ -47,6 +57,7 @@ export function crate(b:Build,r:Random,p:XYZ,w:number,h:number,d:number,turn:num
 }
 
 // The resupply rack: painted doors of several sizes in one frame.
+const stores=['CREW PREFERENCE','FILTERS','OFFICE SUPPLIES','PAYLOAD HARDWARE','HYGIENE','LAMPS / BULBS','CLOTHING','WIPES / TOWELS']
 export function lockers(b:Build,r:Random,w:number,h:number,serial:number){
   b.box([0,0,.05],[w,h,.07],m.gun,'metal')
   const plan=[[[.5,.5],.31],[[.36,.64],.24],[[1],.19],[[.5,.5],.26]] as [number[],number][]
@@ -61,7 +72,7 @@ export function lockers(b:Build,r:Random,w:number,h:number,serial:number){
       const id=serial*7+n*5+1
       const tint=r.pick([0xd8d6cb,0xcfd1cd,0xe0ded3,0xc6cac8])
       b.fitting('Resupply locker',at,wide,tall,()=>{
-        locker(b,[0,0,.012],wide-.008,tall-.008,id,tint)
+        locker(b,[0,0,.012],wide-.008,tall-.008,id,tint,stores[(serial+n)%8])
         b.detail(()=>{
           pad(b,[wide*.29,tall*.3,.0245],.046,.042,0xe9e6da)
           legend(b,[-wide*.16,-tall*.36,.0245],Math.min(.12,wide*.3),.018,'PMM1  '+'FPAO'[serial%4]+(n+1),'foil')
@@ -264,6 +275,15 @@ export function bulkheadDetail(b:Build){
         for(const t of pair)frame(s*.537,t*.522,.437,.587,-.0005)
         frame(s*.513,0,.393,.437,.0025)
         legend(b,[s*.513,-.194,.003],.12,.017,'JLP1  AFT  '+(s>0?'P':'S'),'foil')
+        // Quilted blanket above and below the middle, held at its snaps.
+        b.at([0,s*.449,-.019],()=>{
+          for(const x of [-.15,0,.15])b.box([x,0,0],[.003,.325,.0022],0xb9b6aa,'soft')
+          for(const y of [-.056,.056])b.box([0,y,0],[.588,.003,.0022],0xb9b6aa,'soft')
+          for(const x of [-.275,-.09,.09,.275])for(const y of [-.145,.145])b.disc([x,y,.001],.0095,.004,m.nickel,'metal',12)
+          legend(b,[-.075,.1*s,.0012],.11,.018,'INSULATION  BLANKET','light')
+        })
+        for(let i=0;i<=4;i++)screw(b,s*.268,(i/4-.5)*.476,.0015,.0042)
+        for(const t of pair)for(const x of [-.134,0,.134])if(s>0)screw(b,x,t*.246,.0015,.0042)
         stock(b,[s*.513-.12,.18,.003],.075,s+13)
         for(const t of pair){
           legend(b,[s*.537,t*.29,.0004],.11,.014,'AIR  RETURN  '+((s+1)/2+t+2),'foil')
@@ -271,9 +291,17 @@ export function bulkheadDetail(b:Build){
         }
       }
     })
+    // Removable cover over the pressure shell, with its lifting grips.
+    for(const s of pair)grab(b,[s*.2,.17,.0015],.1,.034,.0065,m.aluminum)
+    b.detail(()=>{
+      legend(b,[0,.2,.002],.19,.018,'ACCESS  TO  PRESSURE  SHELL','light')
+      legend(b,[0,-.19,.002],.26,.016,'LOOSEN  14  FASTENERS.  DO  NOT  PRY.')
+      for(const s of pair)pad(b,[s*.2,-.12,.0015],.046,.042,0xe6e3d7)
+      stock(b,[.2,-.205,.002],.075,27)
+    })
     // An extinguisher and a breathing mask bag in quick-release straps.
     b.at([-.513,0,.0375],()=>{
-      turned(b,[0,0,0],[[.052,-.13],[.056,-.12],[.056,.09],[.05,.112],[.03,.128],[.018,.134],[.018,.15],[0,.15],[0,-.13]].map(([r,z])=>[r,z]),0xb23a26,'paint',28)
+      turned(b,[0,0,0],[[.05,-.13],[.0545,-.127],[.056,-.12],[.056,.09],[.0545,.101],[.0505,.111],[.044,.12],[.036,.1265],[.026,.131],[.018,.134],[.018,.15],[0,.15],[0,-.13]],0xb23a26,'paint',40)
     },[-Math.PI/2,0,0])
     b.at([-.513,0,.0375],()=>{
       b.rod([0,.15,0],[0,.172,0],.013,m.gun,'metal',12)

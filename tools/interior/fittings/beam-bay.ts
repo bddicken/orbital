@@ -1,7 +1,8 @@
 import {Path} from 'three'
 import {Build,Random,TAU,V,Z,type XYZ} from '../mesh'
 import {marker} from '../cargo-bag'
-import {cover,led,metal as m,screw} from './mechanical'
+import {cover,led,metal as m} from './mechanical'
+import {rivet as screw} from './fasteners'
 import {line} from './lines'
 import {legend,stock} from './markings'
 import {port} from './ports'
@@ -127,7 +128,7 @@ export function lattice(b:Build){
       strap(b,[at(-1,.34),at(-.97,.392),...Array.from({length:9},(_,j)=>at((j-4)*.225,.404+.004*i+.003*Math.sin(j*1.7+q))),at(.97,.392),at(1,.34)],.03,i===1?0x9e9c90:0xb1afa3)
       b.detail(()=>{
         const p=at(-.45+.3*i,.409+.004*i)
-        b.at(p,()=>{for(const s of pair)b.box([s*.014,0,.002],[.005,.042,.007],m.gun,'polymer',.001);b.box([0,0,.004],[.004,.04,.004],m.nickel,'metal')})
+        b.at(p,()=>{for(const s of pair){b.box([0,s*.017,.002],[.042,.005,.007],m.gun,'polymer',.001);b.box([s*.0185,0,.002],[.005,.034,.006],m.gun,'polymer',.001)}b.box([0,0,.004],[.036,.004,.004],m.nickel,'metal')})
         for(const s of pair)b.disc(at(s,.34),.011,.02,m.nickel,'metal',10)
       })
     }
@@ -137,7 +138,8 @@ export function lattice(b:Build){
 /** Sewn loop on the liner, where a bungee or strap is hooked. */
 export function anchor(b:Build,p:XYZ,normal:XYZ){
   b.face(p,V(normal).normalize(),Z,()=>{
-    b.box([0,0,.003],[.056,.075,.006],0x22262c,'soft',.002)
+    // Thick enough to reach the cloth in the bottom of a fold.
+    b.box([0,0,-.012],[.056,.075,.036],0x2c3138,'soft',.004)
     b.fitting('Liner anchor',[0,0,.006],.06,.08,()=>b.detail(()=>{
       annulus(b,[0,0,.014],.017,.0125,.005,m.nickel,'metal',16)
       b.box([0,-.018,.003],[.03,.03,.006],0x3a3f46,'soft',.002)

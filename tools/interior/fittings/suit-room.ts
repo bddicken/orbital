@@ -2,7 +2,8 @@ import {CircleGeometry,Matrix4} from 'three'
 import {Build,Random,Y,Z,type Paint,type XYZ} from '../mesh'
 import {patch,tile} from '../atlas'
 import {marker} from '../cargo-bag'
-import {cover,grab,latch,led,metal as m,screw,vent} from './mechanical'
+import {cover,grab,latch,led,metal as m,vent} from './mechanical'
+import {dot,rivet as screw} from './fasteners'
 import {digits} from './digits'
 import {scissors,handTorch} from './tool-board'
 import {driver,pliers,spanner} from './hand-tools'
@@ -15,7 +16,7 @@ import {pen} from './stationery'
 import {sheet} from './flexible'
 import {seatTrack} from './bishop-bay'
 import {storeDoor} from './stowed-cargo'
-import {hook,pistolGrip,ratchetWrench,reel,strap,toolCaddy} from './eva-tools'
+import {hanging,hook,pistolGrip,ratchetWrench,reel,strap,toolCaddy} from './eva-tools'
 
 // The equipment lock is a workshop: batteries charge on one side, tools
 // and paperwork for the next spacewalk are laid out on the other.
@@ -29,7 +30,7 @@ const cue=(id:number)=>tile('EVA cue card '+id,212,272,c=>{
     ['DEPRESS / REPRESS','DEPRESS PUMP PWR  -  ON','AT 10.2 PSI  -  HOLD','  LEAK CHECK, 60 SEC','  SUIT P  4.2 - 4.4','AT 5.0 PSI  -  HOLD','EMERG MPEV  -  OPEN','AT 0.5 PSI','  HATCH dP  -  VERIFY','  EGRESS HATCH  -  UNLATCH','SCU  -  DISCONNECT','PET  START  ____ : ____'],
   ][id]
   c.fillStyle=['#1f4f8b','#8b2f25','#2d6a4b'][id];c.fillRect(0,0,212,29)
-  c.fillStyle='#ffffff';c.font='bold 18px Helvetica, sans-serif';c.fillText(title,10,21,192)
+  c.fillStyle='#ffffff';c.font='bold 17px Helvetica, sans-serif';c.textAlign='center';c.fillText(title,106,21,136);c.textAlign='left'
   c.fillStyle='#1d2126'
   for(const [i,row] of rows.entries()){
     c.font=(row.startsWith('  ')?'':'bold ')+'11.5px Helvetica, sans-serif'
@@ -52,7 +53,7 @@ export function cueCard(b:Build,p:XYZ,id:number,angle:number,clip=false){
       if(clip){
         b.box([0,h/2+.002,.006],[.05,.016,.012],0x1d1f21,'metal',.003)
         for(const s of pair)b.cable([[s*.012,h/2+.006,.012],[s*.011,h/2+.026,.012],[0,h/2+.032,.011]],.0012,m.silver,'metal',6,5)
-      }else for(const s of pair)b.at([s*w*.46,h*.48,.0035],()=>b.box([0,0,0],[.044,.019,.0007],0xcfc49a,'polymer'),[0,0,-s*.7])
+      }else for(const s of pair)b.at([s*w*.48,h*.49,.0035],()=>b.box([0,0,0],[.036,.016,.0007],0xcfc49a,'polymer'),[0,0,-s*.7])
     })
   },[0,0,angle])
 }
@@ -138,7 +139,7 @@ export function batteryRack(b:Build,w:number,h:number){
     // Velcro panel behind the leads, with a comb that keeps them apart.
     b.box([0,.135,.004],[W,.29,.016],0x3f6ea6,'paint',.006)
     b.box([0,.2,.018],[W*.94,.012,.02],m.aluminum,'metal',.002)
-    cueCard(b,[-W*.39,.13,.0135],2,-.05)
+    cueCard(b,[-W*.415,.077,.0135],2,-.03)
     b.detail(()=>{
       for(const [x,y] of [[-.33,.22],[-.2,.06],[.33,.06],[.45,.18],[.5,.06],[.38,.24]])pad(b,[x*W/1.2,y,.012],.036,.034,0xeceadf)
       for(let i=-10;i<=10;i++)b.box([i*W*.0445,.2,.031],[.004,.01,.012],m.nickel,'metal')
@@ -215,7 +216,7 @@ function clearBox(b:Build,p:XYZ,w:number,h:number,kind:number){
           for(const y of [-.17,.2]){
             const t=r.range(-.2,.2)
             hook(b,[x-.018,y*h+.02,.016],t,1);hook(b,[x+.022,y*h+.018,.018],-t,1)
-            strap(b,[[x-.018,y*h-.025,.018],[x-.01,y*h-.07,.03],[x+.016,y*h-.075,.032],[x+.022,y*h-.028,.02]],.021,i%2?tan:0xd7d3c4)
+            hanging(b,[[x-.018,y*h-.026,.018],[x-.014,y*h-.055,.026],[x-.004,y*h-.078,.03],[x+.01,y*h-.077,.022],[x+.019,y*h-.055,.016],[x+.022,y*h-.028,.018]],.021,i%2?tan:0xd7d3c4)
           }
         }
         for(const s of pair)for(let i=-1;i<=1;i++)screw(b,s*(w/2-.011),i*h*.36,d-.0125,.0036)
@@ -274,7 +275,7 @@ export function deckPanel(b:Build,w:number,h:number,section:number){
       cover(b,[0,0,.012],u-.008,H,.014,side?0xd4d6d1:0xcbcdc9,'paint',.012)
       b.fitting('Floor panel',[0,0,.012],u,H,()=>{
         b.detail(()=>{
-          for(const s of pair)for(const t of pair){annulus(b,[s*(u/2-.028),t*(H/2-.028),.0025],.013,.007,.0025,m.nickel,'metal',10);screw(b,s*(u/2-.028),t*(H/2-.028),-.001,.006,true)}
+          for(const s of pair)for(const t of pair){dot(b,s*(u/2-.028),t*(H/2-.028),.0007,.013,m.nickel,16);screw(b,s*(u/2-.028),t*(H/2-.028),.0004,.0075,true)}
           for(let j=1;j<Math.round(H/.11);j++)for(const s of pair)screw(b,s*(u/2-.014),-H/2+j*H/Math.round(H/.11),0,.0032)
           // Finger hole with a sprung cover.
           annulus(b,[0,H*.33,.003],.024,.016,.003,m.aluminum,'metal',22);b.disc([0,H*.33,-.0005],.016,.001,0x2b2e30,'rubber',18)
@@ -296,7 +297,11 @@ export function deckPanel(b:Build,w:number,h:number,section:number){
         for(let i=0;i<9;i++){
           const x=-.22+i*.055,q=i%3
           hook(b,[x,-.004,.008+.006*q],.08*(q-1),1)
-          strap(b,[[x,-.052,.01+.006*q],[x+.006,-.11,.02],[x+.02*(q-1),-.16,.014],[x+.03,-.13,.022],[x+.032,-.07,.02]],.022,i%2?tan:0xd9d5c6)
+          // Doubled webbing hangs from the eye and is folded under at its end.
+          const z=.009+.006*q,l=.155+.011*((i*5)%4),lean=.004*(q-1),tint=i%2?tan:0xd9d5c6
+          hanging(b,[[x,-.05,z+.003],[x+lean,-.09,z+.007],[x+lean*2,-l+.012,z+.008],[x+lean*2,-l,z+.001],[x+lean*2,-l+.012,z-.006],[x+lean,-.09,z-.005],[x,-.05,z-.003]],.022,tint)
+          b.box([x+lean,-.086,z+.001],[.028,.009,.016],m.tungsten,'metal',.002)
+          b.box([x+lean*1.7,-l+.035,z+.001],[.024,.02,.0165],i%2?0x9d8a5e:0xb9b4a2,'soft',.001)
         }
       }))
     })
@@ -332,33 +337,27 @@ export function workstation(b:Build,number:number){
       pistolGrip(b,[-.17,-.1,.05],-1.42,number)
       reel(b,[.19,-.09,.03],.06,number+30)
       hook(b,[.105,-.062,.014],.12);hook(b,[.066,-.066,.016],-.1)
-      strap(b,[[.105,-.11,.014],[.1,-.16,.03],[.08,-.17,.032],[.066,-.112,.016]],.02,tan)
+      hanging(b,[[.105,-.107,.014],[.103,-.145,.026],[.09,-.172,.026],[.076,-.168,.014],[.068,-.14,.01],[.066,-.111,.015]],.02,tan)
       legend(b,[0,-.048,.0036],.05,.011,'MWS  '+number,'foil')
     })
   })
 }
 /** Small things parked on the blue doors either side of a suit. */
 export function doorItems(b:Build,x:number,side:number,number:number){
-  b.fitting('Door items',[x,0,.1225],.16,1.5,()=>b.detail(()=>{
+  // The rail stands at the outer edge of the door.
+  b.fitting('Door items',[x-side*.021,0,.1225],.16,1.5,()=>b.detail(()=>{
     if(number===1){
       handTorch(b,[0,.52,.022],.03,true)
-      cueSmall(b,[0,.3,.002]);scissors(b,[-.02,.03,.008],.2)
+      scissors(b,[0,.03,.008],.2)
       reel(b,[.01,-.3,.014],-.06,41)
       for(const y of [.62,.41,.17,-.1,-.5,-.6])pad(b,[side*.035,y,0],.034,.032,0xf0eee4)
     }else{
       annulus(b,[0,.5,.024],.052,.034,.024,0xc9cbc7,'soft',26);b.box([0,.5,.012],[.02,.09,.02],0x24272a,'rubber',.003)
-      checkTimer(b,[0,.33,.012]);cueSmall(b,[0,.12,.002])
+      checkTimer(b,[0,.3,.012])
       pliers(b,[0,-.2,.014],1.5,0x31557b)
       for(const y of [.62,.42,.23,-.05,-.4,-.55])pad(b,[-side*.034,y,0],.034,.032,0xf0eee4)
     }
   }))
-}
-function cueSmall(b:Build,p:XYZ){
-  b.at(p,()=>{
-    const at=(u:number,v:number):XYZ=>[(u-.5)*.11,(v-.5)*.14,.0012+.006*Math.max(0,.4-v)**2*6*(1-u)]
-    sheet(b,6,6,at,0xffffff,'print',cue(2))
-    for(const s of pair)b.at([s*.05,.068,.0028],()=>b.box([0,0,0],[.032,.015,.0007],0xcfc49a,'polymer'),[0,0,-s*.7])
-  },[0,0,.05])
 }
 function checkTimer(b:Build,p:XYZ){
   b.at(p,()=>{

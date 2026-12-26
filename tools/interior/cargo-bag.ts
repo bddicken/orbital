@@ -2,7 +2,7 @@ import {CatmullRomCurve3,Matrix4,Vector3} from 'three'
 import {ParametricGeometry} from 'three/addons/geometries/ParametricGeometry.js'
 import {Build,Random,TAU,palette as p,type Paint,type Rect,type XYZ} from './mesh'
 import {stitching} from './weave'
-import {cargoCard,cargoTag,cargoNotice,cargoStencil} from './atlas'
+import {cargoCard,cargoLanguage,cargoTag,cargoNotice,cargoStencil} from './atlas'
 
 const identity=new Matrix4(),pair=[-1,1]
 export type Patch=(u:number,v:number)=>XYZ
@@ -245,9 +245,10 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
     // Drawn over the bow of each handle, printed on the two station-made bags.
     for(const q of handles)textile(b,q,10,2,tint)
     // A compliant document pocket with its inventory card.
-    const wid=Math.min(w*.42,h*.5,big?.2:.19),tall=wid*.64
-    const cardAt:[number,number]=kind==='transfer'?across?[0,.1+.1*Math.sin(c)]:[0,.17+.05*Math.sin(c)]:kind==='labelled'?[.02,.08]:
-      kind==='flap'?[s.pick([-.02,.02]),.46]:net?[0,-.905]:[s.pick([-.02,.55])*0,.62]
+    // Between two upright straps the pocket keeps to the space they leave.
+    const wid=Math.min(w*.42,h*.5,big?.2:.19,firm&&!across?2*(place*w*.467-wide*1.1)/1.13:1),tall=wid*.64
+    const cardAt:[number,number]=kind==='transfer'?across?[0,.1+.1*Math.sin(c)]:[0,.17+.05*Math.sin(c)]:kind==='labelled'?[0,.08]:
+      kind==='flap'?[s.pick([-.02,.02]),.46]:net?[0,-.905]:[0,.62]
     const card=(k:number,lift:number):Patch=>(u,v)=>at(...cardAt,lift)((u-.5)*wid*k,(v-.5)*tall*k)
     const tag=wid*.62
     const strip=(k:number,lift:number):Patch=>(u,v)=>at(...cardAt,lift)((u-.5)*tag*k,(v-.5)*tag*.44*k)
@@ -265,7 +266,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
           b.quad(q(i/n,j/m),q((i+1)/n,j/m),q((i+1)/n,(j+1)/m),q(i/n,(j+1)/m),c,'soft')
       }
       const block=(x:number,y:number,u:number,v:number,lift:number,c:Paint,print?:Rect)=>
-        flat((i,j)=>at(x,y,lift)((i-.5)*u,(j-.5)*v),Math.max(1,Math.round(u/.06)),Math.max(1,Math.round(v/.05)),c,print)
+        flat((i,j)=>at(x,y,lift)((i-.5)*u,(j-.5)*v),Math.max(1,Math.round(u/(print?.02:.06))),Math.max(1,Math.round(v/(print?.017:.05))),c,print)
       // Bound outer seam, and a row of stitching inside it.
       if(!net){
         b.strip(loop(.999,.0016),loop(.975,.0032),edge,'soft')
@@ -290,7 +291,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       for(const [i,q] of handles.entries()){
         for(const e of [0,1])flat((u,v)=>{const m=q(e?.925+u*.09:-.015+u*.09,v*1.24-.12);return [m[0],m[1],m[2]+.002]},1,1,big?0xdcd9cf:edge)
         if(big||kind==='transfer'&&i===0&&s.chance(.45))
-          flat((u,v)=>{const m=q(.2+u*.6,.12+v*.76);return [m[0],m[1],m[2]+.0014]},6,2,0xffffff,cargoNotice(0))
+          flat((u,v)=>{const m=q(.2+u*.6,.12+v*.76);return [m[0],m[1],m[2]+.0032]},6,2,0xffffff,cargoNotice(0))
       }
       if(kind==='transfer'||big&&index%3!==2||kind==='labelled'){
         // The welt of the pocket and its clear front.
@@ -308,7 +309,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       if(firm)for(const x of pair)for(const y of pair)for(const k of [0,1])
         b.quad(skin(x*.93,y*.93,.0062),skin(x*(k?.93:.8),y*(k?.8:.93),.0062),skin(x*(k?.9:.8),y*(k?.8:.9),.0062),skin(x*.9,y*.9,.0062),edge,'soft')
       const {x:wx,y:wy,z:wz}=b.point([0,0,0]),digits=Math.abs(Math.round(wx*7919+wy*3571+wz*5023))
-      const serial=big?['M01-1','M03-1','M02-1','M01-2'][digits%4]+String(digits%997).padStart(3,'0'):String(1010+digits%1187)
+      const serial=big&&!cargoLanguage()?['M01-1','M03-1','M02-1','M01-2'][digits%4]+String(digits%997).padStart(3,'0'):String(1010+digits%1187)
       // A number between two straps has to fit there.
       const gap=straps&&!across?2*(place*w*.467-wide*1.15)/(serial.length*.72):1
       const size=Math.min(big?.085:.062,small*.17,gap)
@@ -324,8 +325,8 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       }else if(kind==='flap')marker(b,at(0,-.36,.003),serial,size,ink)
       if(s.chance(big?.7:.3)){
         const y=big?-.8:kind==='flap'?-.72:kind==='labelled'?-.74:0
-        if(big)block(-.66,-.8,.105,.066,.006,0xffffff,cargoNotice(1+index%2))
-        else if(y&&w>.3)block(kind==='flap'?0:.05,y,.108,.067,.006,0xffffff,cargoNotice(1+index%2))
+        if(big)block(-.62,-.76,.105,.066,.0085,0xffffff,cargoNotice(1+index%2))
+        else if(y&&w>.3)block(kind==='flap'?0:.05,y,.108,.067,.0085,0xffffff,cargoNotice(1+index%2))
       }
       // A second barcode on the end panels, read when bags are stacked.
       const n=columns+rows

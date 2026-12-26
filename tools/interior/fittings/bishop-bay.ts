@@ -1,5 +1,6 @@
 import {Build,TAU,V,Z,type Paint,type XYZ} from '../mesh'
-import {cover,led,metal as m,screw,vent} from './mechanical'
+import {cover,led,metal as m,vent} from './mechanical'
+import {dot,rivet as screw} from './fasteners'
 import {line,loops} from './lines'
 import {legend,stock,warning} from './markings'
 import {port,toggle,dataSocket,type Socket} from './ports'
@@ -18,7 +19,7 @@ export function seatTrack(b:Build,length:number,name:string){
   for(const s of pair)b.box([s*.0115,0,.014],[.008,length,.008],0xa39d8f,'metal')
   b.fitting('Seat track',[0,0,.018],.05,length,()=>b.detail(()=>{
     // The slot opens into a round recess at every inch pitch.
-    for(let y=-length/2+.02;y<length/2-.01;y+=.0254)b.disc([0,y,-.0045],.0088,.002,0x2c2a28,'metal',10)
+    for(let y=-length/2+.02;y<length/2-.01;y+=.0254)dot(b,0,y,-.0035,.0088,0x2c2a28)
     b.at([.036,length*.34,-.0165],()=>legend(b,[0,0,0],.052,.0125,name),[0,0,Math.PI/2])
   }))
 }
@@ -186,7 +187,7 @@ export function star(b:Build){
         const c=i*TAU/8
         b.at([.314*Math.cos(c),.314*Math.sin(c),-.007],()=>{
           b.box([0,0,.003],[.084,.022,.012],0x9f9786,'metal',.002)
-          for(const x of [-.026,0,.026]){b.disc([x,0,.0095],.0075,.002,0x33302d,'metal',10);screw(b,x+.013,0,.009,.0025)}
+          for(const x of [-.026,0,.026]){dot(b,x,0,.0098,.0075,0x33302d);screw(b,x+.013,0,.009,.0025)}
         },[0,0,c+Math.PI/2])
         b.at([.262*Math.cos(c),.262*Math.sin(c),-.0145],()=>legend(b,[0,0,0],.07,.0125,'1    2    3','light'),[0,0,c+Math.PI/2+(Math.sin(c)>.1?Math.PI:0)])
         b.at([.351*Math.cos(c),.351*Math.sin(c),-.0155],()=>legend(b,[0,0,.0006],.062,.0125,'TRACK  '+'QRSTUVWP'[i],'light'),[0,0,c+Math.PI/2+(Math.sin(c)>.1?Math.PI:0)])
@@ -233,10 +234,10 @@ export function wiring(b:Build,boxes:{a:number;y:number;x:number}[]){
     const P:XYZ=[.5,.5,.262],Q:XYZ=[.33,.61,.272]
     for(const [c,r,turns] of [[P,.118,4],[Q,.105,3]] as [XYZ,number,number][]){
       const coil=loops(c,r,r*1.06,turns,.0085,.8)
-      b.cable(coil,.0052,0xc4c7c6,'soft',turns*22,6)
-      b.detail(()=>{for(const a of [.5,2.6,4.7])b.at([c[0]+r*Math.cos(a),c[1]+r*1.06*Math.sin(a),c[2]+turns*.0042],()=>b.box([0,0,0],[.022,.01,turns*.0085+.014],lace,'soft'),[0,0,a])})
+      b.cable(coil,.0052,0xc4c7c6,'soft',turns*38,7)
+      b.detail(()=>{for(const a of [.8,2.8,4.8])b.at([c[0]+r*Math.cos(a),c[1]+r*1.06*Math.sin(a),c[2]+turns*.0042],()=>b.box([0,0,0],[.022,.01,turns*.0085+.014],lace,'soft'),[0,0,a])})
     }
-    line(b,[[.5+.118*Math.cos(.8),.5+.12*Math.sin(.8),.262],[.62,.66,.24],radial(.86,.885,.226)],.0052,{jacket:'fabric',color:0xc4c7c6})
+    line(b,[[.5+.12*Math.cos(1.1),.5+.127*Math.sin(1.1),.264],[.5+.118*Math.cos(.8),.5+.125*Math.sin(.8),.262],[.62,.66,.24],radial(.86,.885,.226)],.0052,{jacket:'fabric',color:0xc4c7c6})
     harness(b,[[.33,.5,.286],[.4,.36,.31],[.52,.1,.33],[.46,-.18,.35],[.5,-.38,.31],[.62,-.52,.27],radial(-.78,.89,.228)],.0056,0xcfd2cf,.17)
     // Limit switches bolted across the ring, each with a tagged pigtail.
     for(const [i,a] of [-.42,-1.57,.02,2.83].entries()){
