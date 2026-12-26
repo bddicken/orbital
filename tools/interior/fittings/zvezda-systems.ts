@@ -1,3 +1,4 @@
+import {Euler,Vector3} from 'three'
 import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {arm} from '../toru'
 import {laptop} from '../equipment'
@@ -10,9 +11,10 @@ import {indicator} from '../indicators'
 import {port,selector,toggle} from './ports'
 import {line,patch,plumbing} from './lines'
 import {webbing} from './restraints'
+import {sheet} from './flexible'
 import {knurl} from './telephoto'
 import {duct} from '../textiles'
-import {bezel,caption,clip,extrusion,fuses,page,paper,plate,pull,screw,screen,slab,sm,strap,switchboard,tapes} from './zvezda-parts'
+import {belt,bezel,caption,clip,extrusion,fuses,over,page,paper,plate,pull,screw,screen,slab,sm,stencil,switchboard,tapes,wrapLabel} from './zvezda-parts'
 import {foldedDoor,picture} from './zvezda-cabin'
 
 const sides=[-1,1]
@@ -27,14 +29,27 @@ export function backing(b:Build,w:number,h:number,seams:number[],top=.07,color:P
     b.box([0,(a+c)/2,top-.022],[w-.02,c-a-.007,.044],color,'soft',.008)
   }
 }
-const upright=(b:Build,p:XYZ,draw:()=>void)=>b.at(p,draw,[-Math.PI/2,0,0])
+export const upright=(b:Build,p:XYZ,draw:()=>void)=>b.at(p,draw,[-Math.PI/2,0,0])
+
+// The mounted computers carry a short pigtail. Take it on to a socket.
+function lead(b:Build,at:XYZ,angle:XYZ,scale:number,via:XYZ[],end:XYZ){
+  const p=(x:number,y:number,z:number):XYZ=>new Vector3(x*scale,y*scale,z).applyEuler(new Euler(...angle)).add(new Vector3(...at)).toArray()
+  const from=p(-.2576,-.2684,-.149),before=p(-.265,-.2416,-.04)
+  port(b,end,.0125,'plug')
+  b.cable([before,from,...via,[end[0],end[1],end[2]+.034]],.005,m.black,'rubber',26,7)
+}
 
 // Lens standing on its mount with both caps on.
 function spareLens(b:Build,p:XYZ,r:number,L:number,seed:number){
   upright(b,p,()=>{
     turned(b,[0,0,0],[[r*.72,0],[r*.74,.012],[r*.78,.014],[r*.8,L*.24],[r*.93,L*.31],[r*.94,L*.6],[r*.99,L*.65],[r,L*.95],[r*.96,L*.955],[r*.98,L*.97],[r*.98,L],[r*.94,L+.003],[0,L+.003],[0,0]],0x1c1d1f,'polymer',26)
-    knurl(b,[0,0,L*.44],r*.965,L*.2,15)
-    knurl(b,[0,0,L*.79],r*1.02,L*.15,17)
+    // Rubber focus and zoom rings, ribbed round the barrel.
+    for(const [at,k,h] of [[.44,.975,.2],[.79,1.045,.15]]){
+      const n=5,rows:number[][]=[[r*k*.95,L*(at-h/2)]]
+      for(let i=0;i<n;i++)rows.push([r*k,L*(at+h*((i+.12)/n-.5))],[r*k,L*(at+h*((i+.62)/n-.5))],[r*k*.965,L*(at+h*((i+.74)/n-.5))])
+      rows.push([r*k*.95,L*(at+h/2)])
+      turned(b,[0,0,0],rows,0x26282a,'grip',24)
+    }
     b.detail(()=>{
       b.hoop([0,0,L*.63],r*.985,.001,seed%2?0xb3914a:0xa8382c,'metal',26)
       b.box([0,-r*.9,L*.27],[r*.9,.0025,L*.08],0x2b2d30,'optical')
@@ -134,10 +149,14 @@ export function cameraStore(b:Build,w:number,h:number){
     extrusion(b,[w*.5-.06,.02,.142],1.9,true,.05)
     arm(b,[[w*.5-.06,.5,.158],[.44,.62,.27],[.31,.68,.262]])
     camcorder(b,[.27,.8,.225],[.05,-1.25,.02])
-    b.cable([[.3,.73,.3],[.33,.62,.34],[.42,.44,.26],[.49,.22,.17],[.49,-.1,.166],[.46,-.24,.12]],.0042,m.black,'rubber',26,7)
+    b.cable([[.3,.73,.3],[.33,.62,.34],[.42,.44,.26],[.465,.3,.15],[.44,.16,.12],[.42,.09,.115],[.42,.06,z+.036]],.0042,m.black,'rubber',26,7)
+    port(b,[.42,.06,z],.013,'plug')
     // Foam block with four spare lenses and a blower.
     b.at([-.07,-.29,z],()=>{
-      b.box([0,0,.052],[.9,.075,.104],0x2c2f33,'soft',.006)
+      b.box([0,-.004,.052],[.9,.058,.104],0x4c5863,'soft',.006)
+      for(const s of sides)b.box([0,-.004+s*.022,.1045],[.896,.009,.003],0x35404a,'soft')
+      caption(b,[-.33,-.005,.1035],.11,.018,'ОБЪЕКТИВЫ','light')
+      caption(b,[.27,-.005,.1035],.045,.018,'АКБ','light')
       for(const [i,[x,r,L]] of [[-.37,.036,.09],[-.27,.042,.13],[-.155,.035,.075],[-.055,.045,.165]].entries())spareLens(b,[x,.028,.06],r,L,i)
       b.at([.065,.03,.06],()=>{
         b.sphere([0,.045,0],[.029,.04,.029],0x8f2c26,'grip')
@@ -150,9 +169,9 @@ export function cameraStore(b:Build,w:number,h:number){
         b.box([x,.078,.058],[.0385,.017,.051],0x6f7b82,'polymer',.004)
         b.detail(()=>{caption(b,[x,.045,.0835],.028,.013,String(i+1),'light')})
       }
-      webbing(b,[.27,.03,.087],.3,.02,0,0x35383a,.001)
+      webbing(b,[.27,.036,.087],.3,.016,0,0x35383a,.001)
       b.detail(()=>{for(let i=0;i<7;i++)b.box([.12+i*.05,.03,.084],[.004,.022,.008],0xb7b19b,'soft')})
-      strap(b,[-.42,.062,.1],[.09,.062,.1],.02,0x5c5f55,.006,0)
+      belt(b,.062,over(-.435,.1,.03,.112,.03),.018,0x5c5f55)
     })
     // Lower cloth: chargers, memory-card wallet, filters, cleaning kit.
     charger(b,[-.33,-.66,z])
@@ -174,12 +193,12 @@ export function cameraStore(b:Build,w:number,h:number){
       b.detail(()=>caption(b,[0,-.047,0],.046,.012,['УФ','ОРАНЖ','ПОЛЯР'][i],'light'))
     })
     page(b,[-.38,-.905,z+.001],.12,.157,.05,targets(),.02,3)
-    clip(b,[-.38,-.835,z],0,0x242628,0x4b93b5)
-    for(const s of sides)strap(b,[.12,-.86+s*.045,z+.03],[.48,-.86+s*.045,z+.03],.018,0x5c5f55,.05,s>0?.4:.6)
+    clip(b,[-.38,-.819,z],0,0x242628,0x4b93b5)
+    for(const s of sides)belt(b,.3+s*.1,over(-.965,-.755,z+.004,z+.0985,.022),.018,0x5c5f55,true,.62)
     b.at([.3,-.86,z+.045],()=>{
       b.box([0,0,0],[.3,.17,.085],0x4a4c40,'soft',.03)
       b.box([0,.03,.044],[.29,.1,.012],0x56584b,'soft',.006)
-      b.detail(()=>{caption(b,[-.06,-.05,.0425],.11,.022,'ОБЪЕКТИВ 800','light');b.cable([[-.14,-.015,.05],[-.05,-.018,.0515],[.05,-.018,.0515],[.14,-.015,.05]],.0018,m.nickel,'metal',10,5)})
+      b.detail(()=>{caption(b,[0,-.048,.0425],.11,.022,'ОБЪЕКТИВ 800','light');b.cable([[-.14,-.015,.05],[-.05,-.018,.0515],[.05,-.018,.0515],[.14,-.015,.05]],.0018,m.nickel,'metal',10,5)})
     })
     tapes(b,z,[[-.13,.75,.05,.05],[-.05,.9,.03,.05],[.12,-.5,.05,.03],[-.5,.1,.026,.05]])
     b.at([-.09,.83,z],()=>page(b,[0,0,.001],.13,.09,.06,picture(3),.008,4))
@@ -215,9 +234,7 @@ export function elektron(b:Build,w:number,h:number){
     bezel(b,[x,-.29,z+.05],.6,1.4,.03,.024,.05,0x7f866a,'anodized',4)
     b.detail(()=>{for(let i=-6;i<=6;i++)for(const s of sides)screw(b,x+s*.288,-.29+i*.1,z+.05,.004)})
     vessel(b,[x,-.4,cz],.128,.72,[-.12,.12])
-    upright(b,[x,-.4,cz],()=>{b.detail(()=>{
-      b.at([0,-.1285,.215],()=>{b.box([0,0,0],[.1,.0016,.058],0xb5b5aa,'metal');b.at([0,-.0012,0],()=>inscription(b,[0,0,0],.094,.052,['*ЭЛЕКТРОН-ВМ','БЛОК ЖИДКОСТНЫЙ','БЖ-9    2017'],0xc4c3b6),[Math.PI/2,0,0])})
-    })})
+    upright(b,[x,-.4,cz],()=>wrapLabel(b,[0,0,0],.1292,.062,-2.05,-1.09,stencil(['*ЭЛЕКТРОН-ВМ','БЛОК ЖИДКОСТНЫЙ','БЖ-9      2017'],.12,.062,'#b9b9ae'),8))
     // Valve plate and its connectors
     b.at([x,.155,cz-.01],()=>{
       b.box([0,0,0],[.44,.2,.055],0xc2c0ae,'paint',.006)
@@ -241,7 +258,7 @@ export function elektron(b:Build,w:number,h:number){
     const u=.29
     b.at([u,-.06,z],()=>{
       cover(b,[0,0,.075],.4,.42,.075,0xa9b5b4,'paint',.012)
-      b.detail(()=>inscription(b,[0,.182,.0755],.3,.02,['*ПУЛЬТ  УПРАВЛЕНИЯ  БУ'],0xa9b5b4))
+      b.detail(()=>inscription(b,[0,.182,.0755],.23,.018,['*ПУЛЬТ  УПРАВЛЕНИЯ  БУ'],0xa9b5b4))
       gauge(b,[-.115,.09,.075],.046,.62,100)
       gauge(b,[.0,.09,.075],.046,.4,100)
       selector(b,[.12,.095,.075],.024,-.6)
@@ -262,11 +279,11 @@ export function elektron(b:Build,w:number,h:number){
     b.at([u+.02,-.62,z+.082],()=>{
       b.at([0,0,0],()=>turned(b,[0,0,0],[[.03,-.17],[.055,-.16],[.066,-.13],[.066,.12],[.055,.15],[.025,.165],[.018,.18],[0,.18],[0,-.17]],0x32363a,'paint',30),[0,Math.PI/2,0])
       b.at([0,0,0],()=>annulus(b,[0,0,.012],.0668,.06,.024,0xc7b14a,'paint',30),[0,Math.PI/2,0])
-      b.detail(()=>b.at([-.07,0,.0665],()=>inscription(b,[0,0,0],.075,.022,['АЗОТ'],0x6f7478)))
+      sheet(b,1,6,(u,v)=>{const a=(v-.5)*.62;return [-.062+.08*u,.0668*Math.sin(a),.0668*Math.cos(a)]},0xffffff,'print',stencil(['*АЗОТ'],.08,.04,'#c9ccc8'))
       b.rod([.18,0,0],[.215,0,0],.012,0xb39a58,'metal',12)
       knurl(b,[.198,0,.02],.016,.016,18,0x7b2f26)
       for(const x of [-.105,.085]){
-        b.cable([[x,-.075,-.08],[x,-.069,.01],[x,-.045,.056],[x,0,.071],[x,.045,.056],[x,.069,.01],[x,.075,-.08]],.007,0x6b6e54,'soft',18,6)
+        b.cable([[x,-.072,-.08],[x,-.071,.0],[x,-.045,.056],[x,0,.071],[x,.045,.056],[x,.071,.0],[x,.072,-.08]],.007,0x6b6e54,'soft',18,6)
         b.box([x,.012,.074],[.032,.03,.01],m.nickel,'metal')
       }
     })
@@ -275,6 +292,7 @@ export function elektron(b:Build,w:number,h:number){
     screen(b,[u,-.93,z],.4,.18,5)
     // Laptop on a hinged shelf with the recorder that logs the unit.
     laptop(b,[.143,.74,.235],[.303,.02,.083],3,1.146)
+    lead(b,[.143,.74,.235],[.303,.02,.083],1.146,[[-.19,.47,.14]],[-.13,.475,z])
     b.box([.14,.5,z+.05],[.2,.05,.1],sm.brown,'anodized',.006)
     b.rod([.14,.5,z+.09],[.143,.6,.2],.013,m.iron,'metal',12)
     switchboard(b,[-.36,.86,z],.2,.24,'ППС-23',4,3,1)
@@ -305,7 +323,7 @@ export function vozdukh(b:Build,w:number,h:number){
         turned(b,[0,0,0],[[r*.4,-L/2-.03],[r*.85,-L/2-.024],[r*.99,-L/2],[r,-L/2+.012],[r,L/2-.012],[r*.99,L/2],[r*.85,L/2+.024],[r*.4,L/2+.03],[0,L/2+.03],[0,-L/2-.03]],i===2?steel:0xd3d0c3,i===2?'metal':'soft',36)
         for(const t of [-.36,-.12,.12,.36]){turned(b,[0,0,t*L],[[r,-.009],[r+.004,-.007],[r+.004,.007],[r,.009]],i===2?0x7f807a:0xb0ada0,i===2?'metal':'soft',28);b.box([.012,-r-.006,t*L],[.034,.012,.02],m.nickel,'metal')}
       })
-      b.detail(()=>b.at([x,y+.055,.175+r+.0035],()=>{b.box([0,0,0],[.085,.042,.0016],0xeae7db,'polymer');inscription(b,[0,0,.0012],.08,.037,[['*АДСОРБЕР 1','СО2  вакуум'],['*АДСОРБЕР 2','СО2  вакуум'],['*ОСУШИТЕЛЬ','влага']][i],0xeae7db)}))
+      upright(b,[x,y,.175],()=>wrapLabel(b,[0,0,0],r+.0012,.044,-Math.PI/2-.52,-Math.PI/2+.52,stencil([['*АДСОРБЕР 1','СО2  вакуум'],['*АДСОРБЕР 2','СО2  вакуум'],['*ОСУШИТЕЛЬ','влага']][i],.09,.044),7))
       // Motor valves above and below each bed.
       for(const s of sides){
         const vy=y+s*(L/2+.075)
@@ -331,7 +349,7 @@ export function vozdukh(b:Build,w:number,h:number){
     const u=.432
     b.at([u,-.2,z],()=>{
       cover(b,[0,0,.07],.225,.86,.07,sm.enamel,'paint',.012)
-      b.detail(()=>inscription(b,[0,.4,.0705],.17,.018,['*ВОЗДУХ-М'],sm.enamel))
+      b.detail(()=>inscription(b,[0,.4,.0705],.1,.016,['*ВОЗДУХ-М'],sm.enamel))
       // Tapered flow tubes with floats.
       b.box([-.0,.27,.072],[.18,.19,.006],0x33383a,'anodized')
       for(let i=0;i<3;i++){
@@ -364,6 +382,7 @@ export function vozdukh(b:Build,w:number,h:number){
     localControl(b,[-.182,.697,.306],.578,.251)
     arm(b,[[.356,.236,.128],[.389,.401,.397],[.195,.481,.425]])
     laptop(b,[.168,.509,.486],[.231,-.127,.087],2,.899)
+    lead(b,[.168,.509,.486],[.231,-.127,.087],.899,[[-.07,.3,.26],[.0,.39,.16]],[.03,.44,z])
     switchboard(b,[.36,.86,z],.3,.24,'ППС-24',6,3,1)
     fuses(b,[-.4,.45,z],'БПП-29',14)
     screen(b,[-.17,.97,z],.5,.19,9)
@@ -371,7 +390,7 @@ export function vozdukh(b:Build,w:number,h:number){
     plate(b,-.2,.45,z,229,false)
     for(const s of sides)for(const y of [.4,1.07])pull(b,s*(w*.5-.036),y,z,0,.95)
     b.at([.46,.55,z],()=>page(b,[0,0,.001],.12,.157,-.03,schedule(),.016,2))
-    clip(b,[.46,.62,z],0,0x242628,0x4b93b5)
+    clip(b,[.46,.638,z],0,0x242628,0x4b93b5)
     tapes(b,z,[[.29,.67,.05,.03],[-.49,.7,.028,.05],[-.02,.42,.05,.035]])
   })
 }
@@ -404,7 +423,7 @@ export function regeneration(b:Build,w:number,h:number){
       turned(b,[0,0,0],[[r*.6,-L/2-.02],[r*.95,-L/2-.012],[r*1.06,-L/2],[r*1.06,-L/2+.028],[r,-L/2+.032],[r,-.1],[r*1.03,-.094],[r*1.03,-.066],[r,-.06],[r,.09],[r*1.03,.096],[r*1.03,.124],[r,.13],[r,L/2-.032],[r*1.06,L/2-.028],[r*1.06,L/2],[r*.95,L/2+.012],[r*.6,L/2+.02],[0,L/2+.02],[0,-L/2-.02]],0xa7a8a3,'metal',42)
       b.detail(()=>{for(const s of sides)for(let i=0;i<20;i++){const a=TAU*i/20;b.rod([r*1.02*Math.cos(a),r*1.02*Math.sin(a),s*(L/2+.001)-.006],[r*1.02*Math.cos(a),r*1.02*Math.sin(a),s*(L/2+.001)+.008],.0042,m.silver,'metal',6)}})
     })
-    b.detail(()=>b.at([-.36,.03,.3135],()=>inscription(b,[0,0,0],.12,.07,['*БКО','КОЛОНКА ОЧИСТКИ','№ 0417'],0xb3b4ae)))
+    upright(b,[-.36,.05,.2],()=>wrapLabel(b,[0,0,.015],.1128,.085,-Math.PI/2-.55,-Math.PI/2+.55,stencil(['*БКО','КОЛОНКА ОЧИСТКИ','№ 0417'],.12,.085,'#c3c4be'),8))
     for(const y of [.25,-.15])b.box([-.36,y,.12],[.27,.036,.09],sm.olive,'anodized',.004)
     for(const [i,x] of [-.135,.035].entries()){
       upright(b,[x,.09,.165],()=>{
@@ -413,7 +432,7 @@ export function regeneration(b:Build,w:number,h:number){
         knurl(b,[0,0,L/2-.024],r*1.1,.02,24,0x3b4044)
         annulus(b,[0,0,-.03],r+.004,r-.002,.02,m.nickel,'metal',34)
       })
-      b.detail(()=>{b.at([x,.115,.165+.0685],()=>{b.box([0,0,0],[.062,.05,.0014],0xeceadf,'polymer');inscription(b,[0,0,.0012],.058,.046,[['*ФГС-2','фильтр газо-','жидкостный'],['*БКВ','конденсат','15.11']][i],0xeceadf)})})
+      upright(b,[x,.09,.165],()=>wrapLabel(b,[0,0,.035],.0687,.052,-Math.PI/2-.52,-Math.PI/2+.52,stencil([['*ФГС-2','фильтр газо-','жидкостный'],['*БКВ','конденсат','15.11']][i],.07,.052),7))
       port(b,[x,.29,.12],.0125,'supply',i?1:-1)
     }
     // Pump unit with sight glass and pressure dial.
@@ -422,20 +441,21 @@ export function regeneration(b:Build,w:number,h:number){
       gauge(b,[0,.115,.085],.044,.48,100)
       b.rod([-.05,-.045,.092],[.05,-.045,.092],.0125,0xb9d2d6,'instrumentGlass',16)
       for(const s of sides)b.rod([s*.05,-.045,.092],[s*.066,-.045,.092],.0155,m.nickel,'metal',8)
-      b.sphere([-.012,-.045,.092],[.008,.008,.008],0xd45a2a,'polymer')
+      b.rod([-.02,-.045,.092],[-.006,-.045,.092],.0085,0xd45a2a,'polymer',10)
       for(const s of sides)toggle(b,[s*.035,-.105,.085],.0058,s>0,true)
       b.detail(()=>{inscription(b,[0,.045,.0855],.12,.012,['ДАВЛЕНИЕ'],0xa8b4b2);inscription(b,[0,-.155,.0855],.13,.016,['*НАСОС  МНР-НС'],0xa8b4b2);for(const s of sides)for(const t of sides)screw(b,s*.066,t*.178,.085,.0045)})
     })
     plumbing(b,[[-.36,.39,.2],[-.36,.415,.2],[-.135,.415,.2],[-.135,.29,.2]],.0078,m.aluminum)
     plumbing(b,[[-.36,-.28,.2],[-.36,-.31,.2],[.035,-.31,.2],[.035,-.12,.2]],.0078,m.aluminum)
     line(b,[[-.135,-.115,.165],[-.13,-.17,.18],[-.05,-.215,.2],[.03,-.21,.2],[.12,-.15,.18],[.2,-.07,z+.05]],.0095,{jacket:'braid',tags:[[.5,'К2']]})
-    line(b,[[.1,.29,.12],[.2,.345,.15],[.34,.34,.14],[.42,.345,.1],[.5,.38,.06],[w*.5+.055,.4,.03]],.0105,{jacket:'braid',tags:[[.55,'ВОДА']]})
-    line(b,[[.27,-.06,z+.06],[.3,-.13,z+.12],[.24,-.27,.22],[.14,-.36,.25],[.0,-.4,.24],[-.07,-.43,.22]],.0085,{jacket:'metal',color:0xd8d2bd})
+    line(b,[[.1,.29,.12],[.2,.345,.15],[.32,.37,.17],[.4,.37,.17],[.455,.33,.15],[.46,.31,z+.042]],.0105,{jacket:'braid',tags:[[.55,'ВОДА']]})
+    port(b,[.46,.31,z],.0148,'hose')
+    line(b,[[.27,-.06,z+.06],[.3,-.13,z+.12],[.24,-.27,.22],[.14,-.37,.26],[.0,-.42,.265],[-.08,-.44,.255],[-.11,-.475,.24],[-.11,-.53,.23]],.0085,{jacket:'metal',color:0xd8d2bd})
     caption(b,[.21,-.255,z+.02],.17,.03,'СРВ-К2М','dark')
     // Bucket with its lid down, held in the bracket by a chain clamp.
-    bucket(b,[-.14,-.745,.175],3);
+    bucket(b,[-.14,-.745,.175],2)
     b.box([-.14,-1.0,z+.05],[.36,.05,.1],sm.olive,'anodized',.006)
-    strap(b,[-.31,-.66,.13],[.03,-.66,.13],.03,0x8a7a4b,.21,.5)
+    belt(b,-.65,[[-.318,z+.004],[-.303,.14],[-.292,.2],[-.265,.257],[-.215,.303],[-.14,.3225],[-.065,.303],[-.015,.257],[.012,.2],[.023,.14],[.038,z+.004]],.03,0x8a7a4b,false,.5)
     b.at([.33,-.66,z],()=>{
       switchboard(b,[0,0,0],.28,.2,'ПИТАНИЕ СРВ',5,2,21)
       fuses(b,[0,-.2,0],'БПП-38',14)
@@ -448,7 +468,7 @@ export function regeneration(b:Build,w:number,h:number){
     patch(b,[-.41,.69,z],[-.29,.69,z],[[-.41,.65,z+.08],[-.35,.59,z+.1],[-.29,.65,z+.08]],.0085,{jacket:'braid',color:0xddd8c8})
     fan(b,[-.08,.83,z])
     page(b,[.14,.83,z+.001],.17,.22,.03,watch(),.022,1)
-    clip(b,[.1,.935,z],.1);clip(b,[.18,.935,z],-.05,0x242628,0x4b93b5)
+    clip(b,[.1,.948,z],.1);clip(b,[.18,.95,z],-.05,0x242628,0x4b93b5)
     page(b,[.36,.92,z+.001],.13,.09,-.07,picture(0),.006,2)
     b.box([.36,.972,z+.004],[.04,.018,.001],0xd8d2ba,'soft')
     b.at([.4,.71,z],()=>{slab(b,[0,0,.016],.15,.1,.012,.016,0x2a2d30,'polymer',4);b.box([0,.012,.0168],[.12,.05,.0014],0x6f7f5c,'polymer');b.detail(()=>{inscription(b,[-.0,.012,.0178],.1,.026,['21.8°   46 %'],0x9aab7f);inscription(b,[0,-.033,.0164],.09,.01,['ТЕРМОМЕТР'],0x8b9196)})})
@@ -503,25 +523,13 @@ export function bucket(b:Build,p:XYZ,n:number,body:Paint=0xb9bdb8){
     b.cable([[-r*.7,0,L/2+.004],[-r*.68,0,L/2+.034],[-r*.4,0,L/2+.05],[r*.4,0,L/2+.05],[r*.68,0,L/2+.034],[r*.7,0,L/2+.004]],.0065,m.nickel,'metal',20,9)
     b.at([.03,-.055,L/2],()=>port(b,[0,0,.004],.014,'supply'))
   })
-  const [x,y,z]=p
-  b.at([x,y,z],()=>{
-    const r=.1415
-    for(const [dy,h,text] of [[-.02,.075,'ЕДВ']] as const)b.at([0,dy,0],()=>b.detail(()=>{
-      const rect=paper('Zvezda bucket '+n,280,150,g=>{
-        g.fillStyle='#eceae0';g.fillRect(0,0,280,150);g.fillStyle='#1f5f9b';g.fillRect(0,0,280,34)
-        g.fillStyle='#f3f1e8';g.font='bold 24px Helvetica';g.textAlign='center';g.fillText(text+'   №  '+(1180+n*4),140,26)
-        g.fillStyle='#22282c';g.font='bold 29px Helvetica';g.fillText(['ПИТЬЕВАЯ ВОДА','ТЕХНИЧЕСКАЯ','КОНДЕНСАТ','ПИТЬЕВАЯ ВОДА'][n%4],140,72,262)
-        g.font='19px Helvetica';g.fillText('объём 22 л    годен 06.27',140,100,262)
-        for(let i=0,q=44;q<236;i++){const s=1+(n*3+i*7)%4;g.fillRect(q,112,s,28);q+=s+2+(i*5)%3}
-      })
-      const steps=9
-      for(let i=0;i<steps;i++){
-        const f=(k:number)=>{const a=-Math.PI/2+(k/steps-.5)*1.05;return [Math.cos(a)*r,-Math.sin(a)*r]}
-        const [x0,z0]=f(i),[x1,z1]=f(i+1)
-        b.quad([x0,-h/2-.02,z0],[x1,-h/2-.02,z1],[x1,h/2,z1],[x0,h/2,z0],0xffffff,'print',[rect[0]+rect[2]*i/steps,rect[1],rect[2]/steps,rect[3]])
-      }
-    }))
-  })
+  upright(b,p,()=>wrapLabel(b,[0,0,-.058],.1415,.075,-Math.PI/2-.52,-Math.PI/2+.52,paper('Zvezda bucket '+n,280,150,g=>{
+    g.fillStyle='#eceae0';g.fillRect(0,0,280,150);g.fillStyle='#1f5f9b';g.fillRect(0,0,280,34)
+    g.fillStyle='#f3f1e8';g.font='bold 24px Helvetica';g.textAlign='center';g.fillText('ЕДВ   №  '+(1180+n*4),140,26)
+    g.fillStyle='#22282c';g.font='bold 29px Helvetica';g.fillText(['ПИТЬЕВАЯ ВОДА','ТЕХНИЧЕСКАЯ'][n%2],140,72,262)
+    g.font='19px Helvetica';g.fillText('объём 22 л    годен 06.27',140,100,262)
+    for(let i=0,q=44;q<236;i++){const s=1+(n*3+i*7)%4;g.fillRect(q,112,s,28);q+=s+2+(i*5)%3}
+  }),9))
 }
 
 // Pocketed roll for the medical kit, hung over the folded cabin door.
@@ -560,13 +568,13 @@ function warmerCase(b:Build,p:XYZ){
       b.box([s*.13,h/2+.004,.066],[.036,.009,.05],m.nickel,'metal')
       b.box([s*.13,h/2+.01,.074],[.026,.006,.03],m.silver,'metal')
     }
-    b.box([-.05,.0035,.1332],[.2,.034,.0015],0xf0efe6,'polymer')
-    inscription(b,[-.05,.0035,.1343],.196,.03,['*ПОДОГРЕВАТЕЛЬ ПИЩИ'],0xf0efe6)
-    b.box([-.14,-.066,.1345],[.06,.044,.002],0xa93527,'polymer')
-    b.detail(()=>{inscription(b,[-.14,-.066,.1359],.056,.04,['*ГОРЯЧО','65 °C'],0xd97a67);stock(b,[.11,-.067,.1346],.06,14)
+    b.box([0,.0035,.1332],[.2,.034,.0015],0xf0efe6,'polymer')
+    inscription(b,[0,.0035,.1343],.196,.03,['*ПОДОГРЕВАТЕЛЬ ПИЩИ'],0xf0efe6)
+    b.box([-.07,-.066,.1345],[.06,.044,.002],0xa93527,'polymer')
+    b.detail(()=>{inscription(b,[-.07,-.066,.1359],.056,.04,['*ГОРЯЧО','65 °C'],0xd97a67);stock(b,[.05,-.067,.1346],.06,14)
       for(const s of sides)for(const t of sides)b.disc([s*(w/2-.024),t*(h/2-.024),.131],.0055,.004,m.silver,'metal',10)})
-    b.disc([.13,.09,.135],.014,.008,0x2a2c2e,'rubber',18)
-    line(b,[[.13,.09,.14],[.15,.09,.155],[.2,.06,.14],[.23,-.02,.06],[.225,-.1,.02]],.0052,{jacket:'insulation',color:0xe4e1d6})
+    b.disc([.105,.09,.135],.014,.008,0x2a2c2e,'rubber',18)
+    line(b,[[.105,.09,.14],[.12,.092,.165],[.19,.07,.16],[.215,-.02,.08],[.212,-.1,.02]],.0052,{jacket:'insulation',color:0xe4e1d6})
   })
 }
 
@@ -588,10 +596,10 @@ export function medical(b:Build,w:number,h:number,side:number){
       b.at([.0,.33,0],()=>pockets(b))
       mirror(b,[-.09,-.17,0],.21,.28)
       page(b,[.145,-.13,.001],.105,.14,.05,safety(),.012,4)
-      clip(b,[.145,-.068,0],0)
+      clip(b,[.145,-.05,0],0)
       b.box([.12,-.31,.004],[.14,.05,.004],0x23272c,'soft')
       b.detail(()=>caption(b,[.12,-.31,.0062],.11,.022,'МЕДИЦИНА','dark'))
-      strap(b,[-.24,-.5,0],[.24,-.5,0],.024,0xb69f82,.004,.35)
+      for(const x of [-.13,-.01])belt(b,x,[[-.492,.003],[-.482,.03],[-.468,.051],[-.45,.0605],[-.432,.051],[-.418,.03],[-.408,.003]],.02,0xb69f82,true)
       towelRoll(b,[-.07,-.45,.03])
       caption(b,[-.03,.655,0],.17,.042,'КАЮТА  2','dark')
     })
@@ -609,8 +617,9 @@ export function medical(b:Build,w:number,h:number,side:number){
     extrusion(b,[w*.5-.045,-.28,.142],1.5,true,.05)
     arm(b,[[w*.5-.045,-.09,.158],[.36,.05,.25],[.12,-.03,.262]])
     laptop(b,[.064,.064,.339],[.036,-.061,-.052],1,1.135)
+    lead(b,[.064,.064,.339],[.036,-.061,-.052],1.135,[[-.13,-.3,.21],[.02,-.33,.2],[.075,-.3,.15]],[.085,-.265,z])
     warmerCase(b,[.3,-.5,z+.01])
-    for(const s of sides)strap(b,[.3+s*.14,-.7,z+.01],[.3+s*.14,-.3,z+.01],.026,0xa9682a,.135,0)
+    for(const s of sides)belt(b,.3+s*.15,[[-.71,z+.03],[-.672,z+.06],[-.654,z+.125],[-.638,z+.146],[-.5,z+.149],[-.362,z+.146],[-.346,z+.125],[-.328,z+.06],[-.29,z+.03]],.026,0xa9682a,true,s>0?.5:.4)
     for(const y of [-.29,-.71])b.box([.3,y,z+.014],[.36,.022,.028],sm.brown,'anodized',.004)
     // Wet wipes and the vacuum hose below.
     b.at([.3,-.86,z],()=>{

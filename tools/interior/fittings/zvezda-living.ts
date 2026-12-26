@@ -58,7 +58,7 @@ function treadmill(b:Build,x:number,y:number,w:number,L:number){
     b.box([0,0,-.004],[W,H,.04],0x1d1f22,'anodized',.004)
     // The belt between its two rollers, worn paler down the middle.
     const belt=W*.66
-    for(const [u,q,c] of [[-belt*.36,belt*.28,0x4b2538],[0,belt*.44,0x5a2f43],[belt*.36,belt*.28,0x4b2538]] as const)b.box([u,0,.019],[q,H-.13,.012],c,'rubber')
+    for(const [u,q,c] of [[-belt*.375,belt*.25,0x4d283a],[0,belt*.5,0x53293e],[belt*.375,belt*.25,0x4d283a]] as const)b.box([u,0,.019],[q,H-.13,.012],c,'rubber')
     b.detail(()=>{for(let i=-22;i<=22;i++)b.box([0,i*(H-.15)/45,.0252],[belt,.0016,.0008],0x3a1b2b,'rubber')})
     for(const s of sides){
       b.rod([-belt/2,s*(H/2-.055),.008],[belt/2,s*(H/2-.055),.008],.021,0x77797a,'metal',18)
@@ -122,11 +122,10 @@ export function livingDeck(b:Build,w:number,h:number,i:number,shaft=false){
     // The machine is drawn once, in the forward of its two bays.
     const x=.12,W=.66,L=2.08,y0=-h/2+.08
     if(i===2)treadmill(b,x,y0+L/2,W,L)
-    const a=i===2?y0:-h/2,c=i===2?h/2:-h/2+(L-h+.08)
+    const c=i===2?h/2:-h/2+(L-h+.08)
     const left=x+W/2,right=x-W/2
     if(i===2)floorboard(b,x,-h/2+.04,W,.08,cloth)
     else floorboard(b,x,(c+h/2)/2,W,h/2-c,cloth)
-    void a
     floorboard(b,(left+w/2)/2,0,w/2-left,h,cloth,i===2?114:112)
     floorboard(b,(right-w/2)/2,0,w/2+right,h,cloth,i===2?115:113)
     if(i===2){
@@ -149,8 +148,23 @@ function turnedCap(b:Build,x:number,y:number){
 
 // Rails run fore and aft under the ceiling with whatever has been
 // parked behind them. The lamps stay clear.
-export function livingCeiling(b:Build,w:number,h:number,i:number){
+export function livingCeiling(b:Build,w:number,h:number,i:number,shaft=false){
   b.fitting('Ceiling rails',[0,0,0],w,h,()=>{
+    if(shaft){
+      for(const s of sides){
+        // Close the gaps fore and aft of the lamp and dress the covers.
+        b.box([0,s*h*.36,.034],[w*.35,h*.265,.03],0xb9b49c,'paint',.006)
+        for(const t of sides)pull(b,t*w*.145,s*h*.36,.05,0,.9)
+        for(const t of sides)for(const q of sides)pull(b,s*(w*.345+q*.13),t*h*.42,.053,0,.85)
+        extrusion(b,[s*w*.2,0,.098],h-.12,true,.045)
+        caption(b,[s*w*.345,h*.2,.053],.1,.022,s>0?'ВОДА':'КАБЕЛИ','light')
+      }
+      plate(b,-w*.345,-h*.24,.053,150+i)
+      strap(b,[-w*.14,-h*.36+(i?0:h*.72),.05],[w*.14,-h*.36+(i?0:h*.72),.05],.026,0xb69f82,.006,.6)
+      footbar(b,[0,h*(i?.36:-.36),.105],.3,0,8+i)
+      line(b,[[w*.27,-h/2+.03,.066],[w*.262,-.2,.07],[w*.275,.15,.068],[w*.27,h/2-.03,.066]],.0095,{jacket:'braid',color:0xb9b4a4,ties:[.3,.7]})
+      return
+    }
     for(const s of sides){
       extrusion(b,[s*.47,0,.098],h-.09,true,.045)
       for(const t of sides)pull(b,s*(w/2-.07),t*(h/2-.09),.053,0,.95)

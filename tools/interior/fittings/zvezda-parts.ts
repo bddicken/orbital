@@ -26,6 +26,21 @@ const head=(()=>{
   g.setAttribute('position',new Float32BufferAttribute(p,3));g.setAttribute('normal',new Float32BufferAttribute(n,3));g.setIndex(index)
   return g
 })()
+const flat=(()=>{
+  const g=new BufferGeometry(),p:number[]=[],n:number[]=[]
+  for(let i=0;i<6;i++){p.push(Math.cos(TAU*i/6),Math.sin(TAU*i/6),0);n.push(0,0,1)}
+  g.setAttribute('position',new Float32BufferAttribute(p,3));g.setAttribute('normal',new Float32BufferAttribute(n,3))
+  g.setIndex([0,1,2,0,2,3,0,3,4,0,4,5])
+  return g
+})()
+/** Countersunk screw or drilled hole, lying in the surface. */
+export function flush(b:Build,x:number,y:number,z:number,r:number,color:Paint=m.nickel){
+  b.piece(flat,new Matrix4().makeScale(r,r,1).setPosition(x,y,z+.0003),color,'metal')
+}
+// Low bead for tie posts and ball ends, a fraction of a full sphere.
+export function bead(b:Build,p:XYZ,r:number,color:Paint=m.silver,finish:Finish='metal'){
+  b.at(p,()=>turned(b,[0,0,0],[[r*.7,-r*.7],[r,0],[r*.7,r*.7],[0,r],[0,-r*.7]],color,finish,10))
+}
 export function screw(b:Build,x:number,y:number,z:number,r=.0045){
   b.piece(head,new Matrix4().makeScale(r,r,.0026).setPosition(x,y,z),m.nickel,'metal')
   if(r>.004)b.box([x,y,z+.0026],[r*1.25,r*.26,.0006],m.gun,'rubber')
@@ -34,11 +49,11 @@ export function screw(b:Build,x:number,y:number,z:number,r=.0045){
 // cloth over the wall panels, enamel on the removable covers and a pale
 // blue for everything electrical.
 export const sm={cloth:0xcbbd97,enamel:0xd9c8a2,edge:0x8f8b78,olive:0x83855d,blue:0x86a6bb,slate:0x788893,
-  wine:0x4a2129,brown:0x4b3634,orange:0xbd6a1d,deck:0x9a8884,pleat:0xbf8079,shelf:0xa3a68c}
+  wine:0x4a2129,brown:0x4b3634,orange:0xb8863f,deck:0x9a8884,pleat:0xe3bfb4,shelf:0xa3a68c}
 
-// Artwork drawn at a comfortable size and stored at about two pixels per
+// Artwork drawn at a comfortable size and stored at under two pixels per
 // millimetre, which is all a hand-held sheet needs.
-export function paper(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void,k=.78){
+export function paper(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void,k=.68){
   return tile(id,Math.round(w*k),Math.round(h*k),g=>{g.scale(k,k);draw(g)})
 }
 
@@ -51,7 +66,7 @@ export function pull(b:Build,x:number,y:number,z:number,angle=0,k=1){
     b.box([0,.007*k,.0045],[.0145*k,.0165*k,.0033],m.silver,'metal')
     b.detail(()=>{
       b.box([0,-.009*k,.0037],[.0105*k,.012*k,.0011],m.tungsten,'metal')
-      for(const s of sides)for(const t of sides)screw(b,s*.0125*k,t*.0208*k,.0026,.0023)
+      for(const s of sides)for(const t of sides)flush(b,s*.0125*k,t*.0208*k,.0026,.0025)
     })
   },[0,0,angle])
 }
@@ -100,14 +115,14 @@ export function bezel(b:Build,p:XYZ,w:number,h:number,r:number,lip:number,depth:
 // that is pressed on all round with hook tape.
 export function screen(b:Build,p:XYZ,w:number,h:number,seed=1,pleat:Paint=sm.pleat){
   b.at(p,()=>{
-    const lip=.034,n=Math.max(8,Math.round((w-2*lip)/.0185))
+    const lip=.034,n=Math.max(8,Math.round((w-2*lip)/.0145))
     const x0=-w/2+lip*.7,pitch=(w-1.4*lip)/n,H=h/2-lip*.7
-    b.box([0,0,.003],[w-.02,h-.02,.006],0x5d3f3b,'soft')
+    b.box([0,0,.003],[w-.02,h-.02,.006],0x9c6a62,'soft')
     for(let i=0;i<n;i++){
       const a=x0+i*pitch,c=a+pitch,mid=a+pitch*(.5+.07*Math.sin(i*2.3+seed))
-      const lean=.0025*Math.sin(i*1.7+seed),front=.019+.0025*Math.sin(i*.9+seed)
-      b.quad([a,-H,.006],[mid+lean,-H,front],[mid-lean,H,front],[a,H,.006],pleat,'soft')
-      b.quad([mid+lean,-H,front],[c,-H,.006],[c,H,.006],[mid-lean,H,front],pleat,'soft')
+      const lean=.0009*Math.sin(i*1.7+seed),front=.0185+.0016*Math.sin(i*.9+seed)
+      b.quad([a,-H,.0095],[mid+lean,-H,front],[mid-lean,H,front],[a,H,.0095],pleat,'soft')
+      b.quad([mid+lean,-H,front],[c,-H,.0095],[c,H,.0095],[mid-lean,H,front],pleat,'soft')
     }
     const base=subdivide(roundRect(w,h,.009,0,1),3)
     const row=(inset:number,z:number,k:number)=>base.map(([x,y],i):XYZ=>{
@@ -190,7 +205,7 @@ export function footbar(b:Build,p:XYZ,length:number,angle=0,seed=1,r=.02){
   b.at(p,()=>{
     const n=24,taped=(j:number)=>j<2||j>=n-2||(j+seed)%9<2
     const rows=Array.from({length:n+1},(_,j)=>{
-      const x=length*(j/n-.5),rad=r*(taped(j)?.86:1+.1*Math.sin(j*1.9+seed)+.06*Math.sin(j*4.1+seed))
+      const x=length*(j/n-.5),rad=j===0||j===n?r*.55:r*(taped(j)?.86:1+.1*Math.sin(j*1.9+seed)+.06*Math.sin(j*4.1+seed))
       return Array.from({length:11},(_,i):XYZ=>{
         const q=TAU*i/11,k=rad*(1+.05*Math.sin(i*2+j*1.3+seed))
         return [x,-k*Math.cos(q),k*Math.sin(q)]
@@ -240,6 +255,43 @@ export function strap(b:Build,a:XYZ,c:XYZ,w=.024,color:Paint=0xb29a7c,lift=.006,
   },[0,0,Math.atan2(dy,dx)])
 }
 
+// Webbing drawn tight over whatever it holds. The profile runs along
+// local X, or along Y when vertical, as pairs of position and height.
+export function belt(b:Build,at:number,profile:[number,number][],w:number,color:Paint,vertical=false,buckle=-1){
+  const place=(s:number,c:number,z:number):XYZ=>vertical?[at-c,s,z]:[s,at+c,z]
+  const n=profile.length-1
+  const f=(u:number,v:number):XYZ=>{
+    const k=Math.min(n-1,Math.floor(u*n)),t=u*n-k,[a,z0]=profile[k],[c,z1]=profile[k+1]
+    return place(a+(c-a)*t,(v-.5)*w,z0+(z1-z0)*t)
+  }
+  sheet(b,n,1,f,color,'soft')
+  sheet(b,n,1,(u,v)=>{const p=f(u,v);p[2]-=.0016;return p},color,'soft',undefined,true)
+  for(const [s,z] of [profile[0],profile[n]]){
+    const [x,y]=place(s,0,0)
+    b.box([x,y,z+.001],vertical?[w*1.25,.016,.006]:[.016,w*1.25,.006],m.nickel,'metal')
+  }
+  if(buckle<0)return
+  const [x,y,z]=f(buckle,.5)
+  b.box([x,y,z+.004],vertical?[w*1.3,.036,.008]:[.036,w*1.3,.008],m.nickel,'metal',.003)
+  b.box([x,y,z+.0088],vertical?[w,.021,.003]:[.021,w,.003],m.gun,'metal')
+}
+// Flat-topped load with rounded shoulders.
+export const over=(a:number,c:number,z0:number,z1:number,ease=.03):[number,number][]=>[[a,z0],[a+ease*.45,z0+(z1-z0)*.45],
+  [a+ease*.8,z0+(z1-z0)*.86],[a+ease*1.5,z1],[(a+c)/2,z1+.002],[c-ease*1.5,z1],[c-ease*.8,z0+(z1-z0)*.86],[c-ease*.45,z0+(z1-z0)*.45],[c,z0]]
+
+/** Text block for labels that have to bend round something. */
+export function stencil(lines:string[],w:number,h:number,bg='#eceae0',ink='#23282c'){
+  const W=Math.round(w*1450),H=Math.round(h*1450)
+  return tile('Stencil '+W+' '+H+bg+lines.join('|'),W,H,g=>{
+    g.fillStyle=bg;g.fillRect(0,0,W,H);g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle'
+    const gap=H*.9/lines.length
+    for(const [i,line] of lines.entries()){
+      const strong=line.startsWith('*')
+      g.font=(strong?'bold ':'')+Math.round(gap*.8)+'px Helvetica';g.fillText(strong?line.slice(1):line,W/2,H/2+gap*(i+.5-lines.length/2)+gap*.05,W*.93)
+    }
+  })
+}
+
 // Printed paper follows the curve of a can or a jar.
 export function wrapLabel(b:Build,p:XYZ,r:number,h:number,from:number,to:number,graphic:[number,number,number,number],n=14){
   b.at(p,()=>sheet(b,n,1,(u,v)=>{
@@ -265,20 +317,23 @@ export function canLabel(i:number){
 // contents below the rim and a curled lid.
 export function can(b:Build,p:XYZ,r:number,h:number,label:number,open?:Paint){
   b.at(p,()=>{
-    const gold=0xc2a45e
+    const gold=0xcdb67c
     turned(b,[0,0,0],[[r*.96,0],[r,.002],[r*1.02,.004],[r,.006],[r,h-.005],[r*1.03,h-.003],[r*1.02,h],[r*.96,h],[r*.94,h-.004],[r*.94,open===undefined?h-.004:h*.35],[0,open===undefined?h-.004:h*.35],[0,0]],gold,'metal',22)
     for(const s of [0,1])wrapLabel(b,[0,0,h*.49],r+.0006,h-.016,label+s*Math.PI,label+(s+1)*Math.PI,canLabel(label),9)
     if(open!==undefined){
       sheet(b,14,4,(u,v)=>{
         const a=TAU*u,q=1-v
         return [Math.cos(a)*r*.935*q,Math.sin(a)*r*.935*q,h*.78+.0035*Math.sin(a*5+v*9+label)*Math.min(1,v*3)+.004*Math.sin(q*14+a*3)*Math.min(1,v*3)]
-      },open,'fruit')
+      },open,'polymer')
       b.at([r*.94,0,h],()=>{
-        sheet(b,12,5,(u,v)=>{
-          const a=TAU*u,x=r*(1+Math.cos(a)*v),y=r*Math.sin(a)*v
-          const t=x/(2*r)*1.7
-          return [2*r*Math.sin(t)/1.7*.98,y,2*r*(1-Math.cos(t))/1.7+.001]
-        },gold,'metal')
+        // Lid bent back past upright, still joined by a sliver of rim.
+        const from=1.05,turn=1.15,R=r*.96
+        const fold=(s:number,y:number):XYZ=>{
+          const t=from+turn*s/(2*R),k=turn/(2*R)
+          return [(Math.sin(t)-Math.sin(from))/k,y,(Math.cos(from)-Math.cos(t))/k]
+        }
+        sheet(b,18,3,(u,v)=>fold(R*(1+Math.cos(TAU*u)*v),R*Math.sin(TAU*u)*v),0xd6cba4,'metal')
+        for(const k of [1,.7])b.cable(Array.from({length:19},(_,i)=>fold(R*(1+Math.cos(TAU*i/18)*k),R*Math.sin(TAU*i/18)*k)),k===1?.0011:.0007,gold,'metal',22,5)
       })
     }else b.detail(()=>{
       b.hoop([0,0,h-.0035],r*.72,.0009,gold,'metal',22)
@@ -298,20 +353,20 @@ export function squeezeTube(b:Build,p:XYZ,angle:XYZ,name:string,body:Paint,L=.13
         const a=TAU*i/18
         return [r*(1+.5*flat)*Math.cos(a),L*(.5-t),r*Math.sin(a)*(1-.93*flat)]
       })
-    }).reverse()
+    })
     b.loft(rows,body,'metal')
     b.box([0,-L*.5-.002,0],[r*3,.009,.005],body,'metal')
     b.rod([0,L*.5-.001,0],[0,L*.5+.006,0],r*.96,body,'metal',18)
     b.rod([0,L*.5+.005,0],[0,L*.5+.024,0],r*.62,m.ceramic,'polymer',14)
-    sheet(b,6,1,(u,v)=>{
-      const t=.5-(v-.5)*.62,a=.35+u*2.44,flat=t**1.6
-      return [(r*(1+.5*flat)+.0005)*Math.cos(a),L*(.5-t),(r*(1-.93*flat)+.0006)*Math.sin(a)]
+    sheet(b,12,6,(u,v)=>{
+      const t=.5-(v-.5)*.62,a=2.79-u*2.44,flat=t**1.6
+      return [(r*(1+.5*flat)+.0007)*Math.cos(a),L*(.5-t),(r*(1-.93*flat)+.0009)*Math.sin(a)]
     },0xffffff,'print',tile('Tube '+name,64,152,g=>{
       g.fillStyle='#f0ece0';g.fillRect(0,0,64,152)
       g.fillStyle='#a4502b';g.fillRect(0,0,64,17);g.fillRect(0,135,64,17)
       g.save();g.translate(41,76);g.rotate(-Math.PI/2);g.textAlign='center'
       g.fillStyle='#26282b';g.font='bold 25px Helvetica';g.fillText(name,0,0,112);g.restore()
-    }),true)
+    }))
   },angle)
 }
 

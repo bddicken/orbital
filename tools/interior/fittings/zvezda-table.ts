@@ -9,7 +9,7 @@ import {pouch,labelPatch} from './food-wrap'
 import {sheet} from './flexible'
 import {roundRect} from './shell'
 import {scissors} from './tool-board'
-import {bezel,can,caption,clip,dropper,footbar,pull,screw,slab,sm,spoon,squeezeTube,strap,tapes} from './zvezda-parts'
+import {bead,bezel,can,caption,clip,dropper,footbar,pull,screw,slab,sm,spoon,squeezeTube,strap,tapes} from './zvezda-parts'
 import {drink} from './zvezda-galley'
 
 const sides=[-1,1]
@@ -18,7 +18,9 @@ const black=0x1d1d1e,wine=0x552329
 // Waste port with a slit rubber diaphragm in a bolted oval ring.
 function port(b:Build,p:XYZ){
   b.at(p,()=>{
-    stamp(b,polygon([[-.1,.055],[-.066,.096],[.066,.096],[.1,.055],[.1,-.055],[.066,-.096],[-.066,-.096],[-.1,-.055]]),.004,.004,0x77785e,'anodized')
+    const plate=polygon([[-.1,.055],[-.066,.096],[.066,.096],[.1,.055],[.1,-.055],[.066,-.096],[-.066,-.096],[-.1,-.055]].reverse())
+    plate.holes.push(polygon(roundRect(.14,.13,.036,0,5).map(([x,y])=>[x,y]).reverse()))
+    stamp(b,plate,.004,.012,0x77785e,'anodized')
     bezel(b,[0,0,.0085],.168,.158,.05,.018,.006,0x6d706f,'metal',7)
     // The two halves of the membrane sag away from the slit.
     for(const s of sides)sheet(b,8,10,(u,v)=>{
@@ -55,9 +57,9 @@ function warmer(b:Build,y:number,open:boolean){
       stamp(b,top,.012,.008,0xa3a7a7,'anodized',14)
       b.detail(()=>{for(const u of [-.183,-.048,.088,.213])for(const s of sides)screw(b,u,s*.082,.012,.0036)
         for(const [i,[u]] of wells.slice(0,4).entries())inscription(b,[u+.05,.078,.0125],.02,.013,[String(i+1)],0xa3a7a7)})
-      can(b,[-.25,0,-.05],.049,.064,0,0xa9512c)
+      can(b,[-.25,0,-.05],.049,.064,0,0x8a5a37)
       can(b,[-.115,0,-.05],.049,.064,3)
-      can(b,[.155,0,-.05],.049,.064,2,0x7a4a30)
+      can(b,[.155,0,-.05],.049,.064,2,0x5f3a26)
       can(b,[.27,.043,-.05],.03,.07,5)
       spoon(b,[-.235,.01,.058],[-.75,.12,-.35],.16)
       // Lid hinged on the wall side of the trough.
@@ -90,11 +92,11 @@ function intake(b:Build,x:number,y:number,w:number,h:number){
   const nx=Math.round((w-.024)/.0125),ny=Math.round((h-.024)/.0125)
   for(let i=1;i<nx;i++){
     const u=x-w/2+.012+(w-.024)*i/nx
-    b.rod([u,y-h/2+.011,.0045],[u,y+h/2-.011,.0045],.00115,0x8b8d88,'metal',4)
+    b.rod([u,y-h/2+.011,.0045],[u,y+h/2-.011,.0045],.00125,0xb4b6b0,'anodized',4)
   }
   for(let j=1;j<ny;j++){
     const v=y-h/2+.012+(h-.024)*j/ny
-    b.rod([x-w/2+.011,v,.0058],[x+w/2-.011,v,.0058],.00115,0x9b9d98,'metal',4)
+    b.rod([x-w/2+.011,v,.0058],[x+w/2-.011,v,.0058],.00125,0xbfc1ba,'anodized',4)
   }
   b.detail(()=>{for(const s of sides)for(const t of [-1,0,1]){screw(b,x+s*(w/2-.006),y+t*h*.42,.0105,.003);screw(b,x+t*w*.42,y+s*(h/2-.006),.0105,.003)}})
 }
@@ -102,7 +104,7 @@ function intake(b:Build,x:number,y:number,w:number,h:number){
 function loaf(b:Build,p:XYZ,angle:number,dark:boolean){
   // Bite-sized loaves, vacuum packed so that nothing crumbles.
   b.at(p,()=>{
-    for(let i=0;i<4;i++)b.box([(i-1.5)*.0265,0,.0135],[.0245,.042,.023],dark?0x63391f:0xb07a3c,'polymer',.0075)
+    for(let i=0;i<4;i++)b.box([(i-1.5)*.0265,0,.0135],[.0245,.042,.023],dark?0x552a0d:0x9c5f17,'polymer',.0075)
     const f=(u:number,v:number):XYZ=>{
       const x=u*2-1,y=v*2-1,e=Math.max(0,(1-x**8)*(1-y**6))
       return [x*.071,y*.036,.002+.0255*e**.45+.0012*Math.sin(x*21+y*9)*e]
@@ -148,9 +150,9 @@ function wasteBag(b:Build,p:XYZ){
     const rows=[[.0,.001],[.004,.03],[.02,.072],[.06,.096],[.12,.102],[.17,.086],[.2,.045],[.212,.02],[.222,.02],[.24,.044],[.252,.056]].map(([y,r],j)=>
       Array.from({length:26},(_,i):XYZ=>{
         const a=TAU*i/26,k=1+(j>5?.13:.045)*Math.sin(a*(j>5?9:4)+j*.9)+.03*Math.sin(a*7-j*1.7)
-        return [r*k*Math.cos(a),y-.25,-r*k*.82*Math.sin(a)]
+        return [r*.86*k*Math.cos(a),y*.92-.23,-r*k*.7*Math.sin(a)]
       }))
-    b.loft(rows,0xb08a58,'soft')
+    b.loft(rows,0xa58b64,'soft')
     b.at([0,-.033,0],()=>b.hoop([0,0,0],.0205,.0036,0x7c5a33,'rubber',18),[Math.PI/2,0,0])
   })
 }
@@ -173,7 +175,7 @@ export function serviceTable(b:Build){
     b.box([cx,.006,-.004],[W,.446,.014],black,'anodized')
     b.box([cx,.56,-.004],[W,.215,.014],0x88958c,'paint')
     for(const v of [-.42,-.218,.232,.448])b.box([cx,v,.0032],[W,.006,.004],0x8b8f8d,'metal')
-    port(b,[.235,-.545,.003])
+    port(b,[.235,-.545,.0145])
     warmer(b,-.32,false)
     warmer(b,hot,true)
     intake(b,.215,-.01,.3,.33)
@@ -199,7 +201,7 @@ export function serviceTable(b:Build){
           for(const [u,q,a,c] of [[-.13,.012,.05,.036],[.12,-.014,.06,.024],[.06,.03,.03,.016]])b.box([v+u,q,.0078],[a,c,.0022],0xc9c5b8,'soft')
         })
       }
-      caption(b,[-.33,-.027,.0065],.09,.019,'ПОСУДА','light')
+      caption(b,[-.535,-.036,.0065],.09,.019,'ПОСУДА','light')
       caption(b,[.335,-.027,.0065],.07,.019,'ХЛЕБ','light')
       wipes(b,[.5,-.012,.0335],[0,0,0])
     })
@@ -252,7 +254,7 @@ function rationBox(b:Build){
 function supper(b:Build){
   // Cords across the intake keep packets from drifting off.
   for(const v of [-.075,.07]){
-    for(const s of sides){b.rod([.215+s*.158,v+.02*s,.006],[.215+s*.158,v+.02*s,.023],.003,m.silver,'metal',8);b.sphere([.215+s*.158,v+.02*s,.025],[.0062,.0062,.0045],m.silver,'metal')}
+    for(const s of sides){b.rod([.215+s*.158,v+.02*s,.006],[.215+s*.158,v+.02*s,.023],.003,m.silver,'metal',8);bead(b,[.215+s*.158,v+.02*s,.025],.0062)}
   }
   loaf(b,[.155,-.075,.012],.22,true)
   loaf(b,[.262,.075,.012],-1.35,false)
@@ -262,7 +264,7 @@ function supper(b:Build){
   squeezeTube(b,[.31,-.03,.03],[0,0,-.35],'СЫР',0xb9bcba,.115,.0155)
   dropper(b,[-.09,-.1,.014],[0,0,1.2],0x5f5a2d,'ЧЕСНОК',1.05)
   dropper(b,[-.13,-.075,.014],[0,0,2],0xa1371f,'АДЖИКА',1.05)
-  can(b,[-.265,.065,.0135],.051,.034,4,0x93562f)
+  can(b,[-.265,.065,.0135],.051,.034,4,0x7d5a3a)
   spoon(b,[-.16,.055,.017],[0,0,-.7])
   b.detail(()=>{for(const [u,v,a,c] of [[-.17,-.055,.07,.045],[-.305,-.09,.05,.05],[-.1,.09,.045,.03]])b.box([u,v,.0142],[a,c,.0024],0xc9c5b8,'soft')})
   scissors(b,[-.27,-.55,.0095],-.6)

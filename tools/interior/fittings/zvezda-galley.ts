@@ -10,7 +10,7 @@ import {port,selector} from './ports'
 import {line,patch} from './lines'
 import {indicator} from '../indicators'
 import {scissors} from './tool-board'
-import {bezel,caption,dropper,extrusion,fuses,niche,page,paper,plate,pull,screw,slab,sm,spoon,squeezeTube,strap,switchboard,tapes,wrapLabel} from './zvezda-parts'
+import {bead,bezel,caption,dropper,extrusion,flush,fuses,niche,page,paper,plate,pull,screw,slab,sm,spoon,squeezeTube,strap,switchboard,tapes,wrapLabel} from './zvezda-parts'
 
 const sides=[-1,1]
 
@@ -48,7 +48,7 @@ function tap(b:Build,x:number,y:number,z:number,name:string,sub:string,hot:boole
     b.box([.052,-.012,.0014],[.014,.084,.003],m.black,'rubber')
     bezel(b,[.052,-.012,.004],.02,.092,.009,.004,.004,0x7e8178,'metal',4)
     b.rod([.052,.019,0],[.052,.027,.047],.0031,m.silver,'metal',9)
-    b.sphere([.052,.0275,.05],[.0105,.0105,.0105],0xe9e4cf,'polymer')
+    bead(b,[.052,.0275,.05],.0105,0xe9e4cf,'polymer')
     b.detail(()=>{
       caption(b,[0,-.05,0],.034,.0125,name,'light')
       caption(b,[0,-.0655,0],.03,.0095,sub,'light')
@@ -142,7 +142,7 @@ function timerBoard(b:Build,p:XYZ){
   b.at(p,()=>{
     slab(b,[0,0,.014],w,h,.007,.014,green,'paint',2)
     b.detail(()=>{
-      inscription(b,[-.037,.069,.0144],.05,.028,['*ПА-4'],0x9ab0a4)
+      inscription(b,[-.044,.069,.0144],.044,.026,['*ПА-4'],0x9ab0a4)
       for(const [x,y] of [[.028,.1],[-.03,.03],[.03,-.028],[-.03,-.061]])b.box([x,y,.0147],[.043,.0085,.0012],m.gun,'polymer')
     })
     for(const [i,[x,y]] of [[.0,.062],[.029,.062],[.057,.062],[.0,.025],[.029,.025],[.057,.025],[.022,-.066],[.054,-.066]].entries()){
@@ -235,7 +235,7 @@ export function galley(b:Build,w:number,h:number){
     niche(b,w,h,[nx,0,.74,.81],back,.07,0x77785b,sm.olive)
     // Lip of the opening is drilled for hangers and wired for a lamp.
     b.detail(()=>{
-      for(let i=0;i<16;i++)b.disc([nx-.3+i*.04,-.386,.0785],.0021,.001,m.black,'rubber',7)
+      for(let i=0;i<16;i++)flush(b,nx-.3+i*.04,-.386,.078,.0023,m.black)
       for(let i=0;i<13;i++)b.box([nx-.04+i*.0125,.392,.0785],[.0058,.0125,.002],i%4===3?m.ceramic:m.gun,'polymer')
     })
     heater(b)
@@ -304,7 +304,7 @@ export function galley(b:Build,w:number,h:number){
       caption(b,[x+.08,-.54,face-.02],.12,.024,['РАЦИОН','ПОСУДА'][i],'light')
     }
     extrusion(b,[-w*.5+.038,.24,.186],1.55,true,.05)
-    page(b,[.505,.62,face+.001],.075,.1,.03,menu(),.008,1)
+    page(b,[.375,.505,face+.001],.075,.1,.03,menu(),.008,1)
   })
 }
 

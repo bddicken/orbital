@@ -10,7 +10,7 @@ import {adapter,labSide,labDeck} from './nauka'
 import {serviceWall,fittings} from './service'
 import {livingBay,livingDeck,livingCeiling,recessed} from './fittings/zvezda-living'
 import {serviceTable} from './fittings/zvezda-table'
-import {aftWall,shaftBay} from './fittings/zvezda-aft'
+import {aftWall,shaftBay,tunnelFrame} from './fittings/zvezda-aft'
 import {viewingPort} from './observatory'
 import {ratchet} from './textiles'
 import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
@@ -262,7 +262,7 @@ function section(b:Build,r:Random,part:Segment){
         else if((design==='hab'||design==='shaft')&&side<0)livingDeck(b,flatX,step,i,design==='shaft')
         else{
           lining(b,r,part,side,i,flatX,step)
-          if(design==='hab')livingCeiling(b,flatX,step,i)
+          if(design==='hab'||design==='shaft')livingCeiling(b,flatX,step,i,design==='shaft')
         }
       })
       b.face([side*x,0,z],X.clone().multiplyScalar(-side),Y,()=>{
@@ -346,6 +346,7 @@ export function zvezda(b:Build,room:Room,r:Random){
     aftWall(b)
   })
   section(b,r,{a:aft,b:end,width:.902,height:.918,count:2,design:'shaft',room})
+  b.face([0,0,aft],Z,Y,()=>tunnelFrame(b))
   b.face([0,0,end],negative(Z),Y,()=>flange(b,r,.902,.918,'ПРОГРЕСС 95',false,0x717457,true))
   for(const port of room.openings)tunnel(b,room,port)
   // Cargo, overhead service lines and reach rods extend from the forward

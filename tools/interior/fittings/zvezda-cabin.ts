@@ -1,4 +1,4 @@
-import {Shape,Vector2} from 'three'
+import {CircleGeometry,Matrix4,Shape,Vector2} from 'three'
 import {Build,Random,TAU,type XYZ} from '../mesh'
 import {sleepRestraint} from '../quarters'
 import {cover,metal as m} from './mechanical'
@@ -67,8 +67,8 @@ export function leaf(b:Build,p:XYZ,w:number,h:number,hinge:number,inner=false,gr
     const ring=(k:number,z:number)=>roundRect(w-2*k,h-2*k,Math.max(.002,.092-k),z,8)
     b.loft([ring(.001,-.05),ring(0,-.045),ring(0,-.007),ring(.003,-.0015),ring(.012,-.001)],0x55554f,'rubber')
     const cloth=inner?0xc9bfa6:sm.cloth
-    b.loft([ring(.0115,-.004),ring(.014,.0008),ring(.026,.0045),ring(.06,.0065)],cloth,fabric)
-    stamp(b,polygon(ring(.06,0)),.0065,0,cloth,fabric)
+    b.loft([ring(.0115,-.004),ring(.0125,.002),ring(.016,.0052),ring(.022,.0065)],cloth,fabric)
+    stamp(b,polygon(ring(.022,0)),.0065,0,cloth,fabric)
     // Lock escutcheon with a turned knob recessed into it.
     const x=-hinge*(w*.5-.055)
     slab(b,[x,-.03,.0098],.066,.082,.009,.006,0x232424,'rubber',3)
@@ -151,7 +151,7 @@ export function closedCabin(b:Build,w:number,h:number,side:number){
     surround(b,w,x,true,235)
     b.at([x,0,front],()=>{
       caption(b,[-.02,.545,0],.17,.042,'КАЮТА  '+(side>0?1:2),'dark')
-      b.decal([.165,.61,.0014],.088,.088,crest())
+      badge(b,[.165,.61,.0014],.044)
       fruitBag(b,[-.13,.27,0])
       page(b,[.128,.31,.001],.118,.082,-.06,picture(2),.006,2)
       b.detail(()=>{
@@ -170,6 +170,11 @@ export function closedCabin(b:Build,w:number,h:number,side:number){
   })
 }
 
+function badge(b:Build,p:XYZ,r:number){
+  const disc=new CircleGeometry(r,30)
+  b.piece(disc,new Matrix4().makeTranslation(...p),0xffffff,'print',crest())
+  b.at(p,()=>b.hoop([0,0,0],r,.0014,0xb58c3c,'soft',30))
+}
 function crest(){
   return paper('Zvezda cabin crest',190,190,g=>{
     g.fillStyle='#b9ab86';g.fillRect(0,0,190,190)
@@ -192,11 +197,11 @@ export function foldedDoor(b:Build,x:number,side:number,draw:()=>void){
 
 const hull=(y:number)=>1.27-Math.sqrt(1.93**2-y*y)
 function porthole(b:Build,x:number,y:number){
-  b.at([x,y,hull(y)+.004],()=>{
-    turned(b,[0,0,0],[[.176,-.03],[.176,.01],[.168,.022],[.139,.026],[.133,.02],[.133,-.03]],0x8c989e,'paint',48)
+  b.at([x,y,hull(y)+.04],()=>{
+    turned(b,[0,0,0],[[.182,-.06],[.18,-.03],[.176,-.03],[.176,.01],[.168,.022],[.139,.026],[.133,.02],[.133,-.05],[.182,-.05]],0x8c989e,'paint',48)
     turned(b,[0,0,0],[[.134,-.03],[.134,.016],[.128,.021],[.118,.021],[.114,.012],[.114,-.05]],m.silver,'metal',48)
     ringBolts(b,[0,0,.021],.1235,16,.0035)
-    b.detail(()=>{for(let i=0;i<6;i++){const a=TAU*(i+.3)/6;b.sphere([Math.cos(a)*.154,Math.sin(a)*.154,.024],[.006,.006,.004],m.silver,'metal')}})
+    b.detail(()=>{for(let i=0;i<6;i++){const a=TAU*(i+.3)/6;b.disc([Math.cos(a)*.154,Math.sin(a)*.154,.0255],.006,.004,m.silver,'metal',8)}})
     turned(b,[0,0,0],[[.115,-.055],[.115,-.004],[.108,-.012],[.083,-.022],[.08,-.055]],0x131415,'rubber',48)
     for(let i=0;i<16;i++){const a=TAU*i/16;b.at([Math.cos(a)*.096,Math.sin(a)*.096,-.0125],()=>b.box([0,0,0],[.021,.0024,.0015],m.ceramic,'paint'),[0,.36,a])}
     b.disc([0,0,-.032],.0835,.003,0x0b1118,'visor',40)
@@ -213,11 +218,11 @@ function net(b:Build,p:XYZ,w:number,h:number,d:number,color:number,step=.034){
       const n=Math.round((w+h)/step)
       for(let i=1;i<n;i++)for(const s of sides){
         const c=(i/n)*(w+h),pts:XYZ[]=[]
-        for(let j=0;j<=10;j++){
-          const u0=Math.max(0,c-h)/w,u1=Math.min(w,c)/w,u=u0+(u1-u0)*j/10,v=(c-u*w)/h
+        for(let j=0;j<=6;j++){
+          const u0=Math.max(0,c-h)/w,u1=Math.min(w,c)/w,u=u0+(u1-u0)*j/6,v=(c-u*w)/h
           pts.push(f(s>0?u:1-u,Math.min(1,Math.max(0,v))))
         }
-        b.cable(pts,.0009,color,'soft',10,3)
+        b.cable(pts,.0009,color,'soft',6,3)
       }
     })
     b.cable(Array.from({length:12},(_,i)=>f(i/11,1)),.0045,color,'soft',14,7)
@@ -243,7 +248,8 @@ export function openCabin(b:Build,w:number,h:number,side:number){
     // Hinge halves left on the case where the leaf has swung clear.
     const L=w*.5-.018,top=1.07,wine=0x85706c,cloth=0xc6bca3
     const lift=Array.from({length:19},(_,i)=>-top+2*top*i/18)
-    b.lining(lift.map(y=>Array.from({length:15},(_,i):XYZ=>[-L+2*L*i/14,y,hull(y)])),(row)=>row===9||row===4?0xb5ab92:cloth,'soft',{open:true})
+    b.lining(lift.map(y=>Array.from({length:15},(_,i):XYZ=>[-L+2*L*i/14,y,hull(y)])),cloth,'soft',{open:true})
+    for(const y of [-.42,.12,.84])b.cable([-1,0,1].map((t):XYZ=>[t*(L-.004),y,hull(y)+.001]),.0035,0xa89e84,'soft',6,5)
     for(const s of sides){
       b.lining(lift.map(y=>[0,.5,1].map((t):XYZ=>{
         const z=hull(y)*(s>0?1-t:t)-.055*(s>0?t:1-t);return [s*L,y,z]
@@ -254,7 +260,7 @@ export function openCabin(b:Build,w:number,h:number,side:number){
     }
     // Inside face of the front partition around the opening.
     stamp(b,wall,-.055,0,wine,'soft')
-    b.at([side*.235,-.02,-.43],()=>sleepRestraint(b,new Random(773),0xb7a88e,26,46))
+    b.at([side*.235,-.02,-.43],()=>sleepRestraint(b,new Random(773),0xb7a88e,28,62))
     porthole(b,x0+.115,.3)
     // Strip lamp over the doorway side of the ceiling.
     b.box([x0,top-.028,-.29],[.44,.05,.085],0xb9b8ad,'paint',.008)
@@ -284,7 +290,7 @@ export function openCabin(b:Build,w:number,h:number,side:number){
     const at=(x:number,y:number,run:()=>void)=>b.at([x,y,hull(y)+.002],run,[Math.asin(y/1.93),0,0])
     for(const [i,x,y,a] of [[0,.03,.62,-.07],[1,.2,.66,.05],[3,.155,.545,-.03]])at(x0+x,y,()=>page(b,[0,0,0],.115,.08,a,picture(i),.004,i))
     at(x0+.01,.51,()=>caption(b,[0,0,0],.086,.026,'БОРТИНЖЕНЕР','dark'))
-    at(x0+.27,.545,()=>b.decal([0,0,.0016],.074,.074,crest()))
+    at(x0+.27,.545,()=>badge(b,[0,0,.0016],.036))
     at(x0-.03,.4,()=>plate(b,0,0,0,443,false,.06))
     // Clothing held in a net below the desk, slippers and a kit bag.
     const r=new Random(62)
