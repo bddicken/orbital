@@ -1,16 +1,16 @@
-import {timePanel,localControl} from './fittings/service-clock'
+import {timePanel} from './fittings/service-clock'
 import {files} from './fittings/procedures'
 import {toolBoard,pouchCase} from './fittings/tool-board'
 import {toru,utilityCamera,arm} from './toru'
-import {Build,type XYZ,Random,palette as p,TAU,Z,Y} from './mesh'
-import {handle,vent,flag,laptop,bag} from './equipment'
+import {Build,type XYZ,Random,palette as p,TAU} from './mesh'
+import {handle,laptop,bag} from './equipment'
 import {loom,serviceLoop,coiled,terminal} from './harness'
 import {label} from './atlas'
 import {russianControls as controls} from './fittings/controls'
 import {telephoto} from './observatory'
 
 const drab=0x979471,aluminium=0xb7bbae
-const amber=0xe3b32e,dark=0x24231f,cyan=0x32698a
+const amber=0xe3b32e,dark=0x24231f
 
 // Camera bodies and removable lenses are carried independently. Each
 // barrel is machined in sections with a manual focus ring and end cap.
@@ -132,139 +132,7 @@ export function serviceWall(b:Build,r:Random,w:number,h:number,side:number,i:num
       bag(b,r,[.025,-.609,.066],.682,.39,.238,-.098)
     }
     if(i===(side<0?0:2))bag(b,r,[.039,-.607,.067],.678,.365,.194,.021)
-    return
   }
-  if(i===0&&side<0)cameraBoard(b,r,w,h)
-  else if(i===1&&side>0)avionics(b,r,w,h,true)
-  else if(i===0&&side>0){
-    communications(b,r,w)
-    laptop(b,[.143,.74,.235],[.303,.02,.083],3,1.146)
-    bag(b,r,[.046,-.794,.138],.795,.411,.334,.041)
-  }else if(i>=3)crewDoor(b,w,h,side)
-  else if(i===2&&side>0)pantry(b,r,w)
-  else {
-    avionics(b,r,w,h,false)
-    if(i===2)laptop(b,[.064,.064,.339],[.036,-.061,-.052],1,1.135)
-  }
-}
-
-function crewDoor(b:Build,w:number,h:number,side:number){
-  b.box([0,0,.06],[w*.927,h*.951,.11],0x5a574a,'rubber',.026)
-  b.box([0,0,.108],[w*.894,h*.92,.095],0xc2b898,'paint',.039)
-  b.box([0,-.015,.154],[w*.796,h*.772,.018],0xd7ccab,'soft',.01)
-  vent(b,0,.684,.159,w*.49,.231,12)
-  vent(b,0,-.704,.161,w*.53,.18,9)
-  handle(b,w*.297*side,.023,.164,.263,0x393934,true)
-  b.box([-.049,.264,.175],[.321,.085,.024],0x645b41,'metal')
-  b.decal([-.049,.264,.189],.313,.073,label('КАЮТА   '+(side===1?1:2),'#e8dec5','#262520',215,48))
-  for(const y of [-.624,.619]){
-    b.box([-w*.433*side,y,.138],[.069,.154,.031],p.alum,'metal')
-    b.rod([-w*.431*side,y-.084,.171],[-w*.431*side,y+.088,.171],.016,0x858071)
-  }
-  b.box([0,.057,.18],[.163,.051,.031],0x755e3f,'soft')
-}
-
-function pantry(b:Build,r:Random,w:number){
-  b.box([0,.125,.079],[w*.91,1.839,.153],0x8c8666,'paint',.023)
-  b.box([0,-.058,.182],[w*.79,.563,.066],0x555547,'metal',.013)
-  for(let i=0;i<4;i++){
-    const x=(i-1.5)*w*.182
-    b.box([x,.052,.24],[w*.164,.273,.083],0x928e7a,'metal',.025)
-    b.disc([x,.051,.294],.053,.039,0x45444a,'rubber',16)
-    b.disc([x,.051,.318],.041,.031,0xaaa98e,'metal',16)
-    b.rod([x,.009,.315],[x,-.092,.318],.014,p.alum)
-    b.box([x,-.145,.224],[.086,.047,.018],i===1?p.red:0xc5bfa1)
-  }
-  b.box([0,.468,.163],[w*.792,.357,.085],0xa8a282,'metal',.01)
-  controls(b,[0,.473,.209],w*.781,.343,5)
-  b.decal([0,.729,.158],.374,.061,label('КАМБУЗ  /  ПИТАНИЕ','#ebe4d5','#423c2e'))
-  handle(b,0,.869,.153,w*.55,p.gray)
-  bag(b,r,[.03,-.707,.166],.743,.454,.275,.019)
-}
-
-// Food pouches held down by hook-and-loop tape. The drink bags carry
-// angled straws and a clip to prevent fluid escaping in weightlessness.
-export function food(b:Build,r:Random,at:XYZ,angle:number,i:number,us=false){
-  b.at(at,()=>{
-    const drink=i%3===1
-    const w=r.range(.094,.135),h=r.range(.157,.229)
-    const tint=r.pick([0xcdc9b7,0xbab4a2,0xe9ddc4,0xaaa697])
-    b.box([0,0,.009],[w+.011,h+.011,.013],0xb6b3a7,'metal',.006)
-    b.box([0,0,.025],[w-.004,h-.014,.044],tint,drink?'soft':'metal',.018)
-    for(const t of [-1,1]){
-      b.box([0,t*(h*.5-.016),.036],[w-.007,.007,.005],0x6e705f,'metal')
-      b.box([t*w*.452,0,.028],[.004,h*.783,.004],0xc2bda8,'metal')
-    }
-    const name=us?(drink?'DRINK MIX':i%2===0?'ENTRÉE':'DESSERT'):(drink?'НАПИТОК':i%2===0?'ОБЕД':'ПИТАНИЕ')
-    b.decal([0,.023,.049],w*.841,.036,label(name,'#edece7','#302f27',136,39))
-    b.box([0,-.027,.047],[w*.652,.017,.003],r.pick([0xad8f51,0x518484,0x9a5837]),'soft')
-    if(drink){
-      b.disc([0,h*.322,.048],.018,.014,0xd5d1c5,'paint',12)
-      b.cable([[0,h*.322,.052],[0,h*.39,.081],[.006,h*.51,.132],[.007,h*.72,.158]],.0045,0xd2cdaf,'rubber',10)
-      b.box([.004,h*.488,.111],[.021,.019,.01],0x9d3827,'paint',.005)
-    }
-    if(i%4===0)b.box([0,.046,.054],[w+.04,.015,.006],0xd8d8c7,'soft')
-  },[0,0,angle])
-}
-export function mealTable(b:Build,r:Random){
-  b.face([.738,-.437,2.607],Y,Z,()=>{
-    const red=0x78382d
-    b.box([0,0,-.051],[.875,1.341,.099],0x767362,'metal',.021)
-    for(const y of [-.322,.322])b.box([0,y,0],[.865,.637,.043],red,'paint',.015)
-    for(const s of [-1,1]){
-      b.rod([-.342,s*.687,-.055],[.342,s*.687,-.055],.014,p.silver)
-      b.box([0,.598*s,-.382],[.054,.033,.73],0x6f725b,'metal')
-      b.rod([.281,s*.524,-.054],[0,s*.585,-.566],.014,p.bolt)
-      b.rod([-.278,s*.524,-.054],[0,s*.585,-.566],.014,p.bolt)
-      b.rod([s*.446,-.626,-.044],[s*.446,.626,-.044],.014,0x274760)
-      for(let j=0;j<4;j++)b.box([s*.361,(j-1.5)*.315,.027],[.081,.05,.012],0xd0c5b2,'soft')
-    }
-    for(let j=0;j<5;j++)b.box([0,(j-2)*.264,.027],[.836,.023,.011],0xcfc9b9,'soft')
-    for(let j=0;j<8;j++){
-      const x=(j%3-1)*.225+r.range(-.042,.041),y=(Math.floor(j/3)-1)*.394+r.range(-.037,.021)
-      food(b,r,[x,y,.035],r.range(-.43,.443),j)
-    }
-    for(const t of [-1,1]){
-      b.disc([t*.321,.567,.09],.058,.108,0xaf6932,'metal',24)
-      b.disc([t*.321,.567,.149],.061,.014,p.alum,'metal',24)
-      b.hoop([t*.321,.567,.157],.052,.003,p.gray,'metal',22)
-      b.rod([t*.354,-.216,.05],[t*.356,-.011,.05],.004,p.alum)
-      b.sphere([t*.354,-.229,.05],[.018,.034,.005],0xa3a5a2,'metal')
-    }
-  })
-}
-
-export function wardrobe(b:Build,r:Random){
-  // Blue service lockers along the passage to the aft transfer chamber.
-  for(const s of [-1,1]){
-    const x=s*.964
-    b.box([x,0,.086],[.473,2.114,.192],0x706b56,'metal',.017)
-    for(let row=0;row<5;row++)for(let col=0;col<2;col++){
-      const y=(row-2)*.34,u=x+(col-.5)*.212
-      b.box([u,y,.203],[.195,.308,.087],cyan,'metal',.013)
-      b.box([u,y,.251],[.174,.278,.014],row%2===1?0x397399:0x305f78,'paint')
-      b.box([u+.056,y,.264],[.037,.224,.017],0x164460,'metal')
-      b.box([u-.012,y+.072,.263],[.068,.061,.009],0xceb083)
-      handle(b,u+.054,y,.268,.143,p.alum,true,.007)
-      b.decal([u-.025,y-.086,.261],.063,.027,label('БЛ '+(row*2+col+1),'#ebe7da','#2a2e2d',82,36))
-    }
-    for(const k of [-1,1]){
-      b.box([x,k*.946,.218],[.406,.145,.076],0x8b3d27,'paint',.009)
-      for(let i=0;i<13;i++)b.box([x+(i-6)*.029,k*.946,.268],[.011,.122,.026],0xa45e38,'metal')
-    }
-    b.rod([s*.724,-1.112,.262],[s*.724,1.099,.262],.017,amber)
-  }
-  b.box([0,.876,.177],[1.347,.295,.193],0xc1baa0,'paint')
-  for(let i=0;i<3;i++){
-    const x=(i-1)*.437
-    b.box([x,.875,.285],[.416,.25,.044],0x697678,'metal')
-    controls(b,[x,.874,.309],.401,.24,i===0?5:i)
-  }
-  flag(b,.004,.704,.103,'RU',.16)
-  b.box([0,-.918,.115],[1.261,.326,.207],0x999175,'metal',.023)
-  vent(b,-.313,-.886,.224,.544,.201)
-  vent(b,.313,-.886,.224,.541,.203)
-  coiled(b,r,[-.562,.471,.162],.118,0xd2c9ad,5)
 }
 
 function portableGear(b:Build,r:Random,w:number,h:number){
@@ -328,13 +196,6 @@ export function fittings(b:Build,r:Random,side:number,i:number,hab:boolean,h:num
     loom(b,r,[[x*.111,y+.072,.141],[x*.7,y,.293],[x,.364,tip],[x*.95,.188,tip+.046],[x,.037,base+.07],[x,-.359,base+.113],[x*.912,-.621,base+.049],[x*.792,-y,.073]],.026,3,p.padded)
     if(side<0&&i===2)utilityCamera(b,[.149,.439,.095],1)
   }
-  if(hab&&i===1&&side<0){
-    b.box([-.182,.699,.265],[.594,.266,.069],0x888a84,'metal',.011)
-    localControl(b,[-.182,.697,.306],.578,.251)
-    arm(b,[[.356,.236,.228],[.389,.401,.397],[.195,.481,.425]])
-    laptop(b,[.168,.509,.486],[.231,-.127,.087],2,.899)
-  }
-  if(hab&&i===2&&side>0)equipmentPouch(b,[-.355,.719,.181],.218,.379,0xbc532b,'СМ  22')
   if(!hab&&i===0&&side>0){
     const pos:XYZ=[.079,.594,.277]
     laptop(b,pos,[.311,-.26,-.042],1,.926)

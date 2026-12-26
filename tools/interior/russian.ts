@@ -18,7 +18,10 @@ import {russianControls as controls} from './fittings/controls'
 import {openBay,zaryaServices,zaryaWall} from './fittings/zarya-wall'
 import {tunnel} from './bulkheads'
 import {adapter,labSide,labDeck,labOverhead,labChase,endWall} from './nauka'
-import {serviceWall,mealTable,wardrobe,fittings} from './service'
+import {serviceWall,fittings} from './service'
+import {livingBay,livingDeck,livingCeiling,recessed} from './fittings/zvezda-living'
+import {serviceTable} from './fittings/zvezda-table'
+import {aftWall,shaftBay,tunnelFrame} from './fittings/zvezda-aft'
 import {viewingPort} from './observatory'
 import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
 
@@ -211,24 +214,6 @@ function notes(b:Build,r:Random,at:XYZ,num:number){
   const kind=(['sleeve','clipboard','taped','flipbook'] as const)[pick%4]
   pinned(b,at,kind,pick>>2,((pick*7)%5-2)*(kind==='taped'?.022:.012))
 }
-function cupboard(b:Build,r:Random,w:number,h:number,side:number,i:number,paint:number){
-  b.box([0,0,.033],[w-.008,h-.016,.065],0x646453,'metal')
-  b.box([0,0,.066],[w-.019,h-.033,.049],paint,'paint',.009)
-  for(const x of [-1,1])for(const y of [-1,1]){
-    b.disc([x*(w*.5-.051),y*(h*.5-.043),.091],.012,.01,p.gray,'metal',10)
-    b.box([x*(w*.5-.051),y*(h*.5-.043),.099],[.012,.004,.004],p.dark,'metal')
-  }
-  for(const s of [-1,1]){
-    b.box([side*(w*.5-.021),h*.286*s,.095],[.034,.107,.015],p.silver,'metal')
-    b.rod([side*(w*.5-.011),h*.286*s-.053,.109],[side*(w*.5-.011),h*.286*s+.053,.109],.012,p.bolt)
-  }
-  const x=-side*w*.26
-  handle(b,x,.021,.093,Math.min(.316,h*.412),p.alum,true,.011)
-  b.decal([x+.086*side,.29*h,.093],.105,.041,label(''+(322+i%17),'#eeeee7','#1c201d',91,40))
-  if(r.chance(.351)){
-    b.box([0,-h*.212,.093],[w*.29,.049,.006],r.pick([0x96866e,0xccc4ad,0xd5d8ca]),'soft')
-  }
-}
 function section(b:Build,r:Random,part:Segment){
   const {a,b:end,width:x,height:y,count,room,design}=part
   const span=end-a,mid=(a+end)/2
@@ -240,22 +225,25 @@ function section(b:Build,r:Random,part:Segment){
     for(let i=0;i<count;i++){
       const z=a+step*(i+.5)
       b.face([0,side*y,z],Y.clone().multiplyScalar(-side),Z,()=>{
-        if(side<0&&deck&&Math.abs(deck.offset-z)<.004)viewingPort(b,room,flatX,step)
+        if(side<0&&deck&&Math.abs(deck.offset-z)<.004)viewingPort(b,room,flatX,step,design==='hab'?0x9a8884:undefined)
         else if(design==='lab')side<0?labDeck(b,flatX,step,i+(part.first??0)):labOverhead(b,r,flatX,step,i+(part.first??0))
-        else lining(b,r,part,side,i,flatX,step)
+        else if((design==='hab'||design==='shaft')&&side<0)livingDeck(b,flatX,step,i,design==='shaft')
+        else{
+          lining(b,r,part,side,i,flatX,step)
+          if(design==='hab'||design==='shaft')livingCeiling(b,flatX,step,i,design==='shaft')
+        }
       })
       b.face([side*x,0,z],X.clone().multiplyScalar(-side),Y,()=>{
         const open=design==='cargo'&&openBay(side,i)?.997:0
-        b.box([0,-open/2,-.033],[step+.002,flatY+.003-open,.067],0x55594e,'metal')
+        if(!recessed(design,side,i))b.box([0,-open/2,-.033],[step+.002,flatY+.003-open,.067],0x55594e,'metal')
         if(design==='cargo')zaryaWall(b,step,flatY,side,i)
         else if(design==='lab')labSide(b,r,step,flatY,side,i+(part.first??0))
-        else if(design==='hab'||design==='console'){
-          serviceWall(b,r,step,flatY,side,i,design==='hab')
-          fittings(b,r,side,i,design==='hab',flatY)
-          if(design==='console'&&i===2)notes(b,r,[side<0?-.378:-.29,side<0?.3:.665,side<0?.156:.071],2)
-          if(design==='hab'&&i===1&&side>0)notes(b,r,[-.211,.437,.237],2)
-          if(design==='hab'&&i===3)notes(b,r,[.036,-.269,.171],1)
-        }else cupboard(b,r,step,flatY,side,i,ivory)
+        else if(design==='hab')livingBay(b,step,flatY,side,i)
+        else if(design==='console'){
+          serviceWall(b,r,step,flatY,side,i,false)
+          fittings(b,r,side,i,false,flatY)
+          if(i===2)notes(b,r,[side<0?-.378:-.29,side<0?.3:.59,side<0?.156:.071],2)
+        }else shaftBay(b,step,flatY,side,i)
       })
     }
     for(const up of [-1,1]){
@@ -380,12 +368,13 @@ export function zvezda(b:Build,room:Room,r:Random){
   section(b,r,{a,b:split,width:f,height:h,count:4,design:'console',room})
   b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,f,h,w,w,'СЛУЖЕБНЫЙ МОДУЛЬ  •  СМ',-1,['ВОЗДУХ К АГРЕГАТНОМУ ОТСЕКУ','ВОЗДУХ К ПЕРЕХОДНОМУ ОТСЕКУ']))
   section(b,r,{a:split,b:aft,width:w,height:w,count:4,design:'hab',room})
-  mealTable(b,r)
+  serviceTable(b)
   b.face([0,0,aft],negative(Z),Y,()=>{
     flange(b,r,w,w,'ПЕРЕХОДНОЙ ОТСЕК',true,0xb3aa8a)
-    wardrobe(b,r)
+    aftWall(b)
   })
   section(b,r,{a:aft,b:end,width:.902,height:.918,count:2,design:'shaft',room})
+  b.face([0,0,aft],Z,Y,()=>tunnelFrame(b))
   b.face([0,0,end],negative(Z),Y,()=>flange(b,r,.902,.918,'ПРОГРЕСС 95',false,0x717457,true))
   for(const port of room.openings)tunnel(b,room,port)
   // Cargo, overhead service lines and reach rods extend from the forward
