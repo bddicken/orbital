@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
-import {Frustum,Matrix4,Mesh,PerspectiveCamera,Vector3,type Group} from 'three'
+import {Frustum,Matrix4,Mesh,PerspectiveCamera,Raycaster,Triangle,Vector3,type Group} from 'three'
+import {acceleratedRaycast,MeshBVH} from 'three-mesh-bvh'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {CabinLevels,levelTolerances,minLevelIndices} from '../src/render/cabin-levels'
@@ -43,7 +44,13 @@ test('the reductions beside every cabin were baked from the build that is there 
       // A rebuilt room has other keys, and would quietly draw in full.
       const header=JSON.parse(new TextDecoder().decode(new Uint8Array(data,4,new DataView(data).getUint32(0,true))))
       const keys=new Set<string>()
-      scene.traverse(o=>{if(o instanceof Mesh&&o.geometry.index)keys.add(meshKey(o.geometry))})
+      scene.traverse(o=>{
+        if(!(o instanceof Mesh)||!o.geometry.index)return
+        const key=meshKey(o.geometry)
+        keys.add(key)
+        if(['print','screen','laminate'].includes(o.material.name))
+          assert.ok(!header.meshes[key],path+' reduces its artwork. '+rebuild)
+      })
       for(const key of Object.keys(header.meshes))assert.ok(keys.has(key),path+' has changed since its reductions were baked. '+rebuild)
       for(const mesh of sectioned(scene)){
         const g=mesh.geometry,parts:number[]=g.userData.sections
@@ -71,6 +78,49 @@ test('the reductions beside every cabin were baked from the build that is there 
   assert.ok(files>=30)
   // From far enough away, well under half of the triangles are left.
   assert.ok(full>18_000_000&&far<.4*full,far+' of '+full)
+})
+
+// The oxygen dials on opposite walls of Poisk have their scales in
+// detail and their enamel, deep bezels and hands in the main room.
+// A single chord across a reduced bezel used to hide the graduations.
+test('the suit interface dial scales stay clear of the bezels at every reduction',async()=>{
+  const room=await model('rooms/poisk'),detail=await model('detail/poisk')
+  const {levels}=await baked('rooms/poisk')
+  room.updateMatrixWorld()
+  detail.updateMatrixWorld()
+  const probes:Vector3[]=[],triangle=new Triangle(),p=new Vector3()
+  detail.traverse(o=>{
+    if(!(o instanceof Mesh)||o.material.name!=='print')return
+    const {index,attributes}=o.geometry
+    for(let i=0;i<index.count;i+=3){
+      triangle.setFromAttributeAndIndices(attributes.position,index.getX(i),index.getX(i+1),index.getX(i+2))
+      triangle.getMidpoint(p).applyMatrix4(o.matrixWorld)
+      if(Math.abs(Math.abs(p.x)-.956)<.002&&Math.hypot(p.y-.27,p.z-(p.x<0?1.115:.715))<.036)
+        for(const v of [triangle.a,triangle.b,triangle.c])
+          probes.push(v.clone().applyMatrix4(o.matrixWorld).lerp(p,.6))
+    }
+  })
+  for(const s of [-1,1])assert.ok(probes.filter(p=>s*p.x>0).length>=90)
+  const solids:Mesh[]=[],ray=new Raycaster(undefined,undefined,0,.002)
+  const choose:((tier:number)=>void)[]=[]
+  room.traverse(o=>{
+    if(!(o instanceof Mesh)||!['metal','paint'].includes(o.material.name))return
+    const g=o.geometry,found=levels.attach(g,g.userData.sections?g.userData.sections.length/7:1)
+    if(found)choose.push(tier=>g.setIndex(found.tiers[tier]))
+    o.raycast=acceleratedRaycast
+    solids.push(o)
+  })
+  assert.ok(choose.length)
+  for(let tier=-1;tier<levelTolerances.length;tier++){
+    if(tier>=0)for(const set of choose)set(tier)
+    for(const {geometry} of solids)geometry.boundsTree=new MeshBVH(geometry,{indirect:true})
+    for(const point of probes){
+      ray.ray.direction.set(Math.sign(point.x),0,0)
+      ray.ray.origin.copy(point).addScaledVector(ray.ray.direction,-.0004)
+      const face=ray.intersectObjects(solids,false)[0]
+      assert.ok(face&&face.distance>.0006&&face.distance<.0018,'scale clearance at tier '+tier)
+    }
+  }
 })
 
 test('a reduction draws only vertices of its own section',async()=>{

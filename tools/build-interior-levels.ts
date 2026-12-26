@@ -1,4 +1,4 @@
-// node --import tsx tools/build-interior-levels.ts [room ...]
+// node --import tsx tools/build-interior-levels.ts [--stage] [room ...]
 // Reduced index buffers for the cabins and their fittings. A lab is a
 // million and a half triangles, most of them smaller than a pixel from
 // the far end of the module. Every reduction reuses the vertices of the
@@ -9,7 +9,8 @@
 // that no longer matches its GLB is ignored, and the room draws in full.
 import {readFile,readdir,writeFile} from 'node:fs/promises'
 import {deflateSync} from 'node:zlib'
-import {Mesh,Vector3,type BufferAttribute,type BufferGeometry} from 'three'
+import {MeshBVH,ExtendedTriangle} from 'three-mesh-bvh'
+import {Box3,Triangle,type Group,Mesh,Vector3,type BufferAttribute,type BufferGeometry} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify} from 'meshoptimizer'
@@ -39,11 +40,73 @@ const weights={normal:.056,color:1.28,_irradiance:1.76,uv1:.9,uv:.9}
 const flags=['ErrorAbsolute','Sparse','Permissive'] as ('ErrorAbsolute'|'Sparse'|'Permissive')[]
 const v=new Vector3()
 
-function build(mesh:Mesh){
-  const geometry:BufferGeometry=mesh.geometry
+// Small movements of a panel can put the markings on its back. A
+// room's labels and their backing may be in different streams.
+function printed(mesh:Mesh){
+  return !Array.isArray(mesh.material)&&['print','laminate','screen'].includes(mesh.material.name)
+}
+
+const clearance=.0005
+const margin=levelTolerances.at(-1)!+clearance
+function marks(scenes:Group[]){
+  const areas:{box:Box3;triangle:Triangle}[]=[]
+  for(const scene of scenes)scene.traverse(o=>{
+    if(!(o instanceof Mesh)||!o.geometry.index||!printed(o))return
+    const {index,attributes}=o.geometry
+    for(let i=0;i<index.count;i+=3){
+      const triangle=new Triangle().setFromAttributeAndIndices(attributes.position,index.getX(i),index.getX(i+1),index.getX(i+2))
+      triangle.a.applyMatrix4(o.matrixWorld)
+      triangle.b.applyMatrix4(o.matrixWorld)
+      triangle.c.applyMatrix4(o.matrixWorld)
+      const box=new Box3().setFromPoints([triangle.a,triangle.b,triangle.c]).expandByScalar(margin)
+      areas.push({box,triangle})
+    }
+  })
+  return areas
+}
+
+// The plate may be behind a print, or the lip of an instrument in
+// front of it. A reduced triangle joining distant points on a circular
+// bezel can slice straight through the dial. Pin both sides within the
+// permitted displacement of each tier, plus half a millimetre of relief.
+// Do this offline, in the packed mesh coordinates. The indirect tree
+// leaves the original index order and the section ranges untouched.
+function backing(mesh:Mesh,areas:ReturnType<typeof marks>,locks:Uint8Array[]){
+  const geometry:BufferGeometry=mesh.geometry,index=geometry.index!
+  if(!geometry.boundingBox)geometry.computeBoundingBox()
+  const bounds=geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld)
+  const local=mesh.matrixWorld.clone().invert()
+  let tree:MeshBVH|undefined
+  const rect=new Box3(),ink=new ExtendedTriangle(),scale=mesh.matrixWorld.getMaxScaleOnAxis()
+  const visit={
+    intersectsBounds:(b:Box3)=>rect.intersectsBox(b),
+    intersectsTriangle:(triangle:ExtendedTriangle,i:number)=>{
+      if(!rect.intersectsTriangle(triangle))return false
+      const gap=triangle.distanceToTriangle(ink)*scale
+      for(let t=0;t<locks.length;t++)if(gap<=levelTolerances[t]+clearance){
+        const lock=locks[t]
+        lock[index.getX(3*i)]=lock[index.getX(3*i+1)]=lock[index.getX(3*i+2)]=1
+      }
+      return false
+    },
+  }
+  for(const {box,triangle} of areas){
+    if(!box.intersectsBox(bounds))continue
+    tree??=new MeshBVH(geometry,{indirect:true,maxDepth:52})
+    rect.copy(box).applyMatrix4(local)
+    ink.a.copy(triangle.a).applyMatrix4(local)
+    ink.b.copy(triangle.b).applyMatrix4(local)
+    ink.c.copy(triangle.c).applyMatrix4(local)
+    ink.needsUpdate=true
+    tree.shapecast(visit)
+  }
+}
+
+function build(copies:Mesh[],areas:ReturnType<typeof marks>){
+  const mesh=copies[0],geometry:BufferGeometry=mesh.geometry
   const p=geometry.attributes.position
   const index=new Uint32Array(geometry.index!.array)
-  const scale=mesh.matrixWorld.getMaxScaleOnAxis()
+  const scale=Math.max(...copies.map(copy=>copy.matrixWorld.getMaxScaleOnAxis()))
   const pos=new Float32Array(p.count*3)
   for(let j=0;j<p.count;j++)v.fromBufferAttribute(p,j).multiplyScalar(scale).toArray(pos,3*j)
   const fields=(Object.keys(weights) as (keyof typeof weights)[]).filter(name=>geometry.attributes[name])
@@ -79,8 +142,10 @@ function build(mesh:Mesh){
       }
     })
   }
-  const out:{rows:number[][];data:Buffer[];full:number;kept:number[];reduced:boolean}=
-    {rows:[],data:[],full:index.length,kept:levelTolerances.map(()=>0),reduced:false}
+  const locks=levelTolerances.map(()=>lock.slice())
+  for(const copy of copies)backing(copy,areas,locks)
+  const out:{rows:number[][];data:Buffer[];kept:number[];reduced:boolean}=
+    {rows:[],data:[],kept:levelTolerances.map(()=>0),reduced:false}
   for(const {start,count} of ranges){
     const row:number[]=[]
     const source=index.subarray(start,start+count)
@@ -90,8 +155,8 @@ function build(mesh:Mesh){
     let list:Uint32Array=source,deviation=0
     levelTolerances.forEach((tolerance,tier)=>{
       if(count>=minLevelIndices){
-        const [reduced,error]=simplify.simplifyWithAttributes(source,pos,3,attrs,stride,weight,lock,3,tolerance,flags)
-        if(reduced.length&&reduced.length<=list.length*.78){
+        const [reduced,error]=simplify.simplifyWithAttributes(source,pos,3,attrs,stride,weight,locks[tier],3,tolerance,flags)
+        if(reduced.length&&reduced.length<=list.length*0.91){
           for(const k of reduced)assert.ok(k<p.count)
           assert.equal(reduced.length%3,0)
           list=reduced
@@ -117,53 +182,60 @@ function same(a:BufferGeometry,b:BufferGeometry){
   }
   return equal(a.index!.array,b.index!.array)&&equal(a.attributes.position.array,b.attributes.position.array)
 }
-const only=process.argv.slice(2)
+const only=process.argv.slice(2).filter(s=>s!=='--stage')
+const root=process.argv.includes('--stage')?'.work/interior/stage/':'public/interior/'
 let grand=0,grandBytes=0
+const files=new Map<string,string[]>()
 for(const folder of ['rooms','detail']){
-  const names=(await readdir('public/interior/'+folder)).filter(name=>name.endsWith('.glb')).map(name=>name.slice(0,-4)).sort()
-  for(const name of names){
+  for(const file of (await readdir(root+folder)).sort()){
+    if(!file.endsWith('.glb'))continue
+    const name=file.slice(0,-4)
     if(only.length&&!only.includes(name))continue
-    const {scene}=await loader.parseAsync(new Uint8Array(await readFile('public/interior/'+folder+'/'+name+'.glb')).buffer,'')
+    if(!files.has(name))files.set(name,[])
+    files.get(name)!.push(folder)
+  }
+}
+for(const [name,folders] of files){
+  const models=await Promise.all(folders.map(async folder=>{
+    const {scene}=await loader.parseAsync(new Uint8Array(await readFile(root+folder+'/'+name+'.glb')).buffer,'')
     scene.updateMatrixWorld()
+    return {folder,scene}
+  }))
+  const areas=marks(models.map(m=>m.scene))
+  for(const {folder,scene} of models){
     const manifest:CabinLevelManifest={version:1,tolerances:[...levelTolerances],meshes:{}}
     const chunks:Buffer[]=[]
-    const seen=new Set<BufferGeometry>()
-    const sources=new Map<string,BufferGeometry>(),collided=new Set<string>()
-    const built=new Map<string,ReturnType<typeof build>>()
-    let full=0,all=0
+    const sources=new Map<string,Mesh[]>()
+    let all=0
     const kept=levelTolerances.map(()=>0)
     scene.traverse(o=>{
-      if(!(o instanceof Mesh)||!o.geometry.index||seen.has(o.geometry))return
-      seen.add(o.geometry)
+      if(!(o instanceof Mesh)||!o.geometry.index)return
       const count=o.geometry.index.count
       all+=count
-      // Glass and films sort by depth and draw without it. Leave them whole.
-      if(count<minLevelIndices||['window','optical','film','instrumentGlass','oil'].includes(o.material.name)){
+      if(count<minLevelIndices){
         kept.forEach((_,i)=>kept[i]+=count)
         return
       }
       const key=meshKey(o.geometry)
-      // Copies of one part share a key, and one set of lists serves them
-      // all. Two different meshes under one key would draw each other's
-      // triangles, so neither gets any.
-      const first=sources.get(key)
-      if(first){
-        if(!same(first,o.geometry)&&!collided.has(key)){
-          collided.add(key)
-          console.warn('Two meshes share the key '+key+' in '+name+'. Both stay whole.')
-        }
-        kept.forEach((_,i)=>kept[i]+=count)
-        return
-      }
-      sources.set(key,o.geometry)
-      const result=build(o)
-      result.kept.forEach((n,i)=>kept[i]+=n)
-      full+=result.full
-      if(!result.reduced)return
-      built.set(key,result)
+      if(!sources.has(key))sources.set(key,[])
+      sources.get(key)!.push(o)
     })
-    for(const [key,result] of built){
-      if(collided.has(key))continue
+    for(const [key,copies] of sources){
+      const first=copies[0].geometry
+      // One set of lists serves every copy, with support locks from
+      // every placement. Keep films and printed artwork whole. A key
+      // shared by different meshes must never pick up the wrong list.
+      const collision=copies.some((o,i)=>i>0&&!same(first,o.geometry))
+      if(collision)console.warn('Two meshes share the key '+key+' in '+name+'. Both stay whole.')
+      if(collision||copies.some(o=>Array.isArray(o.material)||printed(o)||
+        ['window','optical','film','instrumentGlass','oil'].includes(o.material.name))){
+        const count=copies.reduce((s,o)=>s+o.geometry.index!.count,0)
+        kept.forEach((_,i)=>kept[i]+=count)
+        continue
+      }
+      const result=build(copies,areas)
+      result.kept.forEach((n,i)=>kept[i]+=n*copies.length)
+      if(!result.reduced)continue
       manifest.meshes[key]=result.rows
       chunks.push(...result.data)
     }
@@ -171,7 +243,7 @@ for(const folder of ['rooms','detail']){
     const size=Buffer.alloc(4)
     size.writeUInt32LE(header.byteLength)
     const packed=deflateSync(Buffer.concat([size,header,...chunks]),{level:9})
-    await writeFile('public/interior/'+folder+'/'+name+'.levels.bin',packed)
+    await writeFile(root+folder+'/'+name+'.levels.bin',packed)
     grand+=all
     grandBytes+=packed.byteLength
     console.log((folder+'/'+name).padEnd(22),'triangles',String(Math.round(all/3000)).padStart(5)+'k',
