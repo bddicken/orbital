@@ -1,4 +1,4 @@
-import {CatmullRomCurve3,CircleGeometry,Matrix4,Vector3} from 'three'
+import {CatmullRomCurve3,CircleGeometry,Euler,Matrix4,Vector3} from 'three'
 import {Build,Random,TAU,V,type Paint,type XYZ} from '../mesh'
 import {cover,metal as m} from './mechanical'
 import {line} from './lines'
@@ -225,5 +225,20 @@ export function run(b:Build,path:XYZ[],r:number,tint:Paint=0xdedbcf,tag?:string,
     const q=r*1.9,[x,y,z]=path[0]
     if(socket)port(b,[x,y,z],q,'plug')
     line(b,socket?[[x,y,z+q*2.55],...path.slice(1)]:path,r,{color:tint,ties:[.28,.57,.85],tags:tag?[[.43,tag]]:[]})
+  })
+}
+
+// A portable computer carries a short power tail. Join it to a socket
+// on the wall behind, given the placement of the computer.
+export function laptopSupply(b:Build,at:XYZ,angle:XYZ,scale:number,socket:XYZ){
+  const w=.368*scale,h=.244*scale
+  const local=new Matrix4().makeRotationFromEuler(new Euler(...angle)).setPosition(...at)
+  const tail=(x:number,y:number,z:number)=>V([x,y,z]).applyMatrix4(local).toArray() as XYZ
+  const [x,y,z]=socket,end=tail(-w*.7,-h*1.1,-.149),near=tail(-w*.7,-h*1.16,-.19)
+  b.fitting('Laptop supply',[0,0,0],.3,.3,()=>{
+    b.cable([end,near,[(near[0]+x)*.5,Math.min(near[1],y)-.035,(near[2]+z)*.5+.02],[x,y-.012,z+.05],[x,y,z+.032]],.005,0x16181a,'rubber',22,8)
+    b.box([x,y,z+.004],[.048,.048,.008],m.nickel,'metal',.002)
+    b.disc([x,y,z+.02],.0135,.03,0x26282a,'polymer',18)
+    b.disc([x,y,z+.012],.0165,.007,m.silver,'metal',18)
   })
 }

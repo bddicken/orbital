@@ -60,9 +60,9 @@ export function penPouch(b:Build,at:XYZ,serial:number,angle=0){
     const colors=[0xc13429,0x2f8a4b,0x1b1d1f,0xe3cf3c,0x2a62a6,0xd77a26,0x1b1d1f]
     for(let i=0;i<7;i++){
       const x=-.042+i*.014,y=.028+r.range(-.012,.022),lean=r.range(-.1,.1),fat=i%3!==1
-      b.at([x,y,.016],()=>{
-        const q=fat?.0062:.0044
-        b.rod([0,-.05,0],[0,.018,0],q,fat?0xe7e4d9:0x2a2c2f,'polymer',10)
+      b.at([x,y,.0125],()=>{
+        const q=fat?.0058:.0044
+        b.rod([0,-.035,0],[0,.018,0],q,fat?0xe7e4d9:0x2a2c2f,'polymer',10)
         b.rod([0,.018,0],[0,.052,0],q*1.1,colors[i],'polymer',12)
         b.rod([0,.052,0],[0,.055,0],q*.8,colors[i],'polymer',8)
         b.detail(()=>b.box([0,.036,q*1.2],[.0024,.03,.0022],colors[i],'polymer'))
@@ -177,7 +177,7 @@ export function toolRoll(b:Build,at:XYZ){
     for(const [i,[l,tint,grip,r]] of kinds.entries()){
       const x=-(w-.03)*.5+(i+.5)*pitch,y0=-.03
       b.at([x,y0,.0165],()=>{
-        b.rod([0,-.06,0],[0,.004,0],r*.36,m.silver,'metal',10)
+        b.rod([0,-.06,-.0075],[0,.004,0],r*.36,m.silver,'metal',10)
         b.at([0,0,0],()=>turned(b,[0,0,0],i===7?[[r*.7,0],[r*.7,l],[r*1.25,l+.004],[r*1.25,l+.016],[r*.6,l+.02],[.0001,l+.02],[.0001,0]]:
           [[r*.55,0],[r*.72,.004],[r*.72,.014],[r,.024],[r,l*.72],[r*.9,l*.86],[r*.93,l*.96],[r*.7,l],[.0001,l],[.0001,0]],tint,i===7?'machined':'polymer',14),[-Math.PI/2,0,0])
         if(grip)for(let k=0;k<6;k++){

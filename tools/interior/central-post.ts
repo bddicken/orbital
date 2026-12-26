@@ -6,7 +6,7 @@ import {telephoto} from './observatory'
 import {timePanel} from './fittings/service-clock'
 import {files} from './fittings/procedures'
 import {toolBoard,pouchCase} from './fittings/tool-board'
-import {catchPlate,crossRail,fabricWall,rail,run,skein,strap,tan,type Pane} from './fittings/service-wall'
+import {catchPlate,crossRail,fabricWall,laptopSupply,rail,run,skein,strap,tan,type Pane} from './fittings/service-wall'
 import {dosimeter,extinguisher,gasAnalyser,gauges,hatchPanel,headsetStation,warningPanel} from './fittings/service-post'
 import {cameraCradle,chargers,clampArm,hardCase,lensHood,photoAccessories,photoCable,stowedLens} from './fittings/service-photo'
 import {amateurStation} from './fittings/service-comms'
@@ -54,6 +54,9 @@ function warningWall(b:Build,w:number,h:number){
   penPouch(b,[-.44,.65,wall],2,.04)
   penPouch(b,[-.29,.67,wall],5,-.03)
   laptop(b,[.079,.594,.277],[.311,-.26,-.042],1,.926)
+  // Its power tail plugs straight into the outlet above the panel.
+  b.box([-.141,.427,wall+.004],[.044,.044,.008],p.gray,'metal',.002)
+  b.disc([-.143,.427,wall+.014],.0125,.024,0x24272a,'polymer',18)
   arm(b,[[.387,.501,.101],[.334,.348,.144],[.151,.475,.226]])
   run(b,[[.09,.31,.085],[.128,.33,.085],[.15,.4,.09],[.153,.62,.088],[.15,.86,.095],[.152,.99,.05]],.0085,0xdedbcf,'ПСС  А')
   run(b,[[.09,.27,.08],[.14,.29,.08],[.172,.4,.085],[.175,.62,.084],[.171,.86,.09],[.17,.99,.05]],.0062,0x26282b,'ПСС  Б')
@@ -87,6 +90,7 @@ function purifierWall(b:Build,w:number,h:number){
   run(b,[[-.12,.62,.09],[-.13,.71,.09],[-.12,.86,.1],[-.125,.99,.05]],.0066,0x26282b)
   feltDesk(b,[.02,-.172,wall],.68,.34)
   laptop(b,[.018,.069,.342],[.067,-.213,-.047],3,1.132)
+  laptopSupply(b,[.018,.069,.342],[.067,-.213,-.047],1.132,[-.34,-.12,wall])
   chargers(b,[.17,-.4,wall],2)
   photoCable(b,[-.25,-.4,wall])
   nettedStowage(b,[.0,-.73,wall],1.0,.3,[
@@ -111,7 +115,8 @@ function radioWall(b:Build,w:number,h:number){
 // bodies sit in a cradle and the soft cases carry the long hoods.
 function photoWall(b:Build,w:number,h:number){
   fabricWall(b,w,h,panes.photo,45)
-  b.decal([-.28,.805,wall+.002],.213,.047,label('ФОТОТЕХНИКА','#d7d4bf','#171e1b',194,43))
+  b.box([-.28,.805,wall+.001],[.219,.053,.004],p.padded,'soft')
+  b.decal([-.28,.805,wall+.0037],.213,.047,label('ФОТОТЕХНИКА','#d7d4bf','#171e1b',194,43))
   b.fitting('Lens stowage',[0,.38,wall],1.06,.7,()=>{
     stowedLens(b,[-.42,.12,0],'tele',.02,1)
     stowedLens(b,[-.215,.1,0],'long',-.02,2)
@@ -135,6 +140,7 @@ function photoWall(b:Build,w:number,h:number){
 
 function dockingWall(b:Build,r:Random,w:number){
   toru(b,r,w)
+  laptopSupply(b,[-.259,.485,.349],[.068,.142,-.05],.981,[-.47,.27,.058])
   for(let j=0;j<4;j++)kitCase(b,[(j-1.5)*.222+.012,.765,.056],.208,.245,.13,j?0x2c4d8c:0xbf5226,['*'+['ТОРУ','СБ','ЭКИПАЖ','СВЯЗЬ'][j]],20+j)
   rail(b,-.531,-.5,.87,.115,[.4])
 }
@@ -169,7 +175,8 @@ function portableGear(b:Build,w:number,h:number){
   b.cable([[.18,-.633,.321],[.211,-.733,.258],[.278,-.79,.22],[.319,-.74,.1],[.32,-.74,.062]],.004,p.rubber)
   skein(b,[.43,.09,.139],.05,.045,.0038,6,0x1b1c1e,77,.3)
   b.box([.43,.13,.15],[.016,.03,.026],0x24272a,'polymer',.003)
-  b.decal([.206,.712,.1405],.249,.036,label('ИНСТРУМЕНТЫ','#e6e2d9','#242223'))
+  b.box([.206,.712,.14],[.255,.042,.004],p.padded,'soft')
+  b.decal([.206,.712,.1427],.249,.036,label('ИНСТРУМЕНТЫ','#e6e2d9','#242223'))
 }
 
 // Side walls of the narrow working compartment, from the transfer
