@@ -420,14 +420,22 @@ export function lamps(b:Build,at:XYZ,pitch:number,names:string[],lit:number,tint
 
 // Thin rubber glove with a rolled cuff, open at the wrist. Fingers point
 // along -y and the palm faces +z.
-export function rubberGlove(b:Build,side:number,tint:Paint,curl=.35){
-  const tube=(at:[number,number,number,number,number][],n:number)=>
-    b.loft(at.map(([x,y,z,u,v])=>Array.from({length:n},(_,i):XYZ=>{
+export function rubberGlove(b:Build,side:number,tint:Paint,curl=.35,clamped=false){
+  const tube=(at:[number,number,number,number,number][],n:number)=>{
+    const rows=at.map(([x,y,z,u,v])=>Array.from({length:n},(_,i):XYZ=>{
       const a=TAU*i/n
       return [x+u*Math.cos(a),y,z-v*Math.sin(a)]
-    })),tint,'rubber')
-  tube([[0,-.112,.003,.03,.007],[0,-.1,.002,.042,.012],[0,-.07,0,.046,.015],[0,-.035,0,.043,.016],
-    [0,-.005,0,.036,.017],[0,.02,0,.037,.02],[0,.05,0,.043,.028],[0,.054,0,.046,.031],[0,.058,0,.043,.028]],14)
+    }))
+    b.loft(rows,tint,'rubber')
+    // Close each rounded fingertip and the end of the palm between
+    // the fingers. The far end opens into the next part of the glove.
+    const end=rows[0]
+    for(let i=1;i<n-2;i+=2)b.quad(end[0],end[i+2],end[i+1],end[i],tint,'rubber')
+  }
+  const palm:[number,number,number,number,number][]=[[0,-.112,.003,.03,.007],[0,-.1,.002,.042,.012],[0,-.07,0,.046,.015],[0,-.035,0,.043,.016],
+    [0,-.005,0,.036,.017],[0,.02,0,.037,.02],[0,.05,0,.043,.028],[0,.054,0,.046,.031],[0,.058,0,.043,.028]]
+  if(clamped)palm.push([0,.063,0,.044,.036],[0,.0675,0,.045,.045])
+  tube(palm,14)
   const spread=[-.031,-.0105,.0105,.031]
   for(const [i,x] of spread.entries()){
     const l=[.066,.078,.073,.055][i],lean=x*.22

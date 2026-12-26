@@ -3,134 +3,15 @@ import {rocker} from './controls'
 import {digits} from './digits'
 import {keyboard} from './keys'
 import {cover,led,metal as m,studs,vent} from './mechanical'
-import {annulus,turned} from './rings'
+import {annulus} from './rings'
 import {write} from './lettering'
 import {sheet} from './flexible'
-import {connector,dacron,guard,lamps,lead,lever,manometer,pin,plate,rubberGlove,tag,tide} from './minilab'
+import {connector,guard,lead,lever,pin,plate,tag,tide} from './minilab'
 
-// Payload hardware of the Rassvet workstations. The glovebox, incubators
+// Payload hardware of the Rassvet workstations. The incubators
 // and drop experiment follow the units photographed in the module.
 const pair=[-1,1]
 const grey=0xaeb8bd,frost=0xe1e5e0
-
-function sleeve(b:Build,x:number,y:number,z:number,side:number){
-  const path:[number,number,number,number][]=[
-    [0,0,0,.094],[0,-.002,-.02,.091],[-side*.006,-.006,-.05,.082],[-side*.016,-.012,-.085,.072],
-    [-side*.028,-.018,-.12,.062],[-side*.036,-.022,-.145,.052],[-side*.04,-.023,-.16,.046]]
-  const rows=path.map(([u,v,w,r],k)=>Array.from({length:18},(_,i):XYZ=>{
-    const a=TAU*i/18,q=r+.0045*Math.sin(5*a+k*2.1+side)*Math.sin(k*.52)
-    return [x+u+q*Math.cos(a),y+v+q*Math.sin(a),z+w+.005*Math.sin(3*a+k)]
-  }))
-  b.loft(rows.reverse(),0xe9e8e0,'soft')
-  annulus(b,[x-side*.04,y-.023,z-.15],.0495,.043,.018,0xc9d3ca,'polymer',20)
-  b.detail(()=>b.at([x-side*.044,y-.026,z-.226],()=>rubberGlove(b,side,0x2fae7c,.6),[Math.PI/2,0,side*.2]))
-}
-
-// Main bay of the portable glovebox: a clear acrylic hood in an aluminium
-// frame, two glove ports, two lighting units and the power unit below.
-export function glovebox(b:Build){
-  const W=.79,x=W/2,back=-.215,front=.185
-  const profile:[number,number][]=[[-.285,back],[-.285,front],[.065,front],[.315,.035],[.315,back]]
-  b.box([0,.015,back-.004],[W,.6,.008],0xdde0dc)
-  b.box([0,-.291,(back+front)/2],[W,.012,front-back],0xced4d3,'polymer')
-  for(let i=1;i<4;i++){
-    const [y,z]=profile[i],[v,w]=profile[i+1]
-    b.quad([-x,y,z],[x,y,z],[x,v,w],[-x,v,w],0xdfe8e8,'instrumentGlass')
-    b.rod([-x,v,w],[x,v,w],.0075,m.silver,'metal',6)
-  }
-  for(const s of pair){
-    for(let i=0;i<5;i++){
-      const [y,z]=profile[i],[v,w]=profile[(i+1)%5]
-      b.rod([s*x,y,z],[s*x,v,w],.0085,m.silver,'metal',6)
-    }
-    const at=profile.map(([y,z]):XYZ=>[s*x,y,z])
-    const split:XYZ=[s*x,profile[2][0],back]
-    b.quad(at[0],at[1],at[2],split,0xdfe8e8,'instrumentGlass')
-    b.quad(split,at[2],at[3],at[4],0xdfe8e8,'instrumentGlass')
-  }
-  b.rod([-x,-.285,front],[x,-.285,front],.0085,m.silver,'metal',6)
-  // Glove ports
-  for(const s of pair)b.at([s*.19,-.115,front],()=>{
-    turned(b,[0,0,0],[[.128,.002],[.128,.02],[.124,.024],[.107,.024],[.102,.018],[.096,.018],[.096,-.004],[.128,-.004]],m.silver,'machined',36)
-    turned(b,[0,0,0],[[.106,.0245],[.106,.028],[.0975,.028],[.0975,.018]],0xa03a28,'rubber',36)
-    b.detail(()=>{
-      for(let i=0;i<12;i++){const a=TAU*i/12;pin(b,.1155*Math.cos(a),.1155*Math.sin(a),.0238,.0042)}
-      b.box([s*.09,.099,.026],[.034,.026,.012],0x2a2d2f,'polymer',.003)
-    })
-    sleeve(b,0,0,.006,s)
-  })
-  // Lighting units on the sloping face, each with its own supply lead.
-  const slope=Math.atan2(.15,.25)
-  for(const s of pair)b.at([s*.215,.19,.113],()=>{
-    b.box([0,0,.019],[.074,.27,.036],0x9ea9b4,'paint',.007)
-    b.detail(()=>{
-      for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
-        if(i*i+j*j>10)continue
-        b.disc([i*.0066+(j&1)*.0033,.088+j*.0058,.0374],.0021,.0009,0x1b1d1f,'rubber',5)
-      }
-      b.at([0,-.026,.0375],()=>tag(b,[0,0,0],.128,.017,'ОСВЕТИТЕЛЬ ОБЩИЙ-'+(s<0?1:2),'#9fa9b3','#17191b'),[0,0,Math.PI/2])
-      for(const k of pair)pin(b,0,k*.122,.037,.0038)
-      b.rod([0,-.135,.018],[0,-.162,.018],.009,0xb7a46a,'metal',9)
-    })
-  },[-slope,0,0])
-  // The leads follow the frame and enter the side of the power unit.
-  for(const s of pair){
-    b.cable([[s*.215,.064,.211],[s*.219,.044,.214],[s*.25,.028,.203],[s*.33,.03,.199],[s*.392,.018,.199],[s*.409,-.03,.19],[s*.409,-.17,.18],[s*.41,-.28,.17],[s*.413,-.325,.15],[s*.411,-.345,.13],[s*.397,-.347,.125]],.0034,dacron,'rubber',34,6)
-    b.rod([s*.396,-.347,.125],[s*.411,-.347,.125],.0082,m.nickel,'metal',9)
-    b.detail(()=>{for(const y of [-.06,-.21])b.box([s*.403,y,.182],[.02,.012,.016],m.gun,'polymer')})
-  }
-  // Filter housing, support lattice and the current experiment inside.
-  b.box([0,.21,-.134],[.17,.17,.16],0xe6e5da,'paint',.006)
-  b.box([0,.2,-.053],[.134,.12,.006],0xb8b4a8,'soft')
-  b.box([-.02,-.279,-.06],[.36,.008,.2],0xb7bcbb,'metal')
-  b.detail(()=>{
-    for(const s of pair){
-      b.rod([s*.33,-.28,-.17],[s*.33,.3,-.17],.0032,dacron,'polymer',6)
-      b.rod([s*.33,-.28,-.17],[s*.1,.12,-.17],.0026,dacron,'polymer',6)
-      b.rod([s*.33,.02,-.17],[s*.33,.02,.184],.0026,dacron,'polymer',6)
-    }
-    // Place the pressure indicator between the glove ports.
-    b.box([-.065,-.225,-.14],[.09,.115,.07],0xc3cbc9,'paint',.004)
-    manometer(b,[-.065,-.2,-.106],.027,.46,{unit:'Па',top:250,name:'РАЗРЕЖ'})
-    lever(b,-.085,-.258,-.105);lever(b,-.045,-.258,-.105,false)
-    // Test tubes in a perforated rack
-    b.box([.07,-.235,-.12],[.17,.008,.055],0xd7d9d0,'polymer')
-    b.box([.07,-.205,-.12],[.17,.004,.055],0xd7d9d0,'polymer')
-    for(const s of pair)b.box([.07+s*.083,-.24,-.12],[.005,.08,.055],0xd7d9d0,'polymer')
-    for(let i=0;i<7;i++){
-      const u=.0+i*.0232
-      b.rod([u,-.268,-.12],[u,-.17,-.12],.0075,i%3===1?0xd7a2a0:0xd9d6b2,'instrumentGlass',8)
-      b.rod([u,-.268,-.12],[u,-.225,-.12],.0062,[0xb1473e,0xcdb256,0xb9c7b2][i%3],'polymer',8)
-      b.rod([u,-.172,-.12],[u,-.156,-.12],.0088,i%2?0x2f6da2:m.ceramic,'polymer',8)
-    }
-    for(let i=0;i<3;i++){
-      b.disc([.24,-.2745+i*.0125,-.03],.044,.011,0xdfe7e2,'instrumentGlass',22)
-      b.disc([.24,-.2762+i*.0125,-.03],.0405,.005,[0xc99c63,0xd8c79c,0xb56a4a][i],'polymer',20)
-    }
-  })
-  // Power unit
-  b.at([0,-.35,0],()=>{
-    b.box([0,0,-.02],[W+.01,.108,.39],grey,'paint',.007)
-    b.at([0,0,.1755],()=>{
-      for(const [i,x] of [-.335,-.295,-.255].entries())rocker(b,[x,.013,0],.03,.034,i<2,i<2?0x2f8c56:0xb23327,true)
-      b.box([-.14,.009,.002],[.075,.075,.004],m.black,'rubber')
-      connector(b,[.02,.005,0],.0165,'green');connector(b,[.09,.005,0],.0165,'mated')
-      connector(b,[.17,.005,0],.013,'steel')
-      b.detail(()=>{
-        for(let i=-3;i<=3;i++)b.box([-.14,.009+i*.0095,.0055],[.066,.003,.004],0x393c3f,'polymer')
-        b.disc([-.14,.009,.0075],.014,.002,0x232628,'polymer',14)
-        for(let i=0;i<3;i++){
-          b.disc([-.06+i*0,.028-i*.026,.006],.0082,.012,m.black,'polymer',10)
-          b.box([-.06,.031-i*.026,.0125],[.0012,.006,.001],m.ceramic)
-        }
-        tag(b,[.31,.028,.0005],.12,.018,'ГЛАВБОКС-С','#d9dbd6')
-        tag(b,[.31,.004,.0005],.12,.0125,'БЛОК ПИТАНИЯ 27 В','#aeb8bd','#15181a')
-        lamps(b,[.31,-.022,0],.036,['СЕТЬ','ВЕНТ','СВЕТ'],0b101)
-        for(const s of pair)for(const k of pair)pin(b,s*.385,k*.044,0,.0036)
-      })
-    })
-  })
-}
 
 export function thermostat(b:Build,cold=false){
   const W=.62,H=.52

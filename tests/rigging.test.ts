@@ -6,6 +6,8 @@ import {laptop} from '../tools/interior/fittings/notebook'
 import {ChainPath} from '../src/station/cable-carrier'
 import {Routing} from '../tools/interior/fittings/routing'
 import {Build,Random} from '../tools/interior/mesh'
+import {separate} from '../tools/interior/layers'
+import {glovebox} from '../tools/interior/fittings/glavboks'
 import {flagLine} from '../tools/interior/fittings/jem-airlock'
 import {avionics} from '../tools/interior/fittings/bishop-bay'
 import {plaque} from '../tools/interior/fittings/lettering'
@@ -193,6 +195,21 @@ test('pressure dials keep the pointer, arbor and glass mounted above the printed
       const back=tree.raycastFirst(ray,DoubleSide,0,.0016)
       assert.ok(back&&back.distance>.0003,'scale rests on the dial')
       ray.direction.negate()
+    }
+  }
+})
+
+test('Rassvet’s glove ports open into attached sleeves, with no acrylic across the bores',()=>{
+  for(const full of [false,true]){
+    const b=new Build(full)
+    b.fitting('Glovebox',[0,0,0],.82,.78,()=>glovebox(b))
+    assert.equal(separate(b).pairs,0,'flush surfaces in the chamber')
+    const tree=mounted(b),ray=new Ray(new Vector3(),new Vector3(0,0,-1))
+    for(const s of [-1,1])for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++){
+      if(i*i+j*j>100)continue
+      ray.origin.set(s*.19+i*.0086,-.115+j*.0086,.245)
+      const hit=tree.raycastFirst(ray,DoubleSide)
+      assert.ok(hit&&hit.distance>.065&&hit.distance<.445,'through the pane to the sleeve or glove')
     }
   }
 })
