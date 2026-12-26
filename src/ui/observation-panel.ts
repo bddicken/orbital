@@ -1,6 +1,6 @@
 import {PassFinder,horizonDays,type Target,type Pass} from '../flight/observation'
 import type {Simulation} from '../simulation'
-import {clock,date,coords,label} from './track'
+import {clock,date,coords} from './track'
 import {el,icon} from './icons'
 import {Gazetteer,landmarks,parseCoordinates} from './sites'
 import type {Location} from '../earth'
@@ -20,11 +20,9 @@ const result=(site:Target,i:number)=>`<button data-site="${i}">
   ${site.id?`<img alt="" src="./views/earth/${site.id}.webp" />`:icon('MapPin',19)}
   <span><b>${esc(site.name)}</b><small>${esc(site.region)}</small></span>
   <span class="hit-position">${coords(site,2)}</span>${icon('ChevronRight',16)}</button>`
-const sunAt=(p:Pass)=>p.sunlight>0?'Daylight':p.sunlight> -6?'Twilight':'Night'
 const passTitle=(p:Pass)=>{
-  const phase=sunAt(p)
-  const glyph=phase==='Night'?'Moon':phase==='Twilight'?'Sunset':'Sun'
-  return `<span class="pass-name">${icon(glyph,16)}<b>${when(p.when)}</b></span><span class="pass-kind">${phase}</span>`
+  const [phase,glyph]=p.sunlight>0?['Daylight','Sun'] as const:p.sunlight> -6?['Twilight','Sunset'] as const:['Night','Moon'] as const
+  return `<b>${when(p.when)}</b><span role="img" aria-label="${phase}" title="${phase}">${icon(glyph,17)}</span>`
 }
 
 function mark(canvas:HTMLCanvasElement,target:Target){
@@ -107,7 +105,7 @@ export class ObservationPanel {
     box.innerHTML=`<div class="search-field">${icon('Search',19)}
       <input type="search" id="find-site" enterkeyhint="search" spellcheck="false" autocapitalize="off" autocomplete="off"
         placeholder="Search locations" aria-label="Search locations">
-      <button id="ground-choice" class="link" title="Ground track">${icon('Map',16)}<span>Map</span></button></div>
+      <button id="ground-choice" class="link" title="Ground track" aria-label="Ground track">${icon('Map',19)}</button></div>
       <div id="site-list" aria-live="polite"></div>`
     const input=el<HTMLInputElement>('find-site')
     input.value=this.query
@@ -137,17 +135,14 @@ export class ObservationPanel {
     const list=el('site-list')
     if(!this.query.trim()){
       this.entries=[...landmarks]
-      let recent=''
-      if(this.previous)recent=`<button id="last-site" class="link">${icon('RotateCcw',15)}${esc(shortSite(this.previous))}</button>`
-      list.innerHTML=`<div class="site-caption"><p>Search by city, landmark or coordinates for passes in the next 48 hours.</p>${recent}</div>
-        <div class="site-cards">${landmarks.map(siteCard).join('')}</div>
-        <p class="caption">Landmark previews use 2021 Sentinel-2 imagery. Light and clouds change the view from orbit.</p>`
+      const recent=this.previous?`<button id="last-site" class="link">${icon('RotateCcw',15)}${esc(shortSite(this.previous))}</button>`:''
+      list.innerHTML=`${recent}<div class="cards">${landmarks.map(siteCard).join('')}</div>`
       return
     }
     const point=parseCoordinates(this.query)
     this.entries=point?[this.pinpoint(point)]:this.places.search(this.query)
-    const none=this.places.failed?'City data could not load. You can still use coordinates and landmarks.':
-      'No matching places. Try a city, select a point on the map or enter coordinates such as 36.15, −112.12.'
+    const none=this.places.failed?'City search is unavailable. Try a landmark or coordinates.':
+      'No matches. Try a city or coordinates such as 36.15, −112.12.'
     list.innerHTML=this.entries.length?`<div class="site-hits">${this.entries.map(result).join('')}</div>`:`<p class="caption">${none}</p>`
   }
 
@@ -183,9 +178,9 @@ export class ObservationPanel {
     this.previous=site
     this.current=undefined
     root.innerHTML=`<div class="site-title">
-      <button class="link" id="browse-sites">${icon('ChevronLeft',15)}Places</button>
-      <div><h3>${esc(site.name)}</h3><small>${esc(site.region)}</small></div>
-    </div><div id="site-content" aria-live="polite"><p class="caption">Checking views from the Cupola…</p></div>`
+      <button class="tool" id="browse-sites" title="Places" aria-label="Places">${icon('ChevronLeft',20)}</button>
+      <h3>${esc(site.name)}</h3><small>${esc(site.region)}</small>
+    </div><div id="site-content" aria-live="polite"><p class="caption">Finding passes…</p></div>`
     el('panel').scrollTop=0
     const sim=this.sim
     try{
@@ -198,30 +193,25 @@ export class ObservationPanel {
     }
     const content=el('site-content')
     const polar=Math.abs(site.lat)>60
-    const none=polar?'This point is too far north or south for a view through the main Cupola window.':
-      'No unobstructed view through the main window in the next '+horizonDays*24+' hours.'
+    const none=polar?'Too far north or south to see from the Cupola.':
+      'No clear view in the next '+horizonDays*24+' hours.'
     const cloud=sim.space.clouds.coverage(site.lat,site.lon)
     const cover=cloud<.18?'Mostly clear':cloud<.51?'Scattered clouds':cloud<.82?'Partly cloudy':'Mostly cloudy'
     content.innerHTML=`<div class="pass-layout">
       <div class="pass-preview">
         <canvas id="pass-map" width="1136" height="568" role="img" aria-label="Predicted orbit in blue and selected ground point in gold"
           title="Choose location"></canvas>
-        <div class="pass-geo"><span>${icon('Crosshair',15)}${coords(site,2)}</span><span id="pass-source"></span></div>
         <div id="pass-facts"></div>
       </div>
       <div class="pass-options">
-        <div class="pass-bar">${this.passes.length===1?'1 pass':this.passes.length+' passes'} · 48 h <span>UTC</span></div>
+        <div class="pass-bar">Next ${horizonDays*24} h <span>UTC</span></div>
         ${this.passes.length?`<div class="pass-list">${this.passes.map((p,i)=>
           `<button data-pass="${i}" aria-pressed="false">${passTitle(p)}</button>`).join('')}</div>`:
-          `<p>${none} Choose another place on the map.</p><button class="link" id="ground-choice">${icon('Map',16)}Ground track</button>`}
+          `<p>${none}</p>`}
       </div></div>
       ${this.passes.length?`<div class="panel-actions pass-actions">
-        <div class="cloud-condition">
-          <label><input type="checkbox" id="pass-clouds" ${this.clear?'':'checked'}> Clouds</label>
-          <small>${cover} · ${when(sim.space.cloudTime)} UTC</small>
-        </div>
-        <button class="primary" id="watch-pass">${icon('Eye',17)}Watch</button></div>
-        <p class="caption">Watch the pass from the Cupola. Weather stays at the time shown above.</p>`:''}`
+        <label class="cloud-condition"><input type="checkbox" id="pass-clouds" ${this.clear?'':'checked'}> Clouds<small>${cover}</small></label>
+        <button class="primary" id="watch-pass">${icon('Eye',17)}Watch</button></div>`:''}`
     if(this.passes.length){
       // Prefer a close look in daylight. Offer every visible interval in
       // chronological order, including twilight and night passes.
@@ -247,8 +237,6 @@ export class ObservationPanel {
     for(const b of el('site-content').querySelectorAll<HTMLButtonElement>('[data-pass]'))
       b.setAttribute('aria-pressed',String(this.passes[+b.dataset.pass!]===pass))
     this.map(pass.target,pass.when)
-    el('pass-source').textContent=pass.source
-    el('pass-facts').innerHTML=`<div><span>${label(pass.when)}</span><strong>${Math.round(pass.range)} km</strong></div>
-      <div><span>Sun ${Math.round(pass.sunlight)}°</span><span>${Math.round(pass.angle)}° tilt</span></div>`
+    el('pass-facts').textContent=`${Math.round(pass.range)} km away · ${Math.round(pass.angle)}° tilt`
   }
 }

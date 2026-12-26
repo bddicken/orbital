@@ -122,9 +122,9 @@ export class Exterior {
     const finish=new Hardware(this.earthshine)
     const payloads=new PayloadDetail(this.limited)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      model('station',12),model('visitors',2),new TextureLoader().loadAsync('./models/hardware.webp?rev=2'),
+      model('station',13),model('visitors',2),new TextureLoader().loadAsync('./models/hardware.webp?rev=2'),
       model('hardware',2),new TextureLoader().loadAsync('./models/markings.webp'),
-      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling'),model('pvr'),model('service',2),model('cupola'),model('worksites',7),
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling',2),model('pvr'),model('service',2),model('cupola'),model('worksites',8),
       finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(),this.nearby.work.load(),
     ])
     hardware.flipY=false

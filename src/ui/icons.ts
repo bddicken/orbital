@@ -1,9 +1,9 @@
 import {
   Orbit,Menu,VolumeX,Volume2,Maximize,Minimize,Compass,SlidersHorizontal,Box,
-  Clock3,RotateCcw,MapPin,DoorOpen,Map,Keyboard,Info,Moon,Globe2,Pause,Play,Scan,Camera,Eye,
-  EyeOff,X,Sunset,Sunrise,Sun,Cloud,ArrowUp,ArrowDown,ChevronDown,ChevronUp,Focus,
+  RotateCcw,MapPin,DoorOpen,Map,Keyboard,Info,Moon,Globe2,Pause,Play,Camera,Eye,
+  EyeOff,X,Sunset,Sunrise,Sun,Cloud,ArrowUp,ArrowDown,ChevronDown,Focus,
   Navigation,Cable,Move3D,CircleDot,Hand,Flashlight,Lightbulb,ArrowUpRight,ArrowDownRight,
-  ChevronRight,Wind,Gauge,Joystick,Ellipsis,CircleQuestionMark,Crosshair,MapPinned,
+  ChevronRight,Wind,Joystick,Ellipsis,CircleQuestionMark,Crosshair,MapPinned,
   Satellite,Route,RefreshCw,MousePointer2,Radio,Plus,Minus,SquareDashedMousePointer,
   MoveHorizontal,RotateCw,Timer,Check,Expand,Move,Mouse,MousePointerClick,Search,ChevronLeft,PersonStanding,CloudOff,List,Waypoints,PanelsTopLeft,Headphones,SwitchCamera,ArrowLeft,ArrowRight,Footprints,PanelTop,
   Aperture,Sparkles,BookOpen,CircleCheck,type IconNode,
@@ -20,10 +20,10 @@ const Level:IconNode=[
   ['path',{d:'M5.6 12h3.6m5.6 0h3.6M12 5.6v1.6'}],
 ]
 const symbols={Sparkles,BookOpen,CircleCheck,Aperture,Level,Orbit,Menu,VolumeX,Volume2,Maximize,Minimize,Compass,SlidersHorizontal,Box,Helmet,
-  Clock3,RotateCcw,MapPin,DoorOpen,Map,Keyboard,Info,Moon,Globe2,Pause,Play,Scan,Camera,Eye,
-  EyeOff,X,Sunset,Sunrise,Sun,Cloud,ArrowUp,ArrowDown,ChevronDown,ChevronUp,Focus,
+  RotateCcw,MapPin,DoorOpen,Map,Keyboard,Info,Moon,Globe2,Pause,Play,Camera,Eye,
+  EyeOff,X,Sunset,Sunrise,Sun,Cloud,ArrowUp,ArrowDown,ChevronDown,Focus,
   Navigation,Cable,Move3D,CircleDot,Hand,Flashlight,Lightbulb,ArrowUpRight,ArrowDownRight,
-  ChevronRight,Wind,Gauge,Joystick,Ellipsis,CircleQuestionMark,Crosshair,MapPinned,
+  ChevronRight,Wind,Joystick,Ellipsis,CircleQuestionMark,Crosshair,MapPinned,
   Satellite,Route,RefreshCw,MousePointer2,Radio,Plus,Minus,SquareDashedMousePointer,
   MoveHorizontal,RotateCw,Timer,Check,Expand,Move,Mouse,MousePointerClick,Search,ChevronLeft,PersonStanding,CloudOff,List,Waypoints,PanelsTopLeft,Headphones,SwitchCamera,ArrowLeft,ArrowRight,Footprints,PanelTop}
 export type Glyph=keyof typeof symbols

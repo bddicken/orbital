@@ -18,10 +18,17 @@ import {exitRail} from './worksites/exit-rail'
 import {covers} from './worksites/port-cover'
 import {receptacles} from './worksites/receptacles'
 import {umbilicals,forwardBank} from './worksites/umbilicals'
+import {antennas} from './worksites/antennas'
+import {stowage} from './worksites/stowage'
+import {zvezda} from './worksites/zvezda'
+import {nauka} from './worksites/nauka'
+import {zarya} from './worksites/zarya'
+import {bays} from './worksites/bays'
+import {porch} from './worksites/porch'
 import {zenith} from './worksites/zenith'
 
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
@@ -37,7 +44,7 @@ const decal=doc.createMaterial('EVA stencil').setBaseColorTexture(sheet).setDoub
 const surfaces=new Map<string,[number,number]>([
   ['metal',[.354,.76]],['machined',[.261,.84]],['paint',[.538,.25]],
   ['anodized',[.459,.59]],['soft',[.779,.025]],['rubber',[.605,.046]],
-  ['braid',[.593,.26]],['print',[.59,.08]],
+  ['braid',[.593,.26]],['print',[.59,.08]],['tape',[.779,.028]],
 ])
 
 const occluders:Primitive[]=[]
@@ -107,7 +114,9 @@ function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mou
     // Bake each shared mesh by itself. Neither of the two prototypes
     // at the local origin should occlude a neighbour in the station.
     const shift=placements?(placements[0].powered?40:36):0
-    const enlarged=Float32Array.from(pos.getArray()!,(x,i)=>(x+(i%3===0?shift:0))*10)
+    // Tape lies within a millimetre or two of the cloth and must not shade it.
+    const finish=prim.getAttribute('TEXCOORD_0')!.getArray()!,flat=surfaces.get('tape')![1]
+    const enlarged=Float32Array.from(pos.getArray()!,(x,i)=>(x+(i%3===0?shift+(Math.abs(finish[2*(i/3|0)+1]-flat)<.0005?900:0):0))*10)
     for(const v of [new Int32Array([pos.getCount(),idx.getCount()]),enlarged,normal.getArray()!,Uint32Array.from(idx.getArray()!)])
       writeSync(stream,v)
   }

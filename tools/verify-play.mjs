@@ -54,7 +54,7 @@ for(const target of targets){
       await labels()
     }
     // Check actual UI labels, separate from keycaps, data and prose.
-    // All top-right actions fit in one word. Other controls can use two.
+    // Menu actions fit in one word. Other controls can use two.
     const labels=async()=>{
       const bad=await page.evaluate(()=>{
         const scope=document.querySelector('#panel[hidden]')?'#hud':'#panel'
@@ -72,7 +72,7 @@ for(const target of targets){
           if(!item.getClientRects().length&&!item.matches('option'))continue
           const max=item.closest('.quick')?1:2
           const content=item.cloneNode(true)
-          content.querySelectorAll('kbd,select,svg,output,#utc,.unit,#place,.measurements,#signal,[id^=angle-]').forEach(e=>e.remove())
+          content.querySelectorAll('kbd,select,svg,output,#utc,.unit,#place,#track-place,#signal,[id^=angle-]').forEach(e=>e.remove())
           const text=document.createTreeWalker(content,NodeFilter.SHOW_TEXT)
           while(text.nextNode())inspect(text.currentNode.nodeValue,max)
         }
@@ -100,32 +100,29 @@ for(const target of targets){
     await wait(()=>document.body.classList.contains('ready'))
     await body('orbit')
     phase='graphics'
-    const presets=page.locator('#hud [data-quality]')
-    const shown=await presets.evaluateAll(buttons=>buttons.map(b=>[
-      b.getAttribute('aria-label'),b.textContent.trim(),b.querySelectorAll('svg rect').length,
-    ]))
-    // Ultra is offered only where the device can draw it.
-    assert.deepEqual(shown.slice(0,3),[['Low graphics','',4],['Medium graphics','',9],['High graphics','',16]])
-    assert.deepEqual(shown.slice(3),shown.length>3?[['Ultra graphics','',25]]:[])
-    assert.equal(await page.locator('[data-quality][aria-pressed=true]').getAttribute('data-quality'),touch?'fast':'auto')
-    const graphics=async id=>{
-      await click('#hud [data-quality="'+id+'"]')
-      assert.deepEqual(await page.locator('[data-quality][aria-pressed=true]').evaluateAll(all=>all.map(b=>b.dataset.quality)),[id])
-      // The indicator moves across the row on desktop and down the column on phones.
-      await wait(()=>{
-        const group=document.querySelector('.quality')
-        const first=group.querySelector('button'),active=group.querySelector('[aria-pressed=true]')
-        const slide=new DOMMatrixReadOnly(getComputedStyle(group,'::before').transform)
-        return Math.abs(first.offsetLeft+slide.m41-active.offsetLeft)<.5&&
-          Math.abs(first.offsetTop+slide.m42-active.offsetTop)<.5
-      })
-    }
-    for(const id of ['ultra','auto','fast'])await graphics(id)
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('orbital.preferences.1')).quality),'fast')
+    const tune=page.locator('#hud [data-action=graphics]')
+    // One button shows the current level as a grid. Its panel changes it.
+    const grid=()=>tune.locator('svg rect').count()
     await command('graphics')
     await check('graphics')
-    const tune=page.locator('#hud [data-action=graphics]')
     assert.equal(await tune.getAttribute('aria-expanded'),'true')
+    const presets=page.locator('#panel [data-quality]')
+    const names=await presets.evaluateAll(buttons=>buttons.map(b=>b.textContent))
+    // Ultra is offered only where the device can draw it.
+    assert.deepEqual(names,['Low','Medium','High','Ultra'].slice(0,Math.max(3,names.length)))
+    const chosen=()=>presets.evaluateAll(all=>all.filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.quality))
+    assert.deepEqual(await chosen(),[touch?'fast':'auto'])
+    const graphics=async(id,cells)=>{
+      await click('#panel [data-quality="'+id+'"]')
+      assert.deepEqual(await chosen(),[id])
+      assert.equal(await grid(),cells)
+    }
+    await graphics('ultra',16)
+    await graphics('auto',9)
+    await graphics('fast',4)
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('orbital.preferences.1')).quality),'fast')
+    await click('#panel summary')
+    await check('graphics')
     assert.equal(await page.locator('#panel input[type=range]').count(),6)
     const settings=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('orbital.preferences.1')).graphics)
     const windowsSwitch=page.getByRole('switch',{name:'Live windows'})
@@ -137,8 +134,8 @@ for(const target of targets){
     await resolution.press('Home')
     await page.locator('#graphics-detail').press('End')
     assert.deepEqual(await settings(),{resolution:64,detail:3,windows:0})
-    assert.equal(await tune.getAttribute('aria-pressed'),'true')
-    assert.equal(await presets.evaluateAll(all=>all.filter(b=>b.getAttribute('aria-pressed')==='true').length),0)
+    assert.equal(await grid(),0)
+    assert.deepEqual(await chosen(),[])
     await wait(()=>document.querySelector('#flight').width===Math.floor(innerWidth*.64))
     await click('[data-auto=resolution]')
     assert.deepEqual(await settings(),{resolution:0,detail:3,windows:0})
@@ -148,7 +145,6 @@ for(const target of targets){
     assert.equal(await resolution.getAttribute('aria-valuetext'),'81%')
     await page.keyboard.press('Escape')
     assert.equal(await tune.getAttribute('aria-expanded'),'false')
-    await graphics('fast')
     phase='menu'
     await command('menu')
     await check('menu')
@@ -261,19 +257,26 @@ for(const target of targets){
     await panel('live')
     await wait(()=>!document.body.dataset.panel)
     phase='other panels'
-    for(const name of ['track','power','observe','about']){
-      await command(name==='track'||name==='observe'?'time':'menu')
-      if(name==='observe')await panel('track')
+    for(const name of ['power','about','help']){
+      await command('menu')
       await panel(name)
-      await check(name==='observe'?'station':name)
+      await check(name)
       await panel('close')
     }
+    await command('station')
+    await panel('observe')
+    await click('#ground-choice')
+    await check('track')
+    await panel('observe')
+    await check('station')
+    await panel('close')
     phase='discoveries'
     await command('menu')
     await panel('guide')
     await check('guide')
     assert.ok(await page.locator('.entries [data-visit]').count()>=50)
     assert.equal(await page.locator('.hunt [data-visit]').count(),0)
+    await click('.guide details:has([data-visit="glovebox"]) summary')
     await click('[data-visit="glovebox"]')
     await wait(()=>document.getElementById('fact-title')?.textContent==='Science glovebox')
     assert.equal(await page.locator('body').getAttribute('data-mode'),'inside')

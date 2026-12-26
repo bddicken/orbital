@@ -2,9 +2,9 @@ import {createCanvas} from '@napi-rs/canvas'
 import sharp from 'sharp'
 import type {Rect} from '../interior/mesh'
 
-export type Mark='stencil'|'letter'|'engraved'|'warning'|'serial'|'port'|'stripe'
-const size=2048,step=128,pad=12
-const texture=createCanvas(size,size)
+export type Mark='stencil'|'letter'|'engraved'|'warning'|'serial'|'port'|'stripe'|'hull'
+const size=2048,depth=3072,step=128,pad=12
+const texture=createCanvas(size,depth)
 const pen=texture.getContext('2d')
 const known=new Map<string,Rect>()
 let x=0,y=0
@@ -30,11 +30,11 @@ export function marking(value:string,kind:Mark):Rect{
     Math.min(650,Math.max(112,52*value.length+18))
   const h=step-2*pad
   if(x+w+pad*2>size){y+=step;x=0}
-  if(y+step>size)throw Error('Worksite label atlas full')
+  if(y+step>depth)throw Error('Worksite label atlas full')
   pen.save()
   pen.translate(x+pad,y+pad)
   const dark=kind==='engraved',light=kind==='port'
-  const paper=dark?'#29292b':kind==='warning'?'#d38539':light?'#d2c7a9':'#e3decb'
+  const paper=dark?'#29292b':kind==='warning'?'#d38539':light?'#d2c7a9':kind==='hull'?'#dfdcd2':'#e3decb'
   const ink=dark?'#ebeadf':'#222121'
   pen.fillStyle=paper
   pen.fillRect(-pad,-pad,w+2*pad,step)
@@ -64,6 +64,13 @@ export function marking(value:string,kind:Mark):Rect{
       pen.fillRect(i,53,band,38)
       i+=band+2+(code%4)
     }
+  }else if(kind==='hull'){
+    // Red stencil on cloth, below the arrow that gives its direction.
+    const red='#6a2a22'
+    text(value,w*.12,h*.52,w*.76,h*.4,red)
+    pen.fillStyle=red
+    pen.fillRect(w*.47,h*.2,w*.06,h*.24)
+    pen.beginPath();pen.moveTo(w*.5,h*.05);pen.lineTo(w*.62,h*.23);pen.lineTo(w*.38,h*.23);pen.fill()
   }else{
     if(kind!=='letter'){
       pen.strokeStyle=ink
@@ -74,7 +81,7 @@ export function marking(value:string,kind:Mark):Rect{
     else text(value,13,22,w-26,60,ink,light)
   }
   pen.restore()
-  const rect:Rect=[(x+pad)/size,(y+pad)/size,w/size,h/size]
+  const rect:Rect=[(x+pad)/size,(y+pad)/depth,w/size,h/depth]
   known.set(key,rect)
   x+=w+2*pad
   return rect

@@ -3,7 +3,7 @@
 // a square view of the flanges, pockets, bores and visual targets, and
 // KSC-00pp1060 shows the forward berthing ring. All stations are measured on
 // the source mesh, so the handrails and connectors keep their mounting faces.
-import {ExtrudeGeometry,Matrix4,Path,Shape,Vector3} from 'three'
+import {ExtrudeGeometry,Float32BufferAttribute,Matrix4,Path,Shape,Vector3} from 'three'
 import {TessellateModifier} from 'three/addons/modifiers/TessellateModifier.js'
 import {
   Worksite,V,X,Y,Z,tau,aluminum,silver,steel,seal,charcoal,black,champagne,
@@ -18,10 +18,20 @@ const level=.697,deep=.139
 
 // Occlusion is baked at the vertices. A broad plate whose only vertices
 // are down in its corners would be dark from edge to edge in the shade.
-const divide=new TessellateModifier(.075,5)
+const divide=(geometry:ExtrudeGeometry,edge:number)=>new TessellateModifier(edge,5).modify(geometry)
+// Openings in a row share collinear corners. The cap can join three of them
+// into a triangle without area, which has no normal.
+function prune(geometry:ExtrudeGeometry){
+  const {position,normal,uv}=geometry.attributes,keep:number[]=[]
+  for(let i=0;i<position.count;i+=3)
+    if(normal.getX(i)**2+normal.getY(i)**2+normal.getZ(i)**2>.5)keep.push(i,i+1,i+2)
+  if(keep.length===position.count)return
+  for(const [name,a] of [['position',position],['normal',normal],['uv',uv]] as const)
+    geometry.setAttribute(name,new Float32BufferAttribute(keep.flatMap(i=>Array.from({length:a.itemSize},(_,k)=>a.getComponent(i,k))),a.itemSize))
+}
 // A plate cut from flat stock, with bores and a broken edge.
-function slab(b:Fixture,outline:Point[],z:number,thick:number,color:number,
-  {holes=[],bevel=.0016,round=1,finish='anodized',broad=false}:{holes?:(Point[]|[number,number,number])[];bevel?:number;round?:number;finish?:'anodized'|'metal'|'paint';broad?:boolean}={}){
+export function slab(b:Fixture,outline:Point[],z:number,thick:number,color:number,
+  {holes=[],bevel=.0016,round=1,finish='anodized',broad=false,curve=22}:{holes?:(Point[]|[number,number,number])[];bevel?:number;round?:number;finish?:'anodized'|'metal'|'paint';broad?:boolean|number;curve?:number}={}){
   const shape=new Shape()
   outline.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y))
   shape.closePath()
@@ -34,12 +44,13 @@ function slab(b:Fixture,outline:Point[],z:number,thick:number,color:number,
     shape.holes.push(path)
   }
   const geometry=new ExtrudeGeometry(shape,{depth:thick-2*bevel,bevelEnabled:true,
-    bevelThickness:bevel,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:round,curveSegments:22})
-  b.piece(broad?divide.modify(geometry):geometry,new Matrix4().makeTranslation(0,0,z+bevel),color,finish)
+    bevelThickness:bevel,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:round,curveSegments:curve})
+  prune(geometry)
+  b.piece(broad?divide(geometry,broad===true?.075:broad):geometry,new Matrix4().makeTranslation(0,0,z+bevel),color,finish)
   geometry.dispose()
 }
 // Move every side of a convex plate inward by the width of its rim.
-function inset(points:Point[],by:number):Point[]{
+export function inset(points:Point[],by:number):Point[]{
   const n=points.length
   const area=points.reduce((sum,[x,y],i)=>sum+x*points[(i+1)%n][1]-y*points[(i+1)%n][0],0)
   const s=Math.sign(area)
@@ -54,7 +65,7 @@ function inset(points:Point[],by:number):Point[]{
     return [(e*g-c*h)/det,(a*h-e*f)/det]
   })
 }
-function chamfer(x0:number,x1:number,y0:number,y1:number,c:number):Point[]{
+export function chamfer(x0:number,x1:number,y0:number,y1:number,c:number):Point[]{
   return [[x0+c,y0],[x1-c,y0],[x1,y0+c],[x1,y1-c],[x1-c,y1],[x0+c,y1],[x0,y1-c],[x0,y0+c]]
 }
 
