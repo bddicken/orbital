@@ -1,6 +1,6 @@
 import {Color} from 'three'
 import {Build,Random,TAU,V,type Paint,type Rect,type XYZ} from '../mesh'
-import {label} from '../atlas'
+import {label,tile} from '../atlas'
 import {cover,led,metal as m,screw} from './mechanical'
 import {annulus,turned} from './rings'
 import {inkFor,plaque,spot,write} from './lettering'
@@ -231,30 +231,57 @@ export function handwheel(b:Build,at:XYZ,r:number,text:string,turn=0,tint:Paint=
 export type Scale={unit:string;top:number;name:string;red?:number;low?:number}
 // Divisions, figures and coloured bands are laid on a plain white face.
 function gaugeFace(b:Build,r:number,{unit,top,name,red,low}:Scale){
-  const angle=(t:number)=>-(.75+1.5*t)*Math.PI,paper=0xeceae0
+  const angle=(t:number)=>-(.75+1.5*t)*Math.PI
   const tick=(t:number,q0:number,q1:number,w:number,c:Paint)=>b.at([0,0,0],()=>
     b.quad([q0*r,-w*r,0],[q1*r,-w*r,0],[q1*r,w*r,0],[q0*r,w*r,0],c,'print',spot()),[0,0,angle(t)])
-  for(let i=0;i<=30;i++)tick(i/30,i%6?.8:.7,.88,i%6?.007:.014,0x17191b)
-  for(let i=0;i<30;i++){
-    const t=(i+.5)/30,c=low!==undefined&&t<low?0xc89a2a:red!==undefined&&t>red?0xb8372a:0
-    if(c)tick(t,.9,.96,.083,c)
+  // A 0.6 kgf/cm² dial has six labelled intervals. On the larger
+  // manometers each span between numbers has a longer halfway mark.
+  const spans=top===.6?6:top===20?4:5,divisions=r<.024||top===25?5:10
+  for(let i=0;i<=spans*divisions;i++){
+    const major=i%divisions===0,half=i%divisions===divisions/2
+    tick(i/(spans*divisions),major?.705:half?.773:.834,.944,major?.014:half?.01:.007,0x17191b)
   }
-  for(let i=0;i<=5;i++){
-    const a=angle(i/5),v=top*i/5,q=r*.53
-    b.at([q*Math.cos(a),q*Math.sin(a),0],()=>write(b,top<10?v.toFixed(1).replace('.',','):String(Math.round(v)),(x,y)=>[x,y,0],r*.34,r*.17,paper))
+  // Join the coloured sectors edge to edge outside the scale.
+  const arc=(i:number,q:number):XYZ=>[r*q*Math.cos(angle(i/60)),r*q*Math.sin(angle(i/60)),0]
+  for(let i=0;i<60;i++){
+    const t=(i+.5)/60,c=low!==undefined&&t<low?0xc89a2a:red!==undefined&&t>red?0xb8372a:0
+    if(c)b.quad(arc(i,.952),arc(i+1,.952),arc(i+1,.977),arc(i,.977),c,'print',spot())
   }
-  b.at([0,-r*.23,0],()=>write(b,unit,(x,y)=>[x,y,0],r*.6,r*.14,paper))
-  b.at([0,-r*.68,0],()=>write(b,name,(x,y)=>[x,y,0],r*.62,r*.12,paper))
+  // Screen-print the figures together on a single circular insert. The
+  // fine tick marks sit above this sheet, below the moving parts.
+  const lettering=tile('Dial text '+top+' '+unit+' '+name,180,180,g=>{
+    g.fillStyle='#eceae0'
+    g.fillRect(0,0,180,180)
+    g.translate(90,90)
+    g.textAlign='center'
+    g.textBaseline='middle'
+    g.fillStyle='#17191b'
+    g.font='bold 15px Helvetica, sans-serif'
+    for(let i=0;i<=spans;i++){
+      const a=angle(i/spans),v=top*i/spans
+      const text=top<10?v.toFixed(1).replace('.',','):String(Math.round(v))
+      g.fillText(text,47*Math.cos(a),-47*Math.sin(a),30)
+    }
+    g.font='bold 12px Helvetica, sans-serif'
+    g.fillText(unit,0,22,58)
+    g.font='bold 10px Helvetica, sans-serif'
+    g.fillText(name,0,60,68)
+  })
+  dial(b,[0,0,-.00058],r*.994,lettering,28)
 }
 // Pressure gauge with a real bezel, glass, pointer and hub.
 export function manometer(b:Build,at:XYZ,r:number,reading:number,scale:Scale,ring:Paint=m.gun){
   b.at(at,()=>{
-    turned(b,[0,0,0],[[r,0],[r,.026],[r*.97,.03],[r*.86,.03],[r*.84,.022],[r*.84,.0045],[0,.0045],[0,0]],ring,'metal',28)
+    // Seat the glass and the dial on separate shoulders. The inner
+    // rim follows the scale even at the coarsest cabin reduction.
+    turned(b,[0,0,0],[[r,0],[r,.026],[r*.97,.03],[r*.86,.03],[r*.86,.0231],[r*.84,.0231],
+      [r*.84,.0135],[r*.858,.0123],[r*.858,.0107],[r*.76,.0107],[r*.76,.005],[0,.005],[0,0]],ring,'metal',28)
     b.disc([0,0,.0115],r*.85,.002,0xeceae0,'paint',28)
-    b.detail(()=>b.at([0,0,.0128],()=>gaugeFace(b,r*.84,scale)))
+    b.detail(()=>b.at([0,0,.0137],()=>gaugeFace(b,r*.84,scale)))
     b.at([0,0,.0155],()=>{
       b.box([r*.27,0,0],[r*.82,r*.034,.0012],0x18191a)
-      b.disc([0,0,0],r*.09,.004,m.gun,'metal',9)
+      b.disc([0,0,0],r*.09,.0068,m.gun,'metal',12)
+      b.detail(()=>screw(b,0,0,.0034,r*.056))
     },[0,0,-(.75+1.5*reading)*Math.PI])
     b.detail(()=>b.disc([0,0,.0235],r*.85,.0012,0xd7dcda,'instrumentGlass',28))
   })

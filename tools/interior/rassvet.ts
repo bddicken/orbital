@@ -491,7 +491,7 @@ function endWall(b:Build,edge:XYZ[],next:XYZ[],side:number){
     }
     if((i===2)===(side<0)){
       level(near*.42,.01,()=>handwheel(b,[0,0,0],.042,'КЛАПАН  КВД',.3))
-      level(near*.27,.02,()=>manometer(b,[0,0,0],.05,.745,{unit:'мм рт.ст.',top:1000,name:'ДАВЛЕНИЕ'}))
+      level(near*.235,-.049,()=>manometer(b,[0,0,0],.05,.745,{unit:'мм рт.ст.',top:1000,name:'ДАВЛЕНИЕ'}))
       for(let k=0;k<2;k++)level(-near*(.3+k*.1),.01,()=>stickers(b,[(side<0?4:13)+k*2]))
     }else{
       level(near*.36,0,()=>driveCover(b))

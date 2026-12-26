@@ -17,6 +17,7 @@ import {Restraints} from '../tools/interior/fittings/cargo-strap'
 import {CargoNet} from '../tools/interior/fittings/cargo-net'
 import {hygiene} from '../tools/interior/fittings/hygiene'
 import {annulus} from '../tools/interior/fittings/rings'
+import {manometer} from '../tools/interior/fittings/minilab'
 
 test('the overhead carrier stays connected and takes up the slide travel without stretching',()=>{
   const fixed=new Vector3(.141,.198,-.139),moving=new Vector3(-.021,.198,-.404)
@@ -173,6 +174,28 @@ function mounted(b:Build){
   assert.equal(left,1,'separate groups of hardware')
   return tree
 }
+
+test('pressure dials keep the pointer, arbor and glass mounted above the printed scale',()=>{
+  for(const [r,top] of [[.023,.6],[.042,25],[.05,1000],[.07,20]]){
+    const b=new Build(true)
+    manometer(b,[0,0,0],r,.745,{unit:'test',name:'test',top,red:.75})
+    const tree=mounted(b)
+    const ray=new Ray(new Vector3(),new Vector3(0,0,1))
+    const {positions,indices}=b.batch('print'),p=new Vector3()
+    assert.ok(indices.length>300)
+    for(let i=0;i<indices.length;i+=3){
+      ray.origin.set(0,0,0)
+      for(let k=0;k<3;k++)ray.origin.add(p.fromArray(positions,3*indices[i+k]))
+      ray.origin.multiplyScalar(1/3)
+      const front=tree.raycastFirst(ray,DoubleSide,0,.015)
+      assert.ok(front&&front.distance>.0004,'clear of bezel and pointer')
+      ray.direction.negate()
+      const back=tree.raycastFirst(ray,DoubleSide,0,.0016)
+      assert.ok(back&&back.distance>.0003,'scale rests on the dial')
+      ray.direction.negate()
+    }
+  }
+})
 
 test('the hygiene compartment stays connected with or without fine fittings',()=>{
   for(const full of [true,false]){

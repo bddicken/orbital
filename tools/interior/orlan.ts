@@ -196,7 +196,12 @@ function controller(b:Build,stripe:number,id:number,wall:number){
       terminal(b,[s*.128,-.001,.046],.023,s===1?stripe:p.alum)
       b.box([s*.078,-.006,.05],[.019,.048,.019],0x847d6a,'metal')
       b.disc([s*.076,0,.067],.009,.017,0xe7e2d5,'paint',10)
-      b.rod([s*.161,-.052,.068],[s*.161,.049,.068],.006,p.alum)
+      // Return the guard into the console below the suit pressure dial.
+      b.rod([s*.161,-.054,.068],[s*.161,.016,.068],.006,p.alum)
+      for(const y of [-.034,.016]){
+        b.disc([s*.157,y,.04],.009,.009,m.nickel,'metal',10)
+        b.rod([s*.157,y,.044],[s*.161,y,.068],.005,p.alum)
+      }
     }
     b.rod([-.161,-.054,.071],[.161,-.054,.071],.006,p.alum)
   },[-.481,0,0])

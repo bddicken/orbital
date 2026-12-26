@@ -89,9 +89,10 @@ export function glovebox(b:Build){
       b.rod([s*.33,-.28,-.17],[s*.1,.12,-.17],.0026,dacron,'polymer',6)
       b.rod([s*.33,.02,-.17],[s*.33,.02,.184],.0026,dacron,'polymer',6)
     }
-    b.box([-.24,-.225,-.14],[.1,.115,.07],0xc3cbc9,'paint',.004)
-    manometer(b,[-.24,-.2,-.104],.027,.46,{unit:'Па',top:250,name:'РАЗРЕЖ'})
-    lever(b,-.262,-.258,-.105);lever(b,-.225,-.258,-.105,false)
+    // Place the pressure indicator between the glove ports.
+    b.box([-.065,-.225,-.14],[.09,.115,.07],0xc3cbc9,'paint',.004)
+    manometer(b,[-.065,-.2,-.106],.027,.46,{unit:'Па',top:250,name:'РАЗРЕЖ'})
+    lever(b,-.085,-.258,-.105);lever(b,-.045,-.258,-.105,false)
     // Test tubes in a perforated rack
     b.box([.07,-.235,-.12],[.17,.008,.055],0xd7d9d0,'polymer')
     b.box([.07,-.205,-.12],[.17,.004,.055],0xd7d9d0,'polymer')
@@ -462,4 +463,3 @@ export function sagging(a:XYZ,c:XYZ,drop:number,n=5):XYZ[]{
     return [p.x,p.y-drop*4*t*(1-t),p.z+.6*drop*4*t*(1-t)]
   })
 }
-
