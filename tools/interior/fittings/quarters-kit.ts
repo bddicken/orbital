@@ -20,7 +20,8 @@ export function quilt(b:Build,at:XYZ,w:number,h:number,columns:number,rows:numbe
   const face=(u:number,v:number):XYZ=>{
     const s=Math.abs(Math.sin(Math.PI*u*columns)),t=Math.abs(Math.sin(Math.PI*v*rows))
     const edge=Math.min(1,18*Math.min(u,1-u,v,1-v))
-    const z=puff*(.12+.88*Math.pow(s*t,.42))*edge+.0007*Math.sin(61*u+37*v)*edge
+    // Even the seams stay clear of the backing, whose shadow would show.
+    const z=.003+puff*(.12+.88*Math.pow(s*t,.42))*edge+.0007*Math.sin(61*u+37*v)*edge
     return [(u-.5)*w,(v-.5)*h,z]
   }
   b.at(at,()=>{

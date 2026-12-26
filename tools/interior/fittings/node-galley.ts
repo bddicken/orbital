@@ -199,12 +199,12 @@ export function duffel(b:Build,p:XYZ,length:number,radius:number,tint:Paint,name
       const q=radius*gather*(1+fold-.07*pull-.05*Math.max(0,-Math.sin(a))**3)+lift
       return [x+.012*Math.sin(2*a)*(1-end),q*Math.cos(a),q*Math.sin(a)]
     }
-    const rows=Array.from({length:n+1},(_,i)=>Array.from({length:k},(_,j)=>at(i/n,-TAU*j/k)))
+    const rows=Array.from({length:n+1},(_,i)=>Array.from({length:k},(_,j)=>at(i/n,TAU*j/k)))
     b.loft(rows,tint,'soft')
     // Cord through the neck, with a toggle and two loose ends.
     for(const s of straps){
       const band=Array.from({length:37},(_,j)=>at(.5+s,TAU*j/36,.0035))
-      b.loft([-.015,-.013,.013,.015].map((d,i)=>band.slice(0,36).map(([x,y,z]):XYZ=>[x+d,y*(i%3?1.012:.99),z*(i%3?1.012:.99)])).reverse(),0x23271f,'soft')
+      b.loft([-.015,-.013,.013,.015].map((d,i)=>band.slice(0,36).map(([x,y,z]):XYZ=>[x+d,y*(i%3?1.012:.99),z*(i%3?1.012:.99)])),0x23271f,'soft')
       b.box([s*length,radius*.2,radius*.965],[.044,.034,.012],m.gun,'polymer',.004)
     }
     b.rod([length/2-.022,0,0],[length/2+.004,0,0],.0135,0x1d211b,'polymer',18)

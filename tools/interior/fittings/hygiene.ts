@@ -102,7 +102,7 @@ function supplies(b:Build){
     sheetPanel(b,[0,.33,.004],.56,.92);sheetPanel(b,[0,-.5,.004],.56,.7)
     b.at([.03,.37,.005],()=>{
       // Polished metal mirror: glass is not allowed loose in the cabin.
-      cover(b,[0,0,.008],.23,.3,.008,0x9ba1a3,'metal',.012);cover(b,[0,0,.0092],.206,.276,.002,0xdfe3e4,'machined',.008)
+      cover(b,[0,0,.008],.23,.3,.008,0x9ba1a3,'metal',.012);cover(b,[0,0,.0092],.206,.276,.002,0xdfe3e4,'metal',.008)
       for(const s of pair)for(const t of pair)b.detail(()=>screw(b,s*.107,t*.142,.0078,.0035))
       // Brushes, paste and a comb under one elastic.
       cover(b,[0,-.23,.006],.27,.105,.006,0x5b7288,'soft',.008)
@@ -119,7 +119,7 @@ function supplies(b:Build){
     for(const [i,c] of [0xdad7cb,0x55708c].entries()){
       const x=-.13+i*.26,fold=(u:number,v:number):XYZ=>[x+(u-.5)*(.16-.03*Math.cos(v*3)),-.2-v*.36,.026+.013*Math.sin(u*15+i*2)*(.25+.75*v)+.008*Math.cos(u*7)]
       const rows=Array.from({length:13},(_,j)=>{const top=Array.from({length:19},(_,k)=>fold(k/18,j/12));return [...top,...top.toReversed().map(([a,q,z]):XYZ=>[a,q,z-.007])]})
-      b.loft(rows,(r)=>r===10?(i?0xb9c6d2:0x8a99a6):c,'soft')
+      b.loft(rows.map(row=>row.toReversed()),(r)=>r===10?(i?0xb9c6d2:0x8a99a6):c,'soft')
       b.box([x,-.196,.024],[.05,.03,.026],m.gun,'polymer',.004);tapeNote(b,[x,-.155,.005],['AIKO','JON'][i],.012,.02)
     }
   },[0,Math.PI/2,0])
