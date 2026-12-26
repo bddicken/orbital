@@ -8,16 +8,35 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify,type SimplifierFlags} from 'meshoptimizer'
 import {meshKey,minIndices,type Manifest,type Section} from '../src/render/levels'
+import {opaqueRegion} from './hardware-mask'
+import {surfaces} from './surface-indices'
 import {strict as assert} from 'node:assert'
 
+type Opacity=Awaited<ReturnType<typeof opaqueRegion>>
+const masks=new Map<number,Opacity>()
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 loader.register(parser=>{
-  // Keep the UV scale for the error metric even with texture loading disabled.
-  type Input={name:string;pbrMetallicRoughness?:{baseColorTexture?:{extensions?:{KHR_texture_transform?:{scale:number[]}}}}}
-  parser.json.materials=parser.json.materials.map((m:Input)=>({
-    name:m.name,extras:{uvScale:m.pbrMetallicRoughness?.baseColorTexture?.extensions?.KHR_texture_transform?.scale},
+  // Retain the UV scale and the cutout regions in the original atlases.
+  // No browser images or external material requests are needed for baking.
+  type Input={name:string;alphaMode?:string;alphaCutoff?:number;pbrMetallicRoughness?:{
+    baseColorTexture?:{index:number;extensions?:{KHR_texture_transform?:{scale?:number[];offset?:number[]}}}
+  }}
+  masks.clear()
+  const source:Input[]=parser.json.materials
+  parser.json.materials=source.map((m,index)=>({
+    name:m.name,extras:{index,uvScale:m.pbrMetallicRoughness?.baseColorTexture?.extensions?.KHR_texture_transform?.scale},
   }))
-  return {name:'geometryOnly'}
+  return {name:'geometryOnly',async beforeRoot(){
+    for(const [id,mat]of source.entries()){
+      const map=mat.pbrMetallicRoughness?.baseColorTexture
+      if(mat.alphaMode!=='MASK'||!map)continue
+      const texture=parser.json.textures[map.index]
+      const image=parser.json.images[texture.extensions?.EXT_texture_webp?.source??texture.source]
+      const data=await parser.getDependency('bufferView',image.bufferView)
+      const tr=map.extensions?.KHR_texture_transform
+      masks.set(id,await opaqueRegion(new Uint8Array(data),mat.alphaCutoff??.5,tr?.offset??[0,0],tr?.scale??[1,1]))
+    }
+  }}
 })
 await Promise.all([simplify.ready,encoder.ready])
 const manifest:Manifest={}
@@ -26,7 +45,7 @@ let bytes=0,total=0
 
 // Spatially separate disconnected assemblies. Keep welded seams together
 // so two levels can never open a crack between adjoining triangles.
-function clusters(pos:Float32Array,idx:Uint32Array,fixture:boolean,dense:boolean){
+function clusters(pos:Float32Array,idx:Uint32Array,fixture:boolean,dense:boolean,protect?:Uint8Array){
   // A tray or a bank of plugs can be across the module from another
   // one in the same mesh. Keep those spatial cells tighter than trusses.
   const [target,span,minimum,width]=fixture?[5700,2.6,3540,1.3]:
@@ -48,6 +67,15 @@ function clusters(pos:Float32Array,idx:Uint32Array,fixture:boolean,dense:boolean
     if(!part)islands.set(k,part={box:new Box3(),indices:[],center:new Vector3()})
     part.indices.push(i)
     for(let j=i;j<i+3;j++)part.box.expandByPoint(p.fromArray(pos,3*idx[j]))
+  }
+  // On a roll-out array a single folded strap ties the film to the
+  // drum. The small bearing blocks join its ends to the two booms.
+  if(protect)for(const piece of islands.values()){
+    const {x,y}=piece.box.getSize(p)
+    const count=piece.indices.length
+    const strap=count===4&&x>.08
+    const bearing=count===12&&y>.032&&Math.abs(piece.box.getCenter(p).y)>2.5
+    if(strap||bearing)for(const i of piece.indices)for(let j=i;j<i+3;j++)protect[idx[j]]=1
   }
   type Island=NonNullable<ReturnType<typeof islands.get>>
   for(const s of islands.values())s.box.getCenter(s.center)
@@ -192,7 +220,15 @@ const capsule={
   minimum:(t:number)=>Math.max(.00575,1.79*t),
 }
 
-function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false){
+// Reduce root, film hardware and drum independently. Do not trade the
+// narrow spans between the sheets for extra bevels on the end fittings.
+const rollout={
+  weights:[.034,.034,.034,.076,.076,.075],
+  steps:[.0048,.008,.014,.022,.035],
+  minimum:(t:number)=>1.22*t,
+}
+
+function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false,opaque?:Opacity){
   const {position:p,normal:n,uv,color}=geometry.attributes
   const orig=new Uint32Array(geometry.index!.array)
   // Small fittings need just one conservative reduction for the whole-
@@ -218,9 +254,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const paint=color&&!fixture&&!uv&&!ao
   const truss=mat==='Truss',deck=mat==='ELC_Base',film=mat==='MLI.Generic'
   const direction=mat==='MLM'||mat.includes('Payload')?.044:small?.065:
-    truss?.087:deck?.062:film?.06:mat==='IROSA'?.051:
+    truss?.087:deck?.062:film?.06:
     service||hull?.045:mat.startsWith('exterior-')?.05:.003
-  const texture=truss||deck||mat==='IROSA'?.105:paint?.12:small?.076:.046
+  const texture=truss||deck?.105:paint?.12:small?.076:.046
   // Rails store the mount tag in slot 3 and visibility in slot 4.
   // Never collapse a shoe into a grip that can be replaced separately.
   const weights=rail?[.0012,.0012,.0012,1,.09]:shared?[.14,.14,.14,.042,.042,.15,.27]:
@@ -230,7 +266,8 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   if(ao&&!rail)weights.push(service||film||truss||deck?.232:.147)
   const stride=weights.length
   const pos=new Float32Array(p.count*3),attrs=new Float32Array(p.count*stride)
-  const lock=shared?new Uint8Array(p.count):null
+  const roll=mat==='IROSA'
+  const lock=shared||roll?new Uint8Array(p.count):null
   let highest=-Infinity
   for(let j=0;j<p.count;j++){
     const i=j*stride
@@ -249,14 +286,25 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
       attrs[i+(shared?5:6)]=.24*color.getX(j)+.67*color.getY(j)+.09*color.getZ(j)
       attrs[i+(shared?6:5)]=color.getW(j)
     }
-    if(lock){
+    if(shared&&lock){
       highest=Math.max(highest,p.getZ(j)*scale)
       // Preserve the two ends of the thin black alignment bar. Its
       // thickness becomes subpixel long before its width does.
       if(color.getX(j)<.02&&Math.abs(pos[3*j+1])>.136&&n.getZ(j)>.95)lock[j]=1
     }
   }
-  if(lock)for(let j=0;j<p.count;j++)if(highest-pos[j*3+2]<.0006)lock[j]=1
+  if(shared&&lock)for(let j=0;j<p.count;j++)if(highest-pos[j*3+2]<.0006)lock[j]=1
+  if(roll&&lock){
+    // Lock the long edges of the split tubes and fabric bindings.
+    // The cross ties span just over 20 cm along the local Y axis.
+    const box=new Box3()
+    for(let i=0;i<orig.length;i+=3){
+      box.makeEmpty()
+      for(let j=i;j<i+3;j++)box.expandByPoint(v.fromArray(pos,3*orig[j]))
+      const {x,y,z}=box.getSize(v)
+      if(x>.43||y>.18||z>.43)lock[orig[i]]=lock[orig[i+1]]=lock[orig[i+2]]=1
+    }
+  }
   if(hull&&seam){
     // 1 locks boundaries with separate draws. 2 asks the simplifier
     // to preserve paint/metal/rubber transitions while still allowing
@@ -270,9 +318,19 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
       }
     }
   }
+  const light=ao?(i:number)=>ao.getX(i):fixture?(i:number)=>color.getW(i):undefined
+  // Only rigid, double-sided hardware. Suit vertices that coincide in
+  // the bind pose can follow different bones once a joint bends.
+  const cut=opaque&&uv?{
+    solid:(a:number,b:number,c:number)=>opaque(
+      Math.min(uv.getX(a),uv.getX(b),uv.getX(c)),Math.min(uv.getY(a),uv.getY(b),uv.getY(c)),
+      Math.max(uv.getX(a),uv.getX(b),uv.getX(c)),Math.max(uv.getY(a),uv.getY(b),uv.getY(c))),
+    match:(a:number,b:number)=>uv.getX(a)===uv.getX(b)&&uv.getY(a)===uv.getY(b),
+  }:undefined
+  const filter=suit||mat==='exterior-glazing'?undefined:surfaces(pos,light,cut)
   const dense=rail||mat==='ELC_Base'
-  const split=!shared&&!suit&&orig.length>(fixture?23100:dense?67770:102000)
-  const groups=split?clusters(pos,orig,fixture,dense):[null]
+  const split=roll||!shared&&!suit&&orig.length>(fixture?23100:dense?67770:102000)
+  const groups=split?clusters(pos,orig,fixture,dense,roll&&lock?lock:undefined):[null]
   const parts:Section[]=[]
   for(const triangles of groups){
     const pieces=groups.length>1
@@ -289,7 +347,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
         }
       }
     }
-    const profile=wrapped&&mat==='craft-soft'?blanket:wrapped&&hull?fittings:
+    const profile=roll?rollout:wrapped&&mat==='craft-soft'?blanket:wrapped&&hull?fittings:
       hull&&seam&&high.some(j=>seam[j]===1)?capsule:undefined
     const flags:SimplifierFlags[]=['Permissive','ErrorAbsolute','Sparse']
     if(profile)flags.push('PreserveFolds')
@@ -308,10 +366,11 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     const bands=profile?.steps??tolerances
     for(const [step,tolerance] of bands.entries()){
       const distant=shared?step>=2:tolerance>.022
-      const [idx,error]=rails?rails(tolerance,distant):reduce(high,tolerance,distant)
+      const [reduced,error]=rails?rails(tolerance,distant):reduce(high,tolerance,distant)
+      const idx=filter?filter(reduced,Math.min(.00045,tolerance*.1)):reduced
       // Keep useful intermediate steps, especially on the rails, but
       // do not ship a near-duplicate list for every small fitting.
-      if(idx.length>=prior*(rail?.87:wrapped?.81:hull?.78:tolerance===.011?.79:.75)||idx.length===0)continue
+      if(idx.length>=prior*(roll?.9:rail?.87:wrapped?.81:hull?.78:tolerance===.011?.79:.75)||idx.length===0)continue
       prior=idx.length
       const data=encoder.encodeIndexBuffer(new Uint8Array(idx.buffer,idx.byteOffset,idx.byteLength),idx.length,4)
       // Even a low-error bevel can change the appearance of a curved
@@ -356,7 +415,7 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     const seam=sleeve?materialSeam(o,pair):file==='visitors'?materialSeam(o):backing(o,marks)
     const ship=o.parent?.userData.craft
     const wrapped=ship==='soyuz'||ship?.startsWith('progress')
-    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,seam,wrapped)
+    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,seam,wrapped,masks.get(o.material.userData.index))
     if(parts.length===1&&!parts[0].levels.length)return
     manifest[key]=parts
     total+=parts.length

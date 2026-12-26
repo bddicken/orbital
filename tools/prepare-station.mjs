@@ -10,6 +10,8 @@ import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {separateRails} from './handrails.mjs'
 import {components} from './islands.mjs'
+import {cleanSurfaces} from './surface-indices.ts'
+import {drumWrap} from './rollout.mjs'
 import {solarWings} from './solar-wings.mjs'
 import {packStationUVs} from './station-texcoords.mjs'
 import {cablePath,keepCables} from './worksites/loom.mjs'
@@ -238,7 +240,7 @@ for (const [nodeId,node] of rawNodes.entries()){
 fs.writeFileSync('.work/grapple-mounts.json',JSON.stringify(grappleLayout()))
 fs.writeFileSync('.work/node-ports.json',JSON.stringify(portLayout()))
 const {spans,mounts}=separateRails(doc,parts,[...candidates,...cartRails])
-solarWings(doc,parts,pivot)
+const attachments=solarWings(doc,parts,pivot)
 const prepared=[]
 for(const [name,groups] of parts){
   const mesh=doc.createMesh(name)
@@ -246,7 +248,7 @@ for(const [name,groups] of parts){
   for (const [key,list] of groups){
     const used=list.filter(p=>p.getIndices().getCount()>0)
     if(!used.length)continue
-    const p=joinPrimitives(used,{skipValidation:true})
+    let p=joinPrimitives(used,{skipValidation:true})
     weldPrimitive(p)
     const mat=p.getMaterial()?.getName()??''
     const big=p.getIndices().getCount()>32000
@@ -274,6 +276,12 @@ for(const [name,groups] of parts){
       console.log(name,mat,idx.length/3,'->',small.length/3)
       p.getIndices().setArray(small)
       compactPrimitive(p)
+    }
+    if(mat==='IROSA'){
+      // Retain the spring edges and the folds that attach the tension
+      // straps to the film, buried by a general 6.5 mm simplification.
+      p=joinPrimitives([p,attachments.get(name)],{skipValidation:true})
+      weldPrimitive(p)
     }
     mesh.addPrimitive(p)
     prepared.push(p)
@@ -306,7 +314,9 @@ for(const tex of root.listTextures()){
   // Preserve the original colour pixels on the pressurised modules.
   // Smooth metallic/roughness masks need less space than their markings.
   const limit=roughness.has(tex)?256:normals.has(tex)?(detail?768:512):previews.get(tex)??2048
-  const src=sharp(tex.getName()==='MRM2_Diffuse'?await poisk(tex.getImage()):tex.getImage())
+  const image=tex.getImage()
+  const src=sharp(tex.getName()==='MRM2_Diffuse'?await poisk(image):
+    tex.getName()==='IROSA_Diffuse'?await drumWrap(image):image)
   const {width,height}=await src.metadata()
   const result=await src.resize({width:limit,height:limit,fit:'inside',withoutEnlargement:true})
     .webp({quality:roughness.has(tex)?80:normals.has(tex)?88:94,effort:4,smartSubsample:true}).toBuffer()
@@ -345,5 +355,6 @@ for(const p of prepared)if(p.getMaterial()?.getName()==='MLI.Generic'){
 }
 await doc.transform(prune({keepAttributes:true}))
 packStationUVs(doc)
+await cleanSurfaces(doc)
 await io.write('.work/station.glb',doc)
 if(!process.argv.includes('--stage'))fs.copyFileSync('.work/station.glb','public/models/station.glb')

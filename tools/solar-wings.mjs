@@ -1,3 +1,4 @@
+import {rollout as solarHardware} from './rollout.mjs'
 import {Accessor} from '@gltf-transform/core'
 import {compactPrimitive} from '@gltf-transform/functions'
 
@@ -35,7 +36,7 @@ function completeManifest(parts,pivots){
   }
 }
 
-function strip(p,pivot,rolled,panels){
+function strip(p,pivot,rolled,panels,hardware){
   let lattice=0
   const keep=[]
   let changed=false
@@ -52,6 +53,8 @@ function strip(p,pivot,rolled,panels){
     if(mast){
       changed=true
       lattice+=vertices.length/3
+    }else if(rolled&&hardware.replace(p,piece)){
+      changed=true
     }else if(cloth){
       changed=true
       panels.push(piece)
@@ -99,6 +102,7 @@ function mesh(doc,material,pivot,sheet,rolled){
       }
     }
   }
+  if(rolled)sheet.points=points
   const buffer=doc.getRoot().listBuffers()[0]
   const attr=(type,array)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(array)
   return doc.createPrimitive().setMaterial(material)
@@ -114,21 +118,24 @@ export function solarWings(doc,parts,pivots){
     .setBaseColorFactor([.028,.036,.079,1]).setRoughnessFactor(.47).setMetallicFactor(.17)
   const rollout=doc.createMaterial('Roll-out blanket').setDoubleSided(true)
     .setBaseColorFactor([.018,.024,.05,1]).setRoughnessFactor(.39).setMetallicFactor(.18)
+  const attachments=new Map()
   let count=0
   for(const [joint,batches] of parts){
     if(!joint.includes('BETA_ROT'))continue
-    const pivot=pivots.get(joint)
+    const pivot=pivots.get(joint),hardware=solarHardware(doc,pivot)
     count++
     for(const [match,mat,rolled] of [['Truss/',original,false],['IROSA/',rollout,true]]){
       const panels=[]
       for(const [key,list] of batches){
         if(!key.startsWith(match))continue
-        for(const p of list)strip(p,pivot,rolled,panels)
+        for(const p of list)strip(p,pivot,rolled,panels,hardware)
       }
       if(panels.length!==2)throw Error('Unexpected blanket count at '+joint+' '+match+' '+panels.length)
       batches.set(mat.getName(),panels.map(sheet=>mesh(doc,mat,pivot,sheet,rolled)))
+      if(rolled)attachments.set(joint,hardware.build(panels,6))
     }
   }
   if(count!==8)throw Error('Expected eight articulated solar array wings')
   console.log('Fitted',count,'pairs of original and roll-out blankets')
+  return attachments
 }

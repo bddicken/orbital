@@ -51,11 +51,12 @@ PVSurface pvSheet(){
     // trapezoidal cell pattern and the backing of the rollable laminate.
     vec2 g=uv*vec2(32.,3.);
     vec2 dw=width*vec2(32.,3.);
-    vec2 cell=g*vec2(8.,5.);
-    vec2 span=dw*vec2(8.,5.);
+    vec2 cell=g*vec2(8.,6.);
+    vec2 span=dw*vec2(8.,6.);
     float band=pvLine(g.x,.032,dw.x);
     float ribbon=pvLine(g.y,.028,dw.y);
-    float edge=pvBorder(uv.y,.015,width.y);
+    float binding=pvBorder(uv.x,.0023,width.x);
+    float edge=max(binding,pvBorder(uv.y,.015,width.y));
     float crease=sin(g.x*6.28318);
   #else
     // Two end sections and 82 live panels. Four rows of 50 cells on
@@ -135,6 +136,7 @@ PVSurface pvSheet(){
     color=mix(color,silver*.61,bus);
     color=mix(color,tape*1.28,max(edge,line));
     color=mix(rear,color,front);
+    color=mix(color,silver*1.36,binding);
     vec3 through=vec3(.014,.004,.002)*(.28+.49*gap+.23*line);
   #else
     // Discoloured polyimide at the clipped corners and a little exposed

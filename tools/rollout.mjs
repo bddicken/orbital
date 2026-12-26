@@ -1,0 +1,314 @@
+import sharp from 'sharp'
+import {Accessor} from '@gltf-transform/core'
+import {Vector3} from 'three'
+
+const {sin,cos,PI,sign}=Math
+
+// The retaining bands run around the drum. Keep these narrow markings
+// in the original atlas, where mip filtering can resolve them at range.
+export async function drumWrap(image){
+  const {data,info:{width,height,channels}}=await sharp(image).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+  if(width!==1024||height!==1024)throw Error('Unexpected iROSA atlas layout')
+  const base=[229,178,85]
+  for(let x=16;x<528;x++)for(let y=357;y<528;y++){
+    const i=(y*width+x)*channels
+    // The inner flange covers the first fraction of a band pitch.
+    const phase=(.51-(x+.5)/width)/.49*18.46-.10
+    const edge=Math.abs(phase-Math.round(phase))
+    const shade=.856+.09*(1-Math.exp(-edge*14))+.035*sin(phase*PI*2)+.025*cos(y*.07)
+    const ink=Math.max(0,Math.min(1,(.078-edge)*30))
+    for(let k=0;k<3;k++)data[i+k]=Math.round(base[k]*shade*(1-.83*ink))
+  }
+  return sharp(data,{raw:{width,height,channels}}).png().toBuffer()
+}
+
+// Geometry fitted to the IGOAL deployment frames. The two outer spars
+// are spring-open slit tubes. The film itself is a different material,
+// with a little slack and a moving edge all the way down its length.
+// Solid swatches on IROSA_Diffuse. These parts travel in the original
+// hardware mesh, with the original component identifiers and lighting.
+const white=[.814,.564],silver=[.689,.69],alloy=[.938,.687]
+const dark=[.813,.934],gold=[.688,.564],steel=[.811,.689]
+const axis=new Vector3(0,1,0)
+
+export function rollout(doc,pivot){
+  const points=[],normals=[],uv=[],elements=[],faces=[]
+  const tubes=[],tabs=[],drums=[]
+  let material,endStraps=0,hems=0
+  const along=sign(pivot[0]),sunward=-sign(pivot[2])
+  const angle=PI/18
+  const span=new Vector3(along*cos(angle),0,sunward*sin(angle))
+  const front=new Vector3(-along*sin(angle),0,sunward*cos(angle))
+  const origin=new Vector3(...pivot)
+  const at=(x,y,z)=>origin.clone().addScaledVector(span,x).addScaledVector(axis,y).addScaledVector(front,z)
+  const corner=(p,n,color,element)=>{
+    points.push(p.x,p.y,p.z)
+    normals.push(n.x,n.y,n.z)
+    uv.push(...color)
+    elements.push(element)
+  }
+  function quad(a,b,c,d,color,element,radial){
+    const n=b.clone().sub(a).cross(d.clone().sub(a)).normalize()
+    const j=elements.length
+    corner(a,radial?.[0]??n,color,element)
+    corner(b,radial?.[1]??n,color,element)
+    corner(c,radial?.[2]??n,color,element)
+    const fan=c.equals(d)
+    if(!fan)corner(d,radial?.[3]??n,color,element)
+    if(fan)faces.push(...(radial&&n.dot(radial[0])<0?[j,j+2,j+1]:[j,j+1,j+2]))
+    else if(radial&&n.dot(radial[0])<0)faces.push(j,j+2,j+1,j,j+3,j+2)
+    else faces.push(j,j+1,j+2,j,j+2,j+3)
+  }
+  function tube({start,end,y,z,r,element}){
+    const steps=28
+    const radial=i=>{
+      const angle=-PI+.043+(2*PI-.086)*i/steps
+      return axis.clone().multiplyScalar(sin(angle)).addScaledVector(front,cos(angle))
+    }
+    const ring=(s,n,rad=r)=>at(s,y,z).addScaledVector(n,rad)
+    // The long surface is single thickness. Only the rolled edges
+    // and open ends need a short return on the inside.
+    for(let i=0;i<steps;i++){
+      const a=radial(i),b=radial(i+1)
+      const stations=[start,start+.34,end-.35,end]
+      for(let k=1;k<stations.length;k++){
+        const s=stations[k-1],t=stations[k]
+        quad(ring(s,a),ring(s,b),ring(t,b),ring(t,a),alloy,element,[a,b,b,a])
+      }
+      for(const s of [start,end]){
+        const outward=span.clone().multiplyScalar(s===start?-1:1)
+        quad(ring(s,a),ring(s,b),ring(s,b,r-.0038),ring(s,a,r-.0038),white,element,
+          [outward,outward,outward,outward])
+      }
+    }
+    for(const i of [0,steps]){
+      const n=radial(i)
+      quad(ring(start,n),ring(end,n),ring(end,n,r-.0038),ring(start,n,r-.0038),steel,element)
+    }
+  }
+  // A cradle wraps the slit tube. The mounting foot seats inside the
+  // root beam so it remains connected after reducing the beam's bevels.
+  function saddle({start,end,y,z,r,element}){
+    const p=(x,w,h)=>at(start+x,y+w,z+h)
+    const ring=(x,t,h)=>p(x,sin(t)*h,cos(t)*h)
+    const box=(x1,x2,w1,w2,h1,h2,tint)=>{
+      const a=p(x1,w1,h1),b=p(x1,w2,h1),c=p(x1,w2,h2),d=p(x1,w1,h2)
+      const e=p(x2,w1,h1),f=p(x2,w2,h1),g=p(x2,w2,h2),h=p(x2,w1,h2)
+      for(const face of [[a,b,c,d],[e,h,g,f],[a,e,f,b],[d,c,g,h],[a,d,h,e],[b,f,g,c]])
+        quad(...(along===sunward?face.reverse():face),tint,element)
+    }
+    // The two securing flanges are formed in the same curved sheet.
+    const profile=[[.019,r-.006],[.019,r+.012],[.037,r+.012],[.042,r+.007],
+      [.139,r+.007],[.144,r+.012],[.162,r+.012],[.162,r-.006]]
+    const steps=16
+    for(let i=0;i<steps;i++){
+      const a=(i*2/steps-1)*1.84,b=a+3.68/steps
+      for(let j=1;j<profile.length;j++){
+        const [x,d]=profile[j-1],[u,e]=profile[j]
+        const face=[ring(x,a,d),ring(x,b,d),ring(u,b,e),ring(u,a,e)]
+        quad(...(along===sunward?face.reverse():face),j===4?steel:dark,element)
+      }
+    }
+    // The transverse drum is tangent to the end of each boom. Give
+    // the bearing block some purchase on both curved surfaces.
+    const tip=end-start
+    box(tip-.075,tip-.006,-.042,.042,.066,.118,dark)
+    box(.025,.158,-.035,.035,.086,.108,alloy)
+    box(.06,.175,-.019,.019,.103,.218,steel)
+    box(.056,.182,-.058,.058,.209,.24,silver)
+    for(const side of [-1,1]){
+      // Side flanges and a transverse pin through the clevis.
+      const w=side*.022
+      box(.055,.167,w-.005,w+.005,.101,.216,alloy)
+      const head=(i,r,s)=>p(.107+r*cos(i*PI/3),s*side,.15+r*sin(i*PI/3))
+      for(let i=0;i<6;i++){
+        const a=head(i,.017,.025),b=head(i+1,.017,.025)
+        const c=head(i+1,.017,.037),d=head(i,.017,.037)
+        quad(a,b,c,d,dark,element)
+        const tip=head(i,0,.037)
+        quad(d,c,tip,tip,silver,element)
+      }
+    }
+  }
+  function drum({x,z,lo,hi,element}){
+    const side=sign(hi+lo),width=hi-lo
+    const center=at(x,side>0?lo:hi,z)
+    // The root and deployment bearings stay in their original frames.
+    // Use a continuous stepped surface through the journal and end cap.
+    const radius=t=>span.clone().multiplyScalar(sin(t)).addScaledVector(front,cos(t))
+    const seat=(s,r,n)=>center.clone().addScaledVector(axis,s*side).addScaledVector(n,r)
+    const shoulder=width-.614
+    const profile=[
+      [0,.1335],[shoulder,.1335,null],[shoulder,.14,dark],[shoulder+.084,.14,dark],
+      [shoulder+.084,.131,steel],[width-.026,.131,white],[width-.022,.135,dark],
+      [width-.005,.135,dark],[width,.129,dark],[width,.097,dark],
+      [width-.006,.097,steel],[width-.006,.046,dark],[width+.01,.046,steel],
+      [width+.01,.026,steel],[width+.013,.026,dark],[width+.013,0,dark],
+    ]
+    const sides=28
+    for(let i=0;i<sides;i++){
+      const a=radius(i*2*PI/sides),b=radius((i+1)*2*PI/sides)
+      for(let j=1;j<profile.length;j++){
+        const [s,r]=profile[j-1],[t,h,paint]=profile[j]
+        const normal=v=>v.clone().multiplyScalar(t-s).addScaledVector(axis,(r-h)*side).normalize()
+        const na=normal(a),nb=normal(b)
+        quad(seat(s,r,a),seat(s,r,b),seat(t,h,b),seat(t,h,a),paint??gold,element,[na,nb,nb,na])
+        if(!paint){
+          const va=.36+.148*i/sides,vb=.36+.148*(i+1)/sides
+          uv.splice(-8,8,.51,va,.51,vb,.02,vb,.02,va)
+        }
+      }
+    }
+    for(let i=0;i<8;i++){
+      const a=radius((i+.5)*PI/4)
+      const head=seat(width,.114,a)
+      for(let k=0;k<6;k++){
+        const ring=(j,r,d)=>head.clone().addScaledVector(axis,side*d).addScaledVector(radius(PI*j/3),r)
+        const n=axis.clone().multiplyScalar(side)
+        quad(ring(k,.008,-.003),ring(k+1,.008,-.003),ring(k+1,.006,.005),ring(k,.006,.005),steel,element)
+        quad(ring(k,.006,.005),ring(k+1,.006,.005),ring(k,0,.005),ring(k,0,.005),silver,element,[n,n,n,n])
+      }
+    }
+  }
+
+  // Retain the measured spacing between the 96 rows of tabs on each
+  // edge. The source has pairs of flat rectangles hovering on either
+  // side of the old film. Keep their positions along the wing only.
+  function replace(p,{lo,hi,vertices}){
+    const spanX=hi[0]-lo[0],width=hi[1]-lo[1]
+    const element=p.getAttribute('_ELEMENT').getScalar(vertices[0])
+    const x=(lo[0]+hi[0])*.5,y=(lo[1]+hi[1])*.5,z=(lo[2]+hi[2])*.5
+    // Replace the old flat caps at the inner ends of the booms.
+    if(x<1.20&&Math.abs(y)>2.5&&z*cos(angle)-x*sin(angle)<1.105)return true
+    // Keep the original narrow flanges dark. The old drum geometry
+    // has repeated faces at each journal and is replaced as a whole.
+    if(vertices.length===3*250&&lo[0]>19&&width<.06){
+      const tex=p.getAttribute('TEXCOORD_0')
+      for(const i of vertices)tex.setElement(i,dark)
+    }
+    if(vertices.length===3*298&&lo[0]>19&&width>2.9){
+      drums.push({x:x*cos(angle)+z*sin(angle),z:z*cos(angle)-x*sin(angle),lo:lo[1],hi:hi[1],element})
+      return true
+    }
+    // The flat, straight inner hems miss the rippled edges of the
+    // sheets. Fit new bindings directly to the measured folds below.
+    if(spanX>18&&spanX<18.8&&width<.06){
+      hems++
+      return true
+    }
+    // Two disconnected faces at each of the 36 end fastenings.
+    if(vertices.length===6&&lo[0]>19&&spanX>.12&&spanX<.13&&width<.04){
+      endStraps++
+      return true
+    }
+    if(vertices.length===6&&spanX<.03&&width<.116){
+      material=p.getMaterial()
+      if(lo[1]>0&&lo[1]<.20&&spanX>.02)tabs.push({x:(lo[0]+hi[0])*.5,element})
+      return true
+    }
+    if(vertices.length!==480||spanX<18.8||width>.20)return false
+    const position=p.getAttribute('POSITION').getArray()
+    const point=new Vector3()
+    let start=Infinity,end=-Infinity,low=Infinity,high=-Infinity
+    for(const id of vertices){
+      point.fromArray(position,3*id).sub(origin)
+      const s=point.dot(span),h=point.dot(front)
+      start=Math.min(start,s);end=Math.max(end,s)
+      low=Math.min(low,h);high=Math.max(high,h)
+    }
+    tubes.push({start,end,y:(lo[1]+hi[1])*.5,z:(low+high)*.5,r:width*.5,element})
+    return true
+  }
+  // Span the gap between each of the three root channels and the
+  // unloaded edge of the laminate. The outboard straps wrap under the
+  // drum at the centres of the dark bands. Follow the actual film edge
+  // at both ends, including the small height difference at every bay.
+  function secure(sheet,columns,{x,z,element}){
+    const lo=sheet.lo[1],hi=sheet.hi[1]
+    const alongEdge=(row,y)=>{
+      const t=(y-lo)/(hi-lo)*columns
+      const j=Math.min(columns-1,Math.floor(t))
+      const point=k=>new Vector3().fromArray(sheet.points,3*(row*(columns+1)+k))
+      return point(j).lerp(point(j+1),t-j)
+    }
+    const fold=(p,s,h)=>p.clone().addScaledVector(span,s).addScaledVector(front,h)
+    for(let j=0;j<3;j++){
+      // The centre of the root channel is 19 m inboard of the drum.
+      const root=y=>{
+        const p=alongEdge(0,y)
+        return [at(x-19,y,z+.044),at(x-18.990,y,z-.063),
+          at(x-18.919,y,z-.089),at(x-18.888,y,z-.135),
+          fold(p,-.006,.008),fold(p,.012,-.006)]
+      }
+      const a=root(lo+(hi-lo)*j/3+.015),b=root(lo+(hi-lo)*(j+1)/3-.015)
+      for(const [k,tint] of [steel,alloy,dark,gold,white].entries())
+        quad(a[k],b[k],b[k+1],a[k+1],tint,element)
+    }
+    for(let j=0;j<18;j++){
+      const y=lo+.017+(hi-lo-.034)*j/17
+      const web=side=>{
+        const p=alongEdge(32,y+.018*side)
+        return [fold(p,-.013,-.006),fold(p,.003,.007),at(x-.023,y+.012*side,z-.11)]
+      }
+      const [a,b,c]=web(-1),[d,e,f]=web(1)
+      quad(a,d,e,b,white,element)
+      quad(b,e,f,c,dark,element)
+    }
+  }
+
+  function straps(film,columns){
+    const [lower,upper]=film.sort((a,b)=>a.lo[1]-b.lo[1])
+    const edge=(sheet,x,j)=>{
+      const row=(x-sheet.lo[0])/(sheet.hi[0]-sheet.lo[0])*32
+      const i=Math.min(31,Math.floor(row)),stride=columns+1
+      const point=k=>new Vector3().fromArray(sheet.points,(k*stride+j)*3)
+      return point(i).lerp(point(i+1),row-i)
+    }
+    function hem(sheet,j,side){
+      const rim=(k,w,h)=>new Vector3().fromArray(sheet.points,3*(k*(columns+1)+j))
+        .addScaledVector(axis,side*w).addScaledVector(front,h)
+      for(let k=0;k<32;k++)
+        quad(rim(k,-.008,-.004),rim(k+1,-.008,-.004),rim(k+1,.049,.006),rim(k,.049,.006),white,tabs[0].element)
+    }
+    hem(lower,columns,1)
+    hem(upper,0,-1)
+    for(const {x,element}of tabs){
+      const strip=(p,q,width,tint,endWidth=width)=>{
+        const end=(p,k)=>p.clone().addScaledVector(span,k*.5)
+        quad(end(p,-width),end(p,width),end(q,endWidth),end(q,-endWidth),tint,element)
+      }
+      const seat=(p,side,inside)=>{
+        const move=(across,height)=>p.clone().addScaledVector(axis,across*side).addScaledVector(front,height)
+        // The short fold crosses the edge of the cloth, with enough
+        // purchase to survive the independent position quantizers.
+        const a=move(-.009,-.005),b=move(.004,.006),c=move(.044,inside?.002:.003)
+        strip(a,b,.025,inside?steel:white)
+        strip(b,c,.025,inside?silver:gold,inside?.0115:.025)
+        return c
+      }
+      const a=seat(edge(lower,x,columns),1,true)
+      const b=seat(edge(upper,x,0),-1,true)
+      strip(a,b,.0115,dark)
+      seat(edge(lower,x,0),-1,false)
+      seat(edge(upper,x,columns),1,false)
+    }
+  }
+  function build(film,columns){
+    if(tubes.length!==2||drums.length!==2||tabs.length!==96||endStraps!==72||hems!==2)throw Error('Unexpected roll-out hardware on '+pivot)
+    for(const part of tubes){tube(part);saddle(part)}
+    for(const part of drums){
+      drum(part)
+      secure(film.find(sheet=>sign(sheet.lo[1])===sign(part.lo+part.hi)),columns,part)
+    }
+    straps(film,columns)
+    const buffer=doc.getRoot().listBuffers()[0]
+    const attr=(type,array)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(array)
+    return doc.createPrimitive().setMaterial(material)
+      .setAttribute('POSITION',attr(Accessor.Type.VEC3,new Float32Array(points)))
+      .setAttribute('NORMAL',attr(Accessor.Type.VEC3,new Float32Array(normals)))
+      .setAttribute('TEXCOORD_0',attr(Accessor.Type.VEC2,new Float32Array(uv)))
+      .setAttribute('_ELEMENT',attr(Accessor.Type.SCALAR,new Uint16Array(elements)))
+      .setIndices(attr(Accessor.Type.SCALAR,new Uint32Array(faces)))
+  }
+  return {replace,build}
+}

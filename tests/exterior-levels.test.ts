@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
 import {Box3,BoxGeometry,CubeCamera,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Scene,Vector2,Vector3,Vector4,WebGLCubeRenderTarget,WebGLRenderTarget,type WebGLRenderer} from 'three'
+import {connections} from './attachments'
 import {FeedTarget} from '../src/render/feed-target'
 import {MeshoptEncoder} from 'meshoptimizer'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -156,16 +157,20 @@ function boundary(mesh:Mesh,indices:ArrayLike<number>){
 
 async function materialEdges(file:string){
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  loader.register(parser=>{
+    parser.json.materials=parser.json.materials.map(({name}:{name:string})=>({name}))
+    return {name:'geometryOnly'}
+  })
   const glb=await readFile('public/models/'+file+'.glb')
   const {scene}=await loader.parseAsync(new Uint8Array(glb).buffer,'')
   scene.updateMatrixWorld()
   const pack=inflateSync(await readFile('public/models/exterior-levels.bin'))
   const first=4+pack.readUInt32LE(0)
   const sets:Manifest=JSON.parse(pack.subarray(4,first).toString())
-  function levels(mesh:Mesh){
+  function indices(mesh:Mesh){
     const index=mesh.geometry.index!.array
     const parts=sets[meshKey(mesh.geometry)]??[]
-    const all=[boundary(mesh,index)]
+    const all=[Array.from(index)]
     for(let i=0;parts.some(s=>i<s.levels.length);i++){
       const reduced:number[]=[]
       for(const {levels,runs} of parts){
@@ -180,12 +185,55 @@ async function materialEdges(file:string){
         MeshoptDecoder.decodeIndexBuffer(new Uint8Array(part.buffer),count,4,pack.subarray(first+offset,first+offset+bytes))
         for(const k of part)reduced.push(k)
       }
-      all.push(boundary(mesh,reduced))
+      all.push(reduced)
     }
     return all
   }
-  return {scene,levels}
+  const levels=(mesh:Mesh)=>indices(mesh).map(list=>boundary(mesh,list))
+  return {scene,levels,indices}
 }
+
+test('both roll-out sheets, booms and drum ends reach the mount at every detail level',async()=>{
+  const {scene,indices}=await materialEdges('station')
+  const wings=scene.children.filter(o=>o.userData.joint?.includes('BETA_ROT'))
+  assert.equal(wings.length,8)
+  for(const wing of wings){
+    const hardware=wing.children.find(o=>o instanceof Mesh&&o.material.name==='IROSA')
+    const sheet=wing.children.find(o=>o instanceof Mesh&&o.material.name==='Roll-out blanket')
+    assert.ok(hardware instanceof Mesh&&sheet instanceof Mesh)
+    // Measure all eight frames along their deployment axes. Each sheet
+    // must share a connected component with both ends of the assembly.
+    const origin=new Vector3(...wing.userData.pivot)
+    const angle=Math.PI/18,along=Math.sign(origin.x),up=-Math.sign(origin.z)
+    const pos:number[]=[],p=new Vector3()
+    for(const mesh of [sheet,hardware]){
+      const a=mesh.geometry.attributes.position
+      for(let i=0;i<a.count;i++){
+        p.fromBufferAttribute(a,i).applyMatrix4(mesh.matrixWorld).sub(origin)
+        const x=p.x*along,z=p.z*up
+        pos.push(x*Math.cos(angle)+z*Math.sin(angle),p.y,z*Math.cos(angle)-x*Math.sin(angle))
+      }
+    }
+    const count=sheet.geometry.attributes.position.count
+    const film=Array.from(sheet.geometry.index!.array as Uint32Array)
+    const tiers=indices(hardware)
+    assert.ok(tiers.length>=4)
+    for(const [tier,list] of tiers.entries()){
+      const all=film.concat(list.map(i=>count+i))
+      const root=connections(pos,all),assembly=root(film[0])
+      const joined=new Set<string>()
+      for(const i of all){
+        if(root(i)!==assembly)continue
+        const x=pos[3*i],y=pos[3*i+1],z=pos[3*i+2],side=Math.sign(y)
+        if(i<count)joined.add('sheet'+side)
+        else if(x< -1.1)joined.add('mount')
+        else if(x>20.14&&z>1.09&&Math.abs(y)>2.93)joined.add('drum'+side)
+        else if(x>1.34&&x<20&&Math.abs(y)>2.54&&z<1.02)joined.add('boom'+side)
+      }
+      assert.equal(joined.size,7,wing.name+' tier '+tier+' connected '+[...joined])
+    }
+  }
+})
 
 test('both Canada panels on each boom share their entire perimeter with every sleeve level',async()=>{
   const {scene,levels}=await materialEdges('hardware')

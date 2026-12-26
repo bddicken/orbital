@@ -1,3 +1,4 @@
+import {cleanSurfaces} from './surface-indices'
 import {Document,NodeIO} from '@gltf-transform/core'
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions'
 import {joinPrimitives,meshopt,prune,weldPrimitive} from '@gltf-transform/functions'
@@ -94,4 +95,5 @@ for(const mesh of doc.getRoot().listMeshes()){
   for(const primitive of hull)primitive.dispose()
 }
 await doc.transform(prune({keepAttributes:true}),meshopt({encoder:MeshoptEncoder,level:'medium',quantizePosition:16,quantizeTexcoord:16,quantizeNormal:10,quantizeColor:8}))
+await cleanSurfaces(doc)
 await io.write(output+'visitors.glb',doc)

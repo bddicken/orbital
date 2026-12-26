@@ -1,6 +1,7 @@
 // Rebuild with node --import tsx tools/build-worksites.ts after the station
 // export. The main meshes are always present for picking, contact and depth.
 // Finer fittings and printed markings are independent of contact.
+import {cleanSurfaces} from './surface-indices'
 import {Document,NodeIO,type Primitive} from '@gltf-transform/core'
 import {ALL_EXTENSIONS,EXTTextureWebP} from '@gltf-transform/extensions'
 import {meshopt,prune,weldPrimitive} from '@gltf-transform/functions'
@@ -166,4 +167,5 @@ if(!process.argv.includes('--fast')){
 }
 await doc.transform(prune({keepAttributes:true}),meshopt({encoder:MeshoptEncoder,level:'medium',
   quantizePosition:16,quantizeNormal:10,quantizeColor:8,quantizeTexcoord:15}))
+await cleanSurfaces(doc)
 await io.write(destination+'/worksites.glb',doc)

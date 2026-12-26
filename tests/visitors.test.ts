@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {connections} from './attachments'
 import {Mesh,Raycaster,Vector3,type Material} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -184,5 +185,24 @@ test('Soyuz and Progress markings replace the blanket on both sides of the vesse
       // Clear the handle at the centre of the lower cover.
       surface(cargo?2.282:1.91,.111,'soft')
     }
+  }
+})
+
+test('Dragon, Soyuz and Progress fittings connect to their hulls after compression',async()=>{
+  const scene=await vehicles
+  for(const ship of visiting){
+    if(ship.id!=='dragon'&&ship.id!=='soyuz'&&!ship.id.startsWith('progress'))continue
+    const model=scene.getObjectByName(ship.id)!
+    const positions:number[]=[],indices:number[]=[]
+    const point=new Vector3()
+    model.traverse(m=>{
+      if(!(m instanceof Mesh))return
+      const p=m.geometry.attributes.position,base=positions.length/3
+      for(let i=0;i<p.count;i++)
+        positions.push(...point.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).toArray())
+      for(const i of m.geometry.index!.array)indices.push(base+i)
+    })
+    const root=connections(positions,indices)
+    assert.equal(new Set(indices.map(root)).size,1,ship.name+' disconnected parts')
   }
 })
