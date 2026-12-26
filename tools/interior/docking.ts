@@ -41,7 +41,7 @@ function blanket(b:Build,r:Random,probe:boolean){
     // every fold.
     for(const row of [3,16]){
       const d=.071+.355*(1-row/rows)
-      b.loft([-.0028,0,.0028].map(e=>Array.from({length:around},(_,i)=>over(TAU*i/around,d-e,e?.0006:.0014))),probe?0x77756c:0xcfc8b6,'soft')
+      b.loft([-.0026,.0026].map(e=>Array.from({length:around},(_,i)=>over(TAU*i/around,d-e,.0012))),probe?0x77756c:0xcfc8b6,'soft')
     }
     const count=36,lace:XYZ[]=[]
     for(let i=0;i<count;i++){
@@ -52,7 +52,7 @@ function blanket(b:Build,r:Random,probe:boolean){
     lace.push(lace[0])
     for(let k=0;k<4;k++)b.cable(lace.slice(k*count,(k+1)*count+1),.0016,probe?0xb9b6a9:0xb4895a,'soft',count,4)
     // Cloth tags sewn on across the folds.
-    const tags:[number,number,number,number,string][]=probe?[[-.235,-.185,.1,.032,'КРЫШКА ТГК'],[.235,-.185,.1,.032,'НЕ НАЖИМАТЬ']]:[[0,-.27,.13,.036,'ЛЮК ЗАКРЫТ']]
+    const tags:[number,number,number,number,string][]=probe?[[-.235,-.185,.1,.032,'КРЫШКА ЛЮКА'],[.235,-.185,.1,.032,'НЕ НАЖИМАТЬ']]:[[0,-.27,.13,.036,'ЛЮК ЗАКРЫТ']]
     for(const [x,y,w,h,text] of tags){
       const lift=probe?.0035:.003
       sheet(b,14,4,(u,v)=>{
