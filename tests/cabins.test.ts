@@ -16,7 +16,7 @@ import {spindles} from '../src/station/shutter-controls'
 import {questOffset} from '../src/station/quest'
 import {cabins, modules, bodyRadius,deckWindows,transferRing,labPitch,accessible,poiskPorts,poiskHatchZ} from '../src/station/layout'
 import {windowIds,windows} from '../src/station/viewpoints'
-import {hatchX,hatchY} from '../src/station/berths'
+import {hatchX,hatchY,leaves,quarterWidth,quarterZ} from '../src/station/berths'
 import {Hull} from '../src/flight/collision'
 import {Passage} from '../src/flight/airlock'
 import {cabinTravel} from './astronaut'
@@ -331,6 +331,25 @@ test('each observation preset is clear of equipment and looks through a real pan
   }
 })
 
+test('the diagonal raceways and both ends of the berth ring close the gaps in Harmony',()=>{
+  const room=modules.harmony,hull=pilot.fixtures.get('harmony')!
+  for(const sx of [-1,1])for(const sy of [-1,1]){
+    // Sweep both the narrow channel between doors and the deep corner
+    // where the full-size raceway meets the shorter crew-quarter cover.
+    for(let i=0;i<23;i++)for(let j=0;j<9;j++){
+      const z=-room.length/2+.025+i*.064
+      const origin=room.world(0,0,z)
+      const ray=room.world(sx*(.8+.05*j),sy*(1.2-.05*j),z).sub(origin).normalize()
+      assert.ok(hull.raycast(origin,ray,2.1),'open diagonal at '+[sx,sy,z,j])
+    }
+    const origin=room.world(0,0,.51)
+    for(let i=0;i<11;i++)for(let j=0;j<11;j++){
+      const ray=room.world(sx*(.704+.048*i),sy*(.704+.048*j),quarterZ+quarterWidth/2).sub(origin).normalize()
+      assert.ok(hull.raycast(origin,ray,4.4),'open return at '+[sx,sy,i,j])
+    }
+  }
+})
+
 test('open, enter, close and leave each of the four crew quarters in Harmony',()=>{
   const q=interior.quarters,room=modules.harmony,hull=pilot.fixtures.get('harmony')!
   assert.equal(q.doors.length,4)
@@ -372,6 +391,15 @@ test('open, enter, close and leave each of the four crew quarters in Harmony',()
     settle()
     assert.equal(action()?.kind,'switch')
     assert.ok(!door.open)
+    for(const [i,leaf] of leaves.entries()){
+      const x=leaf.x+(i===0?1:-1)*(leaf.width-.057)
+      for(const s of [-1,1]){
+        const origin=berth.world(room,x,hatchY,s*.21)
+        const ray=berth.world(room,x,hatchY,0).sub(origin).normalize()
+        const grip=hull.raycast(origin,ray,.23)
+        assert.ok(grip&&s*(berth.local(room,grip).z+.019)>.04,'recessed latch on each side of both leaves')
+      }
+    }
     pilot.glide('columbus')
     settle()
     assert.ok(door.clear)
