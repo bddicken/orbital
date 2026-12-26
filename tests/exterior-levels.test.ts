@@ -206,7 +206,7 @@ test('all exterior index sets match their source and restore full geometry after
   const sunlight=new OrthographicCamera(-68,68,68,-68,20,205)
   sunlight.layers.enable(castSections)
   const batches=new Map<Mesh,Mesh[]>()
-  let full=0,far=0
+  let full=0,far=0,grips=0
   let sample:Mesh|undefined
   for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove']){
     const buffer=new Uint8Array(await readFile('public/models/'+file+'.glb'))
@@ -244,12 +244,27 @@ test('all exterior index sets match their source and restore full geometry after
           for(let k=first;k<end;k+=3)occupied[k/3]++
           for(let k=first;k<end;k++)assert.equal(index.getX(offset++),all.getX(k))
         }
-        for(const {bytes,offset,count} of sets){
+        for(const {bytes,offset,count,error} of sets){
           const reduced=new Uint32Array(count)
           const start=4+length+offset
           MeshoptDecoder.decodeIndexBuffer(new Uint8Array(reduced.buffer),count,4,pack.subarray(start,start+bytes))
           assert.ok(reduced.every(i=>i<source.attributes.position.count))
           assert.ok(count<index.count)
+          // At intermediate distances simplify the mounting feet first.
+          // The long edges of a grip can still span hundreds of pixels.
+          const mount=g.attributes._mount
+          if(mount&&error<=.009){
+            function shaft(vertices:ArrayLike<number>){
+              const result:number[]=[]
+              for(let i=0;i<vertices.length;i+=3)if(!mount.getX(vertices[i]))
+                result.push(vertices[i],vertices[i+1],vertices[i+2])
+              // The index codec can cyclically rotate each triangle.
+              return result.sort((a,b)=>a-b)
+            }
+            const high=shaft(index.array)
+            assert.deepEqual(shaft(reduced),high)
+            grips+=high.length
+          }
         }
         const args=[renderer,world,camera,g,node.material,scene] as const
         node.onBeforeRender(...args)
@@ -268,6 +283,7 @@ test('all exterior index sets match their source and restore full geometry after
     }
   }
   assert.equal(pending.size,0)
+  assert.ok(grips>0)
   assert.ok(full>3e6&&far<full*.58)
   // A distant colour pass is the concatenation of the same triangles.
   // The directional light always sees the sections, never a second copy.

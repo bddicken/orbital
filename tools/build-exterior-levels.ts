@@ -88,10 +88,14 @@ function railLevels(high:Uint32Array,attrs:Float32Array,reduce:Reduce){
     const target=tag(high[i])?feet:bars
     target.push(high[i],high[i+1],high[i+2])
   }
-  const [shafts,deviation]=reduce(new Uint32Array(bars),.009,false)
+  const sourceBars=new Uint32Array(bars)
   const mounts=new Uint32Array(feet)
   let last=mounts
   return (tolerance:number,distant:boolean):[Uint32Array,number]=>{
+    // Once the grips are a few pixels across, their silhouette still
+    // matters more than the corners of the much larger mounting feet.
+    const [shafts,deviation]:[Uint32Array,number]=tolerance<=.009?[sourceBars,0]:
+      reduce(sourceBars,distant?.009:.0018,false)
     const [posts,error]=reduce(mounts,tolerance,distant)
     const counts=new Map<number,number>()
     for(let i=0;i<posts.length;i+=3){
@@ -180,20 +184,26 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const service=mat==='Node.MRM2'||mat==='Zvezda.SM'
   // The extra distant level is restricted to small hardware. Even
   // subpixel displacements can change long solar or radiator edges.
-  const tolerances=shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:rail?[.009,.015,.025]:suit?[.00124,.0034]:
-    fixture?[.0018,.0059,.022,.026]:small?[.008]:service?[.006,.015]:hardware?[.006,.022,.033]:[.006,.022]
-  // Keep the mount tag in the error metric. Never collapse a shoe
-  // into the shaft, which switches to a detailed instance separately.
-  const weights=shared?[.14,.14,.14,.042,.042,.15,.27]:rail?[.0012,.0012,.0012,1,0]:
-    small?[.012,.012,.012,.076,.076]:[.003,.003,.003,.046,.046]
-  // Visibility lives in vertex alpha on the machined fittings. A flat
-  // CETA deck has almost no geometric error even when all the central
-  // samples collapse into the deep shade under its edge clamps.
-  if(fixture&&!shared)weights.push(.31)
-  // Preserve highlights on visiting craft and the baked light across
-  // the folds of the service module when changing resolution.
-  if(!small&&(service||mat==='craft-metal'))weights.fill(.045,0,3)
-  if(service)weights.push(.24)
+  const tolerances=shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:
+    rail?[.0055,.009,.015,.025]:suit?[.00124,.0034]:fixture?[.0018,.0059,.011,.022,.026]:
+    small?[.008]:service?[.006,.015]:hardware?[.0052,.011,.022,.033]:[.0052,.011,.022]
+
+  // Flat plates have almost no positional error. A simplifier can still
+  // replace a face normal with a rim normal, or spread the shade from
+  // under a clamp across a whole platform. Fit both direction and light.
+  const ao=geometry.attributes._visibility
+  const paint=color&&!fixture&&!uv&&!ao
+  const truss=mat==='Truss',deck=mat==='ELC_Base',film=mat==='MLI.Generic'
+  const direction=mat==='MLM'||mat.includes('Payload')?.044:small?.065:
+    truss?.087:deck?.062:film?.06:mat==='IROSA'?.051:
+    service||mat==='craft-metal'?.045:mat.startsWith('exterior-')?.05:.003
+  const texture=truss||deck||mat==='IROSA'?.105:paint?.12:small?.076:.046
+  // Rails store the mount tag in slot 3 and visibility in slot 4.
+  // Never collapse a shoe into a grip that can be replaced separately.
+  const weights=rail?[.0012,.0012,.0012,1,.09]:shared?[.14,.14,.14,.042,.042,.15,.27]:
+    fixture?[.049,.049,.049,.046,.046,.31,.23]:[direction,direction,direction,texture,texture]
+  if(paint)weights.push(.24)
+  if(ao&&!rail)weights.push(service||film||truss||deck?.232:.147)
   const stride=weights.length
   const pos=new Float32Array(p.count*3),attrs=new Float32Array(p.count*stride)
   const lock=shared?new Uint8Array(p.count):null
@@ -205,14 +215,16 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     if(rail)attrs[i+3]=geometry.attributes._mount.getX(j)
     else if(uv){attrs[i+3]=sx*uv.getX(j);attrs[i+4]=sy*uv.getY(j)}
     else if(color){attrs[i+3]=color.getX(j);attrs[i+4]=color.getZ(j)}
-    if(fixture&&!shared)attrs[i+5]=color.getW(j)
-    if(service)attrs[i+5]=geometry.attributes._visibility.getX(j)
+    // On spacecraft and arm hardware the baked light is already
+    // multiplied into RGB. Give green the largest weight.
+    if(paint)attrs[i+5]=color.getY(j)
+    if(ao)attrs[i+(rail?4:5)]=ao.getX(j)
+    if(fixture){
+      // Worksite fittings carry albedo plus visibility in vertex alpha.
+      attrs[i+(shared?5:6)]=.24*color.getX(j)+.67*color.getY(j)+.09*color.getZ(j)
+      attrs[i+(shared?6:5)]=color.getW(j)
+    }
     if(lock){
-      // The illumination under the shaft is baked into vertex alpha.
-      // Propagating it across the whole disc darkens the face on a
-      // level change. Include both luminance and visibility in the fit.
-      attrs[i+5]=.24*color.getX(j)+.67*color.getY(j)+.09*color.getZ(j)
-      attrs[i+6]=color.getW(j)
       highest=Math.max(highest,p.getZ(j)*scale)
       // Preserve the two ends of the thin black alignment bar. Its
       // thickness becomes subpixel long before its width does.
@@ -251,14 +263,16 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     // Never prune a whole disconnected bracket, handle or strut.
     const rails=rail?railLevels(high,attrs,reduce):undefined
     for(const [step,tolerance] of tolerances.entries()){
-      const distant=step>=(fixture?3:2)
+      const distant=shared?step>=2:tolerance>.022
       const [idx,error]=rails?rails(tolerance,distant):reduce(high,tolerance,distant)
-      if(idx.length>=prior*.82||idx.length===0)continue
+      // Keep useful intermediate steps, especially on the rails, but
+      // do not ship a near-duplicate list for every small fitting.
+      if(idx.length>=prior*(rail?.87:tolerance===.011?.79:.75)||idx.length===0)continue
       prior=idx.length
       const data=encoder.encodeIndexBuffer(new Uint8Array(idx.buffer,idx.byteOffset,idx.byteLength),idx.length,4)
       // Even a low-error bevel can change the appearance of a curved
       // surface. Wait until the entire fitting occupies very few pixels.
-      const minimum=shared?0:small?(hardware?.052:.103):distant?.038:0
+      const minimum=shared?0:small?(hardware?.019:.031):distant?.038:0
       levels.push({count:idx.length,error:Math.max(minimum,Math.ceil(error*1e6)/1e6),offset:bytes,bytes:data.byteLength})
       chunks.push(Buffer.from(data))
       bytes+=data.byteLength
