@@ -127,8 +127,8 @@ export function meshPocket(b:Build,p:XYZ,w:number,h:number,seed:number){
     const z=(x:number,y:number)=>.05+h*.128*(1-(2*x/w)**6)*(.86+.14*Math.cos(y/h*TAU*4))
     const nx=11,ny=9
     b.detail(()=>{
-      for(let i=0;i<=nx;i++)b.cable(Array.from({length:ny+1},(_,j):XYZ=>{const x=(i/nx-.5)*w,y=(j/ny-.5)*h*.86-h*.06;return [x,y,i%nx===0?.012:z(x,y)]}),.0011,0x3a4348,'soft',16,4)
-      for(let j=0;j<=ny;j++)b.cable(Array.from({length:nx+1},(_,i):XYZ=>{const x=(i/nx-.5)*w,y=(j/ny-.5)*h*.86-h*.06;return [x,y,i%nx===0?.012:z(x,y)]}),.0011,0x3a4348,'soft',20,4)
+      for(let i=0;i<=nx;i++)b.cable(Array.from({length:ny+1},(_,j):XYZ=>{const x=(i/nx-.5)*w,y=(j/ny-.5)*h*.86-h*.06;return [x,y,i%nx===0?.012:z(x,y)]}),.0011,0x3a4348,'soft',14,3)
+      for(let j=0;j<=ny;j++)b.cable(Array.from({length:nx+1},(_,i):XYZ=>{const x=(i/nx-.5)*w,y=(j/ny-.5)*h*.86-h*.06;return [x,y,i%nx===0?.012:z(x,y)]}),.0011,0x3a4348,'soft',16,3)
     })
     const hem:XYZ[]=Array.from({length:12},(_,i)=>{const x=(i/11-.5)*w;return [x,h*.37,i%11===0?.012:z(x,h*.37)+.001]})
     b.cable(hem,.0052,0x2c4f77,'soft',24,8)

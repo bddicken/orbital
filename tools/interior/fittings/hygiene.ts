@@ -102,7 +102,7 @@ function supplies(b:Build){
     sheetPanel(b,[0,.33,.004],.56,.92);sheetPanel(b,[0,-.5,.004],.56,.7)
     b.at([.03,.37,.005],()=>{
       // Polished metal mirror: glass is not allowed loose in the cabin.
-      cover(b,[0,0,.008],.23,.3,.008,0x9ba1a3,'metal',.012);cover(b,[0,0,.0092],.206,.276,.002,0xdfe3e4,'metal',.008)
+      cover(b,[0,0,.008],.23,.3,.008,0x9ba1a3,'metal',.012);cover(b,[0,0,.0092],.206,.276,.002,0x9aa5ab,'polymer',.008);b.box([0,0,.0103],[.198,.268,.0012],0xdfe6e6,'instrumentGlass')
       for(const s of pair)for(const t of pair)b.detail(()=>screw(b,s*.107,t*.142,.0078,.0035))
       // Brushes, paste and a comb under one elastic.
       cover(b,[0,-.23,.006],.27,.105,.006,0x5b7288,'soft',.008)
@@ -200,32 +200,27 @@ export function hygieneShell(b:Build){
   },[0,-Math.PI/2,0])
 }
 
-/** One tread of the running belt. Two paths down the middle are worn. */
+/** The running belt: broad green slats, riveted at both ends (ISS059-E-034662). */
 export function belt(b:Build){
-  const r=new Random(3119),n=25,pitch=.057
+  const r=new Random(3119),n=16,pitch=.0888,half=.0424
   for(let i=0;i<n;i++){
-    const y=(i-(n-1)/2)*pitch,tone=r.range(-.05,.05),scuff=r.range(0,9)
+    const y=(i-(n-1)/2)*pitch,warm=r.range(0,1),tone=r.range(-.045,.045),phase=r.range(0,9)
+    const smudge=[r.range(-.28,.28),r.range(-.6,.6),r.chance(.45)?r.range(.12,.3):0]
     const ring=(z:number,h:number,w:number):XYZ[]=>[[w,h,z],[-w,h,z],[-w,-h,z],[w,-h,z]]
     b.at([0,y,.2445],()=>{
-      b.strip(ring(0,.0262,.346),ring(.014,.0262,.346),0x2c4128,'rubber')
-      b.strip(ring(.014,.0262,.346),ring(.0165,.0243,.344),0x567a4b,'rubber')
-      // Two shallow grooves divide the grip. Shoes have polished the paint
-      // along two paths, unevenly from tread to tread.
+      b.strip(ring(0,half,.346),ring(.0145,half,.346),0x54724a,'metal')
+      b.strip(ring(.0145,half,.346),ring(.0165,half-.002,.344),0x9dbd8c,'metal')
+      // Each slat took the dye a little differently. Shoes have dulled two
+      // paths down the middle and left a few rubber marks.
       const tint=(u:number,v:number)=>{
-        const x=(u-.5)*.688,side=Math.exp(-(((Math.abs(x)-.092)/.062)**2))
-        const wear=side*(.26+.17*Math.sin(i*1.7+scuff)+.08*Math.sin(x*70+i*3))+.05*Math.sin(x*23+scuff)
-        const c=(a:number,d:number)=>Math.min(1,Math.max(0,(a+(d-a)*Math.max(0,wear))*(1+tone+.03*v)))
-        return new Color().setRGB(c(.235,.56),c(.385,.63),c(.205,.49),SRGBColorSpace)
+        const x=(u-.5)*.688,t=2*v-1
+        const path=Math.exp(-(((Math.abs(x)-.1)/.075)**2))*(.5+.25*Math.sin(i*1.7+phase)+.12*Math.sin(x*61+i*3))
+        const mark=smudge[2]*Math.exp(-(((x-smudge[0])/.03)**2)-((t-smudge[1])/.4)**2)
+        const c=(a:number,d:number,worn:number)=>Math.min(1,Math.max(0,((a+(d-a)*warm)*(1-.2*path)+worn*.2*path)*(1+tone)*(1-mark)))
+        return new Color().setRGB(c(.49,.54,.66),c(.63,.64,.68),c(.47,.43,.58),SRGBColorSpace)
       }
-      for(const [lo,hi] of [[-.0243,-.0125],[-.0085,.0085],[.0125,.0243]])
-        sheet(b,20,1,(u,v)=>[(u-.5)*.688,lo+(hi-lo)*v,.0165],tint,'rubber')
-      for(const s of pair){
-        const g=s*.0105
-        b.quad([-.344,g-.002,.0165],[.344,g-.002,.0165],[.344,g-.0008,.0152],[-.344,g-.0008,.0152],0x26381f,'rubber')
-        b.quad([-.344,g-.0008,.0152],[.344,g-.0008,.0152],[.344,g+.0008,.0152],[-.344,g+.0008,.0152],0x1d2b19,'rubber')
-        b.quad([-.344,g+.0008,.0152],[.344,g+.0008,.0152],[.344,g+.002,.0165],[-.344,g+.002,.0165],0x26381f,'rubber')
-      }
+      sheet(b,26,3,(u,v)=>[(u-.5)*.688,(v-.5)*2*(half-.002),.0165],tint,'anodized')
     })
-    b.detail(()=>{for(const s of pair)for(const t of pair)stud(b,s*.328,y+t*.0165,.261,.0042,i+t)})
+    b.detail(()=>{for(const s of pair)for(const t of [-1,0,1])stud(b,s*(t?.332:.322),y+t*.027,.261,.0044,i+t)})
   }
 }

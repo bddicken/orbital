@@ -454,6 +454,9 @@ export function subdivide(ring:XYZ[],count:number):XYZ[]{
 }
 // A radial parameterization matches up the octagonal frames, circular seals
 // and square wall outlines without any triangles across the open aperture.
+/** Angles for a ring with straight sides, most of them round the corners. */
+export const cornered=[0,1,2,3].flatMap(q=>[...Array.from({length:6},(_,i)=>-28+i*56/6),...Array.from({length:14},(_,i)=>28+i*34/14)]
+  .map(a=>(a+90*q)*TAU/360))
 export function outline(w:number,h:number,z:number,curve:number,segments=48,dx=0,dy=0):XYZ[]{
   const out:XYZ[]=[]
   for(let i=0;i<segments;i++){
