@@ -5,7 +5,7 @@ import {keyboard} from './fittings/keys'
 export function handle(b:Build,x:number,y:number,z:number,length:number,c:Paint=p.blue,vertical=false,r=.014) {
   b.at([x,y,z],()=>{
     const a=length/2
-    b.rod([-a,0,.057],[a,0,.057],r,c,'metal')
+    b.rod([-a,0,.057],[a,0,.057],r,c,'metal',14)
     for(const s of [-1,1]){
       b.rod([s*a,0,.057],[s*(a+.015),0,.009],r,c,'metal')
       b.box([s*(a+.015),0,.005],[r*2.8,r*3.1,.012],p.silver,'metal')
