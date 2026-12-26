@@ -16,7 +16,7 @@ const freight:Profile=[
 ]
 const ash=0x4a4b4e,slate=0x343439
 
-function blanket(b:Build,profile:Profile,rows:number[],columns=96,gather=.006){
+export function blanket(b:Build,profile:Profile,rows:number[],columns=96,gather=.006){
   const s=MathUtils.smoothstep
   const start=profile[0][0],end=profile.at(-1)![0]
   function radius(a:number,z:number){
@@ -30,10 +30,10 @@ function blanket(b:Build,profile:Profile,rows:number[],columns=96,gather=.006){
   return new Fairing(b,columns,rows,radius,{cloth:true})
 }
 
-function windowPort(body:Fairing,column:number,z:number,top:number,bottom:number,slope:number){
+export function windowPort(body:Fairing,column:number,z:number,top:number,bottom:number,slope:number,color=ash){
   const frame=body.cut(column-4,column+4,top,bottom)
   const rim=new Opening(body,frame,column*body.step,z)
-  rim.rim(.233,.233,0,ash,'soft',true)
+  rim.rim(.233,.233,0,color,'soft',true)
   rim.plane(slope)
   rim.rim(.198,.198,-.008,0x4c4a48,'soft')
   rim.rim(.173,.173,.028,0x494849,'soft')

@@ -265,10 +265,6 @@ export function shell(b:Build,profile:Profile,color:Paint,finish:Finish='paint',
   }
   b.piece(g,new Matrix4(),color,finish)
 }
-export function strap(b:Build,profile:Profile,angle:number,color:Paint){
-  const start=profile[0][0],end=profile[profile.length-1][0]
-  skin(b,profile,angle,(start+end)*.5,.034,end-start,.013,color,'soft',undefined,.006)
-}
 export function discSolar(b:Build,r:number,rect:Rect) {
   // Both sides share ten fold lines and shallow valleys. Give each
   // triangular facet its own normal so highlights follow the folds.
@@ -294,9 +290,4 @@ export function thruster(b:Build,scale=1) {
   b.piece(g,new Matrix4().makeScale(scale,scale,scale).setPosition(0,0,.114*scale),0x595759,'metal')
   b.disc([0,0,.13*scale],.091*scale,.007*scale,0x0a0a0a,'rubber')
   b.hoop([0,0,.185*scale],.105*scale,.007*scale,p.silver,'metal',20)
-}
-export function port(b:Build,at:XYZ,r:number){
-  b.disc(at,r,.036,p.gray,'metal',24)
-  b.hoop([at[0],at[1],at[2]+.02],r*.86,r*.12,p.alum,'metal',30)
-  b.disc([at[0],at[1],at[2]+.023],r*.78,.016,0x091526,'visor',32)
 }

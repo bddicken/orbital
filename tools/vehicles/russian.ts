@@ -1,9 +1,7 @@
 import {Build,palette as p,Random,TAU} from '../interior/mesh'
 import {orbitalModule} from './blankets'
-import {wingSheet,polar,port,radial,shell,strap,thruster,type Profile} from './shell'
-
-const sand=0xaf9866
-const wrap=0x2e2d2a
+import {wingSheet,polar,radial,shell,thruster} from './shell'
+import {middle} from './descent'
 
 // ISS075-E-0280136 and ISS074-E-0814100 show the forward end of
 // Progress and Soyuz from the docking port. Leave the probe retracted.
@@ -56,31 +54,7 @@ function ferry(b:Build,cargo:boolean){
   orbitalModule(b,cargo)
   antenna(b,false)
   antenna(b,true)
-  if(!cargo){
-    b.disc([0,0,2.398],.572,.209,0x83878b)
-    b.hoop([0,0,2.383],.571,.053,p.gray)
-    const capsule:Profile=[[2.421,.589],[2.49,.696],[2.659,.838],[2.95,.98],[3.3,1.037],[3.69,1.101],[4.271,1.13],[4.392,1.119]]
-    shell(b,capsule,wrap,'soft',88,.026,22)
-    for(let k=0;k<22;k++){
-      const a=TAU*k/22
-      strap(b,capsule,a,k%3?0x444342:sand)
-    }
-    radial(b,1.018,Math.PI/2,3.377,()=>{
-      b.box([0,0,.021],[.257,1.873,.141],0x9a7850,'metal',.033)
-      for(const s of [-1,1])b.box([s*.12,0,.077],[.015,1.79,.042],p.gray)
-    },.233)
-    for(const a of [0,Math.PI])radial(b,1.073,a,3.491,()=>port(b,[0,0,0],.17),.13)
-
-  }else{
-    b.hoop([0,0,2.932],1.036,.039,p.dark)
-    const middle:Profile=[[2.893,1.018],[3.121,1.043],[3.553,1.06],[3.853,1.08],[4.27,1.081],[4.341,1.116]]
-    shell(b,middle,0x2b2d32,'soft',48,.026,12)
-    for(let k=0;k<12;k++){
-      const a=k*TAU/12
-      strap(b,middle,a,k%3?0x484847:0xb3ab88)
-    }
-
-  }
+  middle(b,cargo)
   // Unpressurized equipment and propulsion bay.
   b.disc([0,0,4.429],1.105,.119,p.gray,'metal',48)
   shell(b,[[4.44,1.004],[4.64,1.088],[4.781,1.098],[5.196,1.099],[5.751,1.104],[6.22,1.11],[6.44,1.206],[6.77,1.338],[6.976,1.358]],0xdcdad2,'paint')
