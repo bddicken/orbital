@@ -21,6 +21,7 @@ import earthReflection from './earth-reflection.glsl?raw'
 import photovoltaic from './photovoltaic.glsl?raw'
 import throughFilm from './through-film.glsl?raw'
 import service from './service.glsl?raw'
+import mullions from './mullions.glsl?raw'
 
 const fabric=/^MLI\.|PMA|Zarya|Zvezda|Russian Docking Module|Node\.MRM|Node\.MLM|^MLM$|BEAM/
 const paint=/^Node[ .]|^ELC_Base|^Truss$|^JEM_|^PMM$|BishopMaterial/
@@ -108,7 +109,7 @@ export class Hardware {
         vWing=3.+sign(position.y)*12.5+sign(normal.z)*1.3;
       `)
       shader.fragmentShader=shader.fragmentShader
-        .replace('void main() {',earthReflection+throughFilm+photovoltaic+(russian?service:'')+'\nvoid main() {')
+        .replace('void main() {',earthReflection+throughFilm+photovoltaic+(russian?mullions+service:'')+'\nvoid main() {')
         .replace('#include <color_fragment>',`
           PVSurface sheet=${russian?'serviceSheet':'pvSheet'}();
           diffuseColor.rgb=sheet.color;
@@ -130,6 +131,13 @@ export class Hardware {
         .replace('#include <emissivemap_fragment>',`
           totalEmissiveRadiance+=earthReflection(normal,sheet.glass,sheet.roughness)*sheet.specularTint;
         `)
+    }
+  }
+  private mullion(material:MeshStandardMaterial){
+    material.customProgramCacheKey=()=>material.name
+    material.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',mullions+'\nvoid main() {\n  if(mullionsPainted()>=1.)discard;')
     }
   }
   // An anti-reflective stack still shows a bright Earth at grazing
@@ -326,6 +334,7 @@ export class Hardware {
     }
     if(name.startsWith('craft-'))return this.craft(m)
     if(name==='exterior-glazing')return this.window(m)
+    if(name==='exterior-mullion')return this.mullion(m)
     if(name==='Silicon blanket'||name==='Roll-out blanket'||name==='exterior-service')return this.solar(m)
     if(/^exterior-(ceramic|core|peeled|pvr)$/.test(name))return this.panel(m)
     const blanket=fabric.test(name)

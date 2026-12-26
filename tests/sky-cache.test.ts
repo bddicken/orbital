@@ -32,7 +32,8 @@ function fixture(width=1600,height=900){
   }
   const camera=new PerspectiveCamera(40,width/height,.1,100)
   const pose=new Matrix3(),angle=new Vector2()
-  const cache=new SkyCache(renderer as unknown as WebGLRenderer,new ShaderMaterial({uniforms:SkyCache.uniforms(pose,angle)}))
+  const uniforms=SkyCache.uniforms(pose,angle) as Record<string,{value:any}>
+  const cache=new SkyCache(renderer as unknown as WebGLRenderer,new ShaderMaterial({uniforms}))
   const orbit=new Orbit()
   let when=Date.parse('2026-12-24T06:13:00Z'),now=0
   const held:{frame:number;pose:Matrix3}[]=[]
@@ -60,7 +61,7 @@ function fixture(width=1600,height=900){
     cache.draw(orbit.frame(when),camera,pose,angle,{key:options.key??'live',fade:options.fade??'',now},paint,hold)
     return frames[index]
   }
-  return {draw,frames,held,clip,camera}
+  return {draw,frames,held,clip,camera,uniforms}
 }
 
 test('a still view takes one exact sample and then shades nothing more of the planet',()=>{
@@ -146,4 +147,21 @@ test('a small port is repainted whole, inside its own rectangle',()=>{
     const frame=f.draw(i*.004)
     assert.ok(frame.rows<400&&!frame.direct)
   }
+})
+
+test('each image of the ground fades in over the frames the last one was shown',()=>{
+  const f=fixture()
+  f.draw(0)
+  f.draw(0)
+  for(let i=0;i<60;i++)f.draw(0)
+  const steps:number[]=[]
+  for(let i=0;i<60;i++){
+    f.draw(0)
+    steps.push(f.uniforms.uBlend.value)
+  }
+  assert.ok(steps.some(x=>x<.3)&&steps.every(x=>x>0&&x<=1))
+  for(let i=1;i<steps.length;i++)if(steps[i]>steps[i-1])assert.ok(steps[i]-steps[i-1]<.3)
+  // A new exposure has nothing to fade from.
+  f.draw(0,{key:'other'})
+  assert.equal(f.uniforms.uBlend.value,1)
 })

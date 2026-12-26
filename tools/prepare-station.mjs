@@ -19,6 +19,7 @@ import {poisk} from './exterior/printing/poisk.mjs'
 import {fitPlacards} from './worksites/placards.mjs'
 import {measurePorts,portLayout} from './worksites/ports.mjs'
 import {removeRebuiltParts} from './worksites/replace.mjs'
+import {separateLayers} from './station-layers.mjs'
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
   'draco3d.decoder': await draco3d.createDecoderModule(),
   'meshopt.encoder': MeshoptEncoder,
@@ -277,6 +278,8 @@ for(const [name,groups] of parts){
     mesh.addPrimitive(p)
     prepared.push(p)
   }
+  // Lifting one part can bring it level with a third.
+  for(let round=0;round<3&&separateLayers(mesh.listPrimitives());round++);
 }
 for (const n of rawNodes)n.dispose()
 for (const m of rawMeshes)m.dispose()

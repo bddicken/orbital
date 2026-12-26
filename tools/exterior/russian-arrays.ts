@@ -61,13 +61,14 @@ function leaf(b:Build,sign:number,inside:number,outside:number,z0:number,z1:numb
     },[0,-sign*Math.PI*.25,0])
   }
   // Slender mullions span the gaps between the framed cell strings.
+  // Once they are thinner than a pixel, the glass shader draws them.
   for(let i=1;i<cols;i++){
     const z=z0+.01+i*(len-.02)/cols
-    b.box([sign*m,-.002,z],[w-.016,.017,.01],i%2===0?edge:rim)
+    b.box([sign*m,-.002,z],[w-.016,.017,.01],i%2===0?edge:rim,'mullion')
   }
   for(let i=1;i<rows;i++){
     const x=inside+.009+i*(w-.018)/rows
-    b.box([sign*x,-.001,middle],[.007,.013,len-.018],rim)
+    b.box([sign*x,-.001,middle],[.007,.013,len-.018],rim,'mullion')
   }
 }
 
@@ -140,7 +141,7 @@ function zvezda(){
       b.box([sign*.103,-.006,m],[.009,.018,d-a],rim)
       b.box([sign*.044,-.014,a+.027],[.069,.034,.056],ivory)
     }
-    b.box([0,-.006,m],[.2,.012,.007],rim)
+    b.box([0,-.006,m],[.2,.012,.007],rim,'mullion')
     if(!i)joint(b,joints[0],false)
     joint(b,joints[i+1],false)
   }

@@ -9,7 +9,7 @@ import type {XYZ} from '../../src/station/layout'
 import type {WorkSite} from '../../src/crew/station'
 import type {Motion} from '../../src/station/mechanisms'
 export type {XYZ}
-export type Finish='metal'|'anodized'|'machined'|'paint'|'soft'|'rubber'|'polymer'|'grip'|'lamp'|'print'|'braid'|'tracer'|'leaf'|'fruit'|'growLight'|'instrumentGlass'|'optical'|'film'|'laminate'|'oil'|'screen'|'window'|'visor'|'ceramic'|'core'|'peeled'|'pvr'|'service'|'glazing'
+export type Finish='metal'|'anodized'|'machined'|'paint'|'soft'|'rubber'|'polymer'|'grip'|'lamp'|'print'|'braid'|'tracer'|'leaf'|'fruit'|'growLight'|'instrumentGlass'|'optical'|'film'|'laminate'|'oil'|'screen'|'window'|'visor'|'ceramic'|'core'|'peeled'|'pvr'|'service'|'mullion'|'glazing'
 export type Rect=[number,number,number,number]
 export type Paint=number|string|Color
 export const V=(a:XYZ)=>new Vector3(...a)
@@ -39,6 +39,8 @@ export class Batch {
   colors:number[]=[]
   uv:number[]=[]
   indices:number[]=[]
+  /** Where each part added to this batch begins. */
+  readonly pieces:{vertex:number;index:number}[]=[]
   private panels:{first:number;count:number;size:[number,number]}[]=[]
   private charts:{first:number;count:number;id:number}[]=[]
   constructor(public finish:Finish){}
@@ -75,6 +77,7 @@ export class Batch {
   }
   push(g:BufferGeometry,m:Matrix4,shade:Paint,rect?:Rect){
     const base=this.positions.length/3
+    this.pieces.push({vertex:base,index:this.indices.length})
     const color=new Color(shade),tint=g.getAttribute('color')
     nm.getNormalMatrix(m)
     const pos=g.getAttribute('position'),norm=g.getAttribute('normal'),tex=g.getAttribute('uv')
@@ -99,6 +102,7 @@ export class Batch {
   }
   quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,paint:Paint,rect?:Rect){
     const base=this.positions.length/3
+    this.pieces.push({vertex:base,index:this.indices.length})
     const color=new Color(paint)
     const n=b.clone().sub(a).cross(d.clone().sub(a)).normalize()
     for(const p of [a,b,c,d]){

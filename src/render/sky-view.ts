@@ -52,12 +52,12 @@ export class SkyView {
 
   /** Whether the saved image still contains this view. `lead` asks the
    * same question for a moment that many milliseconds further on. */
-  covers(frame:OrbitFrame,camera:Matrix3,angle:Vector2,center?:Vector2,lead=0){
+  covers(frame:OrbitFrame,camera:Matrix3,angle:Vector2,center?:Vector2,lead=0,age=180){
     const previous=this.frame
     if(!previous||previous.epoch!==frame.epoch||previous.source!==frame.source)return false
-    if(Math.abs(frame.when-previous.when)+lead>180)return false
+    if(Math.abs(frame.when-previous.when)+lead>age)return false
     const distance=delta.subVectors(frame.position,previous.position).length()+frame.speed*lead*.001
-    if(distance>1.5)return false
+    if(distance>age/120)return false
     // A conservative angular margin covers orbital translation, the
     // moving sky and the reconstruction filter, even in a long lens.
     const margin=.002+distance/356

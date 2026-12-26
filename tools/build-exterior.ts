@@ -62,7 +62,7 @@ for(const [name,b] of objects){
   for(const [key,data] of b.batches){
     const attr=(type:'VEC2'|'VEC3',values:number[])=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(new Float32Array(values))
     const material=doc.createMaterial('exterior-'+key).setDoubleSided(true)
-      .setMetallicFactor(key==='metal'?.63:key==='paint'?.24:key==='visor'?.77:.065)
+      .setMetallicFactor(key==='metal'?.63:key==='paint'||key==='mullion'?.24:key==='visor'?.77:.065)
       .setRoughnessFactor(key==='soft'?.88:key==='visor'?.115:key==='metal'?.387:.594)
     const prim=doc.createPrimitive().setMaterial(material)
       .setAttribute('POSITION',attr('VEC3',data.positions))

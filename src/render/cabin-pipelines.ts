@@ -206,6 +206,15 @@ export class CabinPipelines {
           sample.visible=true
           sample.frustumCulled=false
           batch.add(sample)
+          // The reduced triangle lists of a sectioned mesh are index
+          // buffers of their own. Send them now as well, or the first
+          // look down the room uploads them in the middle of a frame.
+          for(const child of item.children){
+            if(!(child instanceof Mesh)||!Array.isArray(child.material)||child.geometry.index===item.geometry.index)continue
+            const list=new Mesh(child.geometry,item.material)
+            list.frustumCulled=false
+            batch.add(list)
+          }
         }
         if(batch.children.length>lights)this.draw(batch,this.camera,output)
       })

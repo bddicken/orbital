@@ -5,6 +5,7 @@ import {modules,type RoomId} from './layout'
 import {lightSurfaces} from './compartment-light'
 import {assembleCabin} from './cabin-stream'
 import {cabinSections,type SectionView} from '../render/cabin-sections'
+import {cabinLevels,type CabinLevels} from '../render/cabin-levels'
 import type {Mechanism} from './mechanisms'
 import type {Quality} from '../simulation'
 
@@ -56,11 +57,11 @@ export function swiftLink(entries:Iterable<Transfer>=transfers()){
 }
 // A room is requested before its fittings can be registered, on the first
 // visit before this class exists. Keep the early download here.
-const early=new Map<RoomId,{scene:Promise<Group|undefined>;at:number}>()
+const early=new Map<RoomId,{scene:Promise<Group|undefined>;levels:Promise<CabinLevels|undefined>;at:number}>()
 /** Begin downloading a room's fittings at the same time as the room. */
 export function expectFittings(id:RoomId){
   if(!fitted.has(id)||early.has(id)||!swiftLink())return
-  early.set(id,{scene:cabinModel(file(id)).catch(()=>undefined),at:performance.now()})
+  early.set(id,{scene:cabinModel(file(id)).catch(()=>undefined),levels:cabinLevels(file(id)),at:performance.now()})
 }
 function discard(id:RoomId){
   const pending=early.get(id)
@@ -70,7 +71,9 @@ function discard(id:RoomId){
 async function model(id:RoomId){
   const pending=early.get(id)
   early.delete(id)
-  return await pending?.scene??cabinModel(file(id))
+  const levels=pending?.levels??cabinLevels(file(id))
+  const scene=await pending?.scene??await cabinModel(file(id))
+  return {scene,levels:await levels}
 }
 
 // The low-detail physical silhouettes, collision and flight displays are
@@ -153,7 +156,7 @@ export class CabinFittings {
   private async fetch(id:RoomId,entry:Package){
     this.requests++
     try{
-      const scene=await model(id)
+      const {scene,levels}=await model(id)
       await assembleCabin(lightSurfaces(scene,entry.covers))
       scene.traverse(o=>{
         if(!(o instanceof Mesh))return
@@ -162,7 +165,7 @@ export class CabinFittings {
         o.castShadow=!this.limited&&key!=='print'&&key!=='lamp'
         o.receiveShadow=!this.limited
       })
-      cabinSections(scene,entry.view)
+      cabinSections(scene,entry.view,levels)
       await this.prepare?.(scene,id)
       entry.root=scene
       for(const buffer of geometryBuffers(scene))entry.used+=buffer.byteLength
