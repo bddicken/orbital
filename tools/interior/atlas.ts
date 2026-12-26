@@ -17,7 +17,7 @@ interface Card {
   h:number
   source:Canvas
 }
-export const cards:Card[]=[]
+const cards:Card[]=[]
 export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):Rect{
   const existing=tiles.get(id)
   if(existing)return existing
@@ -36,9 +36,16 @@ const mapping:Rect[]=[]
 // shortest gap. Thousands of small labels fit in the space that rows of
 // equal height would waste beside and above them.
 interface Free {x:number;y:number;w:number;h:number}
-function pack(primitives:Primitive[]){
-  let free:Free[]=[{x:0,y:0,w:size,h:size}],usedHeight=0
-  for(const {id,index,w,h,source:c} of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
+interface Spot extends Free {card:Card}
+function arrange(scale:number){
+  let free:Free[]=[{x:0,y:0,w:size,h:size}],height=0
+  const spots:Spot[]=[]
+  // Small labels keep every pixel. Pages, cards and signs can give some.
+  const fit=(card:Card)=>{
+    const k=Math.min(card.w,card.h)<56?1:scale
+    return {card,w:Math.round(card.w*k),h:Math.round(card.h*k)}
+  }
+  for(const {card,w,h} of cards.map(fit).sort((a,b)=>b.h-a.h||b.w-a.w)){
     const W=w+4,H=h+4
     let best:Free|undefined,score=Infinity
     // Fill from the top, so a spare strip stays at the bottom edge.
@@ -46,9 +53,10 @@ function pack(primitives:Primitive[]){
       const s=(f.y+H)*4+Math.min(f.w-W,f.h-H)
       if(s<score){best=f;score=s}
     }
-    if(!best)throw Error('Atlas out of space at '+id)
+    if(!best)return
     const {x,y}=best,next:Free[]=[]
-    usedHeight=Math.max(usedHeight,y+H)
+    height=Math.max(height,y+H)
+    spots.push({card,x,y,w,h})
     for(const f of free){
       if(x>=f.x+f.w||x+W<=f.x||y>=f.y+f.h||y+H<=f.y){next.push(f);continue}
       if(x>f.x)next.push({x:f.x,y:f.y,w:x-f.x,h:f.h})
@@ -58,12 +66,26 @@ function pack(primitives:Primitive[]){
     }
     const inside=(a:Free,b:Free)=>a.x>=b.x&&a.y>=b.y&&a.x+a.w<=b.x+b.w&&a.y+a.h<=b.y+b.h
     free=next.filter((a,i)=>a.w>12&&a.h>12&&!next.some((b,j)=>i!==j&&inside(a,b)&&(!inside(b,a)||j<i)))
+  }
+  return {spots,height}
+}
+function pack(primitives:Primitive[]){
+  // The sheet is shared by the whole station. When it is full, the larger
+  // tiles lose a little resolution together instead of failing the build.
+  let scale=1,plan=arrange(scale)
+  while(!plan){
+    scale-=.03
+    if(scale<.6)throw Error('Atlas out of space for '+cards.length+' tiles')
+    plan=arrange(scale)
+  }
+  g.imageSmoothingQuality='high'
+  for(const {card:{index,source:c},x,y,w,h} of plan.spots){
     g.drawImage(c,x,y,w+4,h+4)
-    g.drawImage(c,x+2,y+2)
+    g.drawImage(c,x+2,y+2,w,h)
     mapping[index]=[(x+2.5)/size,(y+2.5)/size,(w-1)/size,(h-1)/size]
   }
   mapLabels(primitives)
-  console.log('Atlas',tiles.size,'entries,',usedHeight,'rows')
+  console.log('Atlas',tiles.size,'entries,',plan.height,'rows'+(scale<1?', large tiles at '+Math.round(scale*100)+' percent':''))
 }
 
 export function mapLabels(primitives:Primitive[]){
