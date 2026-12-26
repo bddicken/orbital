@@ -1,8 +1,9 @@
 import {
-  Data3DTexture,DataUtils,HalfFloatType,LinearFilter,ShaderChunk,Vector3,
+  Data3DTexture,DataUtils,HalfFloatType,LinearFilter,Vector3,
   type MeshStandardMaterial,
 } from 'three'
 import {OccupiedRooms,pitch,type ProbeVolume} from './probe-volume'
+import {fullDirect} from './cabin-direct'
 import {cabinTone} from './cabin-response'
 import type {CrewRig} from '../crew/rig'
 import type {Profile} from '../flight/profile'
@@ -68,7 +69,7 @@ vec4 roomIrradiance(vec3 p,vec3 n,vec4 transmission,vec4 block){
 
 // Keep punctual and rectangular highlights. The moving solar beam already
 // has its own geometric shadow pass, so preserve its diffuse component too.
-export const fieldLights=ShaderChunk.lights_fragment_begin
+export const fieldLights=fullDirect
   .replace('#if ( NUM_SPOT_LIGHTS > 0 )',`
     vec3 beforeSun=reflectedLight.directDiffuse;
     #if ( NUM_SPOT_LIGHTS > 0 )`)

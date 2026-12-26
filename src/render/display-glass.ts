@@ -1,5 +1,5 @@
 import {MeshStandardMaterial,type MeshBasicMaterial,type Texture} from 'three'
-import {displayDirect} from './cabin-direct'
+import {fullDirect} from './cabin-direct'
 import type {WindowGlints} from './window-glints'
 import type {CabinReflections} from './cabin-reflections'
 
@@ -26,7 +26,7 @@ export class DisplayGlass {
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
         '{\n#include <map_fragment>\n}')
       feed.onBeforeCompile(shader,renderer)
-      shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',displayDirect)
+      shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',fullDirect)
       if(grain)shader.uniforms.uHaze={value:grain}
       shader.vertexShader='varying vec2 vPanel;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>

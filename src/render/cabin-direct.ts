@@ -7,10 +7,11 @@ import {threadReflection} from './flight-fabric'
 export const fixtureRange=4
 const direct=ShaderChunk.lights_fragment_begin
 const call=direct.match(/RE_Direct\( directLight,[^;]*;/)?.[0]
+const areaCall=direct.match(/RE_Direct_RectArea\( rectAreaLight,[^;]*;/)?.[0]
 const areaLoop=/RectAreaLight rectAreaLight;[\s\S]*?#pragma unroll_loop_end/
 const spot=/getSpotLightInfo\([\s\S]*?RE_Direct\( directLight,[^;]*;/
 const pointStage=direct.match(/getPointLightInfo\([\s\S]*?(?=RE_Direct\( directLight,)/)?.[0]
-if(!call||!pointStage||!areaLoop.test(direct)||!spot.test(direct))throw Error('Missing direct lighting stage')
+if(!call||!areaCall||!pointStage||!areaLoop.test(direct)||!spot.test(direct))throw Error('Missing direct lighting stage')
 
 // All rectangular lights share the eye, surface and LTC lookup tables.
 // Compute Three's physical material fit once per fragment.
@@ -130,8 +131,11 @@ const lit=direct.replace(spot,`if(any(notEqual(spotLight.color,vec3(0.)))){
     $&
   }`)
 export const cabinDirect=lit.replace(pointStage+call,points).replace(areaLoop,rectangles)
-// The LCD cover needs both lobes of the stock area-light calculation.
-// Preserve its operation order for reflections at grazing angles.
-export const displayDirect=lit.replace(pointStage+call,`if(any(notEqual(pointLight.color,vec3(0.)))){
+// Moving objects and display glass need both lobes of Three's area
+// lights. Leave the calculation intact for each powered fixture, but
+// skip both rectangle integrals for empty slots in the light pool.
+export const fullDirect=lit.replace(pointStage+call,`if(any(notEqual(pointLight.color,vec3(0.)))){
+    $&
+  }`).replace(areaCall,`if(any(notEqual(rectAreaLight.color,vec3(0.)))){
     $&
   }`)
