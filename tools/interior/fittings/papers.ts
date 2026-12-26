@@ -13,8 +13,10 @@ export interface Sheet {turn?:number;curl?:number;hold?:'tape'|'clip'|'pins'|'no
 export function page(b:Build,p:XYZ,w:number,h:number,{turn=0,curl=0,hold='tape',tint=0xf1eee3}:Sheet,draw:(z:Relief)=>void){
   b.at(p,()=>{
     // Stay clear of the wall, or the light under the sheet shows through.
-    const z:Relief=(x,y)=>.0027+curl*(Math.max(0,.5-y/h-.42)*2)**1.6*.05*(1+.6*x/w)+.0012*Math.sin(9*x/w+3)
-    sheet(b,8,curl?14:6,(u,v)=>[(u-.5)*w,(v-.5)*h,z((u-.5)*w,(v-.5)*h)],tint,'soft')
+    const z:Relief=(x,y)=>.0027+curl*(Math.max(0,.5-y/h-.42)*2)**1.6*.05*(1+.6*x/w)
+    // Place points at the two side edges only. One under a letter would be
+    // in its shadow and spread a grey smudge over the page.
+    sheet(b,1,curl?14:1,(u,v)=>[(u-.5)*w,(v-.5)*h,z((u-.5)*w,(v-.5)*h)],tint,'soft')
     b.detail(()=>draw(z))
     const y=h/2
     if(hold==='tape')b.box([0,y-.004,.0046],[.032,.013,.0016],0xd9ae52,'soft')

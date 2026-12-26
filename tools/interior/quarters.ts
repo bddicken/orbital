@@ -220,7 +220,7 @@ export function quarterLeaf(b:Build,i:number){
   for(const s of [-1,1]){
     // Square pillows of white cloth inside a bound edge, as on the doors in
     // ISS073-E-0982921. The hinge side keeps a plain strip of webbing.
-    quilt(b,[x-sign*.004,0,s*.0202],w-.046,.972,3,10,.0105,s>0?0xdedfd8:0xcfcec4,s<0,true)
+    quilt(b,[x-sign*.004,0,s*.0202],w-.046,.972,3,10,.0105,s>0?0xdedfd8:0xcfcec4,s<0)
     for(const t of [-1,1])b.box([x,t*.5,s*.023],[w-.02,.02,.007],0xb9bab2,'soft',.002)
     for(const t of [0,1])b.box([sign*(t?w-.012:.013),0,s*.023],[.016,1.012,.007],t?0xa9aba5:0xc5c6bc,'soft',.002)
     const dx=sign*(w-.066)

@@ -100,7 +100,7 @@ function dining(b:Build,r:Random,w:number,h:number){
     b.box([-.02,-.204,.0772],[.066,.043,.001],0x93a596,'polymer')
     vent(b,[.063,-.215,.075],.038,.075,true)
     b.detail(()=>{
-      write(b,[-.02,-.196,.0779],.0125,'CO2  2.1',0x1f2a24,{lift:.0001});write(b,[-.02,-.214,.0779],.0085,'MM HG',0x1f2a24,{lift:.0001})
+      write(b,[-.02,-.196,.0779],.0094,'CO2  2.1',0x1f2a24,{lift:.0001});write(b,[-.02,-.214,.0779],.0085,'MM HG',0x1f2a24,{lift:.0001})
       write(b,[-.02,-.244,.0753],.0085,'AIR MONITOR',0x20262b,{lift:.0001})
       for(let i=0;i<3;i++)b.disc([-.045+i*.025,-.262,.076],.0045,.003,[0x3f7a54,0x33383c,0xb03a2a][i],'polymer',12)
     })

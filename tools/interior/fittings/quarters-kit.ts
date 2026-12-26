@@ -1,3 +1,4 @@
+import {Color} from 'three'
 import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {cover,metal as m,screw} from './mechanical'
 import {polygon,stamp} from './punch'
@@ -13,27 +14,17 @@ import {script,sew,write,type Trace} from './thread'
 
 const pair=[-1,1]
 
-/** Quilted acoustic cloth: square pillows between lines of stitching.
- * A door leaf is a model of its own, without a separate close-up part. */
-export function quilt(b:Build,at:XYZ,w:number,h:number,columns:number,rows:number,puff:number,tint:Paint,flip=false,leaf=false){
-  const k=5
-  const face=(u:number,v:number):XYZ=>{
-    const s=Math.abs(Math.sin(Math.PI*u*columns)),t=Math.abs(Math.sin(Math.PI*v*rows))
+/** Quilted acoustic cloth: square pillows between lines of stitching. The
+ * seams are a darker fold in the cloth itself. A thread laid over them would
+ * cover the points where the light is sampled and leave a black cross. */
+export function quilt(b:Build,at:XYZ,w:number,h:number,columns:number,rows:number,puff:number,tint:Paint,flip=false){
+  const k=5,cloth=new Color(tint)
+  const seam=(t:number,n:number)=>Math.abs(Math.sin(Math.PI*t*n))
+  b.at(at,()=>sheet(b,columns*k,rows*k,(u,v)=>{
     const edge=Math.min(1,18*Math.min(u,1-u,v,1-v))
-    // Even the seams stay clear of the backing, whose shadow would show.
-    const z=.003+puff*(.12+.88*Math.pow(s*t,.42))*edge+.0007*Math.sin(61*u+37*v)*edge
+    const z=.003+puff*(.12+.88*Math.pow(seam(u,columns)*seam(v,rows),.42))*edge+.0007*Math.sin(61*u+37*v)*edge
     return [(u-.5)*w,(v-.5)*h,z]
-  }
-  b.at(at,()=>{
-    sheet(b,columns*k,rows*k,face,tint,'canvas')
-    const seam=(path:XYZ[])=>b.cable(path,.0009,0xb6b3a6,'soft',path.length-1,3)
-    const seams=()=>{
-      for(let i=1;i<columns;i++)seam(Array.from({length:rows+1},(_,j)=>{const p=face(i/columns,Math.min(.996,Math.max(.004,j/rows)));return [p[0],p[1],p[2]+.0006]}))
-      for(let j=1;j<rows;j++)seam(Array.from({length:columns+1},(_,i)=>{const p=face(Math.min(.996,Math.max(.004,i/columns)),j/rows);return [p[0],p[1],p[2]+.0006]}))
-    }
-    if(leaf)seams()
-    else b.detail(seams)
-  },flip?[0,Math.PI,0]:[0,0,0])
+  },(u,v)=>cloth.clone().multiplyScalar(Math.min(seam(u,columns),seam(v,rows))<.05?.8:1),'canvas'),flip?[0,Math.PI,0]:[0,0,0])
 }
 
 /** Rules for the sleep station, on a stiff card in a corner-screwed frame. */

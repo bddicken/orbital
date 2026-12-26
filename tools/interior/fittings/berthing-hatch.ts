@@ -2,7 +2,7 @@ import {Build,TAU,type Paint,type XYZ} from '../mesh'
 import {cover,grab,metal as m,screw} from './mechanical'
 import {annulus,ringBolts,turned} from './rings'
 import {pad} from './restraints'
-import {marking,printed} from './node-panel'
+import {marking,printed,stud} from './node-panel'
 import {script,sew,write} from './thread'
 
 const pair=[-1,1],n=96
@@ -164,7 +164,7 @@ export function hatchLeaf(b:Build,at:XYZ,r:number,{name,shaded=false,color=0x9c9
       })
     }
     b.detail(()=>{
-      for(const [i,p] of loop(r-.021,.0002).entries())if(i%4===2)screw(b,...p,.0039)
+      for(const [i,p] of loop(r-.021,.0002).entries())if(i%4===2)stud(b,...p,.0046,i)
     })
   })
 }

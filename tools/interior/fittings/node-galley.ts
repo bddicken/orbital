@@ -50,16 +50,16 @@ export function foodTray(b:Build,p:XYZ,w:number,h:number,i:number){
       b.detail(()=>{for(const s of pair){b.box([c*w*.29+s*(wide+.004),top,.0012],[.008,half*2+.014,.0024],0xc8c9c3,'metal');b.box([c*w*.29,top+s*(half+.004),.0012],[wide*2,.008,.0024],0xc8c9c3,'metal')}})
     }
     const cy=-h*.19,[name,rows]=menus[i%8]
-    document(b,[r.range(-.02,.02)+.012*Math.sin(i),cy,.0008],w*.4,h*.36,name,['NOD1D'+(1+i%4)+'-'+'ABCD'[i%4]+(1+(i>>2)),...rows,'USE BY  0'+(1+i)+' 2028'],{turn:r.range(-.05,.05),hold:'none',accent:printed})
+    document(b,[r.range(-.004,.004),cy,.0008],w*.4,h*.36,name,['NOD1D'+(1+i%4)+'-'+'ABCD'[i%4]+(1+(i>>2)),...rows,'USE BY  0'+(1+i)+' 2028'],{turn:r.range(-.025,.025),hold:'none',accent:printed})
     // Four strips of polyimide tape overlap at the corners of the sheet.
     for(const s of pair){
       b.at([.004*s,cy+s*h*.205,.0054],()=>b.box([0,0,0],[w*.53+r.range(-.01,.03),.032,.0009],kapton,'polymer'),[0,0,r.range(-.03,.03)])
       b.at([s*w*.236,cy,.0064],()=>b.box([0,0,0],[.03,h*.47+r.range(-.01,.03),.0009],0xd79431,'polymer'),[0,0,r.range(-.03,.03)])
     }
     b.detail(()=>{
-      const n=6
+      const n=4
       for(let j=0;j<=n;j++)for(const s of pair)stud(b,(j/n-.5)*(w-.03),s*(h/2-.013),0,.0042,j)
-      for(let j=1;j<5;j++)for(const s of pair)stud(b,s*(w/2-.013),(j/5-.5)*(h-.03),0,.0042,j)
+      for(let j=1;j<4;j++)for(const s of pair)stud(b,s*(w/2-.013),(j/4-.5)*(h-.03),0,.0042,j)
       for(const c of [-.5,.5])for(const s of pair)stud(b,c*w*.29,top+s*half*1.5,0,.0042,s)
     })
     for(const s of pair)latch(b,s*w*.4,-h*.44,.0005,s>0?Math.PI*.8:.2,.0105)
@@ -98,7 +98,7 @@ export function overheadLocker(b:Build,p:XYZ,w:number,h:number,i:number){
     // Knuckled hinge on one side, two draw latches on the other.
     const hinge=h/2-.011
     b.detail(()=>{
-      for(let j=0;j<7;j++)b.rod([(j-3.5)*w/7.6+.0015,hinge,.0165],[(j-2.5)*w/7.6-.0015,hinge,.0165],.0046,j%2?m.aluminum:m.nickel,'metal',8)
+      for(let j=0;j<5;j++)b.rod([(j-2.5)*w/5.5+.0015,hinge,.0165],[(j-1.5)*w/5.5-.0015,hinge,.0165],.0046,j%2?m.aluminum:m.nickel,'metal',7)
       for(const s of pair)for(const t of [-.5,0,.5])stud(b,s*(w/2-.017),t*(h-.09),.014,.0045,t*9)
     })
     for(const s of pair){
