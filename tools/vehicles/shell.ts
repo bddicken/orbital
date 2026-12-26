@@ -1,9 +1,9 @@
 import {BufferGeometry,Float32BufferAttribute,LatheGeometry,Matrix4,Vector2,Vector3,CylinderGeometry} from 'three'
-import {createCanvas,type SKRSContext2D} from '@napi-rs/canvas'
+import {createCanvas,loadImage,type SKRSContext2D} from '@napi-rs/canvas'
 import sharp from 'sharp'
 import {type Build,type Paint,type Finish,type Rect,type XYZ,Random,TAU,palette as p} from '../interior/mesh'
 
-const size=2048
+const size=2048,gutter=32
 const atlas=createCanvas(size,size),ctx=atlas.getContext('2d')
 const texels=new Map<string,Rect>()
 const random=new Random(7315)
@@ -11,15 +11,21 @@ let row=0,col=0,end=0
 
 function tile(id:string,w:number,h:number,fn:(c:SKRSContext2D)=>void){
   if(texels.has(id))return texels.get(id)!
-  if(col+w+8>size){col=0;row=end}
-  if(row+h+8>size)throw Error('No room for '+id)
-  end=Math.max(end,row+h+8)
+  const width=w+2*gutter,height=h+2*gutter
+  if(col+width>size){col=0;row=end}
+  if(row+height>size)throw Error('No room for '+id)
+  end=Math.max(end,row+height)
   const image=createCanvas(w,h),c=image.getContext('2d')
   fn(c)
-  ctx.drawImage(image,col,row,w+8,h+8)
-  ctx.drawImage(image,col+4,row+4)
-  const rect:Rect=[(col+4.5)/size,(row+4.5)/size,(w-1)/size,(h-1)/size]
-  col+=w+8
+  // Extrude the outer texel on every side. At distance the filter can
+  // cover dozens of texels, especially along a curved flag or wing.
+  const x=col+gutter,y=row+gutter
+  const bands=(n:number)=>[[0,1,-gutter,gutter],[0,n,0,n],[n-1,1,n,gutter]]
+  ctx.imageSmoothingEnabled=false
+  for(const [u,sw,dx,dw] of bands(w))for(const [v,sh,dy,dh] of bands(h))
+    ctx.drawImage(image,u,v,sw,sh,x+dx,y+dy,dw,dh)
+  const rect:Rect=[(x+.5)/size,(y+.5)/size,(w-1)/size,(h-1)/size]
+  col+=width
   texels.set(id,rect)
   return rect
 }
@@ -28,6 +34,14 @@ export function plaque(text:string,color='#26396a',bg='#ecebe6'){
     c.fillStyle=bg;c.fillRect(0,0,288,96)
     c.font='bold 56px Arial, sans-serif';c.textAlign='center'
     c.fillStyle=color;c.fillText(text,144,69,265)
+  })
+}
+export async function nasaBadge(){
+  const image=await loadImage(await sharp('tools/exterior/printing/nasa.svg',{density:360}).png().toBuffer())
+  return tile('nasa',216,216,c=>{
+    c.fillStyle='#fff'
+    c.fillRect(0,0,216,216)
+    c.drawImage(image,2,19,212,177)
   })
 }
 export function flag(us=false){
@@ -49,12 +63,15 @@ export function flag(us=false){
     }
   })
 }
-export function panel(blue:boolean){
-  return tile('panel'+blue,672,704,c=>{
-    c.fillStyle=blue?'#939596':'#cbb589';c.fillRect(0,0,672,704)
-    const nx=blue?12:18,ny=blue?16:22
-    const w=660/nx,h=690/ny
+export function panel(blue:boolean,fin=false){
+  const width=fin?316:blue?288:672
+  return tile(fin?'fin':'panel'+blue,width,704,c=>{
+    c.fillStyle=blue?'#939596':'#cbb589';c.fillRect(0,0,width,704)
+    const nx=fin?7:blue?4:18,ny=fin?25:blue?14:22
+    const w=(width-12)/nx,h=690/ny
     for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
+      // Leave an uncovered stair-step along each fin's diagonal.
+      if(fin&&i+.72>1.1+.34*j)continue
       const x=6+w*i,y=7+h*j
       c.fillStyle=blue?random.pick(['#142035','#1f2944','#242c45','#20233b','#182437']):random.pick(['#222234','#282537','#252033','#343344','#222234'])
       c.beginPath()
@@ -66,7 +83,7 @@ export function panel(blue:boolean){
       c.fillStyle='#ffffff12'
       for(let k=0;k<10;k++)c.fillRect(x+1,y+(k+.5)*h/10,w-2,.9)
     }
-    c.strokeStyle='#484f5c';c.lineWidth=3;c.strokeRect(2,2,668,700)
+    c.strokeStyle='#484f5c';c.lineWidth=3;c.strokeRect(2,2,width-4,700)
   })
 }
 export const gores=10
@@ -106,8 +123,8 @@ export function ultraflex(gold:boolean) {
     }
   })
 }
-export async function saveHardware(){
-  await sharp(atlas.toBuffer('image/png')).webp({quality:94,effort:5}).toFile('public/models/hardware.webp')
+export async function saveHardware(file:string){
+  await sharp(atlas.toBuffer('image/png')).webp({quality:94,effort:5}).toFile(file)
 }
 export const polar=(r:number,theta:number,z:number):XYZ=>[Math.cos(theta)*r,Math.sin(theta)*r,z]
 export type Profile=[number,number][]

@@ -63,6 +63,42 @@ test('the open Dragon nose cap projects outboard of the docking tunnel',async()=
   assert.ok(rim>50,'missing far edge of the deployed cover')
 })
 
+test('Dragon glass and rocket ports are recessed while the hatch and ink follow the hull',async()=>{
+  const model=(await vehicles).getObjectByName('dragon')!
+  const ship=visiting.find(s=>s.id==='dragon')!
+  const axis=new Vector3(...ship.axis),up=new Vector3(...ship.vertical)
+  const right=new Vector3().crossVectors(up,axis)
+  function sample(angle:number,z:number,finish:string){
+    const a=angle*Math.PI/180
+    const outward=up.clone().multiplyScalar(Math.sin(a)).addScaledVector(right,Math.cos(a))
+    const origin=new Vector3(...ship.origin).addScaledVector(axis,z).addScaledVector(outward,2.5)
+    const hits=new Raycaster(origin,outward.negate(),0,2.5).intersectObject(model,true)
+    assert.equal(hits.length,1,'overlapping or open faces at '+angle+'°, '+z+' m')
+    const mesh=hits[0].object as Mesh
+    const name=(mesh.material as Material).name
+    if(name==='craft-hull'){
+      const color=mesh.geometry.attributes.color
+      const tag=Math.round(2*color.getW(hits[0].face!.a))
+      assert.equal(['rubber','paint','metal'][tag],finish)
+    }else assert.equal(name,'craft-'+finish)
+    return 2.5-hits[0].distance
+  }
+  const r=sample(90,1.742,'paint')
+  for(const side of [-1,1]){
+    assert.ok(sample(-90+side*28,1.742,'visor')<r-.068)
+    for(const z of [2.44,2.635]){
+      const nose=sample(90,z,'paint')
+      for(const center of [-90,90])assert.ok(sample(center+side*25.45,z,'rubber')<nose-.069)
+    }
+    for(const face of [-90,90])
+      assert.ok(Math.abs(sample(face+side*45,1.742,'print')-r)<.045)
+  }
+  for(const angle of [-97,-90,-83,-76]){
+    const offset=sample(angle,1.742,'paint')-r
+    assert.ok(offset>0&&offset<.004)
+  }
+})
+
 test('Cygnus wing faces share a single shadow surface with separate front and reverse tiles',async()=>{
   const model=(await vehicles).getObjectByName('cygnus')!
   const mesh=model.children.find(m=>m instanceof Mesh&&m.material.name==='craft-fan') as Mesh

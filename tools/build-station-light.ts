@@ -19,6 +19,7 @@ const chunks:Buffer[]=[]
 let faces=0
 const inputs=['station','worksites']
 if(process.argv.includes('--stage-hardware'))inputs.push('hardware')
+if(process.argv.includes('--stage-visitors'))inputs.push('visitors')
 const stage=process.argv.includes('--stage')
 const output=stage?'.work/':'public/models/'
 for(const file of ['station','worksites','visitors','hardware']){

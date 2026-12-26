@@ -1,6 +1,15 @@
 // The cargo blankets are covered in stitched insulation. Smooth white
 // thermal protection and brushed aluminium carry much finer relief.
 float craftRange=1.-smoothstep(13.,48.,length(vViewPosition));
+#ifdef USE_COLOR_ALPHA
+  // The fourth channel distinguishes rubber, paint and metal on the
+  // opaque shell. Keep the original BRDF for each full-detail face.
+  float bareMetal=smoothstep(.52,.99,vColor.a);
+  metalnessFactor=mix(.081,.47,bareMetal);
+  roughnessFactor=mix(.68,.41,bareMetal);
+  craftRange*=min(1.,2.*vColor.a);
+  diffuseColor.a=1.;
+#endif
 if(uInsulation){
   // Bright aluminized film on the service bay is more reflective
   // than the dark covers over the pressure vessels.

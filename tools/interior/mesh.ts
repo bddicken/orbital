@@ -9,7 +9,7 @@ import type {XYZ} from '../../src/station/layout'
 import type {WorkSite} from '../../src/crew/station'
 import type {Motion} from '../../src/station/mechanisms'
 export type {XYZ}
-export type Finish='metal'|'anodized'|'machined'|'paint'|'soft'|'rubber'|'polymer'|'grip'|'lamp'|'print'|'braid'|'tracer'|'leaf'|'fruit'|'growLight'|'instrumentGlass'|'optical'|'film'|'laminate'|'oil'|'screen'|'window'|'visor'|'ceramic'|'core'|'peeled'|'pvr'|'service'|'mullion'|'glazing'
+export type Finish='metal'|'anodized'|'machined'|'paint'|'soft'|'rubber'|'polymer'|'grip'|'lamp'|'print'|'braid'|'tracer'|'leaf'|'fruit'|'growLight'|'instrumentGlass'|'hardware'|'optical'|'film'|'laminate'|'oil'|'screen'|'window'|'visor'|'ceramic'|'core'|'peeled'|'pvr'|'service'|'mullion'|'glazing'
 export type Rect=[number,number,number,number]
 export type Paint=number|string|Color
 export const V=(a:XYZ)=>new Vector3(...a)

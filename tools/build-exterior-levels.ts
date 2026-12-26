@@ -116,20 +116,21 @@ function railLevels(high:Uint32Array,attrs:Float32Array,reduce:Reduce){
 }
 
 // Keep the joints between separate materials closed when either side
-// simplifies. The builder packs all primitives of a boom in the same
-// local coordinate system, so the decoded positions must match exactly.
+// simplifies. The builders pack each boom or spacecraft in one local
+// coordinate system, so the decoded positions must match exactly.
 const v=new Vector3()
 function vertexKey(geometry:BufferGeometry,i:number){
   return v.fromBufferAttribute(geometry.attributes.position,i).toArray().join(',')
 }
-function sleeveSeam(mesh:Mesh){
-  assert.ok(!Array.isArray(mesh.material))
-  const other=mesh.material.name==='exterior-soft'?'exterior-print':'exterior-soft'
-  const adjacent=mesh.parent!.children.find(o=>o instanceof Mesh&&o.material.name===other)
-  assert.ok(adjacent instanceof Mesh)
-  const g=adjacent.geometry
+function materialSeam(mesh:Mesh,pair?:string[]){
   const seam=new Set<string>()
-  for(let i=0;i<g.attributes.position.count;i++)seam.add(vertexKey(g,i))
+  for(const other of mesh.parent!.children){
+    if(!(other instanceof Mesh)||other===mesh)continue
+    if(pair&&!pair.includes(other.material.name))continue
+    assert.ok(other.matrixWorld.equals(mesh.matrixWorld))
+    const g=other.geometry
+    for(let i=0;i<g.attributes.position.count;i++)seam.add(vertexKey(g,i))
+  }
   return Uint8Array.from({length:mesh.geometry.attributes.position.count},(_,i)=>+seam.has(vertexKey(mesh.geometry,i)))
 }
 // The stencil atlas is drawn at every range. Keep the triangles under
@@ -176,9 +177,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   // station view. Weight normals more heavily to retain their highlights.
   // The turned profiles on the carts and cable trays are dense enough
   // for an intermediate level even with less than 2 mm of deviation.
-  const rail=mat==='EVA handrail'
+  const rail=mat==='EVA handrail',hull=mat==='craft-hull'
   const small=!rail&&!fixture&&orig.length<21000
-  const hardware=['ELC_Base','JEM_EF.Payload','STP-H9','exterior-soft','craft-metal'].includes(mat)
+  const hardware=['ELC_Base','JEM_EF.Payload','STP-H9','exterior-soft','craft-hull'].includes(mat)
   // The thin rings on Poisk's boom disappear at the usual 22 mm
   // tolerance. The service module has similar exposed fittings.
   const service=mat==='Node.MRM2'||mat==='Zvezda.SM'
@@ -196,13 +197,14 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const truss=mat==='Truss',deck=mat==='ELC_Base',film=mat==='MLI.Generic'
   const direction=mat==='MLM'||mat.includes('Payload')?.044:small?.065:
     truss?.087:deck?.062:film?.06:mat==='IROSA'?.051:
-    service||mat==='craft-metal'?.045:mat.startsWith('exterior-')?.05:.003
+    service||hull?.045:mat.startsWith('exterior-')?.05:.003
   const texture=truss||deck||mat==='IROSA'?.105:paint?.12:small?.076:.046
   // Rails store the mount tag in slot 3 and visibility in slot 4.
   // Never collapse a shoe into a grip that can be replaced separately.
   const weights=rail?[.0012,.0012,.0012,1,.09]:shared?[.14,.14,.14,.042,.042,.15,.27]:
     fixture?[.049,.049,.049,.046,.046,.31,.23]:[direction,direction,direction,texture,texture]
   if(paint)weights.push(.24)
+  if(hull)weights.push(.027)
   if(ao&&!rail)weights.push(service||film||truss||deck?.232:.147)
   const stride=weights.length
   const pos=new Float32Array(p.count*3),attrs=new Float32Array(p.count*stride)
@@ -218,6 +220,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     // On spacecraft and arm hardware the baked light is already
     // multiplied into RGB. Give green the largest weight.
     if(paint)attrs[i+5]=color.getY(j)
+    if(hull)attrs[i+6]=color.getW(j)
     if(ao)attrs[i+(rail?4:5)]=ao.getX(j)
     if(fixture){
       // Worksite fittings carry albedo plus visibility in vertex alpha.
@@ -232,11 +235,18 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     }
   }
   if(lock)for(let j=0;j<p.count;j++)if(highest-pos[j*3+2]<.0006)lock[j]=1
-  const reduce:Reduce=(source,tolerance,distant)=>{
-    if(!source.length)return [source,0]
-    const target=shared?288:Math.max(3,Math.floor(source.length/(distant?150:36))*3)
-    return simplify.simplifyWithAttributes(source,pos,3,attrs,stride,weights,lock??seam??null,target,tolerance,
-      ['Permissive','ErrorAbsolute','Sparse'])
+  if(hull&&seam){
+    // 1 locks boundaries with separate draws. 2 asks the simplifier
+    // to preserve paint/metal/rubber transitions while still allowing
+    // both ends of an edge to collapse together within this draw.
+    const weld=simplify.generatePositionRemap(pos,3)
+    for(let j=0;j<p.count;j++){
+      const other=weld[j]
+      if(color.getW(j)!==color.getW(other)){
+        seam[j]||=2
+        seam[other]||=2
+      }
+    }
   }
   const dense=rail||mat==='ELC_Base'
   const split=!shared&&!suit&&orig.length>(fixture?23100:dense?67770:102000)
@@ -257,22 +267,35 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
         }
       }
     }
+    // A long chord across the pressure shell can sit behind its own
+    // shadow. Keep the hull sections adjoining glass, insignia and cells
+    // more regularly sampled than the freestanding brackets and booms.
+    const shell=hull&&seam&&high.some(j=>seam[j]===1)
+    const fit=shell?[.155,.155,.155,.238,.238,.31,.074]:weights
+    const reduce:Reduce=(source,tolerance,distant)=>{
+      if(!source.length)return [source,0]
+      const target=shared?288:Math.max(3,Math.floor(source.length/(distant?150:36))*3)
+      return simplify.simplifyWithAttributes(source,pos,3,attrs,stride,fit,lock??seam??null,target,tolerance,
+        shell?['Permissive','ErrorAbsolute','Sparse','RegularizeLight','PreserveFolds']:['Permissive','ErrorAbsolute','Sparse'])
+    }
     const levels:Section['levels']=[]
     let prior=high.length
     // Resist collapsing sharp folds or jumping between atlas islands.
     // Never prune a whole disconnected bracket, handle or strut.
     const rails=rail?railLevels(high,attrs,reduce):undefined
-    for(const [step,tolerance] of tolerances.entries()){
+    const bands=shell?[.00345,.0069,.0114,.0172]:tolerances
+    for(const [step,tolerance] of bands.entries()){
       const distant=shared?step>=2:tolerance>.022
       const [idx,error]=rails?rails(tolerance,distant):reduce(high,tolerance,distant)
       // Keep useful intermediate steps, especially on the rails, but
       // do not ship a near-duplicate list for every small fitting.
-      if(idx.length>=prior*(rail?.87:tolerance===.011?.79:.75)||idx.length===0)continue
+      if(idx.length>=prior*(rail?.87:hull?.78:tolerance===.011?.79:.75)||idx.length===0)continue
       prior=idx.length
       const data=encoder.encodeIndexBuffer(new Uint8Array(idx.buffer,idx.byteOffset,idx.byteLength),idx.length,4)
       // Even a low-error bevel can change the appearance of a curved
       // surface. Wait until the entire fitting occupies very few pixels.
-      const minimum=shared?0:small?(hardware?.019:.031):distant?.038:0
+      const minimum=shell?Math.max(.00575,1.79*tolerance):hull?Math.max(.0068,1.24*tolerance):
+        shared?0:small?(hardware?.019:.031):distant?.038:0
       levels.push({count:idx.length,error:Math.max(minimum,Math.ceil(error*1e6)/1e6),offset:bytes,bytes:data.byteLength})
       chunks.push(Buffer.from(data))
       bytes+=data.byteLength
@@ -283,6 +306,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
 }
 const inputs=['station','worksites']
 if(process.argv.includes('--stage-hardware'))inputs.push('hardware')
+if(process.argv.includes('--stage-visitors'))inputs.push('visitors')
 const staging=process.argv.includes('--stage')
 for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove']){
   const suit=file==='crew/emu'||file==='eva-glove'
@@ -303,11 +327,12 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     if(shared)seen.add(o.geometry)
     const key=meshKey(o.geometry)
     assert.ok(!manifest[key],'Duplicate source '+key)
-    // The Canada panels and the rest of each boom sleeve share an edge
-    // between two materials. Hold that edge fixed at every detail level.
-    const sleeve=file==='hardware'&&['Shoulder pitch','Elbow pitch'].includes(o.parent?.userData.part)
-      &&(mat==='exterior-soft'||mat==='exterior-print')
-    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,sleeve?sleeveSeam(o):backing(o,marks))
+    // The arm lettering and the capsule's windows, ports and markings
+    // replace faces in the underlying skin. Hold both sides of each seam.
+    const pair=['exterior-soft','exterior-print']
+    const sleeve=file==='hardware'&&['Shoulder pitch','Elbow pitch'].includes(o.parent?.userData.part)&&pair.includes(mat)
+    const seam=sleeve?materialSeam(o,pair):file==='visitors'?materialSeam(o):backing(o,marks)
+    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,seam)
     if(parts.length===1&&!parts[0].levels.length)return
     manifest[key]=parts
     total+=parts.length

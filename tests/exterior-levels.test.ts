@@ -139,47 +139,90 @@ test('the mast transition follows pixel size and always casts the physical latti
   }
 })
 
-test('both Canada panels on each boom share their entire perimeter with every sleeve level',async()=>{
+// Cancel internal edges. Compare positions after quantization, including
+// the node transform, since the print and insulation are separate draws.
+function boundary(mesh:Mesh,indices:ArrayLike<number>){
+  const p=mesh.geometry.attributes.position
+  const points=Array.from({length:p.count},(_,i)=>new Vector3().fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld))
+  const keys=points.map(p=>p.toArray().join(','))
+  const edges=new Map<string,number>()
+  for(let i=0;i<indices.length;i+=3)for(let j=0;j<3;j++){
+    const a=indices[i+j],b=indices[i+(j+1)%3]
+    const edge=keys[a]<keys[b]?keys[a]+'/'+keys[b]:keys[b]+'/'+keys[a]
+    if(!edges.delete(edge))edges.set(edge,points[a].distanceTo(points[b]))
+  }
+  return edges
+}
+
+async function materialEdges(file:string){
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const file=await readFile('public/models/hardware.glb')
-  const {scene}=await loader.parseAsync(new Uint8Array(file).buffer,'')
+  const glb=await readFile('public/models/'+file+'.glb')
+  const {scene}=await loader.parseAsync(new Uint8Array(glb).buffer,'')
   scene.updateMatrixWorld()
   const pack=inflateSync(await readFile('public/models/exterior-levels.bin'))
   const first=4+pack.readUInt32LE(0)
   const sets:Manifest=JSON.parse(pack.subarray(4,first).toString())
-  // Cancel internal edges. Compare positions after quantization, including
-  // the node transform, since the print and insulation are separate draws.
-  function boundary(mesh:Mesh,indices:ArrayLike<number>){
-    const p=mesh.geometry.attributes.position
-    const points=Array.from({length:p.count},(_,i)=>new Vector3().fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld))
-    const keys=points.map(p=>p.toArray().join(','))
-    const edges=new Map<string,number>()
-    for(let i=0;i<indices.length;i+=3)for(let j=0;j<3;j++){
-      const a=indices[i+j],b=indices[i+(j+1)%3]
-      const edge=keys[a]<keys[b]?keys[a]+'/'+keys[b]:keys[b]+'/'+keys[a]
-      if(!edges.delete(edge))edges.set(edge,points[a].distanceTo(points[b]))
+  function levels(mesh:Mesh){
+    const index=mesh.geometry.index!.array
+    const parts=sets[meshKey(mesh.geometry)]??[]
+    const all=[boundary(mesh,index)]
+    for(let i=0;parts.some(s=>i<s.levels.length);i++){
+      const reduced:number[]=[]
+      for(const {levels,runs} of parts){
+        const level=levels[Math.min(i,levels.length-1)]
+        if(!level){
+          for(let j=0;j<runs.length;j+=2)
+            for(let k=runs[j];k<runs[j]+runs[j+1];k++)reduced.push(index[k])
+          continue
+        }
+        const {count,offset,bytes}=level
+        const part=new Uint32Array(count)
+        MeshoptDecoder.decodeIndexBuffer(new Uint8Array(part.buffer),count,4,pack.subarray(first+offset,first+offset+bytes))
+        for(const k of part)reduced.push(k)
+      }
+      all.push(boundary(mesh,reduced))
     }
-    return edges
+    return all
   }
+  return {scene,levels}
+}
+
+test('both Canada panels on each boom share their entire perimeter with every sleeve level',async()=>{
+  const {scene,levels}=await materialEdges('hardware')
   for(const name of ['Shoulder pitch','Elbow pitch']){
     const boom=scene.children.find(o=>o.userData.part===name)
     const print=boom?.children.find(o=>o instanceof Mesh&&o.material.name==='exterior-print')
     const cloth=boom?.children.find(o=>o instanceof Mesh&&o.material.name==='exterior-soft')
     assert.ok(print instanceof Mesh&&cloth instanceof Mesh)
-    const labels=boundary(print,print.geometry.index!.array)
-    const [part]=sets[meshKey(cloth.geometry)]
-    const full=boundary(cloth,cloth.geometry.index!.array)
+    const [labels,...ink]=levels(print),[full,...reduced]=levels(cloth)
     const seam=[...labels.keys()].filter(edge=>full.has(edge))
     // Two 974 x 238 mm prints. Small instrument placards are separate.
     const perimeter=seam.reduce((sum,edge)=>sum+labels.get(edge)!,0)
     assert.ok(perimeter>4.82&&perimeter<4.92,name+' seam length '+perimeter)
-    assert.ok(part.levels.length)
-    for(const {count,bytes,offset} of part.levels){
-      const reduced=new Uint32Array(count)
-      MeshoptDecoder.decodeIndexBuffer(new Uint8Array(reduced.buffer),count,4,pack.subarray(first+offset,first+offset+bytes))
-      const edges=boundary(cloth,reduced)
-      assert.ok(seam.every(edge=>edges.has(edge)),name+' opens a gap with '+count+' indices')
-    }
+    assert.ok(reduced.length)
+    for(const edges of [...reduced,...ink])
+      assert.ok(seam.every(edge=>edges.has(edge)),name+' opens a gap')
+  }
+})
+
+test('Dragon windows, insulation and markings stay joined across independent material levels',async()=>{
+  const {scene,levels}=await materialEdges('visitors')
+  const model=scene.getObjectByName('dragon')!
+  const edges=(name:string)=>{
+    const mesh=model.children.find(o=>o instanceof Mesh&&o.material.name==='craft-'+name)
+    assert.ok(mesh instanceof Mesh)
+    return levels(mesh)
+  }
+  const [hull,...reduced]=edges('hull')
+  assert.ok(reduced.length)
+  for(const name of ['visor','soft','print','cells']){
+    const [first,...rest]=edges(name)
+    const seam=[...first.keys()].filter(edge=>hull.has(edge))
+    assert.ok(seam.length>100,name)
+    // The cells on the two fin blades also have free edges.
+    if(name!=='cells')assert.equal(seam.length,first.size)
+    for(const level of [...rest,...reduced])
+      assert.ok(seam.every(edge=>level.has(edge)),'open '+name+' seam')
   }
 })
 

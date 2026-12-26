@@ -1,83 +1,15 @@
-import {Build,TAU,palette as p,type XYZ} from '../interior/mesh'
-import {discSolar,flag,gores,panel,plaque,polar,port,radial,shell,skin,thruster,ultraflex,type Profile} from './shell'
+import {Build,TAU,palette as p,type Rect} from '../interior/mesh'
+import {discSolar,gores,plaque,polar,radial,shell,skin,thruster,ultraflex,type Profile} from './shell'
+import {pressureShell} from './crew-dragon'
+import {trunk} from './dragon-trunk'
 
-export function dragon(b:Build) {
+export function dragon(b:Build,badge:Rect) {
   const white=0xe6e7e2, carbon=0x20232a
   b.disc([0,0,.079],.813,.2,p.gray,'metal',52)
   b.hoop([0,0,.14],.822,.052,p.silver,'metal',56)
-  const capsule:Profile=[[.114,.792],[.22,1.022],[.56,1.13],[.98,1.293],[1.7,1.522],[2.34,1.689],[3.2,1.83],[3.6,1.841],[3.69,1.817]]
-  shell(b,capsule,white,'paint',96)
+  pressureShell(b,badge)
   for(const z of [.3,.387,3.593,3.671])b.hoop([0,0,z],z<.4?1.064:1.834,.013,z<.4?0x873728:carbon,'rubber',80)
   b.disc([0,0,.39],1.091,.137,carbon,'rubber',72)
-  b.disc([0,0,3.753],1.841,.159,carbon,'rubber',72)
-  b.disc([0,0,3.85],1.826,.034,0x8d908e,'metal',72)
-  // Reinforced pods with pairs of recessed SuperDraco nozzles.
-  for(let i=0;i<4;i++){
-    const a=i*TAU/4+Math.PI/4
-    radial(b,1.64,a,2.42,()=>{
-      b.sphere([0,0,-.087],[.388,.943,.259],white)
-      for(const sign of [-1,1]){
-        b.at([sign*.137,-.24,.157],()=>{
-          b.sphere([0,0,0],[.126,.207,.037],0x33373b,'rubber')
-          b.at([0,-.042,.049],()=>{
-            shell(b,[[-.055,.103],[.011,.101],[.017,.093],[-.012,.069]],0x876a59,'metal',24)
-            b.hoop([0,0,.017],.095,.004,0xafa18b,'metal',24)
-            b.disc([0,0,-.001],.079,.008,0x0e1013,'rubber')
-          })
-        },[.42,0,sign*.12])
-        b.at([sign*.132,.267,.139],()=>{
-          b.disc([0,0,0],.083,.015,0x88847d,'metal')
-          b.disc([0,0,.01],.066,.012,0x161619,'rubber')
-          b.hoop([0,0,.017],.066,.005,0x705b49,'metal')
-        },[.08,sign*.15,0])
-      }
-      b.box([0,.61,.071],[.098,.115,.028],p.bolt,'metal')
-    },.206)
-    for(const turn of [-.15,.15]) {
-      const r=1.126
-      radial(b,r,a+turn,.573,()=>{
-        b.disc([0,0,.016],.092,.021,p.dark)
-        b.disc([0,0,.033],.062,.017,p.black)
-      },.31)
-    }
-  }
-  // Pressure windows and their black seals.
-  for(const a of [.31,-.31,Math.PI+.31,Math.PI-.31]){
-    radial(b,1.449,a,1.48,()=>{
-      b.box([0,0,-.006],[.575,.434,.053],0xc5c6c4,'metal',.025)
-      b.box([0,0,.022],[.519,.393,.033],0x141721,'rubber',.016)
-      b.box([0,0,.033],[.442,.316,.014],0x455365,'metal',.006)
-      b.box([0,0,.039],[.42,.295,.012],0x142334,'visor',.006)
-      for(const s of [-1,1])for(const t of [-1,0,1])
-        b.disc([s*.239,t*.147,.04],.008,.005,p.alum,'metal',8)
-    },.307)
-  }
-  for(let k=0;k<24;k++){
-    const a=k*TAU/24
-    if(k%6===3)skin(b,capsule,a,1.91,.006,2.968,.0023,0xc1c4c5)
-    else if(k%6===2||k%6===4)skin(b,capsule,a,2.59,.006,1.658,.0023,0xbcbcbc)
-    radial(b,1.842,a,3.493,()=>{
-      b.box([0,0,0],[.074,.047,.007],k%6?p.silver:p.bolt,'metal')
-      for(const s of [-1,1])b.disc([s*.021,0,.005],.005,.006,p.dark,'metal',8)
-    })
-  }
-  const hatch=Math.PI*.5
-  skin(b,capsule,hatch,2.527,1.111,1.323,.008,0x575f67,'rubber')
-  skin(b,capsule,hatch,2.527,1.081,1.292,.024,white,'paint',undefined,.013)
-  radial(b,1.718,hatch,2.527,()=>{
-    port(b,[0,.288,.03],.214)
-    b.box([.316,-.13,.011],[.089,.228,.031],0xa8acad,'metal',.01)
-    b.box([.316,-.13,.029],[.05,.189,.012],0x484b51,'metal',.005)
-    for(const side of [-1,1])b.disc([.316,-.13+side*.076,.037],.009,.006,p.alum,'metal',8)
-  },.212)
-  for(const a of [0,Math.PI]){
-    skin(b,capsule,a,2.795,.776,.774,.0028,0xaeb3b0)
-    skin(b,capsule,a,2.795,.764,.761,.005,0xe2e4e2)
-    skin(b,capsule,a,3.322,.622,.129,.003,0xffffff,'print',plaque('D R A G O N','#1a2738','#e3e4e3'))
-    skin(b,capsule,a-.137,2.893,.134,.108,.008,0x9aa1a3,'metal')
-    radial(b,1.79,a-.137,2.893,()=>b.disc([0,0,0],.033,.022,p.dark),.16)
-  }
-  skin(b,capsule,-Math.PI*.5,1.717,.46,.243,.004,0xffffff,'print',flag(true))
   // Local +Y points forward at the zenith port. The centre of the closed
   // cap is a radius inboard of the hinge. Swing the whole assembly clear
   // of the mating adapter, on the side opposite the integrated truss.
@@ -107,46 +39,7 @@ export function dragon(b:Build) {
       }
     })
   },[115*Math.PI/180,0,0])
-  const trunk:Profile=[[3.872,1.814],[6.993,1.814],[7.074,1.805]]
-  shell(b,trunk,0xdfe0dc,'paint',96)
-  shell(b,[[7.075,1.803],[7.075,1.733],[3.88,1.733]],0x777e80,'metal')
-  b.disc([0,0,3.862],1.77,.078,0x17181a,'rubber',64)
-  const cells=panel(true)
-  for(let i=0;i<36;i++){
-    const a=i*TAU/36
-    if(i>=9&&i<27){
-      for(let k=0;k<5;k++){
-        const z=3.919+k*.617
-        skin(b,trunk,a+TAU/72,z+.304,.314,.608,.012,0xe5e2d8,'hardware',cells)
-      }
-    }else{
-      skin(b,trunk,a+TAU/72,5.478,.311,3.067,.014,i%2?0xdededa:0xd7dad9,'paint',undefined,.01)
-      if(i%3===0)radial(b,1.826,a,4.1,()=>{
-        b.box([0,0,.039],[.19,.165,.086],0x9ea2a0,'metal',.012)
-        b.disc([0,0,.084],.055,.01,0x292c31,'rubber',16)
-        b.disc([0,0,.096],.036,.033,p.silver,'metal',16)
-      })
-    }
-    b.rod(polar(1.718,a,3.92),polar(1.718,a,7.046),.014,0x888b89)
-  }
-  for(let k=0;k<4;k++) {
-    const a=(k+.5)*TAU/4
-    radial(b,1.826,a,5.52,()=>{
-      const edge=(x:number):XYZ[]=>[[x,-1.49,.01],[x,-1.38,.541],[x,-.48,.478],[x,1.335,.0]]
-      for(const s of [-1,1]){
-        const x=s*.019
-        const [p1,p2,p3,p4]=edge(x)
-        if(k===1||k===2)b.quad(p1,p2,p3,p4,0xb5bcc1,'hardware',cells)
-        else b.quad(p1,p2,p3,p4,white)
-        b.box([x,-.65,.074],[.033,1.39,.142],p.white)
-      }
-      const left=edge(-.019),right=edge(.019)
-      for(let j=0;j<3;j++)b.quad(left[j],right[j],right[j+1],left[j+1],p.silver,'metal')
-      b.rod([0,1.34,.01],[0,-.48,.479],.022,p.gray)
-      b.rod([0,-.48,.479],[0,-1.39,.54],.021,p.white)
-    })
-  }
-  for(const z of [3.891,7.048])b.hoop([0,0,z],1.805,.038,p.silver,'metal',64)
+  trunk(b)
 }
 
 export function cygnus(b:Build) {

@@ -206,7 +206,7 @@ export class Hardware {
             `)
         }
       }
-    }else if(['craft-paint','craft-metal','craft-soft'].includes(material.name)){
+    }else if(['craft-hull','craft-soft','craft-print'].includes(material.name)){
       material.customProgramCacheKey=()=>'vehicle skin'
       material.onBeforeCompile=shader=>{
         shader.uniforms.uInsulation={value:material.name==='craft-soft'}
