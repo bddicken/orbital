@@ -128,6 +128,7 @@ export class CrewRig {
   cornea?:Cornea
   readonly tiedHair?:TiedHair
   private strands?:SkinnedMesh
+  private ribbons=1
   private expressions:{values:number[];index:number;key:'eyesClosed'|'smile'|'breath'|'seal'|'lift'|'focus'}[]=[]
   /** Reference point halfway between the eyes in head coordinates. */
   private eye=new Vector3()
@@ -168,6 +169,14 @@ export class CrewRig {
       if(m.name==='hair')m.alphaToCoverage=true
       if(m.name==='strands'){
         this.strands=node
+        // Each style packs equal-length strips of triangles, fringe first.
+        // A strip has two more vertices than triangles. Count the strips
+        // so a shorter draw range still includes only complete strands.
+        const {index,attributes}=node.geometry
+        if(index){
+          const count=(attributes.position.count-index.count/3)/2
+          if(Number.isInteger(count)&&count>0&&index.count%(3*count)===0)this.ribbons=count
+        }
         // Shade the fine ribbons after the opaque head and the hair cap.
         // Depth can then reject strands buried in the cap or behind the head.
         node.renderOrder=1
@@ -197,7 +206,12 @@ export class CrewRig {
   detail(camera:PerspectiveCamera,enabled:boolean){
     if(!this.strands)return
     const span=this.world(this.bones.head,v).distanceTo(camera.position)/camera.projectionMatrix.elements[5]
-    this.strands.visible=enabled&&span<(this.strands.visible?1.72:1.48)
+    // Thin the coat first, keeping the silhouette until the very end.
+    // A turn in place leaves the same strands visible.
+    const keep=enabled?Math.round(this.ribbons*(1-MathUtils.smoothstep(span,1.28,1.92))):0
+    const {geometry}=this.strands
+    if(geometry.index)geometry.setDrawRange(0,keep*(geometry.index.count/this.ribbons))
+    this.strands.visible=keep>0
   }
 
   pose(pose:CrewPose){

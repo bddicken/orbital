@@ -109,3 +109,36 @@ test('full strand geometry is reserved for nearby views at higher detail',async(
   assert.equal(strands.visible,false)
   assert.equal(hair.visible,true)
 })
+
+test('receding hair thins by complete ribbons, at the same scale in both directions',async()=>{
+  const camera=new PerspectiveCamera(90,1,.03,20)
+  for(const name of ['flight','mina','rae','lev'] as const){
+    const rig=new CrewRig(await crewModel(name))
+    const hair=rig.meshes.find(m=>(m.material as Material).name==='strands')!
+    const g=hair.geometry,index=g.index!
+    const head=rig.world(rig.bones.head,new Vector3())
+    const coverage=(span:number,zoom=1)=>{
+      camera.zoom=zoom
+      camera.updateProjectionMatrix()
+      camera.position.copy(head).z+=span*zoom
+      rig.detail(camera,true)
+      return hair.visible?Math.min(index.count,g.drawRange.count):0
+    }
+    const ranges=Array.from({length:61},(_,i)=>coverage(1+i*.02))
+    assert.equal(ranges[0],index.count)
+    assert.equal(ranges.at(-1),0)
+    for(let i=ranges.length-1;i>0;i--){
+      const drop=ranges[i-1]-ranges[i]
+      assert.ok(drop>=0&&drop<.06*index.count,name+' switched too many strands at once')
+      assert.equal(coverage(1+i*.02,2),ranges[i])
+    }
+    // No vertex of a retained strand should also be used by the next
+    // group of triangles to disappear. Check the actual packed indices.
+    const group=new Int32Array(g.getAttribute('position').count).fill(-1)
+    for(let i=1;i<ranges.length;i++)for(let j=ranges[i];j<ranges[i-1];j++){
+      const v=index.getX(j)
+      assert.ok(group[v]===-1||group[v]===i,name+' left a partial ribbon')
+      group[v]=i
+    }
+  }
+})
