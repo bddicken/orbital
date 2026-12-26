@@ -7,7 +7,7 @@ import {annulus,turned} from './fittings/rings'
 import {sheet} from './fittings/flexible'
 import {lever,manometer,pin,tag} from './fittings/minilab'
 import {metal as m} from './fittings/mechanical'
-import {inscription} from './fittings/markings'
+import {write} from './fittings/lettering'
 
 const ivory=0xe0d7c1,cream=0xcdc3ab,silver=0xb2b2a8
 const rubber=0x292823
@@ -139,7 +139,7 @@ function controller(b:Build,stripe:number,id:number,wall:number){
   b.detail(()=>{for(let i=0;i<6;i++)b.box([-.146+i*.0285,.242,.2505],[.012,.017,.003],0xc9cac4,'polymer')})
   b.box([-.076,.177,.25],[.124,.075,.007],stripe===blue?0x244a86:0x7b2b2e,'soft',.003)
   b.box([-.076,.177,.2522],[.115,.067,.006],0x1f4682,'soft',.0025)
-  b.decal([-.076,.158,.2556],.1,.022,label('РОССИЯ','#1f4682','#f1eede',120,28))
+  b.decal([-.076,.158,.2556],.1,.022,label('РОССИЯ','#1f4682','#f1eede',84,20))
   b.hoop([-.08,.19,.2555],.0145,.0017,0xeceadf,'soft',18)
   b.detail(()=>{
     for(let i=0;i<5;i++)b.disc([-.118+i*.021+(i>2?.014:0),.193+.008*Math.sin(i*2),.2556],.0021,.001,0xe4b93f,'soft',5)
@@ -174,7 +174,7 @@ function controller(b:Build,stripe:number,id:number,wall:number){
     b.box([0,0,0],[.337,.097,.079],0xb9b6a9,'metal',.011)
     b.box([0,.009,.042],[.124,.068,.017],0x505754,'metal',.005)
     b.box([0,.014,.0515],[.088,.034,.003],0x141a17,'polymer')
-    b.decal([0,.014,.0533],.076,.026,label('РО₂ 0,40','#1c2620','#9fd58d',120,40))
+    b.decal([0,.014,.0533],.076,.026,label('РО₂ 0,40','#1c2620','#9fd58d',90,31))
     b.detail(()=>{
       tag(b,[0,-.0115,.0509],.07,.0095,'РЕЖИМ','#505754','#e2e2d6')
       for(let i=-1;i<2;i++)lever(b,i*.034,-.036,.0395,i!==0)
@@ -208,7 +208,7 @@ function sleeveFlag(b:Build,at:XYZ,side:number,R:number){
     const on=(u:number,v:number,lift:number):XYZ=>{const a=u/R;return [R*Math.sin(a),v,R*Math.cos(a)-R+lift]}
     const patch=(w:number,h:number,y:number,lift:number,c:Paint)=>sheet(b,4,1,(u,v)=>on((u-.5)*w,y+(v-.5)*h,lift),c,'soft')
     patch(.094,.078,0,.0012,0xd9a93b)
-    b.detail(()=>sheet(b,4,1,(u,v)=>on((u-.5)*.088,.027+(v-.5)*.018,.0022),0xffffff,'print',label('РОССИЯ','#e3c069','#2b2a2c',120,26)))
+    b.detail(()=>sheet(b,4,1,(u,v)=>on((u-.5)*.088,.027+(v-.5)*.018,.0022),0xffffff,'print',label('РОССИЯ','#e3c069','#2b2a2c',84,18)))
     for(const [k,c] of flagRows)patch(.086,.0165,-.011+k*.0165,.0022,c)
   },[-.12,side*.74,0])
 }
@@ -256,7 +256,7 @@ export function orlan(b:Build,r:Random,id:number){
         b.box([0,.0028,0],[.055,.002,.044],0xdfe6ea,'machined')
         b.box([0,-.008,0],[.11,.004,.021],stripe===red?blue:stripe,'soft')
       },[.12,0,0])
-      else b.detail(()=>b.at([0,.0785,.066],()=>{inscription(b,[0,0,0],.064,.046,['*ВЫХОД','1. ОСМОТР','2. ФАЛЫ','3. СВЯЗЬ'],0xe8e1cd)},[-Math.PI/2,0,0]))
+      else b.detail(()=>b.at([0,.0785,.066],()=>{for(const [i,t] of ['ВЫХОД','1. ОСМОТР','2. ФАЛЫ','3. СВЯЗЬ'].entries())write(b,t,(x,y)=>[x+.004,y+.016-i*.011,0],.056,.0068,0xe8e1cd,'dark',true)},[-Math.PI/2,0,0]))
     })
     const arm:XYZ=[s*.268,.184,.092],n:XYZ=[s*.66,.12,.74],q=.111
     sleeveFlag(b,[arm[0]+n[0]*q,arm[1]+n[1]*q,arm[2]+n[2]*q],s,.1)

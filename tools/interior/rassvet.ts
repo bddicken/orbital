@@ -16,7 +16,8 @@ const sand=[0xe0d4b2,0xdccfa9,0xe2d8ba,0xdbd0ae],tan=[0xb8845d,0xb07b55,0xbd8c66
 const width=.766,top=.562,seam=-.262,low=-.685,upper=top-seam,lower=seam-low
 
 function logPage(){
-  return tile('MRM1 experiment log',264,370,g=>{
+  return tile('MRM1 experiment log',201,281,g=>{
+    g.scale(.7614,.7595)
     g.fillStyle='#f6f5ef';g.fillRect(0,0,264,370)
     g.fillStyle='#22252a';g.textAlign='center'
     g.font='bold 14px Helvetica';g.fillText('МИМ1   ЖУРНАЛ РАБОТ',132,26)
@@ -462,7 +463,7 @@ function endWall(b:Build,edge:XYZ[],next:XYZ[],side:number){
     const near=Math.sign(turn),level=(x:number,y:number,run:()=>void)=>b.at([x,y,0],run,[0,0,turn])
     if((i===2)===(side<0)){
       level(near*.42,.02,()=>handwheel(b,[0,0,0],.042,'КВД',.3))
-      level(near*.27,.02,()=>manometer(b,[0,0,0],.05,.78,{unit:'мм рт.ст.',top:960,name:'ДАВЛЕНИЕ'}))
+      level(near*.27,.02,()=>manometer(b,[0,0,0],.05,.745,{unit:'мм рт.ст.',top:1000,name:'ДАВЛЕНИЕ'}))
       b.detail(()=>level(near*.5,.02,()=>tag(b,[0,0,.001],.13,.02,'КЛАПАН  КВД','#d9d6c9')))
       for(let k=0;k<2;k++)level(-near*(.3+k*.1),.01,()=>stickers(b,[(side<0?4:13)+k*2]))
     }else{

@@ -1,10 +1,10 @@
 import {Build,TAU,type Paint,type XYZ} from '../mesh'
-import {tile} from '../atlas'
 import {fan} from '../equipment'
 import {rocker} from './controls'
 import {digits} from './digits'
 import {cover,metal as m,vent} from './mechanical'
 import {annulus,turned} from './rings'
+import {blank,write} from './lettering'
 import {bakelite,connector,dacron,fuses,guard,handwheel,lamps,lead,lever,manometer,number,pin,plate,strap,tag} from './minilab'
 
 // Spacewalk hardware of the Poisk airlock: the panels that serve the
@@ -63,8 +63,8 @@ export function exitPanel(b:Build){
   b.box([0,0,0],[w,h,.028],0x9aa9ae,'paint',.008)
   cover(b,[0,.226,z+.004],w-.03,.05,.004,0x2c3336,'metal',.004)
   for(const s of pair){
-    manometer(b,[s*.205,.115,z],.07,s<0?.775:.02,s<0?
-      {unit:'мм рт.ст.',top:960,name:'ОТСЕК',low:.3}:{unit:'мм рт.ст.',top:20,name:'ВАКУУМ',red:.75},0x33393c)
+    manometer(b,[s*.205,.115,z],.07,s<0?.745:.02,s<0?
+      {unit:'мм рт.ст.',top:1000,name:'ОТСЕК',low:.3}:{unit:'мм рт.ст.',top:20,name:'ВАКУУМ',red:.75},0x33393c)
   }
   b.box([0,.125,z+.005],[.17,.075,.01],0x23292b,'polymer')
   digits(b,[0,.13,z+.009],.13,.05,'745',0xff5a2e)
@@ -209,26 +209,25 @@ export function scienceRack(b:Build){
   strap(b,[-w/2-.02,.17,d*.6],[-w/2-.02,-.17,d*.6],.02)
 }
 
-function placard(open:boolean){
-  return tile('Hatch procedure '+open,248,322,g=>{
-    g.fillStyle='#e6cf2e';g.fillRect(0,0,248,322)
-    g.strokeStyle='#17180f';g.lineWidth=2;g.strokeRect(4,4,240,314)
-    g.fillStyle='#17180f';g.fillRect(8,9,232,38)
-    g.fillStyle='#e6cf2e';g.textAlign='center';g.font='bold 15px Helvetica'
-    g.fillText('ВНИМАНИЕ',124,25)
-    g.fillText(open?'ОТКРЫТИЕ ЛЮКА':'ЗАКРЫТИЕ ЛЮКА',124,42)
-    g.fillStyle='#17180f';g.textAlign='left';g.font='bold 13px Helvetica'
-    const lines=open?['1. Давление в отсеке','    не более 15 мм рт.ст.','2. Снять фиксатор рукоятки','3. Рукоятку — в РАБОЧЕЕ','    ПОЛОЖЕНИЕ','4. Повернуть вал привода','    в сторону ОТКР до упора','5. Потянуть крышку на себя','6. Закрепить крышку','    на защёлке','7. Установить ограждение']:
-      ['1. Снять ограждение','2. Осмотреть уплотнение','    и зеркало люка','3. Прижать крышку к раме','4. Повернуть вал привода','    в сторону ЗАКР до упора','5. Рукоятку — в исходное','    положение','6. Поставить фиксатор','7. Проверить герметичность','    по мановакуумметру']
-    for(const [i,line] of lines.entries())g.fillText(line,12,70+i*22,226)
-  })
+const steps={
+  open:['1. Давление в отсеке','    не более 15 мм рт.ст.','2. Снять фиксатор рукоятки','3. Рукоятку — в РАБОЧЕЕ','    ПОЛОЖЕНИЕ','4. Повернуть вал привода',
+    '    в сторону ОТКР до упора','5. Потянуть крышку на себя','6. Закрепить крышку','    на защёлке','7. Установить ограждение'],
+  close:['1. Снять ограждение','2. Осмотреть уплотнение','    и зеркало люка','3. Прижать крышку к раме','4. Повернуть вал привода',
+    '    в сторону ЗАКР до упора','5. Рукоятку — в исходное','    положение','6. Поставить фиксатор','7. Проверить герметичность','    по мановакуумметру'],
 }
 // Laminated procedure on the hatch, held by corner tapes.
 export function procedure(b:Build,at:XYZ,angle:number,open:boolean){
   b.at(at,()=>{
-    b.box([0,0,.0008],[.128,.166,.0016],0xd9c22c,'polymer')
-    b.decal([0,0,.0019],.124,.161,placard(open))
-    b.detail(()=>{for(const s of pair)for(const k of pair)b.at([s*.061,k*.079,.0024],()=>b.box([0,0,0],[.022,.009,.0007],0xe9e4cc,'soft'),[0,0,s*k*-.75])})
+    const paper=0xe6cf2e,z=.0016
+    b.box([0,0,.0008],[.128,.166,.0016],paper,'polymer')
+    b.detail(()=>{
+      blank(b,[0,.067,z+.0003],.121,.022,0xffffff,'light')
+      write(b,'ВНИМАНИЕ',(x,y)=>[x,y+.0722,z+.0006],.11,.0062,0xffffff,'light')
+      write(b,open?'ОТКРЫТИЕ ЛЮКА':'ЗАКРЫТИЕ ЛЮКА',(x,y)=>[x,y+.0632,z+.0006],.11,.0062,0xffffff,'light')
+      for(const [i,line] of steps[open?'open':'close'].entries())
+        write(b,line,(x,y)=>[x+.003,y+.0475-i*.0118,z+.0003],.116,.0062,paper,'dark',true)
+      for(const s of pair)for(const k of pair)b.at([s*.061,k*.079,.0026],()=>b.box([0,0,0],[.022,.009,.0007],0xe9e4cc,'soft'),[0,0,s*k*-.75])
+    })
   },[0,0,angle])
 }
 

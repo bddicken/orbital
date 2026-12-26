@@ -9,6 +9,7 @@ import {coupling,exitPanel,floorGrille,interfaceUnit,powerSide,procedure,science
 import {cover,metal as m} from './fittings/mechanical'
 import {annulus} from './fittings/rings'
 import {label} from './atlas'
+import {plaque} from './fittings/lettering'
 import {poiskHatchZ,type Room} from '../../src/station/layout'
 
 const pair=[-1,1]
@@ -61,7 +62,7 @@ function evaPanel(b:Build,side:number){
     b.box([x,0,.093],[.094,.279,.062],0x526467,'paint',.013)
     handle(b,x,-.006,.135,.245,0x9aa3a5,true,.013)
     b.box([k*.112,-.296,.086],[.158,.06,.013],0x6e826d)
-    b.decal([k*.112,-.296,.0932],.15,.05,label(k===1?'ЗАКРЫТО':'ЛЮК  ВЛ-'+(side===1?1:2),'#eeeadd','#252526',132,44))
+    plaque(b,[k*.112,-.296,.0932],.15,.05,k===1?'ЗАКРЫТО':'ЛЮК  ВЛ-'+(side===1?1:2),0xeeeadd)
   }
   b.box([0,.364,.091],[.331,.032,.034],0xa2946d,'metal',.006)
   b.box([0,.297,.087],[.341,.08,.016],0x4e6161,'paint',.009)
@@ -128,7 +129,7 @@ function shell(b:Build,room:Room,side:number,wall:boolean){
       b.strip(profile(0),outline(.607,.607,-1.116,1,steps,x0,0),0x8f8e80,'metal')
       b.fitting('Spacewalk hatch',[x0,0,-1.119],1.2,1.2,()=>evaPanel(b,side))
       // White dust cover gathered around the hatch frame on a drawstring.
-      const fold=(k:number,n:number)=>(a:number)=>n*(1+.42*Math.sin(23*a+k*1.3)+.3*Math.sin(37*a-k*2)+.2*Math.sin(61*a+k))
+      const fold=(k:number,n:number)=>(a:number)=>n*(1+.4*Math.sin(17*a+k*1.3)+.3*Math.sin(27*a-k*2)+.2*Math.sin(39*a+k))
       b.loft([profile(.008,fold(0,.012)),profile(.035,fold(1,.034)),profile(.085,fold(2,.036)),profile(.135,fold(3,.026)),profile(.17,fold(4,.012)),profile(.182,()=>-.004)].reverse(),0xe9e7de,'soft')
       b.cable([...profile(.02,()=>.043),profile(.02,()=>.043)[0]].filter((_,i)=>i%3===0),.0038,0xc27a35,'soft',96,5)
     }else b.disc([0,0,-1.12],.016,.008,lining,'soft',10)
@@ -314,7 +315,7 @@ function deckSide(b:Build,s:number){
       rail(b,[0,.19,0],.36,.05,false)
       for(let k=0;k<2;k++){
         const x=-.09+k*.17
-        gathered(b,[[x,.155,.05],[x-.035,.06,.045],[x-.03,-.08,.035],[x+.03,-.12,.04],[x+.065,-.05,.045],[x+.05,.07,.04],[x+.035,.155,.05]],.0115,k?0xb65d25:s>0?0xa43230:0x2a5aa8)
+        b.detail(()=>gathered(b,[[x,.155,.05],[x-.035,.06,.045],[x-.03,-.08,.035],[x+.03,-.12,.04],[x+.065,-.05,.045],[x+.05,.07,.04],[x+.035,.155,.05]],.0115,k?0xb65d25:s>0?0xa43230:0x2a5aa8))
         hook(b,[x,.165,.05],[0,0,0],0xd9dad4,.9);hook(b,[x+.036,.165,.05],[0,0,.1],m.silver,.9)
       }
       number(b,-.18,-.2,0,s>0?'104':'103',44+s,.09)
@@ -418,7 +419,7 @@ function endBays(b:Build){
   })
   mount(b,'Distribution block',Math.PI-.1,-1.32,.2,.26,()=>{
     backing(b,.23,.29,.03,plate);fuses(b,[0,.045,0],.18,.16,'РБС-10/4',8,'jack')
-    manometer(b,[-.055,-.09,0],.04,.79,{unit:'мм рт.ст.',top:960,name:'ДАВЛЕНИЕ'})
+    manometer(b,[-.055,-.09,0],.04,.745,{unit:'мм рт.ст.',top:1000,name:'ДАВЛЕНИЕ'})
     b.detail(()=>tag(b,[.055,-.09,.0006],.08,.02,'402','#a7aaa8'))
   })
   for(const s of pair){
@@ -445,7 +446,7 @@ function endBays(b:Build){
     mount(b,'Hatch drive '+s,-Math.PI/2+s*.55,1.46,.24,.13,()=>{
       backing(b,.25,.14,.035,0xd4d1c3)
       if(s>0)driveCover(b)
-      else{handwheel(b,[-.055,0,0],.042,'КВД',.2);manometer(b,[.06,0,0],.046,.79,{unit:'мм рт.ст.',top:960,name:'ДАВЛЕНИЕ'})}
+      else{handwheel(b,[-.055,0,0],.042,'КВД',.2);manometer(b,[.06,0,0],.046,.745,{unit:'мм рт.ст.',top:1000,name:'ДАВЛЕНИЕ'})}
     },'axis')
   }
   mount(b,'Bulkhead connectors',Math.PI/2,-1.52,.26,.1,()=>bulkheadPlugs(b,4),'axis',.004)

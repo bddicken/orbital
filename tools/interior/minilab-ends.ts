@@ -12,7 +12,8 @@ export const circle=(r:number,z:number)=>outline(r,r,z,1,64)
 
 // Hatch drive cover with the socket for the crank and its two directions.
 function drivePlate(){
-  return tile('Hatch drive legend',300,176,g=>{
+  return tile('Hatch drive legend',204,120,g=>{
+    g.scale(.68,.6818)
     g.fillStyle='#dddcd3';g.fillRect(0,0,300,176)
     g.fillStyle=g.strokeStyle='#1d2022';g.textAlign='center'
     g.font='bold 19px Helvetica';g.fillText('ПРИВОД  КРЫШКИ',150,28)
@@ -67,8 +68,8 @@ export function bulkheadPlugs(b:Build,n=4){
 export function stickers(b:Build,list:number[],pitch=.1){
   b.detail(()=>{
     for(const [i,id] of list.entries())b.at([(i-(list.length-1)/2)*pitch,.008*Math.sin(i*2.6),.0006],()=>{
-      b.disc([0,0,0],.041,.0016,0xe6e3d8,'paint',22)
-      dial(b,[0,0,.0011],.039,patch(id),22)
+      b.disc([0,0,0],.041,.0016,0xe6e3d8,'paint',18)
+      dial(b,[0,0,.0011],.039,patch(id),18)
     },[0,0,.16*Math.sin(i*3.7)])
   })
 }

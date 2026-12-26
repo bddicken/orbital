@@ -1,10 +1,10 @@
 import {Build,TAU,V,type Paint,type XYZ} from '../mesh'
-import {tile} from '../atlas'
 import {rocker} from './controls'
 import {digits} from './digits'
 import {keyboard} from './keys'
 import {cover,led,metal as m,studs,vent} from './mechanical'
 import {annulus,turned} from './rings'
+import {write} from './lettering'
 import {sheet} from './flexible'
 import {connector,dacron,guard,lamps,lead,lever,manometer,pin,plate,rubberGlove,tag,tide} from './minilab'
 
@@ -44,8 +44,9 @@ export function glovebox(b:Build){
       b.rod([s*x,y,z],[s*x,v,w],.0085,m.silver,'metal',6)
     }
     const at=profile.map(([y,z]):XYZ=>[s*x,y,z])
-    b.quad(at[0],at[1],at[2],at[3],0xdfe8e8,'instrumentGlass')
-    b.quad(at[0],at[3],at[4],at[0],0xdfe8e8,'instrumentGlass')
+    const split:XYZ=[s*x,profile[2][0],back]
+    b.quad(at[0],at[1],at[2],split,0xdfe8e8,'instrumentGlass')
+    b.quad(split,at[2],at[3],at[4],0xdfe8e8,'instrumentGlass')
   }
   b.rod([-x,-.285,front],[x,-.285,front],.0085,m.silver,'metal',6)
   // Glove ports
@@ -301,12 +302,6 @@ export function kaplya(b:Build){
   }
 }
 
-function pocketNumber(n:number){
-  return tile('Phantom pocket '+n,44,44,g=>{
-    g.fillStyle='#e8d6bb';g.fillRect(0,0,44,44)
-    g.fillStyle='#7b7470';g.font='30px Helvetica';g.textAlign='center';g.fillText(String(n),22,33,36)
-  })
-}
 // Spherical tissue-equivalent phantom for the radiation dose experiment.
 // Detectors sit in numbered pockets on its laced fabric cover.
 export function phantom(b:Build,R:number){
@@ -337,7 +332,7 @@ export function phantom(b:Build,R:number){
       sheet(b,4,3,flat,k%5===0?0xdcb98a:0xead9bd,'canvas')
       const edge=[[0,1],[0,0],[1,0],[1,1]].map(([u,v])=>flat(u,v))
       for(let e=0;e<3;e++)b.rod(edge[e],edge[e+1],.0009,thread,'soft',4)
-      sheet(b,2,2,(u,v)=>on(lon+(u-.5)*.1,lat-.03+(v-.5)*.1,.0045),0xffffff,'print',pocketNumber(k))
+      write(b,String(k),(x,y)=>on(lon+x/R/Math.cos(lat),lat-.03+y/R,.0045),.03,.012,k%5===0?0xdcb98a:0xead9bd)
     }
   })
 }

@@ -1,8 +1,9 @@
 import {Color} from 'three'
 import {Build,Random,TAU,V,type Paint,type Rect,type XYZ} from '../mesh'
-import {label,tile} from '../atlas'
+import {label} from '../atlas'
 import {cover,led,metal as m,screw} from './mechanical'
 import {annulus,turned} from './rings'
+import {inkFor,plaque,spot,write} from './lettering'
 import {sheet} from './flexible'
 import {stock} from './markings'
 
@@ -12,14 +13,17 @@ const pair=[-1,1]
 export const felt=0xd9cfae,enamel=0xd6d7d2,plate=0xa7aaa8,tide=0x7da2b4,bakelite=0x84482c,orange=0xe2521d,dacron=0xece9dd
 
 export function tag(b:Build,p:XYZ,w:number,h:number,text:string,bg='#dcdcd4',fg='#1d2022'){
-  const H=Math.max(18,Math.min(32,Math.round(h/.0005)))
-  b.decal(p,w,h,label(text,bg,fg,Math.min(300,Math.round(H*w/h)),H))
+  // Coloured lettering and coloured plates keep a tile of their own.
+  const ink=inkFor(bg,fg)
+  if(ink)return plaque(b,p,w,h,text,ink==='dark'?bg:0xffffff,ink)
+  const H=Math.max(18,Math.min(26,Math.round(h/.0006)))
+  b.decal(p,w,h,label(text,bg,fg,Math.min(240,Math.round(H*w/h)),H))
 }
 
 // Pan-head screw seen from arm's length. Far cheaper than a slotted one,
 // for the hundreds that only need to catch the light.
 export function pin(b:Build,x:number,y:number,z:number,r=.0045,c:Paint=m.nickel){
-  b.disc([x,y,z+.001],r,.003,c,'metal',6)
+  b.disc([x,y,z+.001],r,.003,c,'metal',5)
 }
 
 // Print on a round plate, cut to the circle instead of leaving corners.
@@ -75,7 +79,7 @@ export function sockets(b:Build,x:number,y:number,z:number,upright=false){
     b.box([0,0,.0008],[.022,.048,.0018],0xe0d6b7)
     for(const s of pair){
       b.box([0,s*.0125,.0019],[.0145,.0145,.0014],m.gun,'metal')
-      b.disc([0,s*.0125,.0032],.0043,.0024,m.silver,'metal',5)
+      b.box([0,s*.0125,.003],[.0065,.0065,.002],m.silver,'metal')
     }
   },[0,0,upright?0:Math.PI/2])
 }
@@ -102,7 +106,7 @@ export function cage(b:Build,at:XYZ,w:number,h:number,z:number,ribs:number,rise=
     for(const s of pair)b.rod([s*w*.36,-h/2,z],[s*w*.36,h/2,z],.0016,m.silver,'metal',5)
     for(let i=0;i<ribs;i++){
       const y=h*((i+.5)/ribs-.5)*(1-.6/ribs)
-      b.cable([[-w/2,y,z-rise],[-w*.47,y,z-.007],[-w*.36,y,z],[w*.36,y,z],[w*.47,y,z-.007],[w/2,y,z-rise]],.0016,m.silver,'metal',9,4)
+      b.cable([[-w/2,y,z-rise],[-w*.47,y,z-.007],[-w*.36,y,z],[w*.36,y,z],[w*.47,y,z-.007],[w/2,y,z-rise]],.0016,m.silver,'metal',7,4)
     }
     for(const s of pair)for(const k of pair){
       b.disc([s*w*.36,k*h/2,z-.006],.006,.012,m.nickel,'metal',7)
@@ -191,27 +195,18 @@ export function guard(b:Build,at:XYZ,w:number,h:number,z:number,n:number){
   })
 }
 
-function valvePlate(text:string){
-  return tile('Valve plate '+text,176,176,g=>{
-    g.fillStyle='#dad9d0';g.fillRect(0,0,176,176)
-    g.translate(88,88);g.fillStyle=g.strokeStyle='#1d1f20'
-    g.lineWidth=2;g.beginPath();g.arc(0,0,82,0,TAU);g.stroke()
-    g.textAlign='center';g.font='bold 17px Helvetica'
-    g.fillText('ОТКР',0,-62)
-    g.save();g.rotate(Math.PI);g.fillText('ЗАКР',0,-62);g.restore()
-    g.font='bold 13px Helvetica'
-    for(const s of [-1,1]){g.save();g.rotate(s*Math.PI/2);g.fillText(text,0,-64,62);g.restore()}
-    g.lineWidth=3
-    for(const s of [-1,1]){
-      g.beginPath();g.arc(0,0,69,s>0?-.98:Math.PI-.98,s>0?-.34:Math.PI-.34);g.stroke()
-    }
-  })
-}
 // Lobed phenolic handwheel over a stamped position plate.
 export function handwheel(b:Build,at:XYZ,r:number,text:string,turn=0,tint:Paint=bakelite){
   b.at(at,()=>{
     b.disc([0,0,.004],r*1.42,.008,m.aluminum,'metal',26)
-    dial(b,[0,0,.0084],r*1.36,valvePlate(text))
+    b.disc([0,0,.0082],r*1.36,.0008,0xdad9d0,'paint',26)
+    b.detail(()=>{
+      for(const [word,a] of [['ОТКР',0],['ЗАКР',Math.PI]] as const)b.at([0,0,.0089],()=>
+        write(b,word,(u,v)=>{const q=r*1.18+v,k=u/(r*1.18);return [q*Math.sin(k),q*Math.cos(k),0]},r*1.5,r*.2,0xdad9d0),[0,0,a])
+      b.at([0,-r*1.55-.012,.0006],()=>plaque(b,[0,0,0],Math.max(.03,text.length*.0085),.0125,text))
+      for(const s of pair)for(let i=0;i<4;i++)b.at([0,0,.0089],()=>
+        b.quad([s*r*1.13,0,0],[s*r*1.19,0,0],[s*r*1.19,r*.11,0],[s*r*1.13,r*.11,0],0x1d1f20,'print',spot()),[0,0,s*(.75+i*.13)])
+    })
     b.disc([0,0,.017],r*.42,.018,m.nickel,'metal',10)
     const lobes:XYZ[][]=[]
     for(const [k,z] of [[.86,.024],[.98,.028],[1,.036],[.93,.043],[.7,.046]])
@@ -230,35 +225,29 @@ export function handwheel(b:Build,at:XYZ,r:number,text:string,turn=0,tint:Paint=
 }
 
 export type Scale={unit:string;top:number;name:string;red?:number;low?:number}
-function gaugeFace({unit,top,name,red,low}:Scale){
-  return tile('Manometer '+name+unit+top,184,184,g=>{
-    g.fillStyle='#eceae0';g.fillRect(0,0,184,184)
-    g.translate(92,92);g.textAlign='center'
-    const angle=(t:number)=>(.75+1.5*t)*Math.PI
-    g.lineWidth=5
-    if(low!==undefined){g.strokeStyle='#c89a2a';g.beginPath();g.arc(0,0,82,angle(0),angle(low));g.stroke()}
-    if(red!==undefined){g.strokeStyle='#b8372a';g.beginPath();g.arc(0,0,82,angle(red),angle(1));g.stroke()}
-    g.fillStyle='#17191b'
-    for(let i=0;i<=50;i++){
-      g.save();g.rotate(angle(i/50))
-      const major=i%10===0,mid=i%5===0
-      g.fillRect(major?62:mid?67:71,major?-1.3:-.7,major?17:mid?12:8,major?2.6:1.4)
-      g.restore()
-      if(major){
-        g.font='bold 15px Helvetica'
-        const v=top*i/50
-        g.fillText(top<10?v.toFixed(1).replace('.',','):String(v),48*Math.cos(angle(i/50)),48*Math.sin(angle(i/50))+5,36)
-      }
-    }
-    g.font='bold 15px Helvetica';g.fillText(unit,0,38,80)
-    g.font='11px Helvetica';g.fillText(name,0,63,92)
-  })
+// Divisions, figures and coloured bands are laid on a plain white face.
+function gaugeFace(b:Build,r:number,{unit,top,name,red,low}:Scale){
+  const angle=(t:number)=>-(.75+1.5*t)*Math.PI,paper=0xeceae0
+  const tick=(t:number,q0:number,q1:number,w:number,c:Paint)=>b.at([0,0,0],()=>
+    b.quad([q0*r,-w*r,0],[q1*r,-w*r,0],[q1*r,w*r,0],[q0*r,w*r,0],c,'print',spot()),[0,0,angle(t)])
+  for(let i=0;i<=30;i++)tick(i/30,i%6?.8:.7,.88,i%6?.007:.014,0x17191b)
+  for(let i=0;i<30;i++){
+    const t=(i+.5)/30,c=low!==undefined&&t<low?0xc89a2a:red!==undefined&&t>red?0xb8372a:0
+    if(c)tick(t,.9,.96,.083,c)
+  }
+  for(let i=0;i<=5;i++){
+    const a=angle(i/5),v=top*i/5,q=r*.53
+    b.at([q*Math.cos(a),q*Math.sin(a),0],()=>write(b,top<10?v.toFixed(1).replace('.',','):String(Math.round(v)),(x,y)=>[x,y,0],r*.34,r*.17,paper))
+  }
+  b.at([0,-r*.23,0],()=>write(b,unit,(x,y)=>[x,y,0],r*.6,r*.14,paper))
+  b.at([0,-r*.68,0],()=>write(b,name,(x,y)=>[x,y,0],r*.62,r*.12,paper))
 }
 // Pressure gauge with a real bezel, glass, pointer and hub.
 export function manometer(b:Build,at:XYZ,r:number,reading:number,scale:Scale,ring:Paint=m.gun){
   b.at(at,()=>{
     turned(b,[0,0,0],[[r,0],[r,.026],[r*.97,.03],[r*.86,.03],[r*.84,.022],[r*.84,.0045],[0,.0045],[0,0]],ring,'metal',28)
-    dial(b,[0,0,.0125],r*.84,gaugeFace(scale),28)
+    b.disc([0,0,.0115],r*.85,.002,0xeceae0,'paint',28)
+    b.detail(()=>b.at([0,0,.0128],()=>gaugeFace(b,r*.84,scale)))
     b.at([0,0,.0155],()=>{
       b.box([r*.27,0,0],[r*.82,r*.034,.0012],0x18191a)
       b.disc([0,0,0],r*.09,.004,m.gun,'metal',9)
@@ -280,7 +269,7 @@ export function connector(b:Build,at:XYZ,r:number,cap:'green'|'open'|'mated'|'st
       b.disc([0,0,.037],r*.86,.014,0x5a5648,'metal',10)
     }
     b.detail(()=>{
-      for(const s of pair)for(const k of pair)b.box([s*r*1.16,k*r*1.16,.0034],[r*.26,r*.26,.0014],m.tungsten,'metal')
+      for(const s of pair)b.box([s*r*1.16,s*r*1.16,.0034],[r*.26,r*.26,.0014],m.tungsten,'metal')
       if(cap==='open'){
         b.disc([0,0,.0148],r*.84,.0012,0x1b1c1c,'rubber',12)
         for(let i=0;i<7;i++){
@@ -349,9 +338,10 @@ export function pouch(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,title:strin
     })
     const grip=[[-.17,0],[-.15,.03],[0,.043],[.15,.03],[.17,0]].map(([x,z]):XYZ=>[x*w,h*.12,skin(.5+x,.62)[2]+z+.002])
     b.cable(grip,.0065,dark?0x3b4046:dacron,'soft',12,6)
-    b.at([0,-h*.2,0],()=>sheet(b,4,2,(u,v)=>{
-      const [x,,z]=skin(.18+.64*u,.24+.14*v,.0022);return [x,(v-.5)*.036,z]},
-      0xffffff,'print',label(title,'#f1efe6','#1d1e20',230,36)))
+    // The label is a stitched strip, so the letters ride on its folds.
+    const strip=(u:number,v:number,lift:number):XYZ=>{const [x,,z]=skin(.5+u/w,.31+v*.14/.036,lift);return [x,v-h*.2,z]}
+    sheet(b,14,2,(u,v)=>strip((u-.5)*.64*w,(v-.5)*.036,.0022),0xf1efe6,'print',spot())
+    b.detail(()=>write(b,title,(u,v)=>strip(u,v,.0037),.58*w,.021,0xf1efe6))
   })
 }
 
