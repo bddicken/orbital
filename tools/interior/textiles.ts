@@ -1,6 +1,6 @@
 import {CatmullRomCurve3, Color, Matrix4, Vector3} from 'three'
 import {ParametricGeometry} from 'three/addons/geometries/ParametricGeometry.js'
-import {Build, Random, TAU, V, Z, palette as p,type Paint, type XYZ} from './mesh'
+import {Build, Random, TAU, V, Z, palette as p,type Paint, type Rect, type XYZ} from './mesh'
 import {stitching} from './weave'
 import {storage} from './atlas'
 
@@ -53,7 +53,7 @@ function textile(b:Build,point:(u:number,v:number)=>XYZ,n:number,m:number,paint:
   if(!print)stitching(panel,n,m)
   b.piece(panel,identity,paint,print?'print':'soft',print)
 }
-export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotation=0){
+export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotation=0,tag?:Rect){
   const cloth=r.pick([0xe1e1dc,0xe9e5da,0xefede5,0xd4cfc2,0xece6d7])
   const index=Math.floor(r.f()*12)
   const tab=r.chance(.35)?r.pick([0x4586ba,0xbed293,0xe0be62]):0
@@ -134,7 +134,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
     // A compliant document pocket with a laminated inventory tag.
     const patch=(u:number,v:number,scale=1,z=.013)=>skin((u-.5)*sideLen*scale,labelOffset+(v-.5)*top*scale,z)
     textile(b,(u,v)=>patch(u,v,1.104,.009),6,4,0xaea99f)
-    textile(b,(u,v)=>patch(u,v),6,4,0xfffefa,storage(index))
+    textile(b,(u,v)=>patch(u,v),6,4,0xfffefa,tag??storage(index))
     const edge=across?-.413:-.608
     const strap=s.pick([0xdad6c7,p.padded,0xcccac1,webbing])
     textile(b,(u,v)=>skin((u-.5)*.804,edge+.059*Math.sin(u*Math.PI*1.5)+(v-.5)*.137,.014+.034*Math.sin(u*Math.PI)**.68),12,3,strap)

@@ -13,7 +13,7 @@ const glove=0xf0efe6
 // White elastomer left folded inside the collar. Each ring describes
 // a cross section from the clamp, down the bag and back up through
 // its gathered centre. Phase shifts carry the creases into the return.
-function folds(b:Build,r:number,index:number){
+function folds(b:Build,r:number,index:number,n:number){
   const a=index*2.791
   const profile=[
     // major, minor, lateral drift, depth, slack
@@ -32,8 +32,8 @@ function folds(b:Build,r:number,index:number){
   const swing=index%2?.124:.308
   const rows=profile.map(([rx,ry,dy,z,slack],j)=>{
     const drift=.118*Math.sin(j*.312+a)
-    return Array.from({length:44},(_,i):XYZ=>{
-      const t=(i/44)*TAU
+    return Array.from({length:n},(_,i):XYZ=>{
+      const t=(i/n)*TAU
       const f=t+.127*j+.17*a
       const fold=Math.sin(f*5-drift*5)+.72*Math.sin(f*8-j*.736)+.337*Math.sin(f*14+j*.183)
       const bias=Math.cos(2*t+.17*j+a)
@@ -47,12 +47,12 @@ function folds(b:Build,r:number,index:number){
   b.at([0,0,.002],()=>b.loft(rows,0xf6f6ec,'paint'),[0,0,.64*Math.sin(2.17*index)+index%2*Math.PI])
 }
 
-function cuff(b:Build,r:number,index:number){
+export function cuff(b:Build,r:number,index:number,n=44){
   const small=index>1
   const rise=small?.009:.023
   b.at([0,0,rise],()=>{
     turned(b,[0,0,0],[[r,-rise-.009],[r,-.003],[r-.003,0],[.861*r,0],
-      [.84*r,-.003],[.84*r,-rise-.01]],nickel,'machined',44)
+      [.84*r,-.003],[.84*r,-rise-.01]],nickel,'machined',n)
     annulus(b,[0,0,-.001],.849*r,.788*r,.022,porcelain,'rubber',36)
     annulus(b,[0,0,-.004],.794*r,.771*r,.008,glove,'soft',36)
     annulus(b,[0,0,-rise-.004],1.011*r,.988*r,.007,m.iron,'rubber',38)
@@ -62,7 +62,7 @@ function cuff(b:Build,r:number,index:number){
         for(const k of pair)screw(b,.014*k,.922*r,.0016,.00292)
       },[0,0,i*TAU/4+.643])
     }
-    b.at([0,0,-.006],()=>folds(b,r*.793,index))
+    b.at([0,0,-.006],()=>folds(b,r*.793,index,n))
   })
 }
 
