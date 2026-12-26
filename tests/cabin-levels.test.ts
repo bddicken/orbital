@@ -218,3 +218,85 @@ test('an instrument feed copies the room, not the draw lists made for the visito
   assert.ok(lists(room)>10)
   assert.equal(lists(instrumentCopy(room) as Group),0)
 })
+
+test('a moving payload uses its baked reductions while contact and instrument cameras keep the source',async()=>{
+  const scene=await model('rooms/kibo')
+  const {levels}=await baked('rooms/kibo')
+  const candidates:Mesh[]=[]
+  scene.traverse(o=>{
+    if(o instanceof Mesh&&o.geometry.index&&!o.geometry.userData.sections&&levels.attach(o.geometry,1))candidates.push(o)
+  })
+  const host=candidates.sort((a,b)=>b.geometry.index!.count-a.geometry.index!.count)[0]
+  assert.ok(host)
+  const index=host.geometry.index!
+  const full=index.count,position=host.geometry.boundingBox!.getCenter(new Vector3())
+  const frustum=new Frustum(),blocked=new Frustum()
+  frustum.planes.forEach(plane=>plane.constant=1e6)
+  blocked.planes[0].constant=-1e6
+  let closed=false
+  cabinSections(scene,f=>closed?blocked:f,levels)
+  scene.updateMatrixWorld()
+  const draw=host.children.find(o=>o instanceof Mesh&&Array.isArray(o.material))
+  assert.ok(draw instanceof Mesh)
+  assert.equal(draw.geometry.attributes,host.geometry.attributes)
+  const both=()=>{
+    const whole=host.intersectsFrustum(frustum)
+    const reduced=draw.intersectsFrustum(frustum)
+    assert.ok(!(whole&&reduced))
+    return whole?full:reduced?draw.geometry.groups[0].count:0
+  }
+  const inside=position.applyMatrix4(host.matrixWorld)
+  sectionDetail(inside,.001)
+  assert.equal(both(),full)
+  sectionDetail(inside.clone().addScalar(25),.001)
+  const far=both()
+  assert.ok(far>0&&far<full)
+  const group=draw.geometry.groups[0]
+  closed=true
+  assert.equal(both(),0)
+  closed=false
+  assert.equal(both(),far)
+  assert.equal(draw.geometry.groups[0],group)
+  assert.equal(host.geometry.index,index)
+  const copy=instrumentCopy(host) as Mesh
+  assert.equal(copy.geometry.index,index)
+  assert.equal(copy.children.length,0)
+  sectionDetail()
+  assert.equal(both(),full)
+})
+
+test('a pan alone cannot promote a short run to the tier of a neighbour entering view',async()=>{
+  const scene=await model('rooms/unity')
+  const {levels}=await baked('rooms/unity')
+  const host=sectioned(scene).sort((a,b)=>b.geometry.index!.count-a.geometry.index!.count)[0]
+  const parts:number[]=host.geometry.userData.sections
+  const bakedLevels=levels.attach(host.geometry,parts.length/7)!
+  cabinSections(scene,undefined,levels)
+  scene.updateMatrixWorld()
+  const draws=host.children.filter(o=>o instanceof Mesh&&Array.isArray(o.material)) as Mesh[]
+  const eye=host.geometry.boundingBox!.getCenter(new Vector3()).applyMatrix4(host.matrixWorld)
+  sectionDetail(eye,.0013)
+  function render(parity:number){
+    const tiers=Array(parts.length/7).fill(-1)
+    let k=0
+    const lens={intersectsBox:()=>parity<0||k++%2===parity} as unknown as Frustum
+    for(const [d,draw] of draws.entries()){
+      if(!draw.intersectsFrustum(lens))continue
+      let first=0
+      for(let i=0;i<tiers.length;i++){
+        const span=d===0?{start:first,count:parts[7*i]}:bakedLevels.sections[i][d-1]
+        first+=parts[7*i]
+        if(span&&draw.geometry.groups.some(group=>span.start>=group.start&&span.start<group.start+group.count))
+          tiers[i]=d
+      }
+    }
+    return tiers
+  }
+  const all=render(-1)
+  assert.ok(new Set(all).size>1)
+  for(const parity of [0,1]){
+    const some=render(parity)
+    all.forEach((tier,k)=>{if(k%2===parity)assert.equal(some[k],tier,'changed section '+k)})
+  }
+  sectionDetail()
+})
