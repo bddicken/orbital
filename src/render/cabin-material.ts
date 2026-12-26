@@ -35,18 +35,34 @@ const definitions=`
   uniform sampler2D uGrain;
   uniform sampler2D uFinish;
   uniform mat3 normalMatrix;
-  vec3 cabinData(sampler2D field,vec2 coord){
-    vec3 t=texture2D(field,coord).rgb;
+  vec3 unpackSurface(vec3 t){
     return vec3((t.rb-t.gg)*5.544,(dot(t,vec3(.299,.587,.114))-.5)*9.107);
   }
-  // Return a 3D gradient and the local brightness relative to the mean.
+  vec3 cabinData(sampler2D field,vec2 coord){
+    return unpackSurface(texture2D(field,coord).rgb);
+  }
+  // A face aligned with a panel needs just one projection. Evaluate
+  // the gradients for the whole quad before any pixels branch, so
+  // the texture filter still sees the footprint at bevels and seams.
   vec4 cabinTexture(sampler2D field,vec3 uv,vec3 w){
-    // Offset the planes in depth. Successive drawer fronts, a label
-    // frame and its recessed face must not share a continuous scratch.
-    vec3 a=cabinData(field,uv.yz+uv.x*vec2(.122,-.326));
-    vec3 b=cabinData(field,uv.zx+uv.y*vec2(-.228,.164));
-    vec3 c=cabinData(field,uv.xy+uv.z*vec2(.256,.188));
-    return w.x*vec4(0.,a.xy,a.z)+w.y*vec4(b.y,0.,b.x,b.z)+w.z*vec4(c.xy,0.,c.z);
+    vec3 sx=dFdx(uv),sy=dFdy(uv);
+    // Offset each plane in depth so successive drawer fronts,
+    // label frames and recessed faces don't share a scratch.
+    const vec2 v=vec2(.122,-.326),u=vec2(-.228,.164),t=vec2(.256,.188);
+    vec4 value=vec4(0.);
+    if(w.x>0.){
+      vec3 x=unpackSurface(textureGrad(field,uv.yz+uv.x*v,sx.yz+sx.x*v,sy.yz+sy.x*v).rgb);
+      value+=w.x*vec4(0.,x.xy,x.z);
+    }
+    if(w.y>0.){
+      vec3 y=unpackSurface(textureGrad(field,uv.zx+uv.y*u,sx.zx+sx.y*u,sy.zx+sy.y*u).rgb);
+      value+=w.y*vec4(y.y,0.,y.x,y.z);
+    }
+    if(w.z>0.){
+      vec3 z=unpackSurface(textureGrad(field,uv.xy+uv.z*t,sx.xy+sx.z*t,sy.xy+sy.z*t).rgb);
+      value+=w.z*vec4(z.xy,0.,z.z);
+    }
+    return value;
   }
 `
 const prepare=`
