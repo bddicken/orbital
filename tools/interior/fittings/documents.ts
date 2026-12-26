@@ -24,6 +24,7 @@ function resting(b:Build,w:number,h:number,limit:number){
       const k=3*indices[i]
       if(Math.abs(positions[k]-o.x)>reach||Math.abs(positions[k+1]-o.y)>reach||Math.abs(positions[k+2]-o.z)>reach)continue
       for(let j=0;j<3;j++)p[j].fromArray(positions,3*indices[i+j]).applyMatrix4(inverse)
+      for(const q of p)if(Math.abs(q.x)<w/2&&Math.abs(q.y)<h/2&&q.z<limit&&q.z>-.12)top=Math.max(top,q.z)
       const [a,c,d]=p,area=(c.x-a.x)*(d.y-a.y)-(c.y-a.y)*(d.x-a.x)
       if(Math.abs(area)<1e-8)continue
       for(const [x,y] of points){

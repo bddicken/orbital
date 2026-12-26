@@ -1,4 +1,4 @@
-import {Matrix4} from 'three'
+import {Color,Matrix4} from 'three'
 import {Build,Random,type Paint,type XYZ} from '../mesh'
 import {cover,metal as m} from './mechanical'
 import {engrave} from './engraving'
@@ -171,8 +171,8 @@ export function deckPanel(b:Build,{w,h,i,seed,paint,code,rail,dense}:Panel){
   for(const [y,s] of lids)lid(b,0,y,top-.0032,main-.012,s,paint)
   const sx=w*.37,sw=w*.175
   for(const s of sides)lid(b,s*sx,yc,.0593,sw-.006,mode===2?tall*.57:tall,paint)
-  if(mode===2)for(const s of sides)b.at([s*sx,yc+tall*.395,.046],()=>grille(b,sw-.006,tall*.185))
-  if(mode===2)for(const s of sides)b.at([s*sx,yc-tall*.395,.046],()=>grille(b,sw-.006,tall*.185))
+  if(mode===2)for(const s of sides)b.at([s*sx,yc+tall*.395,.046],()=>grille(b,sw-.006,tall*.185,0x9da093))
+  if(mode===2)for(const s of sides)b.at([s*sx,yc-tall*.395,.046],()=>grille(b,sw-.006,tall*.185,0x9da093))
   if(split)b.rod([-main*.4,yc,top],[main*.4,yc,top],.0055,m.nickel,'metal',10)
   if(!dense){
     if(mode===0)b.at([0,yc,top],()=>grip(b,Math.min(.36,main*.42),.05,.0125,rail,rail===railBlue))
@@ -193,27 +193,33 @@ export function deckPanel(b:Build,{w,h,i,seed,paint,code,rail,dense}:Panel){
       for(let j=0;j<4;j++)if(r.chance(.45))hooks(b,(j-1.5)*main*.16,y-(split?.09:.2)*s-(j%2?.012:0),0,.036,.036,0x59604f)
     }
     if(split)for(const s of sides)for(let j=0;j<4;j++)head(b,s*(.06+j*main*.095),yc+.0145*(j%2?1:-1),0,.0033,j)
+    // The outer lids stand a little higher than the middle ones.
+    const high=.0625-top
     for(const s of sides){
       const y=mode===2?0:tall*.42
-      for(const t of sides)latch(b,s*sx,yc+t*(mode===2?tall*.24:y),.0048,false)
-      if(mode===3)engrave(b,[s*sx,yc-tall*.08,.0052],s>0?'КАБЕЛИ':'ТРУБОПРОВОД',paint,.0125,sw*.7)
-      else if(mode===0)socket(b,s*sx,yc+tall*.12,.0048)
-      else if(mode===1)keeper(b,s*(sx+sw*.3),yc-tall*.1,.0048,true)
+      for(const t of sides)latch(b,s*sx,yc+t*(mode===2?tall*.24:y),high,false)
+      if(mode===3)engrave(b,[s*sx,yc-tall*.08,high+.0004],s>0?'КАБЕЛИ':'ТРУБОПРОВОД',paint,.0125,sw*.7)
+      else if(mode===0)socket(b,s*sx,yc+tall*.12,high)
+      else if(mode===1)keeper(b,s*(sx+sw*.3),yc-tall*.1,high,true)
     }
     if(mode===0)engrave(b,[0,yc-tall*.44,.0004],'КРЫШКУ ОТКРЫВАТЬ ЗА КОЛЬЦА',paint,.0115,main*.6)
   })))
   if(mode===2&&!dense){
     // Spare restraint strap across the lid, buckled into two keepers.
-    const y=yc-tall*.08,path:XYZ[]=[[-main*.44,y,.0065],[-main*.2,y+.004,.0095],[main*.12,y-.003,.0085],[main*.43,y,.0065]]
+    const y=yc-tall*r.range(-.02,.12),skew=tall*r.range(-.07,.07),tint=r.pick([amber,amber,0x55625b,0x3c5a78])
+    const seam=new Color(tint).multiplyScalar(.58)
+    const run=(t:number,sag:number,z:number):XYZ=>[t*main,y+skew*t*2+sag,z]
+    const path=[run(-.44,0,.0065),run(-.2,.004,.0095),run(.12,-.003,.0085),run(.43,0,.0065)]
     b.fitting('Deck strap',[0,y,top],main,.05,()=>b.at([0,-y,0],()=>b.detail(()=>{
       for(const s of sides){
-        keeper(b,s*main*.455,y,0,true)
-        b.box([s*main*.4,y,.0095],[.03,.031,.006],s>0?0x2a2d2e:m.nickel,s>0?'polymer':'metal',.0015)
+        const [x,v]=run(s*.455,0,0),[u,q]=run(s*.4,0,0)
+        keeper(b,x,v,0,true)
+        b.box([u,q,.0095],[.03,.031,.006],s>0?0x2a2d2e:m.nickel,s>0?'polymer':'metal',.0015)
       }
       for(let j=0;j<path.length-1;j++){
         const [x,v,z]=path[j],[x2,v2,z2]=path[j+1]
-        b.quad([x,v-.0125,z],[x2,v2-.0125,z2],[x2,v2+.0125,z2],[x,v+.0125,z],amber,'soft')
-        for(const e of sides)b.quad([x,v+e*.0095-.0008,z+.0003],[x2,v2+e*.0095-.0008,z2+.0003],[x2,v2+e*.0095+.0008,z2+.0003],[x,v+e*.0095+.0008,z+.0003],0x9a6d10,'soft')
+        b.quad([x,v-.0125,z],[x2,v2-.0125,z2],[x2,v2+.0125,z2],[x,v+.0125,z],tint,'soft')
+        for(const e of sides)b.quad([x,v+e*.0095-.0008,z+.0003],[x2,v2+e*.0095-.0008,z2+.0003],[x2,v2+e*.0095+.0008,z2+.0003],[x,v+e*.0095+.0008,z+.0003],seam,'soft')
       }
     })))
   }

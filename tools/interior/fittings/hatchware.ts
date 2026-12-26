@@ -1,8 +1,10 @@
 import {Color,Matrix4,Vector3} from 'three'
-import {Build,TAU,type Finish,type Paint,type XYZ} from '../mesh'
+import {Build,TAU,type Finish,type Paint,type Rect,type XYZ} from '../mesh'
+import {label} from '../atlas'
 import {cover,metal as m} from './mechanical'
 import {cap,head,pin,spot,stud} from './small'
 import {annulus} from './rings'
+import {sheet} from './flexible'
 import {inscription,legend} from './markings'
 import type {RoomId} from '../../../src/station/layout'
 
@@ -141,6 +143,15 @@ export function grip(b:Build,span:number,height=.052,r=.0125,tint:Paint=railBlue
   b.rod([-half+k,0,height],[half-k,0,height],r,tint,'paint',10)
 }
 
+/** Thin plate or tag that follows the inside of a round passage. Its text
+ * is upright for whoever looks in from the near side. */
+export function wrapped(b:Build,angle:number,z:number,r:number,w:number,h:number,color:Paint,finish:Finish,ink?:Rect,[dx,dy]:[number,number]=[0,0]){
+  sheet(b,6,1,(u,v)=>{
+    const a=angle+(u-.5)*w/r
+    return [r*Math.cos(a)+dx,r*Math.sin(a)+dy,z-(v-.5)*h]
+  },color,finish,ink)
+}
+
 // P-clamp over a cable that lies on the surface.
 export function clip(b:Build,at:XYZ,r:number,angle=0){
   b.at(at,()=>{
@@ -217,12 +228,12 @@ export function sleeve(b:Build,length:number,r:number,{tint=0xb06a2b,joint=false
         spot(b,[0,s*.0165,.0035],.0024,m.gun,'metal',6)
       }
     })
-    if(name)inward(-Math.PI/2+.2,back-.0098,(spans[0][0]+spans[0][1])/2,()=>{
-      b.at([0,0,.0008],()=>{
-        b.box([0,0,-.0006],[.126,.026,.0014],0xe8e4d6,'soft')
-        legend(b,[0,0,.0004],.119,.02,name)
-      })
-    })
+    if(name){
+      // Sewn to the middle of one panel, where the wadding stands highest.
+      const a=-3*Math.PI/8,z=(spans[0][0]+spans[0][1])/2,d=back-.0126
+      wrapped(b,a,z,d,.134,.029,0xe8e4d6,'soft',undefined,off(z))
+      wrapped(b,a,z,d-.0006,.119,.02,0xffffff,'print',label(name,'#f0efe5','#171b20',Math.min(256,13*name.length+16),28),off(z))
+    }
   })))
   if(cables)for(const s of sides){
     // Power and data cross every hatch in short bundles, plugged into a

@@ -11,7 +11,7 @@ import {legend} from './fittings/markings'
 import {port} from './fittings/ports'
 import {loom,coiled} from './harness'
 import {label} from './atlas'
-import {pinned} from './fittings/papers'
+import {pinned} from './fittings/documents'
 import {engrave} from './fittings/engraving'
 import {grille} from './fittings/service-panels'
 import {russianControls as controls} from './fittings/controls'
@@ -72,7 +72,12 @@ function flange(b:Build,r:Random,w:number,h:number,caption:string,open=true,gree
           controls(b,[0,0,.071],.226,.176,1)
         }
       })
-      loom(b,r,[[x*.923,y-.08,.062],[x,.515,.112],[s*(w-.062),.28,.101],[s*(w-.036),-.147,.089],[s*(w-.107),-.397,.123],[s*(w-.2),-.59,.133]],.027,3,p.black)
+      if(s<0){
+        // The fan is fed through a gland in its lower edge.
+        b.rod([x*.946,y-.112,.047],[x*.946,y-.131,.05],.0165,m.nickel,'metal',16)
+        b.rod([x*.946,y-.128,.05],[x*.946,y-.15,.054],.0135,0x2f3335,'rubber',14)
+      }
+      loom(b,r,[s<0?[x*.946,y-.142,.053]:[x*.923,y-.08,.062],[x,.515,.112],[s*(w-.062),.28,.101],[s*(w-.036),-.147,.089],[s*(w-.107),-.397,.123],[s*(w-.2),-.59,.133]],.027,3,p.black)
       // The bundle ends at a pair of sockets instead of in mid-air.
       b.at([s*(w-.2),-.612,.0],()=>{
         b.box([0,-.012,.061],[.081,.071,.126],0x7f8b85,'metal',.008)
@@ -140,7 +145,7 @@ function transfer(b:Build,r:Random,room:Room){
               plaque(b,0,-.475,-.0184,'П'+(id===4?1:3)+(sm?4:2)+'0')
             }))
             b.box([0,.062,.059],[.719,.547,.115],0x798580,'metal',.025)
-            controls(b,[0,.062,.121],.688,.513,id%2?1:3,true)
+            controls(b,[0,.062,.121],.688,.513,id===4?3:sm||id===3?1:5,true)
             b.at([0,-.312,.004],()=>grille(b,.429,.115))
             for(const s of [-1,1])b.at([s*.445,-.01,.003],()=>grip(b,.33,.066,.0135),[0,0,Math.PI/2])
             b.box([0,.427,.079],[.46,.097,.16],0xb8b9a5,'paint',.016)
@@ -186,7 +191,8 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
   const ballast=r.range(.925,1.062)
   if(!panel.lamp){
     b.box([0,0,.054],[.526,h*.876,.049],0xc7c5ac,'paint',.004)
-    return controls(b,[0,.117,.082],.472,.357,5)
+    // Meters, breakers, warning lights and sockets take turns overhead.
+    return controls(b,[0,.117,.082],.472,.357,[5,3,4,2][((i>>1)+(d==='console'?0:2))%4])
   }
   const sw=Math.min(.547,w*.344)
   b.box([0,0,.051],[sw+.09,h*.395,.086],0x767563,'metal',.012)
@@ -428,11 +434,11 @@ export function zvezda(b:Build,room:Room,r:Random){
   const f=.947,h=1.056,w=room.radius
   b.face([0,0,a],Z,Y,()=>flange(b,r,f,h,'ЗАРЯ',true,0x595d39))
   section(b,r,{a,b:split,width:f,height:h,count:4,design:'console',room})
-  b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,f,h,w,w,'СЛУЖЕБНЫЙ МОДУЛЬ  •  СМ',-1,['ВОЗДУХ К АГРЕГАТНОМУ ОТСЕКУ','ВОЗДУХ К ПЕРЕХОДНОМУ ОТСЕКУ']))
+  b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,f,h,w,w,'СЛУЖЕБНЫЙ МОДУЛЬ  •  СМ',-1,['ВОЗДУХ В ПЕРЕХОДНУЮ КАМЕРУ','ВОЗДУХ В ПЕРЕХОДНЫЙ ОТСЕК']))
   section(b,r,{a:split,b:aft,width:w,height:w,count:4,design:'hab',room})
   mealTable(b,r)
   b.face([0,0,aft],negative(Z),Y,()=>{
-    flange(b,r,w,w,'ПЕРЕХОДНОЙ ОТСЕК',true,0xb3aa8a)
+    flange(b,r,w,w,'ПЕРЕХОДНАЯ КАМЕРА',true,0xb3aa8a)
     wardrobe(b,r)
   })
   section(b,r,{a:aft,b:end,width:.902,height:.918,count:2,design:'shaft',room})
@@ -446,6 +452,16 @@ export function zvezda(b:Build,room:Room,r:Random){
       [x*.98,.84,split+.19],[x*1.45,1.053,split+.609],[x*1.73,1.027,aft-.61],[x*1.74,1.152,aft-.043]]
     loom(b,r,path,.051,4,p.white)
     b.cable(path.map(([x,y,z]):XYZ=>[x-.061*s,y-.018,z]),.021,0x343432,'rubber',42)
+    // All of it comes out of a distribution box under the ceiling.
+    b.at([x-.022*s,.943,a+.133],()=>{
+      b.box([0,0,0],[.212,.107,.103],0xa3a797,'paint',.009)
+      b.disc([.022*s,.011,.054],.058,.014,m.nickel,'metal',28)
+      b.disc([-.039*s,-.007,.054],.0285,.017,m.aluminum,'metal',20)
+      b.fitting('Distribution box',[0,-.0535,0],.212,.103,()=>b.at([0,0,0],()=>b.detail(()=>{
+        for(const u of [-1,1])for(const v of [-1,1])head(b,u*.094,v*.04,0,.0042,u+v)
+        plaque(b,0,0,0,s>0?'КР-2':'КР-1')
+      }),[Math.PI/2,0,0]))
+    })
   }
 }
 
@@ -454,7 +470,7 @@ export function nauka(b:Build,room:Room,r:Random){
   const split=.846
   b.face([0,0,start],Z,Y,()=>flange(b,r,1.174,1.19,'ЗВЕЗДА',true,0x6d7651))
   section(b,r,{a:start,b:split,width:1.174,height:1.19,count:6,design:'lab',room})
-  b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,.949,1.032,1.174,1.19,'НАУКА   •   МЛМ',1,['ВОЗДУХ К МОДУЛЮ «ПРИЧАЛ»','ВОЗДУХ К МОДУЛЮ «ЗВЕЗДА»']))
+  b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,.949,1.032,1.174,1.19,'НАУКА   •   МЛМ',1,['ВОЗДУХ В МОДУЛЬ «ПРИЧАЛ»','ВОЗДУХ В МОДУЛЬ «ЗВЕЗДА»']))
   section(b,r,{a:split,b:end,width:.949,height:1.032,count:3,design:'lab',room,first:6})
   b.face([0,0,end],negative(Z),Y,()=>flange(b,r,.949,1.032,'ПРИЧАЛ',true,0x68663d))
   for(const port of room.openings)tunnel(b,room,port)
