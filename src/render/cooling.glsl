@@ -57,12 +57,30 @@ RejectionSurface radiator(){
   float pin=stroke(radius,.0038,aa)*(1.-smoothstep(.006,.016,aa));
   float score=stroke(endY-.045-abs(p.y),.00091,aa);
   float mark=stroke(abs(p.y)-endY+.073,.008,aa);
-  float age=.024*grain.r+.039*patina.g+.032*patina.r;
+  // Z-93 returns about four fifths of the sunlight when new. Beside the sunlit
+  // hull a fully white panel would clip, together with everything printed
+  // through the face sheet: the bond lines over the 22 flow tubes, the two
+  // butt joints across the core, and the uneven tan of the aging binder.
+  vec3 cloud=texture2D(uMetalGrain,p*.093+.31*floor(vPanel)).rgb-.5;
+  vec2 run=vec2(p.x*.21,p.y*2.6);
+  vec3 streak=texture2D(uMetalGrain,run*.37).rgb-.5;
+  float age=.046*grain.r+.082*patina.g+.06*patina.r+.11*cloud.r+.055*streak.g;
+  float butt=stroke(abs(p.x)-.53,.0016,aa)*step(abs(p.y),endY-.045);
+  float frame=max(score,stroke(rim-.041,.0014,aa));
+  float dust=smoothstep(.31,.0,min(rim,endY-abs(p.y)))*(.55+.9*patina.g+.8*cloud.b);
+  // Micrometeoroid pits, one candidate in each 17 cm cell.
+  vec2 cell=floor(p/.17),seed=fract(sin(cell*mat2(127.1,311.7,269.5,183.3)+cell.yx)*43758.5453);
+  float pitSize=.0009+.0024*pow(fract(seed.x*37.7+seed.y),6.);
+  float pitDistance=length(p-(cell+.16+.68*seed)*.17);
+  float pit=(1.-smoothstep(pitSize,pitSize+aa,pitDistance))*step(.63,fract(seed.y*91.3))*smoothstep(.012,.003,aa);
+  float bond=tube*(1.-smoothstep(.02,.05,aa));
   RejectionSurface s;
-  s.color=vec3(1.+age+.003*tide+.009*tube-.067*lap-.102*joint-.216*pin-.068*score-.012*mark);
-  s.height=tide*.000063+.000042*tube+.000063*grain.b+.00034*patina.g
-           +.0007*lap-.0003*joint-.00034*score+.00043*pin;
-  s.roughness=.664+.084*grain.r-.17*lap-.121*pin;
+  s.color=vec3(.63)*(1.+1.5*age+.013*tide-.055*bond+.02*track-.05*lap-.25*joint-.3*pin-.34*frame-.27*butt-.04*mark);
+  s.color*=1.-vec3(.115,.142,.185)*clamp(dust+1.6*max(cloud.g,0.),0.,1.);
+  s.color*=1.-pit*vec3(.55,.57,.6);
+  s.height=tide*.00016+.00011*tube-.00016*butt+.000063*grain.b+.00034*patina.g
+           +.0007*lap-.0003*joint-.00034*frame+.00043*pin;
+  s.roughness=.69+.084*grain.r-.17*lap-.121*pin;
   s.metal=.021+.392*lap+.264*pin;
   #ifdef POWER_PANEL
     float tape=stroke(rim+.024,.0114,aa);
