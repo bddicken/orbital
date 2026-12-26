@@ -12,7 +12,7 @@ import {meal} from './fittings/meal'
 import {workLight} from './fittings/work-light'
 import {crate,foodTray,overheadLocker,speaker,wrappedRail} from './fittings/node-galley'
 import {compass,firePort,hooks,plug,rail,seatTrack,sheetPanel,stowTag,valvePort,wayTo} from './fittings/node-panel'
-import {bagTag,bungee,drawer,tapeNote} from './fittings/node-stowage'
+import {bagTag,bungee,crown,drawer,lash,tapeNote} from './fittings/node-stowage'
 import {cableHank,partsBags} from './fittings/node-workbench'
 import {document,noticeBoard} from './fittings/papers'
 import {crewPatch,designs} from './fittings/patches'
@@ -31,21 +31,21 @@ function table(b:Build,r:Random){
     for(const s of [-1,1]){
       b.box([0,.005,s*.342],[w-.026,.006,.051],cream,'soft')
       b.box([s*.349,.005,0],[.036,.005,d-.021],p.white,'soft')
-      b.rod([s*.397,-.039,-.307],[s*.397,-.039,.288],.016,trim)
+      b.rod([s*.397,-.039,-.307],[s*.397,-.039,.288],.016,trim,'metal',20)
       for(const t of [-1,1]){
         const x=s*.36
         b.box([x,-.041,t*.29],[.128,.046,.094],0x838584,'metal',.009)
-        b.rod([s*.396,-.039,t*.25],[s*.396,-.039,t*.331],.018,p.gray)
+        b.rod([s*.396,-.039,t*.25],[s*.396,-.039,t*.331],.018,p.gray,'metal',20)
         b.box([s*.397,-.04,t*.142],[.039,.035,.072],0xd7cfab,'soft',.003)
         b.rod([s*.327,-.016,t*.294],[s*.327,.012,t*.294],.009,p.bolt)
       }
-      b.rod([s*.314,-.04,.226],[s*.314,-.555,-.377],.021,p.alum)
-      b.rod([s*.314,-.21,.058],[s*.314,-.485,-.281],.026,p.dark)
+      b.rod([s*.314,-.04,.226],[s*.314,-.555,-.377],.021,p.alum,'metal',20)
+      b.rod([s*.314,-.21,.058],[s*.314,-.485,-.281],.026,p.dark,'metal',20)
       b.box([s*.316,-.55,-.368],[.097,.114,.16],p.silver,'metal',.013)
       b.box([s*.314,-.057,.221],[.093,.058,.082],p.gray,'metal',.01)
-      b.rod([s*.224,-.053,.324],[s*.224,-.063,.409],.012,p.gray)
+      b.rod([s*.224,-.053,.324],[s*.224,-.063,.409],.012,p.gray,'metal',20)
     }
-    b.rod([-.237,-.063,.409],[.237,-.063,.409],.014,p.blue)
+    b.rod([-.237,-.063,.409],[.237,-.063,.409],.014,p.blue,'metal',20)
     for(let j=-1;j<=1;j++){
       b.box([j*.209,.007,0],[.038,.006,d-.069],0xe5e1ce,'soft')
       b.box([0,.008,j*.21],[w-.044,.005,.058],0xe4dfd4,'soft')
@@ -107,7 +107,7 @@ function dining(b:Build,r:Random,w:number,h:number){
     line(b,[[.07,-.274,.03],[.095,-.31,.045],[.12,-.33,.02],[.125,-.36,0]],.0036,{color:m.seal,ties:[.5]})
   })
   for(const s of [-1,1])bag(b,r,[s*.354,-.431,.092],.371,.466,.196)
-  b.fitting('Bag numbers',[0,-.43,.29],.9,.4,()=>{for(const s of [-1,1])bagTag(b,[s*.354-.07,-.55,.279],s<0?'0.5-2214':'1.0-3370',.03*s)})
+  b.fitting('Bag numbers',[0,-.43,.29],.9,.4,()=>{for(const s of [-1,1])bagTag(b,[s*.354-.01,.118,.012],s<0?'0.5-2214':'1.0-3370',.03*s)})
   b.at([.113,-.737,.49],()=>{
     b.box([0,0,0],[.539,.306,.294],0x819045,'soft',.105)
     for(const s of [-1,1]){
@@ -156,7 +156,7 @@ function patchPanel(b:Build,w:number,h:number){
     for(const [x,y] of [[-.28,-.42],[.24,-.45]])port(b,[x,y,0],.0135,'plug',x>0?1:-1)
     valvePort(b,[-.4,-.53,0],.062,'PORT FWD IMV VALVE')
     firePort(b,[-.13,-.41,0],'NOD1P3-H1');firePort(b,[.36,-.6,0],'NOD1P3-F1',-1)
-    stowTag(b,.12,-.41,0,'0018');wayTo(b,[.32,-.4,0],.03,'LAB',0)
+    stowTag(b,.12,-.41,0,'0018');wayTo(b,[.38,-.5,0],.03,'LAB',0)
     // An embroidered cloth and a pen wait for the next crew.
     b.at([.12,-.53,.001],()=>{
       b.box([0,0,.005],[.15,.1,.008],0xd8d39c,'soft',.004);b.box([0,-.002,.0105],[.144,.03,.004],0xc9c38b,'soft',.0015)
@@ -251,9 +251,9 @@ function bagBay(b:Build,r:Random,w:number,h:number,codes:string[],up:boolean){
     for(let i=0;i<3;i++){
       const x=.59*(i-1),d=[.2,.235,.17][i],H=Math.min(.74,h-.3)
       bag(b,r,[x,-.02,z],.56,H,d,.02*Math.sin(i*5))
-      bagTag(b,[x-.12,-.02-H*.27,z+d*.985],codes[i],.02*Math.cos(i*4))
+      bagTag(b,[x-.02,-.02+H*.27,z+crown(d)-.003],codes[i],.02*Math.cos(i*4))
     }
-    for(const y of [-.19,.13])bungee(b,[[-.92,y,z],[-.84,y+.01,z+.17],[-.59,y,z+.232],[-.3,y-.01,z+.2],[0,y,z+.267],[.3,y+.01,z+.19],[.59,y,z+.202],[.83,y-.01,z+.14],[.92,y,z]],.0048)
+    for(const y of [-.17,.135])lash(b,y,z,.92,[0,1,2].map(i=>[.59*(i-1),.56,[.2,.235,.17][i]]))
     rail(b,[0,h/2-.075,z],1.02,false)
     firePort(b,[-.72,-h/2+.075,z],'NOD1'+(up?'O4':'D2')+'-F1');stowTag(b,-.5,-h/2+.075,z,up?'0031':'0046')
     if(!up)wayTo(b,[.62,-h/2+.075,z],.03,'LAB',-Math.PI/2)
@@ -280,9 +280,9 @@ function screenBay(b:Build,r:Random,w:number,h:number){
     })
     for(let i=0;i<2;i++){
       const x=i?.42:-.42
-      bag(b,r,[x,.12,z],.72,.5,i?.19:.16,.015*(i?1:-1));bagTag(b,[x-.18,0,z+(i?.19:.16)*.985],i?'2.0-4418':'0.5-7090')
+      bag(b,r,[x,.12,z],.72,.5,i?.19:.16,.015*(i?1:-1));bagTag(b,[x-.03,.265,z+crown(i?.19:.16)-.003],i?'2.0-4418':'0.5-7090')
     }
-    for(const s of [-.1,.17])bungee(b,[[-.85,.12+s,z],[-.7,.13+s,z+.12],[-.42,.12+s,z+.188],[-.1,.12+s,z+.12],[.1,.12+s,z+.13],[.42,.11+s,z+.222],[.72,.12+s,z+.13],[.85,.12+s,z]],.0048)
+    for(const s of [-.09,.075])lash(b,.12+s,z,.86,[[-.42,.72,.16],[.42,.72,.19]])
     rail(b,[0,h/2-.07,z],1.02,false)
     firePort(b,[.76,h/2-.08,z],'NOD1O1-F1',-1)
   })

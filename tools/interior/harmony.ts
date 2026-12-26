@@ -10,7 +10,7 @@ import {line} from './fittings/lines'
 import {cover,led,metal as m,screw,vent} from './fittings/mechanical'
 import {quarterWidth,quarterZ} from '../../src/station/berths'
 import {compass,firePort,hooks,plug,rail,seatTrack,sheetPanel,stowTag,stud,valvePort,wayTo} from './fittings/node-panel'
-import {bagTag,bungee,converter,drawer,extinguisher,fabricDoor,net,tapeNote} from './fittings/node-stowage'
+import {bagTag,converter,crown,drawer,extinguisher,fabricDoor,lash,net,tapeNote} from './fittings/node-stowage'
 import {cableHank,penBoard,powerStrip,workTable} from './fittings/node-workbench'
 import {elbowArm,mountedLaptop,tetherLaptop} from './fittings/notebook'
 import {crewPatch} from './fittings/patches'
@@ -215,11 +215,10 @@ function cargo(b:Build,w:number,h:number){
       const H=heights[i]
       y-=H/2+.008
       bag(b,r,[.012*Math.sin(i*4),y,front-.016],W*.95,H,[.2,.175,.23][i],.02*Math.sin(i*5))
-      bagTag(b,[-W*.17,y-H*.24,front+[.196,.176,.227][i]],names[i])
+      bagTag(b,[-W*.03,y+H*[.29,.31,.27][i],front-.019+crown([.2,.175,.23][i])],names[i])
       y-=H/2+.008
     }
-    for(const [i,q] of [.36,-.08,-.5].entries())
-      bungee(b,[[-W/2+.01,q-.03,front],[-W*.4,q,front+.15],[-W*.2,q+.01,front+[.225,.2,.255][i]],[W*.2,q-.01,front+[.225,.2,.255][i]],[W*.4,q,front+.15],[W/2-.01,q+.03,front]])
+    for(const [i,q] of [.34,-.11,-.62].entries())lash(b,q,front-.016,W/2-.01,[[0,W*.95,[.2,.175,.23][i]]])
   })
 }
 
@@ -263,8 +262,8 @@ export function harmonySlab(b:Build,w:number,h:number,section:number,up:boolean)
     }else if(n===1){
       if(up){
         const r=new Random(311)
-        bag(b,r,[-.42,-.02,z],.62,.42,.15,.02);bagTag(b,[-.55,-.12,z+.146],'M01-3344')
-        for(const s of pair)bungee(b,[[-.78,s*.09-.02,z],[-.68,s*.09,z+.12],[-.42,s*.1,z+.178],[-.16,s*.09,z+.12],[-.06,s*.09-.02,z]])
+        bag(b,r,[-.42,-.02,z],.62,.42,.15,.02);bagTag(b,[-.44,.1,z+crown(.15)-.003],'M01-3344')
+        for(const s of pair)b.at([-.42,0,0],()=>lash(b,s*.09-.02,z,.37,[[0,.62,.15]]))
       }else{rail(b,[-.42,-.2,z],.66,false);footLoops(b,[-.42,.05,z]);wayTo(b,[.3,-.27,z],.026,'LAB',-Math.PI/2)}
     }else{
       wayTo(b,[-.42,-.05,z],.034,up?'PMA-3':'NADIR PORT',-Math.PI/2)
@@ -335,4 +334,23 @@ export function quarterCorners(b:Build){
     b.box([0,0,0],[.115,.026,quarterWidth-.006],0xcfcdc2,'soft',.01)
     for(let i=-2;i<=2;i++)b.box([0,-.0135,i*.25],[.05,.004,.03],0x9b9d98,'soft',.001)
   },[0,0,Math.atan2(sy,sx)-Math.PI/2])
+}
+
+/** Narrow closeout left over between the last rack and a bulkhead. */
+export function endStrip(b:Build,w:number,h:number,vertical:boolean,code:string,seed:number){
+  b.box([0,0,.012],[w-.006,h-.006,.04],0x4a5154,'metal')
+  b.fitting('End closeout',[0,0,.05],w,h,()=>{
+    const z=.052,W=vertical?w:h,L=vertical?h:w
+    // On deck and overhead the long side runs across the cabin.
+    b.at([0,0,z],()=>{
+      sheetPanel(b,[0,0,0],W-.014,L-.02,{pitch:.21})
+      if(W<.2)return
+      const k=Math.min(W*.62,.2)
+      vent(b,[0,L*.2,.001],k,.17,true)
+      if(W>.24)firePort(b,[-.02,-L*.02,0],code+'-F1',seed%2?1:-1)
+      stowTag(b,.02,-L*.12,0,'03'+(20+seed));hooks(b,[[-W*.24,-L*.17],[W*.2,L*.36],[W*.24,-L*.31]],0,.034)
+      if(vertical)cableHank(b,[0,-L*.25,0],Math.min(.075,W*.24),.05,seed%2?0x24282c:0xdcd6c6,seed%2?'SPARE USB':'SPARE CAT6',.2)
+      plug(b,[-W*.12,L*.37,0],.026)
+    },vertical?[0,0,0]:[0,0,Math.PI/2])
+  })
 }

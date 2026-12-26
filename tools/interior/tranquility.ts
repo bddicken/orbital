@@ -1,5 +1,5 @@
-import {Build,Random,palette as p,TAU,Y,Z,type XYZ} from './mesh'
-import {label,listCard,patch} from './atlas'
+import {Build,Random,palette as p,Y,Z,type XYZ} from './mesh'
+import {label} from './atlas'
 import {controls} from './fittings/controls'
 import {bag,bolts,fan,handle,laptop,vent} from './equipment'
 import {coiled,distribution,loom,serviceLoop,terminal} from './harness'
@@ -7,8 +7,15 @@ import {duct,ratchet,stowage} from './textiles'
 import {frame} from './labs'
 import {waterRecovery} from './fittings/water-recovery'
 import {plate} from './instruments'
+import {belt,hygieneInterior,hygieneShell} from './fittings/hygiene'
+import {ringBolts,turned} from './fittings/rings'
+import {cover,led,metal as m,screw} from './fittings/mechanical'
+import {document} from './fittings/papers'
+import {crewPatch} from './fittings/patches'
+import {stud} from './fittings/node-panel'
+import {write} from './fittings/thread'
 
-const blue=0x0e5d89,gold=0xb68b42,mat=0x455737
+const blue=0x0e5d89,gold=0xb68b42
 
 function railBolt(b:Build,x:number,y:number,z:number,rad=.011){
   b.disc([x,y,z],rad,.007,p.silver,'metal',9)
@@ -56,16 +63,15 @@ function treadmill(b:Build,r:Random,w:number,h:number){
       b.hoop([x+(y<0?s*.051:0),y,.293],.026,.006,p.alum,'metal',14)
     }
   }
-  for(let i=0;i<25;i++){
-    const y=(i-12)*.057
-    b.box([0,y,.244],[.692,.054,.035],i%4===0?0x404e36:mat,'rubber')
-    for(const s of [-1,1])b.disc([s*.315,y,.263],.004,.003,p.bolt,'metal',6)
-  }
+  b.fitting('Running belt',[0,0,.244],.72,1.44,()=>b.at([0,0,-.244],()=>belt(b)))
   b.rod([-.411,-.594,.746],[.411,-.594,.746],.022,p.silver)
   b.rod([-.191,-.594,.746],[.191,-.594,.746],.025,0x444546,'rubber')
   b.box([-.33,-.794,.287],[.181,.12,.053],p.cream,'paint',.008)
   controls(b,[-.33,-.794,.316],.17,.11,5)
-  b.decal([.362,.745,.264],.101,.101,patch(7))
+  b.fitting('Treadmill notes',[0,.75,.26],1.1,.2,()=>{
+    crewPatch(b,[.37,.05,.008],.082,9,.05)
+    for(const s of [-1,1])for(let i=0;i<5;i++)stud(b,s*.52,.106-.028*i,.004,.0045,i)
+  })
   b.box([.081,.798,.269],[.289,.057,.014],p.white)
   b.decal([.081,.798,.278],.282,.049,label('T2   •   TREADMILL','#e6e5df','#192a35',224,40))
   b.cable([[.557,-.699,.178],[.411,-.764,.43],[.273,-.676,.55],[0,-.654,.727]],.008,p.black)
@@ -80,7 +86,6 @@ function treadmill(b:Build,r:Random,w:number,h:number){
 
 function hygiene(b:Build,r:Random,w:number,h:number){
   frame(b,w,h,'WASTE & HYGIENE','NOD3 F4')
-  const steel=0xa6a8a6
   b.box([0,0,.076],[1.176,h-.199,.043],0xcac6ba,'paint',.012)
   for(const s of [-1,1]){
     b.box([s*.558,0,.395],[.046,1.741,.638],p.white,'paint',.017)
@@ -88,26 +93,12 @@ function hygiene(b:Build,r:Random,w:number,h:number){
     b.box([s*.56,.082,.719],[.052,1.574,.022],blue,'metal')
     handle(b,s*.559,.361,.727,.497,blue,true)
     for(let i=-3;i<=3;i++)railBolt(b,s*.56,.216*i,.736,.006)
-    b.rod([s*.521,-.143,.491],[s*.546,-.143,.491],.013,p.alum)
-    b.cable([[s*.521,-.143,.491],[s*.416,-.418,.563],[s*.288,-.741,.561]],.005,0x2f2821)
-    b.rod([s*.293,-.737,.557],[s*.291,-.772,.443],.017,p.silver)
   }
-  b.box([.056,-.779,.394],[.701,.086,.553],p.gray,'metal',.027)
-  for(const [lo,hi,rad] of [[-.742,-.697,.24],[-.698,-.66,.223],[-.66,-.325,.203],[-.325,-.289,.197],[-.289,-.27,.177]]){
-    b.rod([.047,lo,.407],[.047,hi,.407],rad,steel,'metal',34)
-  }
-  for(let j=0;j<9;j++){
-    const a=TAU*j/9
-    b.box([.047+.223*Math.cos(a),-.683,.407+.221*Math.sin(a)],[.043,.057,.034],p.bolt,'metal',.004)
-  }
-  b.box([.051,-.254,.394],[.332,.062,.407],p.white,'paint',.022)
-  b.box([.051,-.204,.392],[.288,.068,.356],0xe2deca,'paint',.027)
-  b.box([.051,-.221,.575],[.085,.03,.031],p.silver,'metal',.009)
-  duct(b,[[-.057,-.421,.366],[-.274,-.411,.388],[-.447,-.248,.349],[-.451,.145,.257],[-.425,.324,.163]],.044,0xa88155,.017)
-  b.box([-.419,.339,.109],[.153,.217,.094],p.white,'paint',.016)
-  fan(b,-.414,.364,.165,.051)
-  duct(b,[[.436,-.806,.316],[.451,-.237,.257],[.427,.054,.236],[.541,.271,.173]],.023,p.gray,.014)
-  b.decal([.045,.445,.101],.261,.365,listCard(3))
+  b.box([.056,-.779,.394],[.701,.086,.553],0x777c7d,'metal',.027)
+  b.fitting('Hygiene compartment',[0,0,.4],1.12,1.74,()=>b.at([0,0,-.4],()=>{
+    hygieneInterior(b)
+    hygieneShell(b)
+  }))
   b.box([.026,.756,.221],[.551,.054,.114],p.white,'paint',.016)
   b.box([.026,.734,.253],[.462,.024,.097],0xf9f2de,'lamp')
   b.light([.013,.484,.526],.452,[.995,.951,.854])
@@ -168,7 +159,7 @@ export function resistance(b:Build,r:Random,w:number,h:number){
     b.rod([unit-.107,.552,.39],[unit+.107,.552,.39],.031,p.black,'metal',18)
     const pivot:XYZ=[s*.486,.558,.401]
     const tip:XYZ=[s*.486,-.314,.534]
-    b.rod(pivot,tip,.048,0x164974,'metal',10)
+    b.rod(pivot,tip,.048,0x164974,'metal',28)
     const start:XYZ=[s*.536,.499,.289]
     const piston:XYZ=[s*.536,.203,.338]
     const end:XYZ=[s*.537,-.355,.432]
@@ -185,11 +176,25 @@ export function resistance(b:Build,r:Random,w:number,h:number){
     b.rod([s*.54,-.319,.846],[s*.411,-.319,.846],.032,p.gray,'metal',16)
     b.at([s*.521,.154,.457],()=>{
       b.box([0,0,0],[.108,.156,.071],0x175177,'metal',.014)
-      b.decal([0,.008,.037],.088,.119,listCard(2))
+      b.fitting('Exercise log',[0,0,.036],.1,.13,()=>document(b,[0,.004,.0004],.088,.12,s<0?'ARED LOG':'LOAD GUIDE',s<0?['MARA  SQUAT 140','JON   DEADLIFT 165','AIKO  HEEL 190','LENA  BENCH 70']:['SQUAT  1.0 X BW','DEADLIFT  1.1','HEEL RAISE  1.4','BENCH  0.5'],{hold:'clip'}))
     },[-.15,0,.042])
   }
   b.box([0,.476,.345],[.514,.246,.096],0x143e62,'metal',.02)
-  controls(b,[0,.499,.395],.419,.143,9)
+  b.fitting('Load display',[0,.495,.394],.44,.17,()=>{
+    // The crew turns this crank to set the load, and reads it here.
+    cover(b,[0,0,.006],.42,.15,.006,0x2a2f34,'anodized',.01)
+    cover(b,[-.095,.012,.0085],.17,.062,.003,0x12161a,'polymer',.004)
+    b.box([-.095,.012,.0089],[.156,.05,.001],0x9bab98,'polymer')
+    turned(b,[.125,-.004,.006],[[.05,0],[.05,.008],[.044,.012],[.02,.012],[.018,.03],[0,.03],[0,0]],0xb2b6b5,'metal',36)
+    cover(b,[.145,-.004,.041],.07,.018,.01,0xc9ccca,'metal',.008);b.disc([.171,-.004,.052],.009,.024,0x17191c,'rubber',18)
+    b.detail(()=>{
+      write(b,[-.115,.012,.0097],.034,'145',0x1d2520,{weight:.12,lift:.0001});write(b,[-.05,.004,.0097],.014,'LB',0x1d2520,{lift:.0001})
+      write(b,[-.095,.057,.0064],.0088,'ADJUSTED LOAD',0xd9ddd9,{lift:.0001});write(b,[.125,.06,.0064],.0088,'LOAD CRANK',0xd9ddd9,{lift:.0001})
+      for(let i=0;i<4;i++){b.disc([-.155+i*.04,-.043,.008],.0075,.006,[0x3f7a54,0x6a7277,0x6a7277,0xa83a2c][i],'polymer',14);write(b,[-.155+i*.04,-.061,.0064],.0056,['ON','SET','REPS','ZERO'][i],0xd9ddd9,{lift:.0001})}
+      ringBolts(b,[.125,-.004,.0175],.034,6,.003);led(b,.03,.03,.006,true)
+      for(const s of [-1,1])for(const t of [-1,1])screw(b,s*.2,t*.065,.006,.0038)
+    })
+  })
   b.rod([-.531,-.321,.845],[.531,-.321,.845],.021,p.alum,'metal',18)
   for(const s of [-1,1]){
     b.rod([s*.101,-.321,.845],[s*.366,-.321,.845],.025,0x24272a,'rubber',15)
@@ -221,7 +226,7 @@ function air(b:Build,r:Random,w:number,h:number,first:boolean){
       if(first){
         b.box([x,y,.163],[span*.483,.439,.05],0x222c31,'rubber',.008)
         for(const k of [-1,1])b.box([x+k*.23,y,.19],[.05,.027,.008],0x99a292,'soft')
-        b.decal([x,y,.191],.189,.039,label('OGS   /   '+(4+i+s),'#d6d9ce','#232225',172,36))
+        b.decal([x,y,.191],.189,.039,label(['WATER INLET','HYDROGEN DOME','POWER SUPPLY','OXYGEN OUTLET','NITROGEN PURGE','CONTROLLER'][i*2+(s>0?1:0)],'#d6d9ce','#232225',172,36))
       }else{
         plate(b,s>0?'drawer':'gauges',[x,y+.088,.17],span*.46,.222)
         b.box([x,y-.103,.178],[span*.461,.186,.029],0xcccbbd,'paint',.006)
@@ -240,10 +245,11 @@ function air(b:Build,r:Random,w:number,h:number,first:boolean){
     b.box([-.232,.205,.342],[.419,.298,.063],p.silver,'metal',.01)
     laptop(b,[-.234,.23,.422],[-.071,.14,-.05],0,.96,-.961)
     coiled(b,r,[-.408,-.006,.276],.099,0xe4dece,4)
-    b.at([.28,.248,.229],()=>{
-      b.box([0,0,0],[.239,.36,.061],0xe4ddc7,'soft',.011)
-      b.decal([0,0,.034],.222,.335,listCard(1))
-    },[.091,.02,.081])
+    b.fitting('Water procedure',[.28,.25,.2],.25,.37,()=>{
+      cover(b,[0,0,.016],.24,.345,.016,0xb58f55,'soft',.01)
+      cover(b,[0,.158,.026],.1,.024,.012,m.aluminum,'metal',.005);b.box([0,.151,.034],[.078,.016,.005],m.nickel,'metal',.002)
+      document(b,[.004,-.012,.0175],.214,.296,'OXYGEN GENERATOR',['1  CHECK FEED WATER BAG','2  N2 PURGE  90 SEC','3  POWER SUPPLY  ON','4  CURRENT  24 AMP','5  WAIT FOR H2 VENT','6  O2 FLOW  2.3 KG / DAY','','*STOP IF H2 SENSOR RISES','INITIALS  AK  12/22'],{hold:'none',curl:.35})
+    })
     bag(b,r,[.073,-.436,.219],.553,.311,.194)
   }else{
     b.box([-.167,.18,.236],[.462,.492,.102],0xadb2b0,'metal',.016)
@@ -253,19 +259,23 @@ function air(b:Build,r:Random,w:number,h:number,first:boolean){
 }
 
 
-function logistics(b:Build,r:Random,w:number,h:number){
+function logistics(b:Build,r:Random,w:number,h:number,section=0,side=0,up=false){
   b.box([0,0,.045],[w-.012,h-.012,.116],0x757671,'metal')
   for(const s of [-1,1]){
     for(let k=-1;k<=1;k++){
       bag(b,r,[s*.224*w,k*h*.319,.109],w*.475,.318*h,.277+r.f()*.059,r.range(-.105,.103))
     }
+    const k=section*2+(s>0?1:0)
+    b.box([s*.224*w-.03,.09,.405],[.15,.044,.012],0xf0ede2,'soft',.002)
+    b.fitting('Bag number',[s*.224*w-.03,.09,.4115],.16,.06,()=>b.detail(()=>
+      write(b,[0,0,0],.021,['1.0-2216','M01-408','2.0-0937','0.5-7713','CTB 3140','3.0-1182'][(k+(up?3:0)+(side>0?1:0))%6],0x24272b,{weight:.1,slant:.7,lift:.0003})))
     ratchet(b,[[s*.315*w,-h*.481,.133],[s*.293*w,-h*.375,.386],[s*.186*w,-h*.157,.427],
       [s*.039*w,.037,.441],[-s*.277*w,h*.361,.405],[-s*.384*w,h*.486,.143]],.03,0xb6b3a7,false,.71)
   }
 }
 
 export function nodeThreeRack(b:Build,r:Random,w:number,h:number,section:number,side:number){
-  if(section>=2)return stowage(b,()=>logistics(b,r,w,h))
+  if(section>=2)return stowage(b,()=>logistics(b,r,w,h,section,side))
   if(side>0)air(b,r,w,h,section===0)
   else if(section===0)treadmill(b,r,w,h)
   else hygiene(b,r,w,h)
@@ -274,7 +284,7 @@ export function nodeThreeRack(b:Build,r:Random,w:number,h:number,section:number,
 export function nodeThreeSlab(b:Build,r:Random,span:number,length:number,section:number,up:boolean){
   const w=length,h=span
   b.at([0,0,0],()=>{
-    if(section>=2)return stowage(b,()=>logistics(b,r,w,h))
+    if(section>=2)return stowage(b,()=>logistics(b,r,w,h,section,0,up))
     if(!up){
       frame(b,w,h,'WATER RECOVERY  '+(section+1),'NOD3 D'+(5-section),.742)
       waterRecovery(b,w-.149,h-.191,section===1?2:1)

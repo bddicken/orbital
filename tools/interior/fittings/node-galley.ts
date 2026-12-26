@@ -53,8 +53,8 @@ export function foodTray(b:Build,p:XYZ,w:number,h:number,i:number){
     document(b,[r.range(-.02,.02)+.012*Math.sin(i),cy,.0008],w*.4,h*.36,name,['NOD1D'+(1+i%4)+'-'+'ABCD'[i%4]+(1+(i>>2)),...rows,'USE BY  0'+(1+i)+' 2028'],{turn:r.range(-.05,.05),hold:'none',accent:printed})
     // Four strips of polyimide tape overlap at the corners of the sheet.
     for(const s of pair){
-      b.at([.004*s,cy+s*h*.205,.0034],()=>b.box([0,0,0],[w*.53+r.range(-.01,.03),.032,.0009],kapton,'polymer'),[0,0,r.range(-.03,.03)])
-      b.at([s*w*.236,cy,.0043],()=>b.box([0,0,0],[.03,h*.47+r.range(-.01,.03),.0009],0xd79431,'polymer'),[0,0,r.range(-.03,.03)])
+      b.at([.004*s,cy+s*h*.205,.0054],()=>b.box([0,0,0],[w*.53+r.range(-.01,.03),.032,.0009],kapton,'polymer'),[0,0,r.range(-.03,.03)])
+      b.at([s*w*.236,cy,.0064],()=>b.box([0,0,0],[.03,h*.47+r.range(-.01,.03),.0009],0xd79431,'polymer'),[0,0,r.range(-.03,.03)])
     }
     b.detail(()=>{
       const n=6

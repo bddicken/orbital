@@ -19,6 +19,16 @@ export function tapeNote(b:Build,p:XYZ,text:string,h=.011,turn=0,tint:Paint=0xe9
   }),[0,0,turn])
 }
 
+/** Height of the middle of a filled bag above its base. */
+export const crown=(depth:number)=>.916*depth+.034
+/** Elastic across a row of bags, riding over each and dipping between. */
+export function lash(b:Build,y:number,z:number,half:number,bags:[number,number,number][],r=.0048){
+  const path:XYZ[]=[[-half,y,z]]
+  for(const [x,w,d] of bags)for(const [k,q] of [[-.475,.72],[-.37,.97],[0,1.01],[.37,.97],[.475,.72]])
+    path.push([x+k*w,y+.006*Math.sin(11*x+9*k),z+crown(d)*q+.006])
+  bungee(b,[...path,[half,y,z]],r)
+}
+
 /** Sewn tab on a cargo bag with its number written in marker. */
 export function bagTag(b:Build,p:XYZ,text:string,turn=0){
   b.at(p,()=>{

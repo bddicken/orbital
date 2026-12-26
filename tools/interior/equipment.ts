@@ -23,11 +23,17 @@ export function fan(b:Build,x:number,y:number,z:number,r:number){
   b.at([x,y,z],()=>{
     b.box([0,0,0],[2.3*r,2.3*r,.025],p.alum,'metal',.008)
     b.disc([0,0,.014],r,.012,p.black,'rubber',36)
-    for(let i=0;i<7;i++)b.at([0,0,.023],()=>{
-      b.box([r*.47,0,0],[r*.93,r*.24,.008],0x4b5358,'metal')
-    },[0,0,TAU*i/7])
-    b.disc([0,0,.024],r*.22,.017,0x282b2e,'rubber')
-    for(const f of [.2,.4,.6,.8,1])b.hoop([0,0,.035],r*f,.0025,p.gray,'metal',22)
+    // Each blade twists from the hub and widens towards its swept tip.
+    for(let i=0;i<9;i++)b.at([0,0,.021],()=>{
+      const rows=[.2,.42,.66,.94].map((k,n):XYZ[]=>{
+        const w=r*(.1+.05*n),t=.62-.13*n,sweep=r*.11*k*k
+        const lead:XYZ=[r*k,sweep+w*Math.cos(t),w*.42*Math.sin(t)],trail:XYZ=[r*k,sweep-w*Math.cos(t),-w*.42*Math.sin(t)]
+        return [lead,trail,[trail[0],trail[1],trail[2]-.0015],[lead[0],lead[1],lead[2]-.0015]]
+      })
+      b.loft(rows,0x4b5358,'metal')
+    },[0,0,TAU*i/9])
+    b.disc([0,0,.024],r*.22,.017,0x282b2e,'rubber',28)
+    for(const f of [.2,.4,.6,.8,1])b.hoop([0,0,.035],r*f,.0025,p.gray,'metal',40)
     for(const d of [-1,1])b.rod([-.72*r,-d*.72*r,.037],[.72*r,d*.72*r,.037],.0027,p.alum,'metal',6)
     bolts(b,r,r,.016)
   })

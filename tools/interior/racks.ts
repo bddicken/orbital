@@ -1,7 +1,7 @@
 import {luminaire} from './luminaire'
 import {resistance,nodeThreeRack,nodeThreeSlab} from './tranquility'
 import {galleyWall,unityPanel} from './galley'
-import {harmonyRack,harmonySlab,quarterCorners,shutPort} from './harmony'
+import {endStrip,harmonyRack,harmonySlab,quarterCorners,shutPort} from './harmony'
 import {quarters} from './quarters'
 import {quarterZ,quarterWidth} from '../../src/station/berths'
 import {crewLock,ventilation} from './crewlock'
@@ -158,6 +158,8 @@ function wall(b:Build,r:Random,room:Room,side:number,vertical:boolean){
           if(port&&port.section===next){
             if(Math.abs(mid-port.offset)>.001)throw new Error('Deck window position mismatch '+room.id)
             viewingPort(b,room,flat*2,width)
+          }else if(width<.49&&room.kind==='node'){
+            endStrip(b,vertical?width:flat*2,vertical?flat*2:width,vertical,{unity:'NOD1',harmony:'NOD2',tranquility:'NOD3'}[room.id as 'unity']+(vertical?side>0?'P':'S':side>0?'O':'D')+'6',next+(vertical?side>0?1:2:side>0?3:4))
           }else if(width<.49){
             b.box([0,0,.03],vertical?[width-.01,flat*2,.07]:[flat*2,width-.01,.07],p.silver)
             if(width>.156)vent(b,0,0,.067,vertical?width*.6:.48,vertical?.415:width*.6,5)

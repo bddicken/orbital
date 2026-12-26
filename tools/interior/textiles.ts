@@ -13,7 +13,8 @@ export function duct(b:Build,points:XYZ[],width=.076,color:Paint=0xd7d6ce,pitch=
   const steps=bands*3
   const frame=curve.computeFrenetFrames(steps,false)
   const center=frame.tangents.map((_,i)=>curve.getPointAt(i/steps))
-  let prior:XYZ[]=[]
+  // One continuous sleeve, so that light rolls round it without facets.
+  const rows:XYZ[][]=[]
   for(let i=0;i<=steps;i++){
     const at=center[i]
     const a=frame.normals[i],d=frame.binormals[i]
@@ -22,9 +23,9 @@ export function duct(b:Build,points:XYZ[],width=.076,color:Paint=0xd7d6ce,pitch=
     d.multiplyScalar(rad)
     const ring:XYZ[]=[]
     for(let n=0;n<16;n++)ring.push(at.clone().addScaledVector(a,Math.cos(TAU*n/16)).addScaledVector(d,Math.sin(TAU*n/16)).toArray())
-    if(i>0)b.strip(prior,ring,i%3===1?0xc1bfb7:color,'soft')
-    prior=ring
+    rows.push(ring)
   }
+  b.loft(rows,i=>i%3===0?0xc1bfb7:color)
   for(const t of [0,1]){
     const i=t*steps
     const dir=frame.tangents[i]

@@ -12,12 +12,13 @@ export interface Sheet {turn?:number;curl?:number;hold?:'tape'|'clip'|'pins'|'no
 // writing follows the paper, so nothing here is a picture of a page.
 export function page(b:Build,p:XYZ,w:number,h:number,{turn=0,curl=0,hold='tape',tint=0xf1eee3}:Sheet,draw:(z:Relief)=>void){
   b.at(p,()=>{
-    const z:Relief=(x,y)=>.001+curl*(Math.max(0,.5-y/h-.42)*2)**1.6*.05*(1+.6*x/w)+.0012*Math.sin(9*x/w+3)
+    // Stay clear of the wall, or the light under the sheet shows through.
+    const z:Relief=(x,y)=>.0027+curl*(Math.max(0,.5-y/h-.42)*2)**1.6*.05*(1+.6*x/w)+.0012*Math.sin(9*x/w+3)
     sheet(b,8,curl?14:6,(u,v)=>[(u-.5)*w,(v-.5)*h,z((u-.5)*w,(v-.5)*h)],tint,'soft')
     b.detail(()=>draw(z))
     const y=h/2
-    if(hold==='tape')b.box([0,y-.004,.003],[.032,.013,.0016],0xd9ae52,'soft')
-    if(hold==='pins')for(const s of pair)b.disc([s*(w/2-.009),y-.009,.004],.005,.005,s>0?m.red:m.blue,'polymer',14)
+    if(hold==='tape')b.box([0,y-.004,.0046],[.032,.013,.0016],0xd9ae52,'soft')
+    if(hold==='pins')for(const s of pair)b.disc([s*(w/2-.009),y-.009,.0055],.005,.005,s>0?m.red:m.blue,'polymer',14)
     if(hold==='clip'){
       // Bulldog clip on a short tether.
       b.box([0,y-.002,.006],[.05,.022,.012],m.gun,'metal',.003)
