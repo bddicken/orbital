@@ -188,16 +188,17 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
     const vertical=(x:number,k=.4)=>strap(b,[x,-h*k,z],[x,h*k,z])
     if(kind==='phantom'){
       // A padded cradle and a laced net hold the sphere to the panel.
-      b.at([0,-.01,z],()=>{
+      // It sits towards the lab, clear of the approach to the hatch.
+      b.at([.04,.01,z],()=>{
         b.box([0,0,.012],[.3,.3,.024],0x5e6a70,'soft',.011)
-        b.at([0,0,.19],()=>phantom(b,.163))
+        b.at([0,0,.184],()=>phantom(b,.158))
         for(const k of pair){
-          ratchet(b,Array.from({length:9},(_,i):XYZ=>{const a=(i/8-.5)*2.75;return [k*.052,.1585*Math.sin(a)*(1+.12*Math.abs(Math.sin(a))**8),i%8?.19+.1585*Math.cos(a):.004]}),.018,0xd08b2e,false,0)
+          ratchet(b,Array.from({length:9},(_,i):XYZ=>{const a=(i/8-.5)*2.75;return [k*.052,.1535*Math.sin(a)*(1+.12*Math.abs(Math.sin(a))**8),i%8?.184+.1535*Math.cos(a):.004]}),.018,0xd08b2e,false,0)
         }
       })
       vertical(-w*.33);vertical(w*.36,.37)
       b.detail(()=>b.at([-.03,.31,z],()=>tag(b,[0,0,.0006],.15,.026,'МАТРЁШКА-Р','#e9e6da')))
-      lead(b,[-w*.33+.05,-.24,z],[.02,-.16,.1],[[-.2,-.29,.08],[-.1,-.285,.11],[-.03,-.23,.15]],.003,0x57606a,14)
+      lead(b,[-w*.33+.05,-.24,z],[.06,-.137,.1],[[-.2,-.29,.08],[-.09,-.28,.11],[.01,-.21,.15]],.003,0x57606a,14)
       connector(b,[-w*.33+.05,-.24,z],.01,'mated')
     }else if(kind==='rail'){
       rail(b,[-w*.2,.02,z],.43,.078)
