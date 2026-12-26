@@ -4,7 +4,6 @@ import {bag} from './equipment'
 import {rim} from './vestibule'
 import {hatchLeaf} from './fittings/berthing-hatch'
 import {audioTerminal} from './fittings/cupola-utility'
-import {cameraBody} from './fittings/camera-body'
 import {headset} from './fittings/headset'
 import {line} from './fittings/lines'
 import {cover,led,metal as m,screw,vent} from './fittings/mechanical'
@@ -16,7 +15,7 @@ import {elbowArm,mountedLaptop,tetherLaptop} from './fittings/notebook'
 import {crewPatch} from './fittings/patches'
 import {port} from './fittings/ports'
 import {polygon,stamp} from './fittings/punch'
-import {annulus} from './fittings/rings'
+import {annulus,turned} from './fittings/rings'
 import {webbing} from './fittings/restraints'
 import {write} from './fittings/thread'
 
@@ -129,6 +128,27 @@ function clothing(b:Build,w:number,h:number){
   })
 }
 
+// Handheld video camera on its clamp, with the lens along local +z.
+function camcorder(b:Build){
+  const shell=0x25282c
+  b.box([0,0,0],[.078,.088,.17],shell,'polymer',.012)
+  b.box([.0405,.004,-.01],[.006,.064,.09],0x33373c,'polymer',.0025);b.box([.044,.004,-.01],[.002,.05,.072],0x12161b,'polymer')
+  turned(b,[0,.004,.085],[[.031,-.01],[.031,.028],[.0335,.03],[.0335,.05],[.037,.054],[.04,.082],[.037,.082],[.031,.052],[.0285,.044],[0,.044],[0,-.01]],0x1c1f22,'polymer',36)
+  b.disc([0,.004,.128],.0275,.003,0x1b2b3d,'instrumentGlass',28)
+  b.rod([-.012,.074,-.05],[-.012,.074,.06],.0095,0x1c1f22,'grip',18)
+  for(const z of [-.052,.062])b.rod([-.012,.04,z],[-.012,.076,z],.0085,shell,'polymer',14)
+  b.rod([.02,.062,.02],[.02,.062,.11],.0105,0x3a3f44,'soft',18);b.box([.02,.05,.045],[.012,.018,.02],shell,'polymer',.003)
+  b.box([-.004,.03,-.105],[.034,.036,.045],shell,'polymer',.007);b.disc([-.004,.03,-.13],.0155,.006,0x141619,'rubber',22)
+  b.box([0,-.022,-.097],[.056,.036,.026],0x3b4045,'polymer',.004)
+  webbing(b,[-.044,-.002,-.005],.12,.034,0,0x1a1d20,.006)
+  b.detail(()=>{
+    for(const [i,q] of [.034,.0365].entries())b.hoop([0,.004,.115+i*.017],q,.0009,i?0x9aa0a3:0xa83a2c,'metal',30)
+    for(let i=0;i<4;i++)b.disc([.0395,-.032+.0001*i,-.06+i*.018],.0042,.004,0x4a5056,'polymer',12)
+    b.at([.0395,.026,.055],()=>write(b,[0,0,.0006],.009,'HD',0xd7dad8,{lift:.0002}),[0,Math.PI/2,0])
+    led(b,.026,.036,.0855,true,0xd44a38,.0024)
+  })
+}
+
 function comms(b:Build,w:number,h:number){
   frame(b,'Crew communications',w,h,()=>{
     const W=w-.086
@@ -143,8 +163,8 @@ function comms(b:Build,w:number,h:number){
       cover(b,[.22,.12,.01],.09,.07,.02,m.gun,'anodized')
       b.rod([.22,.12,.01],[.22,.105,.085],.011,m.nickel,'metal',16)
       b.sphere([.22,.103,.09],[.018,.018,.018],0x24282c,'polymer')
-      b.at([.2,-.02,.15],()=>cameraBody(b,false),[Math.PI/2-.12,.1,.3])
-      for(const s of pair)b.box([.22+s*.028,.083,.105],[.006,.05,.03],m.gun,'anodized',.002)
+      b.at([.2,.0,.17],()=>camcorder(b),[.18,-.5,.05])
+      b.rod([.219,.1,.092],[.205,.045,.15],.0095,m.gun,'anodized',16)
       hooks(b,[[.33,-.05],[.33,-.01],[-.33,-.17]],0,.032)
     })
     b.at([0,-.02,front],()=>{

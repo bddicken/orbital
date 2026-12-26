@@ -7,6 +7,7 @@ import {duct,ratchet,stowage} from './textiles'
 import {frame} from './labs'
 import {waterRecovery} from './fittings/water-recovery'
 import {plate} from './instruments'
+import {quilt} from './fittings/quarters-kit'
 import {belt,hygieneInterior,hygieneShell} from './fittings/hygiene'
 import {ringBolts,turned} from './fittings/rings'
 import {cover,led,metal as m,screw} from './fittings/mechanical'
@@ -109,10 +110,13 @@ function hygiene(b:Build,r:Random,w:number,h:number){
     b.at([x+.002,-.027,.753],()=>{
       for(let j=0;j<4;j++){
         const y=(j-1.5)*.415
-        b.box([0,y,0],[.159,.413,.041],0xb69b73,'soft',.017)
+        b.box([0,y,0],[.156,.409,.034],0xb69b73,'soft',.012)
+        b.fitting('Screen quilt',[0,y,0],.16,.41,()=>{
+          for(const back of [false,true])quilt(b,[0,0,back?-.0165:.0165],.146,.4,2,5,.0095,back?0xab9068:0xb99d74,back)
+        })
         b.box([.076,y,0],[.012,.415,.047],0x20517a,'soft')
-        b.box([0,y+.204,.021],[.153,.009,.006],0xaa926e,'soft')
-        b.box([r.range(-.033,.031),y+r.range(-.09,.08),.024],[.036,.026,.008],0xd6d3c5,'soft')
+        b.box([0,y+.204,.0205],[.153,.009,.008],0x9f8762,'soft')
+        b.box([r.range(-.033,.031),y+r.range(-.09,.08),.0265],[.036,.026,.006],0xd6d3c5,'soft')
       }
     },[0,a,0])
   }

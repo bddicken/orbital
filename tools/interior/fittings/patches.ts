@@ -157,36 +157,38 @@ export const designs:Design[]=[
     k.word('MAINTENANCE',0,.73,.085,navy);k.word('IFM',0,-.72,.2,navy)}},
 ]
 
+// The emblem shows from across the node, so it stays with the room. Only
+// the small lettering waits until someone comes close.
 export function crewPatch(b:Build,p:XYZ,d:number,index:number,turn=0){
   const {form,twill,edge,draw}=designs[index%designs.length]
   const u=d/2,place=(z:number)=>(x:number,y:number):XYZ=>[x*u,y*u,z]
   b.at(p,()=>{
     const outline=outlines[form].map(([x,y])=>[x*u*.97,y*u*.97])
     stamp(b,polygon(outline),.0021,.0021,twill,'soft')
-    b.detail(()=>{
-      const ring=outlines[form].flatMap(([x,y],i,all):Points=>{
-        // Extra points keep the corners of a cut patch from rounding off.
-        const [X,Y]=all[(i+1)%all.length],l=Math.hypot(X-x,Y-y)
-        return l>.3?[[x,y],[x+.06*(X-x),y+.06*(Y-y)],[x+.94*(X-x),y+.94*(Y-y)]]:[[x,y]]
-      }).map(([x,y]):XYZ=>[x*u,y*u,.0016])
-      const curve=new CatmullRomCurve3(ring.map(p=>new Vector3(...p)),true,'centripetal')
-      const hem=new TubeGeometry(curve,Math.max(44,Math.min(56,ring.length*2)),Math.min(.0026,.045*u),4,true)
-      b.piece(hem,new Matrix4(),edge,'soft')
-      hem.dispose()
-      let z=.0021
-      const next=()=>z+=.00042
-      const kit:Kit={
-        fill:(points,c)=>stamp(b,polygon(points.map(([x,y])=>[x*u,y*u])),next(),0,c,'soft'),
-        line:(points,c,w=.04)=>sew(b,[points as Trace],place(next()),w*u,w*u>.0024?.0004:.0002,c),
-        stars:(at,size,c)=>{next();for(const [x,y] of at)stamp(b,polygon(spokes(4,size,size*.4,x,y).map(([x,y])=>[x*u,y*u])),z,0,c,'soft')},
-        top:(text,c,r=.76,h=.15)=>arch(b,next(),r*u,h*u,text,c,{lift:.0002}),
-        foot:(text,c,r=.77,h=.14)=>arch(b,next(),-r*u,h*u,text,c,{lift:.0002}),
-        word:(text,x,y,h,c)=>{
-          const {runs,width}=script(text)
-          sew(b,runs,(s,t)=>[(x+(s-width/2)*h)*u,(y+(t-.5)*h)*u,z+.0004],h*u*.17,h*u>.012?.0004:.0002,c)
-        },
-      }
-      draw(kit)
-    })
+    const ring=outlines[form].flatMap(([x,y],i,all):Points=>{
+      // Extra points keep the corners of a cut patch from rounding off.
+      const [X,Y]=all[(i+1)%all.length],l=Math.hypot(X-x,Y-y)
+      return l>.3?[[x,y],[x+.06*(X-x),y+.06*(Y-y)],[x+.94*(X-x),y+.94*(Y-y)]]:[[x,y]]
+    }).map(([x,y]):XYZ=>[x*u,y*u,.0016])
+    const curve=new CatmullRomCurve3(ring.map(p=>new Vector3(...p)),true,'centripetal')
+    const hem=new TubeGeometry(curve,Math.max(44,Math.min(56,ring.length*2)),Math.min(.0026,.045*u),4,true)
+    b.piece(hem,new Matrix4(),edge,'soft')
+    hem.dispose()
+    let z=.0021
+    const next=()=>z+=.00042
+    const kit:Kit={
+      fill:(points,c)=>stamp(b,polygon(points.map(([x,y])=>[x*u,y*u])),next(),0,c,'soft'),
+      line:(points,c,w=.04)=>sew(b,[points as Trace],place(next()),w*u,w*u>.0024?.0004:.0002,c),
+      stars:(at,size,c)=>{next();for(const [x,y] of at)stamp(b,polygon(spokes(4,size,size*.4,x,y).map(([x,y])=>[x*u,y*u])),z,0,c,'soft')},
+      top:(text,c,r=.76,h=.15)=>{next();b.detail(()=>arch(b,z,r*u,h*u,text,c,{lift:.0002}))},
+      foot:(text,c,r=.77,h=.14)=>{next();b.detail(()=>arch(b,z,-r*u,h*u,text,c,{lift:.0002}))},
+      word:(text,x,y,h,c)=>{
+        const {runs,width}=script(text)
+        const at=z+.0004,put=()=>sew(b,runs,(s,t)=>[(x+(s-width/2)*h)*u,(y+(t-.5)*h)*u,at],h*u*.17,h*u>.012?.0004:.0002,c)
+        if(h>.17)put()
+        else b.detail(put)
+      },
+    }
+    draw(kit)
   },[0,0,turn])
 }

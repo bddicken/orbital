@@ -163,6 +163,10 @@ export function hygieneInterior(b:Build){
     vent(b,[-.17,.55,.003],.15,.12,true);firePort(b,[.33,.2,.003],'NOD3F4-H1',-1);tapeNote(b,[.3,.6,.004],'CANISTER 14 OF 30',.0105,.02)
     hooks(b,[[-.36,.24],[-.32,.24],[.42,.52]],.003)
   })
+  b.at([0,.8195,.41],()=>{
+    sheetPanel(b,[-.26,0,.003],.51,.58,{depth:.004});sheetPanel(b,[.26,0,.003],.51,.58,{depth:.004})
+    vent(b,[.3,.15,.003],.26,.13,true);vent(b,[-.3,.15,.003],.26,.13,true)
+  },[Math.PI/2,0,0])
   toilet(b);collection(b);supplies(b)
 }
 
