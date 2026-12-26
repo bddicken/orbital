@@ -75,7 +75,7 @@ export function hook(b:Build,at:XYZ,angle:XYZ,tint:Paint=m.silver,scale=1){
   },angle)
 }
 
-function helmet(b:Build){
+function helmet(b:Build,id:number){
   b.at([0,.478,.08],()=>{
     b.sphere([0,.021,-.02],[.205,.216,.198],ivory,'soft')
     // Fabric hood with a stiff brow. It wraps over the top of the shell
@@ -123,7 +123,7 @@ function helmet(b:Build){
     b.box([0,.236,.13],[.12,.03,.05],0xe8e6de,'paint',.008)
     b.box([.092,.226,.146],[.04,.032,.05],0x22262a,'polymer',.005)
     b.detail(()=>{
-      tag(b,[0,.236,.1552],.06,.013,'№ '+5,'#e6e4dc')
+      tag(b,[0,.236,.1552],.06,.013,'№ '+(id===1?5:4),'#e6e4dc')
       for(let i=0;i<9;i++){const a=(.08+.84*i/8)*Math.PI;pin(b,.193*Math.cos(a),.025+.19*Math.sin(a),.174,.0032)}
     })
     b.at([0,-.159,.037],()=>{
@@ -266,18 +266,18 @@ export function orlan(b:Build,r:Random,id:number){
     b.rod([s*.183,-.096,.119],[s*.217,-.13,.071],.041,0xb5b0a6)
     b.box([s*.16,-.119,.189],[.094,.086,.051],cream,'soft',.013)
     // Thigh pocket: a bellows bag with a flap and two snaps
-    b.at([s*.147,-.44,.222],()=>{
-      b.box([0,0,0],[.112,.15,.03],0xd9cfb6,'soft',.011)
+    b.at([s*.149,-.44,.236],()=>{
+      b.box([0,0,-.008],[.112,.15,.046],0xd9cfb6,'soft',.011)
       b.box([0,.054,.012],[.118,.05,.02],ivory,'soft',.007)
       b.detail(()=>{
         for(const k of [-1,1])b.disc([k*.034,.04,.0225],.0055,.0025,m.nickel,'metal',8)
         for(const k of [-1,1])b.box([k*.052,-.012,.0155],[.0012,.11,.0008],0xb3a789,'soft')
-        if(s>0)tag(b,[0,-.03,.0156],.05,.018,'ОРЛАН','#d5cbb3','#4b463a')
+        if(s>0)tag(b,[0,-.03,.0158],.05,.018,'ОРЛАН','#d5cbb3','#4b463a')
       })
     },[.07,s*.12,0])
     b.cable([[s*.074,-.079,.182],[s*.197,-.119,.196],[s*.212,-.15,.133],[s*.208,-.175,-.082]],.011,0x696563,'soft',13)
   }
-  helmet(b)
+  helmet(b,id)
   controller(b,stripe,id,id)
   for(const y of [-.166,-.14]){
     b.cable([[-.225,y,-.035],[-.204,y,.123],[0,y,.221],[.202,y,.126],[.225,y,-.036]],.013,y<-.15?stripe:0xc7bb9c,'soft',22,7)

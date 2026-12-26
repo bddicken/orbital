@@ -280,7 +280,7 @@ function sideWall(b:Build,s:number,feed:(point:{at:Vector3;n:Vector3})=>void){
       })
     }
   })
-  mount(b,'Wall sockets '+s,s>0?.04:Math.PI-.04,1.42,.2,.3,()=>{
+  mount(b,'Wall sockets '+s,s>0?.04:Math.PI-.04,1.42,.22,.33,()=>{
     backing(b,.2,.3,.02,plate)
     for(let k=0;k<4;k++)connector(b,[-.045+(k&1)*.09,.09-(k>>1)*.085,0],.0185,(['green','mated','steel','green'] as const)[k])
     b.detail(()=>{
@@ -413,15 +413,15 @@ function overhead(b:Build){
 // Equipment in the narrow bays by the two end hatches.
 function endBays(b:Build){
   // Zvezda end, clockwise from the +x wall
-  mount(b,'Fuse block',.1,-1.32,.2,.26,()=>{
+  mount(b,'Fuse block',.1,-1.32,.24,.31,()=>{
     backing(b,.23,.29,.03,plate);fuses(b,[0,.02,0],.17,.21,'БПП-30  А15',5)
     b.detail(()=>tag(b,[0,-.122,.0006],.12,.02,'ПАНЕЛЬ  401','#a7aaa8'))
-  })
-  mount(b,'Distribution block',Math.PI-.1,-1.32,.2,.26,()=>{
+  },'level',.011)
+  mount(b,'Distribution block',Math.PI-.1,-1.32,.24,.31,()=>{
     backing(b,.23,.29,.03,plate);fuses(b,[0,.045,0],.18,.16,'РБС-10/4',8,'jack')
     manometer(b,[-.055,-.09,0],.04,.745,{unit:'мм рт.ст.',top:1000,name:'ДАВЛЕНИЕ'})
     b.detail(()=>tag(b,[.055,-.09,.0006],.08,.02,'402','#a7aaa8'))
-  })
+  },'level',.011)
   for(const s of pair){
     const a=Math.PI/2-s*.72
     mount(b,'Duct fan '+s,a,-1.3,.24,.24,()=>{
