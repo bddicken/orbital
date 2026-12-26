@@ -7,7 +7,8 @@ import {crewLock,ventilation} from './crewlock'
 import {cargoModule} from './cargo'
 import {beam} from './beam'
 import {bishop} from './bishop'
-import {poisk,rassvet} from './minilabs'
+import {poisk} from './poisk'
+import {rassvet} from './rassvet'
 import {zarya,zvezda,nauka} from './russian'
 import {prichal} from './prichal'
 
@@ -281,7 +282,7 @@ export function cabin(b:Build,room:Room){
   if(room.id==='beam')return beam(b,room,r)
   if(room.id==='prichal')return prichal(b,room,r)
   if(room.id==='rassvet')return rassvet(b,room,r)
-  if(room.id==='poisk')return poisk(b,room,r)
+  if(room.id==='poisk')return poisk(b,room)
   if(room.id==='zvezda')return zvezda(b,room,r)
   if(room.id==='zarya')return zarya(b,room,r)
   if(room.id==='nauka')return nauka(b,room,r)
