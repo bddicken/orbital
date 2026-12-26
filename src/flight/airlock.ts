@@ -5,7 +5,8 @@ import type {Hull} from './collision'
 const {smoothstep}=MathUtils
 const at=(y:number,z:number,x=0)=>new Vector3(questOrigin.x+x,questOrigin.y+y,questOrigin.z+z)
 const home=at(.156,-.049)
-const back=at(.405,-.122)
+// Pull toward the equipment lock while the top edge of the leaf passes.
+const back=at(.405,-.197)
 const standby=at(-2.831,-.098)
 const space=at(-3.354,-.792,.911)
 const up=new Vector3(0,1,0)
@@ -74,4 +75,3 @@ export class Passage {
     return this
   }
 }
-

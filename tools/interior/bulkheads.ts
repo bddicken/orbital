@@ -46,6 +46,7 @@ export function hatch(b:Build,room:Room,w:number,h:number,cut:number,port:Openin
     }
   }else for(const s of [-1,1]) {
     for(const j of [-1,1]){
+      if(lock&&s<0&&j<0)continue // ventilation flange
       b.box([s*(r+.127),j*r*.59,.044],[.089,.15,.065],p.gray,'metal',.008)
       b.rod([s*(r+.119),j*r*.59-.065,.081],[s*(r+.119),j*r*.59+.065,.081],.025,p.alum)
       b.box([s*(r+.119),j*r*.59,.109],[.064,.038,.015],p.gold)

@@ -8,7 +8,7 @@ const sides=[-1,1]
 // A fabric overwrap on a shallow foam or cable core. The edge binding
 // and each restraining band follow the deformed cover, including the
 // trough at a tie. Coordinates are referenced to the mounting surface.
-export function cushion(b:Build,at:XYZ,size:XYZ,seed:number,colors:[Paint,Paint,Paint],ties:number[]=[]){
+export function cushion(b:Build,at:XYZ,size:XYZ,seed:number,colors:[Paint,Paint,Paint],ties:number[]=[],stitched=true){
   const [width,height,depth]=size
   const [cloth,rim,web]=colors
   const rng=new Random(seed*37273+397)
@@ -71,7 +71,7 @@ export function cushion(b:Build,at:XYZ,size:XYZ,seed:number,colors:[Paint,Paint,
         b.quad(strip(-1,i),strip(1,i),end(1),end(-1),web,'soft')
         b.box([t.x,(i===0?-1:1)*(height*.5+.004),.002],[t.width,.007,.005],rim,'soft')
       }
-      b.detail(()=>{
+      if(stitched)b.detail(()=>{
         for(const s of sides){
           const points=Array.from({length:n+1},(_,i)=>strip(.848*s,i,.00292))
           b.cable(points,.00064,rim,'soft',n,5)
@@ -80,4 +80,3 @@ export function cushion(b:Build,at:XYZ,size:XYZ,seed:number,colors:[Paint,Paint,
     }
   })
 }
-

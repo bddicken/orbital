@@ -6,8 +6,11 @@ import {modules} from './layout'
 export const questOrigin=new Vector3(-4.45,-4.85,6.406)
 export const questOffset=questOrigin.z-modules.crewlock.center.z
 export const questMouth=new Vector3(questOrigin.x,-5.892,questOrigin.z)
-export const pressurePivot=new Vector3(0,-.644,questOffset+.418)
-export const dogPivot=new Vector3(0,-modules.crewlock.radius+.278,questOffset)
+// Position of the hinge pin relative to the D-shaped aperture, measured
+// toward the end cap and inward from the shell. Shared by mesh and motion.
+export const pressureHinge={offset:.447,height:.246}
+export const pressurePivot=new Vector3(0,-modules.crewlock.radius+pressureHinge.height,questOffset+pressureHinge.offset)
+export const dogPivot=new Vector3(0,-modules.crewlock.radius+.293,questOffset)
 export const blanketPivot=new Vector3(questOrigin.x,-5.91,questOrigin.z+.522)
 export const openingRadius=.508
 export const cutDepth=.1016

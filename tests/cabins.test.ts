@@ -565,6 +565,46 @@ test('only a ray through the D-shaped EVA hatch can leave Quest by touch',()=>{
   assert.equal(pilot.returnRoom,'crewlock')
 })
 
+test('the Quest hinge turns on its pin without sweeping into the seal, controls or suit hoses',async()=>{
+  const hull=pilot.fixtures.get('crewlock')!,cabin=interior.cabins.get('crewlock')!
+  const lever=hull.surfaces.filter(s=>interior.lever.getObjectById(s.mesh.id))
+  const moving=hull.surfaces.filter(s=>interior.pressureDoor.getObjectById(s.mesh.id))
+  const leaf=moving.filter(s=>!lever.includes(s))
+  const fixed=hull.surfaces.filter(s=>!moving.includes(s))
+  const plug=new Hull(),meshes:Mesh[]=[]
+  interior.inboard.traverse(o=>{if(o instanceof Mesh)meshes.push(o)})
+  assert.ok(lever.length&&leaf.length&&fixed.length&&meshes.length)
+  const transform=new Matrix4()
+  const clear=(a:Hull['surfaces'],b:Hull['surfaces'],name:string)=>{
+    for(const x of a)for(const y of b){
+      if(!x.bounds.intersectsBox(y.bounds))continue
+      transform.multiplyMatrices(x.inverse,y.pose)
+      assert.ok(!x.tree.bvhcast(y.tree,transform,{
+        intersectsTriangles:(u,v)=>u.intersectsTriangle(v,undefined,true),
+      }),name)
+    }
+  }
+  const pose=(pressure:number,lock:number,active=true)=>{
+    interior.isolate(pressure,0,lock,active)
+    cabin.updateMatrixWorld(true)
+    hull.update()
+  }
+  try{
+    pose(0,0)
+    // This temporary hatch is absent from the navigation hull.
+    await plug.prepare(meshes)
+    clear(fixed,plug.surfaces,'inboard hatch or ventilation duct')
+    for(let i=0;i<=24;i++){
+      pose(0,i/24)
+      clear(lever,leaf,'lock lever at '+i)
+      pose(i/24,1)
+      clear(moving,fixed,'pressure hatch at '+i)
+    }
+  }finally{
+    pose(0,0,false)
+    plug.release()
+  }
+})
 
 test('the Quest passage stays clear of the actual pressure leaf, lever and frame',()=>{
   const lock=pilot.fixtures.get('crewlock')!

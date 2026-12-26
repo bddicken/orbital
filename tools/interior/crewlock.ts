@@ -1,9 +1,14 @@
-import {CatmullRomCurve3} from 'three'
+import {consolePanel,connection,hatchNotice,pressureGauge} from './fittings/airlock-console'
+import {umbilical} from './fittings/umbilical'
+import {cushion} from './fittings/padded-guard'
+import {nameplate} from './fittings/nameplate'
+import {screw} from './fittings/mechanical'
+import {annulus} from './fittings/rings'
 import type {Room} from '../../src/station/layout'
-import {questOffset,cutDepth,dogPivot} from '../../src/station/quest'
+import {questOffset,cutDepth,dogPivot,pressureHinge} from '../../src/station/quest'
 import {Build, Random, TAU, Y, Z, V, outline, palette as p, type XYZ} from './mesh'
 import {label} from './atlas'
-import {handle,bolts} from './equipment'
+import {handle} from './equipment'
 import {duct,bag} from './textiles'
 
 // The inboard bulkhead has a square hatch with large blended corners.
@@ -15,42 +20,27 @@ export function seal(size:number,z:number,segments:number):XYZ[]{
   })
 }
 const hose=0xa44328, rail=0xcfa536, enamel=0xd5d5d1
-export function ventilation(b:Build){
+// Both sides of the passage have a fixed duct collar. This leaves the
+// central opening free when the inboard hatch is fitted for an EVA.
+const ventX=.651,ventY=-.314,ventSeat=.096
+function ductCollar(b:Build){
+  b.disc([0,0,.026],.092,.057,0x949b9a,'metal',28)
+  b.disc([0,0,.06],.079,.032,p.rubber,'rubber',24)
+  annulus(b,[0,0,.084],.085,.069,.022,p.silver,'metal',24)
+  for(let i=0;i<6;i++){
+    const a=i*TAU/6
+    screw(b,.085*Math.cos(a),.085*Math.sin(a),.0545,.0039)
+  }
+}
+export function ventilation(b:Build,room:Room){
   duct(b,[[.427,1.14,.307],[.489,.98,.529],[.532,.642,.772],[.589,.31,.951],
-    [.557,-.053,1.022],[.456,-.301,1.184],[.388,-.362,1.407],[.389,-.363,1.775]],.066,hose,.0205)
+    [.557,-.053,1.022],[.631,-.257,1.143],[ventX,ventY,1.219],[ventX,ventY,room.length*.5-ventSeat]],.066,hose,.0205)
+  b.face([ventX,ventY,room.length*.5],Z.clone().negate(),Y,()=>ductCollar(b))
   b.face([.427,1.138,.318],Y.clone().negate(),Z,()=>{
     b.disc([0,0,.013],.108,.042,p.silver)
     b.hoop([0,0,.04],.083,.014,p.bolt)
   })
   b.box([.584,.274,1.214],[.05,.028,.532],p.alum,'metal')
-}
-function gauge(b:Build,x:number,y:number,z:number,r:number){
-  b.at([x,y,z],()=>{
-    b.disc([0,0,.007],r*1.095,.028,p.black)
-    b.disc([0,0,.019],r,.012,0xe9e6d8,'paint',32)
-    for(let i=0;i<=24;i++){
-      const a=(.618-i/19)*Math.PI
-      b.at([0,0,.027],()=>{
-        b.box([0,r*.768,0],[.0017,r*(i%4===0?.286:.145),.0015],i>21?p.red:p.dark)
-      },[0,0,a])
-    }
-    b.rod([0,0,.03],[r*.317,r*.69,.03],.0019,p.black)
-    b.disc([0,0,.031],r*.088,.004,p.bolt)
-    b.decal([0,-r*.31,.028],.88*r,r*.246,label('PSID','#eae6db','#212425',64,20))
-  })
-}
-function placard(b:Build,x:number,y:number,z:number,heading:string){
-  b.at([x,y,z],()=>{
-    b.box([0,0,0],[.157,.133,.004],0xf0ece5)
-    for(const s of [-1,1]){
-      for(let i=-6;i<=6;i++){
-        b.at([.011*i,.061*s,.002],()=>b.box([0,0,0],[.005,.012,.002],p.red),[0,0,.566])
-        if(i>=-5&&i<=5)b.at([.073*s,i*.011,.002],()=>b.box([0,0,0],[.012,.005,.002],p.red),[0,0,.566])
-      }
-    }
-    b.decal([0,.036,.003],.124,.022,label(heading,'#eeeae2','#97271a',156,27))
-    for(let i=0;i<6;i++)b.box([0,.014-i*.01,.003],[i%3===0?.084:.113,.003,.001],0x777672)
-  },[0,0,.123])
 }
 function endcap(b:Build,r:number){
   const ring=(d:number,z:number)=>outline(d,d,z,1,96)
@@ -62,60 +52,76 @@ function endcap(b:Build,r:number){
   b.disc([0,0,.104],.147,.048,0xc1c0b6)
   b.disc([0,0,.129],.121,.01,0x959591)
   b.disc([0,0,.132],.106,.009,0xb9b9ae)
+  annulus(b,[0,0,.142],.149,.119,.017,0xbebdb6,'metal',48)
+  // Captive wires follow the rim, with a little slack beside each
+  // anchor. They wrap behind the feet of the radial stiffeners.
   for(let i=0;i<12;i++)b.at([0,0,0],()=>{
     b.box([.36,0,.104],[.46,.028,.056],0xc4c1b4,'metal',.006)
+    b.box([.351,0,.131],[.398,.014,.005],0xd2d0c6,'metal')
+    screw(b,.133,.009,.142,.0046)
+    const tie:XYZ[]=[]
+    for(let j=0;j<=13;j++){
+      const t=j/13,a=t*TAU/12,d=.553-.017*Math.sin(t*Math.PI)
+      tie.push([d*Math.cos(a),d*Math.sin(a),.089+.0017*Math.sin(8*t)])
+    }
+    b.cable(tie,.00178,0x63605b,'metal',15,5)
+    if(i!==0&&i%3!==2){
+      b.cable([tie[3],[.508,.067,.086],[.488,.065,.087],[.472,.083,.088],
+        [.456,.063,.089],[.439,.064,.088],[.441,.018,.087],[.435,.008,.086]],.00165,0x62605b,'metal',17,5)
+    }
     for(const s of [-1,1]){
       b.box([.571,.027*s,.1],[.058,.056,.041],0xc2c2b4,'metal',.011)
       b.disc([.573,.035*s,.125],.007,.014,0x74776e,'metal',6)
-      b.disc([.593,.092*s,.13],.009,.008,0x86877e,'metal',8)
+      b.disc([.593,.092*s,.125],.009,.013,0x86877e,'metal',8)
     }
     if(i%3===0){
       b.box([.665,0,.081],[.145,.047,.057],p.gray,'metal')
       b.disc([.664,0,.114],.013,.008,p.bolt,'metal',6)
     }
   },[0,0,i*TAU/12])
-  placard(b,.38,.103,.089,'CAUTION')
-  gauge(b,-.201,.209,.106,.053)
+  hatchNotice(b,[.397,.106,.091],'CAUTION')
+  pressureGauge(b,[-.218,.218,.085],.053)
+  b.box([.078,.306,.103],[.108,.129,.045],p.gray,'metal',.013)
   b.disc([.078,.306,.122],.052,.085,p.dark)
   b.disc([.078,.306,.176],.045,.034,p.silver)
   b.disc([.078,.306,.193],.033,.013,p.black)
-  handle(b,-.01,.191,.128,.178,rail,false,.018)
-  b.box([0,.595,.145],[.809,.129,.107],p.rubber,'soft',.022)
-  for(let i=-2;i<=2;i++)b.box([i*.156,.594,.203],[.022,.132,.014],p.cream,'soft')
-  for(const s of [-1,1])b.rod([s*.405,.563,.166],[s*.701,.37,.011],.021,p.silver)
-}
-function consolePanel(b:Build){
-  b.box([0,0,0],[.871,.263,.212],0xd7dbd9,'paint',.013)
-  b.box([0,.003,.111],[.403,.232,.008],0xbcbfbc,'metal')
-  b.box([0,.003,.118],[.395,.226,.009],0xe4e5df)
-  b.disc([0,.02,.143],.069,.041,p.alum)
-  b.disc([0,.02,.173],.057,.039,0x005b96)
-  for(let i=0;i<6;i++)b.at([0,.02,.178],()=>{
-    b.box([.046,0,0],[.062,.042,.027],0x076da4,'metal',.008)
-  },[0,0,i*TAU/6])
-  b.disc([0,.02,.192],.029,.012,0x2588bc)
-  b.decal([0,-.084,.126],.139,.024,label('DEPRESS','#f6f4e6','#363937',112,24))
-  gauge(b,.139,.036,.127,.046)
+  annulus(b,[.078,.306,.203],.046,.032,.011,p.bolt,'metal',24)
   for(const s of [-1,1]){
-    b.box([s*.31,0,.123],[.197,.149,.034],p.white,'paint',.011)
-    b.at([s*.31,0,.142],()=>bolts(b,.083,.059,0))
-    b.box([s*.306,0,.156],[.114,.056,.028],p.alum,'metal',.008)
-    b.rod([s*.322,-.056,.161],[s*.322,.056,.161],.014,p.bolt)
-    b.rod([s*.335,0,.183],[s*.384,.027,.208],.011,p.silver)
-    for(let j=0;j<4;j++){
-      const x=-.171+(j%2)*.063,y=-.042+Math.floor(j/2)*.108
-      if(s<0){
-        b.disc([x,y,.13],.021,.028,p.bolt)
-        b.rod([x,y,.14],[x,y+.008,.175],.006,p.alum)
-      }
-      b.disc([s*.225+.056*j*s,.102,.116],.006,.023,p.bolt,'metal',6)
-    }
-    b.decal([s*.311,-.099,.111],.156,.026,label(s<0?'EMU   1':'EMU   2','#ece9dd','#212629',104,20))
+    b.box([.078+s*.051,.306,.154],[.019,.041,.068],p.silver,'metal')
+    screw(b,.078+s*.051,.306,.188,.005)
+    b.box([-.01+.089*s,.191,.108],[.055,.049,.05],p.gray,'metal',.006)
+    screw(b,.089*s,.191,.133,.005)
   }
+  handle(b,-.01,.191,.128,.178,rail,false,.018)
+  cushion(b,[0,.595,.091],[.809,.129,.107],17,[0x2f3033,0x1b1c1d,0xcecab9],
+    [-.312,-.156,0,.156,.312],false)
+  for(const s of [-1,1])b.rod([s*.405,.563,.166],[s*.701,.37,.011],.021,p.silver)
 }
 
 // Forty-inch opening with one edge shortened to give a 36-inch span.
 const dRing=(d:number,z:number):XYZ[]=>outline(d,d,z,1,112).map(([x,y])=>[x,Math.max(y,-d+cutDepth),z])
+
+// The door knuckle rotates on a captive pin between two fixed cheeks.
+// Each bore has 1.5 mm radial clearance, with a gap at both ends.
+function hinge(b:Build,s:number,moving:boolean){
+  const x=s*.195,y=-pressureHinge.offset,z=pressureHinge.height
+  if(moving){
+    b.at([x+.021,y,z],()=>annulus(b,[0,0,0],.019,.0095,.042,p.silver,'metal',24),[0,Math.PI/2,0])
+    b.box([x,-.378,.21],[.037,.046,.033],p.silver,'metal',.005)
+    b.rod([x,-.383,.21],[x,y+.013,z-.008],.012,p.alum,'metal',12)
+    screw(b,x,-.376,.2265,.0056)
+  }else{
+    b.rod([x-.071,y,z],[x+.071,y,z],.008,p.gray,'metal',14)
+    for(const t of [-1,1]){
+      const at=x+t*.043
+      b.box([at,-.49,.209],[.034,.057,.055],p.alum,'metal',.006)
+      b.rod([at,-.487,.22],[at,y,z],.015,p.gray,'metal',10)
+      b.rod([at-.017,y,z],[at+.017,y,z],.019,p.bolt,'metal',18)
+      b.rod([x+t*.061,y,z],[x+t*.072,y,z],.013,p.silver,'metal',6)
+      screw(b,at,-.503,.2365,.005)
+    }
+  }
+}
 
 // Fixed coaming on the cabin side of the pressure shell.
 function hatchCover(b:Build,r:number,L:number){
@@ -130,15 +136,20 @@ function hatchCover(b:Build,r:number,L:number){
   b.strip(dRing(.603,.203),dRing(.575,.211),0xbebfbf,'metal')
   b.strip(dRing(.575,.211),dRing(.557,.198),0x515659,'rubber')
   b.strip(dRing(.557,.198),dRing(.534,.213),0xadaea4,'metal')
-  b.strip(dRing(.534,.213),dRing(.508,.184),0x44494b,'rubber')
-  b.strip(dRing(.508,.184),dRing(.506,.202),p.alum,'metal')
+  // Recess the seat behind the door and allow its back edge to sweep
+  // radially outward during the first few degrees of opening.
+  b.strip(dRing(.534,.213),dRing(.522,.195),0x44494b,'rubber')
+  b.strip(dRing(.522,.195),dRing(.522,.122),p.alum,'metal')
+  b.strip(dRing(.522,.122),dRing(.506,.122),p.rubber,'rubber')
+  b.strip(dRing(.506,.122),dRing(.506,.108),p.alum,'metal')
   for(const [x,y,z] of dRing(.588,.214).filter((_,i)=>i%2===0))b.disc([x,y,z],.0075,.009,p.bolt,'metal',8)
   for(const s of [-1,1]){
-    b.at([s*.485,.361,.281],()=>handle(b,0,0,0,.298,rail,true,.017),[0,0,s*.63])
-    b.box([s*.238,-.412,.261],[.149,.07,.061],p.alum,'metal',.006)
-    b.rod([s*.173,-.429,.281],[s*.319,-.429,.281],.02,p.bolt)
+    b.at([s*.485,.361,.281],()=>{
+      for(const d of [-1,1])b.box([0,d*.164,-.037],[.049,.048,.076],p.alum,'metal',.005)
+      handle(b,0,0,0,.298,rail,true,.017)
+    },[0,0,s*.63])
+    hinge(b,s,false)
   }
-  b.at([0,-.663,.244],()=>consolePanel(b))
 }
 
 // The complete pressure leaf, including its mechanism, moves inward.
@@ -146,70 +157,80 @@ export function pressureDoor(b:Build,room:Room){
   b.face([0,-room.radius,questOffset],Y,Z.clone().negate(),()=>leaf(b))
 }
 function leaf(b:Build){
-  b.strip(dRing(.506,.202),dRing(.473,.203),0xb3b5af,'metal')
+  b.strip(dRing(.51,.202),dRing(.473,.203),0xb3b5af,'metal')
   b.strip(dRing(.473,.203),dRing(.448,.178),0xc2c5bd)
-  b.strip(dRing(.448,.178),outline(.09,.09,.17,1,112),0xc3c6bf)
-  b.strip(dRing(.505,.202),dRing(.505,.128),p.gray,'metal')
-  b.strip(dRing(.505,.128),dRing(.478,.121),0x7c7870,'rubber')
-  b.strip(dRing(.478,.121),dRing(.462,.129),p.alum,'metal')
-  b.strip(dRing(.462,.129),outline(.001,.001,.135,1,112),0xc0bfba)
+  b.strip(dRing(.448,.178),dRing(.44,.178),0x939991,'metal')
+  b.loft([dRing(.44,.178),dRing(.375,.1765),outline(.09,.09,.17,1,112)],0xc3c6bf,'paint')
+  b.strip(dRing(.509,.124),dRing(.51,.202),p.gray,'metal')
+  b.strip(dRing(.478,.124),dRing(.509,.124),0x7c7870,'rubber')
+  b.strip(dRing(.462,.129),dRing(.478,.124),p.alum,'metal')
+  b.strip(outline(.026,.026,.135,1,112),dRing(.462,.129),0xc0bfba)
+  b.disc([0,0,.138],.033,.019,p.alum,'metal')
   for(const [i,[x,y]] of dRing(.474,.12).entries())if(i%4===0)b.disc([x,y,.122],.009,.008,p.bolt,'metal',6)
   b.disc([0,0,.201],.115,.08,p.alum)
   b.disc([0,0,.247],.087,.019,0x5f686b)
   b.disc([0,0,.261],.067,.015,p.alum)
+  annulus(b,[0,0,.253],.106,.088,.017,p.silver,'metal',36)
+  annulus(b,[0,0,.278],.035,.018,.011,p.gray,'metal',24)
   for(let i=0;i<6;i++){
-    const a=i*TAU/6+.086
-    const n=a>4&&a<5?.405:.464
+    const a=i*TAU/6
+    const n=i>=4?.372:.437
     b.at([0,0,0],()=>{
+      screw(b,.096,0,.253,.0049)
       b.box([n,0,.216],[.107,.069,.058],p.gray,'metal',.012)
       b.box([n-.013,0,.25],[.067,.052,.031],p.alum,'metal',.005)
       b.disc([n-.016,0,.268],.012,.009,p.bolt,'metal',6)
       b.rod([.099,0,.202],[n-.009,0,.233],.009,p.silver)
       b.rod([.111,0,.202],[.231,0,.214],.015,p.gray)
+      b.rod([.213,0,.212],[.235,0,.214],.017,0x666554,'metal',8)
+      b.rod([.235,0,.214],[.247,0,.216],.014,p.dark,'metal',8)
+      b.box([n-.101,0,.193],[.054,.058,.052],p.gray,'metal')
+      for(const s of [-1,1])screw(b,n-.101,.016*s,.2365,.004)
       b.box([n-.101,0,.213],[.038,.048,.047],0xa7a9a3,'metal',.006)
     },[0,0,a])
   }
-  placard(b,-.262,.107,.19,'EVA HATCH')
-  gauge(b,.24,-.138,.195,.059)
+  hatchNotice(b,[-.28,.108,.19],'EVA HATCH')
+  pressureGauge(b,[.24,-.138,.177],.062)
   b.disc([-.236,-.169,.212],.053,.065,p.silver)
   b.disc([-.236,-.169,.242],.035,.027,p.black)
+  annulus(b,[-.236,-.169,.256],.043,.032,.016,p.bolt,'metal',24)
+  b.disc([-.236,-.169,.257],.022,.009,p.silver,'metal',16)
   b.box([-.236,-.169,.262],[.099,.024,.012],p.red,'metal',.005)
-  b.box([0,-.346,.224],[.465,.081,.054],0xc7cac8,'metal',.013)
-  b.decal([0,-.345,.252],.357,.053,label('EVA   /   HATCH','#212528','#f2f3ee',256,38))
-  b.decal([.236,.246,.199],.125,.029,label('LATCH','#287853','#f6f6f1',113,28))
-  b.decal([-.236,.246,.199],.139,.029,label('UNLATCH','#962f22','#f6f6f1',131,28))
-  for(const s of [-1,1])b.box([s*.224,.214,.197],[.025,.012,.008],s>0?0x247259:p.red)
-  handle(b,0,.392,.189,.35,p.alum)
-  for(const s of [-1,1]){
-    b.box([s*.237,-.387,.202],[.062,.059,.076],p.silver,'metal',.008)
-    b.rod([s*.192,-.419,.205],[s*.283,-.419,.205],.016,p.gray,'metal')
-  }
+  screw(b,-.236,-.169,.268,.0055)
+  b.box([0,-.34,.208],[.251,.068,.075],0xc7cac8,'metal',.013)
+  b.decal([0,-.34,.246],.232,.044,label('EVA   /   HATCH','#212528','#f2f3ee',256,38))
+  nameplate(b,[.302,.206,.194],.106,.028,.024,label('LATCH','#287853','#f6f6f1',113,28))
+  nameplate(b,[-.301,.206,.194],.111,.028,.024,label('UNLATCH','#962f22','#f6f6f1',131,28))
+  handle(b,0,.392,.177,.273,p.alum)
+  for(const s of [-1,1])hinge(b,s,true)
 }
 
-function umbilical(b:Build,side:number,points:XYZ[]){
-  const curve=new CatmullRomCurve3(points.map(V))
-  const n=126,span=curve.getLength(),frame=curve.computeFrenetFrames(n,false)
-  const rows:XYZ[][]=[]
-  for(let i=0;i<=n;i++){
-    const row:XYZ[]=[],center=curve.getPointAt(i/n)
-    const rad=.031*(1+.04*Math.sin(i*span*1.781))
-    for(let k=0;k<24;k++){
-      const a=k*TAU/24
-      row.push(center.clone().addScaledVector(frame.normals[i],rad*Math.cos(a)).addScaledVector(frame.binormals[i],rad*Math.sin(a)).toArray())
-    }
-    rows.push(row)
-    if(i>6&&i<n-4&&i%17===1){
-      const v=frame.tangents[i]
-      b.rod(center.clone().addScaledVector(v,.021).toArray(),center.clone().addScaledVector(v,-.021).toArray(),.034,0xbda675,'soft',16)
-      const mount=center.clone().setZ(0).normalize().multiplyScalar(.849).setZ(center.z)
-      b.rod(mount.toArray(),center.toArray(),.009,p.silver)
-    }
+// Rail ends seat in split saddles bolted to the curved pressure wall.
+// Webbing loops back from the rails into the gusset of the overhead bag.
+function overheadRail(b:Build,s:number,r:number){
+  const x=s*.171,y=.805,foot=Math.sqrt(r*r-x*x)
+  b.rod([x,y,-.734],[x,y,.711],.015,p.alum,'metal',14)
+  for(const z of [-.708,.685]){
+    b.face([x,foot,z],V([-x,-foot,0]).normalize(),Z,()=>{
+      b.box([0,0,.003],[.087,.041,.014],p.alum,'metal',.004)
+      for(const sign of [-1,1])screw(b,.033*sign,0,.01,.0042)
+    })
+    b.box([x,(foot+y)*.5,z],[.031,foot-y,.028],p.silver,'metal')
+    b.disc([x,y,z],.022,.032,p.silver,'metal',16)
+    b.rod([x,y-.018,z],[x,y-.025,z],.006,p.bolt,'metal',6)
+    b.disc([x,y,z+Math.sign(z)*.026],.012,.004,0x636362,'rubber',14)
   }
-  b.loft(rows,(_,j)=>side===1&&[1,3,13,15].includes(j)?0xa7332b:0xe7e6df)
-  for(const i of [0,n]){
-    const d=frame.tangents[i],c=curve.getPointAt(i/n)
-    b.rod(c.clone().addScaledVector(d,.037).toArray(),c.clone().addScaledVector(d,-.033).toArray(),.038,p.alum,'metal',20)
-    b.rod(c.clone().addScaledVector(d,.012).toArray(),c.clone().addScaledVector(d,-.012).toArray(),.042,p.bolt,'metal',20)
+  for(const z of [-.014,.231]){
+    b.disc([x,y,z],.0178,.032,0xc2b8a3,'soft',16)
+    const strap:XYZ[][]=[]
+    for(let i=0;i<=8;i++){
+      const t=i/8,at=x-s*.103*t,h=y-.015-.029*t-.006*t*t
+      const ends=(d:number):XYZ=>[at,h,z+d*.015]
+      const lo=ends(s),hi=ends(-s)
+      strap.push([lo,hi,[at,h-.003,hi[2]],[at,h-.003,lo[2]]])
+    }
+    b.loft(strap,0xc8bfab)
+    b.rod([x-s*.02,y-.023,z-.018],[x-s*.02,y-.023,z+.018],.003,p.bolt,'metal',8)
   }
 }
 
@@ -236,16 +257,19 @@ export function crewLock(b:Build,room:Room,rng:Random){
     b.strip(seal(rad+.017,.026,96),seal(rad,0,96),p.alum,'metal')
     for(const [x,y,z] of outline(.796,.796,.021,1,64))b.disc([x,y,z],.008,.009,p.bolt,'metal',6)
     for(const d of [-1,1])handle(b,d*.663,0,.02,.371,p.gray,true)
-    b.decal([0,.665,.021],.411,.062,label('EQUIPMENT LOCK','#1c394b','#f6f1e8',257,39))
+    nameplate(b,[0,.665,.024],.411,.062,.011,label('EQUIPMENT LOCK','#1c394b','#f6f1e8',257,39))
   })
   b.face([0,0,L],Z.clone().negate(),Y,()=>endcap(b,r))
   b.face([0,-r,questOffset],Y,Z.clone().negate(),()=>hatchCover(b,r,L))
-  duct(b,[[.389,-.363,-L],[.457,-.378,-.779],[.569,-.398,-.58],[.632,-.415,-.405]],.066,hose,.0205)
-  b.rod([.632,-.415,-.405],[.687,-.438,-.324],.081,p.gray)
-  umbilical(b,1,[[.337,-.422,-.608],[.641,-.295,-.48],[.732,.031,-.461],[.644,.371,-.404],[.471,.549,-.171],
-    [.508,.496,.23],[.712,.135,.358],[.687,-.209,.391],[.573,-.419,.481],[.456,-.503,.56]])
-  umbilical(b,-1,[[-.333,-.421,-.586],[-.65,-.336,-.56],[-.738,-.054,-.572],[-.609,.414,-.526],
-    [-.312,.666,-.394],[-.203,.711,.031],[-.434,.568,.389],[-.713,.184,.404],[-.657,-.301,.347],[-.56,-.434,.268]])
+  b.at([ventX,ventY,-L],()=>ductCollar(b))
+  const radial=V([Math.cos(.413),-Math.sin(.413),0])
+  const socket=radial.clone().multiplyScalar(r).setZ(-.389)
+  b.face(socket.toArray(),radial.clone().negate(),Z,()=>ductCollar(b))
+  duct(b,[[ventX,ventY,-L+ventSeat],[ventX,ventY,-.68],[.612,-.302,-.498],[.631,-.28,-.401],
+    socket.addScaledVector(radial,-ventSeat).toArray()],.066,hose,.0205)
+  const panel=([x,y,z]:XYZ):XYZ=>[x,-r+.244+z,questOffset+.663-y]
+  b.face(panel([0,0,0]),Y,Z.clone().negate(),()=>consolePanel(b))
+  for(const s of [-1,1])umbilical(b,s,panel(connection(s)),r)
   for(const s of [-1,1]){
     b.rod([s*.679,-.17,-.54],[s*.679,-.17,.63],.017,rail)
     for(const z of [-.544,.63]){
@@ -259,18 +283,31 @@ export function crewLock(b:Build,room:Room,rng:Random){
     })
     for(let i=0;i<8;i++){
       const z=i*.191-.657
+      if(s<0&&Math.abs(z+.019)<.239)continue
       b.face([s*.809,.223,z],V([-s*.96,-.26,0]),Z,()=>{
         b.box([0,0,0],[.046,.052,.026],p.alum,'metal',.003)
         b.hoop([0,0,.014],.013,.003,p.gold,'metal',12)
       })
     }
-    b.rod([s*.171,.805,-.734],[s*.171,.805,.711],.015,p.alum)
+    overheadRail(b,s,r)
   }
   b.face([-.807,.164,-.019],V([.98,-.205,0]),Y,()=>{
+    // Two cargo bands loop through the eyes just beyond the bag.
+    for(const s of [-1,1]){
+      b.box([0,.118*s,-.007],[.376,.037,.044],0xbeb5a3,'soft')
+      b.box([.201*s,.076,-.01],[.063,.04,.044],0xbeb5a3,'soft')
+    }
     bag(b,rng,[0,0,.008],.433,.43,.176,.069)
+    for(const s of [-1,1])b.box([s*.201,-.248,-.004],[.038,.043,.058],p.alum,'metal')
     handle(b,0,-.248,.023,.372,p.silver)
   })
-  b.face([.029,.841,.11],Y.clone().negate(),Z,()=>{
+  for(const s of [-1,1]){
+    const z=s<0?-.275:.298
+    b.cable([[-.79,.218,z],[-.757,.224,z-s*.009],[-.747,.239,z-s*.037],
+      [-.755,.235,s*.162-.019]],.0045,0xaba18b,'soft',9,6)
+    b.rod([-.767,.22,z],[-.751,.23,z-s*.021],.007,p.bolt,'metal',8)
+  }
+  b.face([.009,.841,.11],Y.clone().negate(),Z,()=>{
     bag(b,rng,[0,0,.01],.261,.386,.165,-.048)
   })
 }
@@ -278,6 +315,7 @@ export function crewLock(b:Build,room:Room,rng:Random){
 export function doggingHandle(b:Build){
   b.face(dogPivot.toArray(),Y,Z.clone().negate(),()=>{
     b.at([0,0,0],()=>{
+      b.disc([0,0,-.014],.015,.018,p.silver,'metal',18)
       b.box([.118,0,0],[.282,.047,.025],p.silver,'metal',.009)
       b.disc([0,0,.022],.031,.022,p.bolt,'metal',8)
       b.box([.237,0,.008],[.126,.048,.043],p.black,'rubber',.012)
@@ -299,6 +337,9 @@ export function inboardHatch(b:Build,room:Room){
     }
     b.disc([0,0,.018],.132,.059,p.silver)
     b.disc([0,0,.049],.091,.032,p.cream)
+    annulus(b,[0,0,.054],.117,.094,.018,p.bolt,'metal',32)
+    for(let i=0;i<8;i++)screw(b,.105*Math.cos(TAU*i/8),.105*Math.sin(TAU*i/8),.054,.004)
+    b.disc([0,0,.067],.034,.016,p.gray,'metal',8)
     b.hoop([0,0,.081],.175,.016,rail,'metal',40)
     for(let i=0;i<4;i++)b.at([0,0,0],()=>{
       b.rod([.163,0,.081],[.055,0,.067],.014,p.alum)
@@ -307,10 +348,9 @@ export function inboardHatch(b:Build,room:Room){
         b.rod([.096,.041*s,.017],[.428,.191*s,.031],.012,0x9b9b97)
       }
     },[0,0,i*Math.PI*.5])
-    b.decal([0,.326,-.002],.232,.056,label('HATCH  •  A/L','#262829','#e8e8df',212,49))
-    placard(b,-.238,-.329,.006,'CREW LOCK')
+    nameplate(b,[0,.326,-.001],.232,.056,.008,label('HATCH  •  A/L','#262829','#e8e8df',212,49))
+    hatchNotice(b,[-.238,-.329,.008],'CREW LOCK')
     handle(b,.299,.015,.002,.173,p.silver,true)
-    gauge(b,.247,-.263,.004,.061)
+    pressureGauge(b,[.247,-.263,-.004],.061)
   })
 }
-
