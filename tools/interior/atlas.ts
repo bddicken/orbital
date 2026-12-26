@@ -127,36 +127,95 @@ export async function saveAtlas(primitives:Primitive[],out='public/interior/'){
   await sharp(out+'equipment.webp').resize(2048).webp({quality:93}).toFile(out+'equipment-small.webp')
 }
 
+// Working papers. Each is a real form with readable entries: the daily
+// schedule sent up by radiogram, a stowage list, a filter log and a table of
+// communication passes, or their English counterparts in the other modules.
+interface Form {title:string;sub:string;cols:number[];head:string[];rows:string[][];note:string}
+const forms:Record<'ru'|'en',Form[]>={
+  ru:[
+    {title:'РАДИОГРАММА № 4127У',sub:'ФОРМА 24  •  ЧТ  24.12',cols:[12,46,78],head:['ВРЕМЯ','ЭКИПАЖ','ОПЕРАЦИЯ'],rows:[
+      ['06.00','ВСЕ','Подъём. Осмотр станции'],['06.40','ВСЕ','Завтрак'],['07.35','ВСЕ','Конференция с ЦУП (ДПК)'],
+      ['08.00','БИ-1','ТО СОЖ. Проверка АСУ'],['09.15','КЭ','Эксперимент «УРАГАН»'],['10.30','БИ-2','Физкультура (БД-2)'],
+      ['12.00','ВСЕ','Обед'],['13.00','БИ-1','Замена фильтров ПФ1–4'],['14.30','КЭ','Укладка отходов в ТГК'],
+      ['15.45','БИ-2','Замер уровня шума'],['17.00','КЭ','Физкультура (ВБ-3М)'],['18.30','ВСЕ','Конференция с ЦУП (ДПК)'],
+      ['19.00','ВСЕ','Ужин'],['21.30','ВСЕ','Сон']],note:'БИ-1: взять пылесос, панель 322'},
+    {title:'ПЕРЕЧЕНЬ УКЛАДКИ',sub:'ПАНЕЛЬ 324  •  СУМКА 11',cols:[12,28,158,190],head:['№','НАИМЕНОВАНИЕ','КОЛ.','ШТРИХКОД'],rows:[
+      ['1','Полотенца влажные','24','00417'],['2','Салфетки сухие','40','00418'],['3','Перчатки х/б, пара','12','00533'],
+      ['4','Фильтр ПФ','4','01207'],['5','Лента липкая серая','2','00961'],['6','Контейнер КТО','3','02210'],
+      ['7','Мешок резинотканевый','6','02215'],['8','Лампа СД1-7','2','01844'],['9','Аккумулятор 28 В','1','03105'],
+      ['10','Ремень фиксирующий','8','00702'],['11','Кабель USB, 3 м','2','04416'],['12','Рацион, контейнер 7','1','05007'],
+      ['13','Аптечка бортовая','1','00039'],['14','Ветошь','10','00420']],note:'Взято: лента, 1 шт.'},
+    {title:'ЗАМЕНА ФИЛЬТРОВ',sub:'ЖУРНАЛ УЧЁТА  •  СОЖ',cols:[12,54,104,172],head:['ДАТА','ФИЛЬТР','МЕСТО','ПОДПИСЬ'],rows:[
+      ['02.10','ПФ1','Панель 116','~'],['02.10','ПФ2','Панель 117','~'],['09.10','ПФ3','Панель 316','~'],
+      ['09.10','ПФ4','Панель 317','~'],['23.10','В1','Каюта левая','~'],['23.10','В2','Каюта правая','~'],
+      ['06.11','ПФ1','Панель 116','~'],['06.11','ПФ2','Панель 117','~'],['20.11','ЦВ1','Решётка','~'],
+      ['04.12','ПФ3','Панель 316','~'],['04.12','ПФ4','Панель 317','~'],['18.12','СКВ-1','Сетка','~'],
+      ['','','',''],['','','','']],note:'След. замена  08.01'},
+    {title:'СЕАНСЫ СВЯЗИ',sub:'ВРЕМЯ МОСКОВСКОЕ  •  24.12',cols:[12,54,100,146],head:['ВИТОК','НАЧАЛО','КОНЕЦ','СРЕДСТВО'],rows:[
+      ['1','07.32','07.51','Луч-5А'],['2','09.04','09.26','Луч-5А'],['3','10.41','10.49','НИП Щёлково'],
+      ['4','12.15','12.38','Луч-5Б'],['5','13.50','14.02','Луч-5Б'],['6','15.22','15.31','НИП Уссурийск'],
+      ['7','16.57','17.19','Луч-5В'],['8','18.28','18.52','Луч-5В'],['9','20.05','20.13','НИП Щёлково'],
+      ['10','21.36','21.58','Луч-5А'],['','','',''],['','УКВ-1','143,625 МГц',''],['','УКВ-2','130,167 МГц',''],['','','','']],note:'ТВ-сеанс: виток 4'},
+  ],
+  en:[
+    {title:'DAILY SUMMARY',sub:'THURSDAY  •  GMT 358',cols:[12,46,82],head:['GMT','CREW','ACTIVITY'],rows:[
+      ['06:00','ALL','Wake, morning inspection'],['07:35','ALL','Daily planning conference'],['08:00','FE-3','Sample exchange'],
+      ['09:10','FE-4','Resistive exercise'],['10:20','FE-1','Return grid cleaning'],['11:15','FE-3','Camera setup, Node 2'],
+      ['12:00','ALL','Midday meal'],['13:00','FE-4','Water sampling'],['14:10','FE-1','Glovebox operations'],
+      ['15:30','FE-3','Treadmill'],['16:40','FE-4','Stowage consolidation'],['18:15','ALL','Daily planning conference'],
+      ['19:00','ALL','Evening meal'],['21:30','ALL','Sleep']],note:'FE-1: vacuum is in LAB1D4'},
+    {title:'STOWAGE LIST',sub:'BAG 1037  •  LAB1O2',cols:[12,28,158,190],head:['#','ITEM','QTY','BARCODE'],rows:[
+      ['1','Dry wipes, pack','6','00417'],['2','Disinfectant wipes','8','00418'],['3','Nitrile gloves, pair','20','00533'],
+      ['4','Velcro strips','12','01207'],['5','Gray tape','2','00961'],['6','Zip bags, 6 in','25','02210'],
+      ['7','AA batteries','16','02215'],['8','Tie wraps','30','01844'],['9','Bungee, short','4','03105'],
+      ['10','Power cable, 6 ft','2','00702'],['11','Penlight','1','04416'],['12','Safety glasses','2','05007'],
+      ['13','Marker, black','3','00039'],['14','Sample bags','10','00420']],note:'1 roll of tape out'},
+    {title:'EQUIPMENT CHECKLIST',sub:'WEEKLY  •  OPS NOTE 14',cols:[12,34,186],head:['','STEP','DONE'],rows:[
+      ['1','Panel power switch  OFF','~'],['2','Verify light is off','~'],['3','Disconnect J3, cap both ends','~'],
+      ['4','Turn quarter turn fasteners','~'],['5','Vacuum inlet screen','~'],['6','Inspect seal for debris','~'],
+      ['7','Close panel, engage fasteners','~'],['8','Reconnect J3','~'],['9','Panel power switch  ON','~'],
+      ['10','Verify airflow at grille',''],['11','Report to Houston',''],['','',''],['','',''],['','','']],note:'Screen was clean'},
+  ],
+}
+let cyrillic=true
+/** Chooses the language of the papers in the room being built. */
+export function paperwork(russian:boolean){cyrillic=russian}
 export function listCard(id:number){
-  return tile('listcard'+id,188,260,c=>{
-    const r=new Random(1239+id)
-    const title=['СХЕМА  СИСТЕМЫ','ЭКИПАЖ • СМ','СВЯЗЬ / СЕАНС','ЭКСПЕРИМЕНТ','ОРБИТА • МКС','ПРИБОРЫ','STOWAGE','FLIGHT NOTES'][id]
-    c.fillStyle=['#f7f2e3','#e9ece7','#e8dfce','#fbf9ee'][id%4]
-    c.fillRect(0,0,188,260)
-    print(c,title,13,21,13,163)
-    c.strokeStyle='#5b6164';c.lineWidth=2;c.beginPath();c.moveTo(12,28);c.lineTo(176,28);c.stroke()
-    const tint=r.pick(['#4c7666','#365775','#6e4b44'])
-    c.strokeStyle='#747774';c.lineWidth=.7
-    for(let i=0;i<16;i++){
-      const y=37+i*13
-      if(i%5===0){
-        c.fillStyle=tint;c.fillRect(13,y,7,6)
-        print(c,(18+i)+'.'+(11+id),24,y+6,8,26,tint)
+  const set=forms[cyrillic?'ru':'en'],n=Math.abs(id)%set.length,f=set[n]
+  return tile('Form '+f.title,232,320,c=>{
+    const r=new Random(1239+n*31+(cyrillic?0:7)),ink='#24262a',pen=n%2?'#1f3f8f':'#2a2f6b'
+    c.fillStyle=['#f7f5ec','#f1f1ea','#f6f1e2','#f9f8f1'][n];c.fillRect(0,0,232,320)
+    c.textBaseline='alphabetic'
+    print(c,f.title,12,22,14,206,ink)
+    print(c,f.sub,12,36,9,206,'#494c50')
+    c.fillStyle=ink;c.fillRect(10,42,212,1.4);c.fillRect(10,57,212,.8)
+    for(const [i,x] of f.cols.entries())print(c,f.head[i],x,53,7.5,(f.cols[i+1]??224)-x-3,'#494c50')
+    c.fillStyle='#e6d769'
+    c.fillRect(10,60+16*(3+n*2),212,14)
+    for(const [j,row] of f.rows.entries()){
+      const y=70+j*16
+      c.fillStyle='#b9bbb8';c.fillRect(10,y+4.2,212,.6)
+      for(const [i,x] of f.cols.entries()){
+        const w=(f.cols[i+1]??224)-x-3,text=row[i]
+        if(text==='~'){
+          // Initials in ballpoint
+          c.strokeStyle=pen;c.lineWidth=1.1;c.beginPath();c.moveTo(x+2,y+1)
+          for(let k=1;k<=6;k++)c.quadraticCurveTo(x+k*5-2,y-r.range(-2,11),x+k*5,y-r.range(-1,5))
+          c.stroke()
+        }else if(text){
+          c.fillStyle=ink;c.font=(i===0?'bold ':'')+'9.5px Helvetica, sans-serif';c.fillText(text,x,y,w)
+        }
       }
-      const start=i%5===0?54:24
-      for(let col=start;col<168;){
-        const width=r.range(3,14)
-        c.fillStyle=r.pick(['#4e5459','#656767','#676964'])
-        c.fillRect(col,y+1,Math.min(172-col,width),r.range(2.3,4))
-        col+=width+r.range(1.5,4)
+    }
+    c.strokeStyle=pen;c.lineWidth=1.3
+    if(n!==2&&cyrillic||n===0){
+      for(const j of [1,2,4])if(!(n===1&&j===4)){
+        const y=66+j*16;c.beginPath();c.moveTo(3,y);c.lineTo(6,y+3);c.lineTo(11,y-6);c.stroke()
       }
-      if(i%5===4){c.beginPath();c.moveTo(12,y+9);c.lineTo(175,y+9);c.stroke()}
     }
-    print(c,(id<6?'МКС':'ISS')+'     '+(22+id)+'  /  41',112,255,8,62)
-    c.strokeStyle='#793b2c'
-    for(let j=0;j<3;j++){
-      c.beginPath();c.ellipse(r.range(39,154),43+Math.floor(r.range(0,14))*13,17,6,-.11,0,Math.PI*2);c.stroke()
-    }
+    c.save();c.translate(16,307);c.rotate(-.035)
+    c.fillStyle=pen;c.font='italic 11px "Bradley Hand", "Snell Roundhand", Helvetica';c.fillText(f.note,0,0,200)
+    c.restore()
   })
 }
 

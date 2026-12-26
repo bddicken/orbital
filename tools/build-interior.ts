@@ -21,7 +21,7 @@ import type {Motion} from '../src/station/mechanisms'
 import {cabin} from './interior/racks'
 import {tunnel} from './interior/bulkheads'
 import {cupola,shutterWheel} from './interior/cupola'
-import {saveAtlas,mapLabels} from './interior/atlas'
+import {saveAtlas,mapLabels,paperwork} from './interior/atlas'
 
 const fast=process.argv.includes('--fast'),rebake=process.argv.includes('--rebake')
 const selected=process.argv.find(s=>s.startsWith('--rooms='))?.slice(8).split(',')
@@ -114,6 +114,7 @@ for(const room of cabins){
   if(selected&&!selected.includes(room.id))continue
   const {doc,emit}=bundle(room.name)
   const b=new Build()
+  paperwork(room.isRussian)
   if(room.kind==='dome'){
     cupola(b)
     tunnel(b,room,room.openings[0])
