@@ -1,4 +1,4 @@
-import {Vector3} from 'three'
+import {Vector2,Vector3} from 'three'
 import type {Simulation} from '../simulation'
 import type {Sight,Topic} from '../discovery/discovery'
 import {eggs} from '../discovery/eggs'
@@ -8,7 +8,8 @@ import {eggTotal} from '../discovery/log'
 import {modules} from '../station/layout'
 import {el,icon} from './icons'
 
-const dwell=130
+// Wait before naming something, and let the name go once it has been read.
+const dwell=240,linger=4000
 
 /** The label by the pointer, the corners around an exhibit and the card
  * that explains it. Flying continues underneath all three. */
@@ -16,6 +17,8 @@ export class FactSheet {
   private shown?:string
   private candidate?:string
   private since=0
+  private moved=0
+  private cursor=new Vector2()
   private visible=false
   private corners=[new Vector3(),new Vector3(),new Vector3(),new Vector3()]
   private middle=new Vector3()
@@ -27,8 +30,7 @@ export class FactSheet {
     sim.discovery.onFound=k=>{
       const {log}=sim.discovery
       const {egg}=k
-      this.notify(egg.seasonal?'Seasonal surprise · '+egg.name:
-        log.found===eggTotal?'All '+eggTotal+' Easter eggs found. Well spotted!':'Easter egg · '+egg.name+' · '+log.found+' of '+eggTotal)
+      if(!egg.seasonal&&log.found===eggTotal)this.notify('All '+eggTotal+' Easter eggs found')
       this.present(sim.discovery.topic({id:egg.id,name:egg.name,keepsake:k})!)
     }
   }
@@ -69,6 +71,7 @@ export class FactSheet {
         <button data-action="guide" title="Guide">${egg?icon('Sparkles',14)+log.found+' / '+eggTotal:icon('BookOpen',14)+count+' / '+exhibits.length}</button></footer>`
     box.classList.toggle('egg',!!egg)
     box.hidden=false
+    document.body.classList.add('reading')
     // Restart the entrance when the contents are swapped.
     box.getAnimations().forEach(a=>{a.cancel();a.play()})
     box.scrollTop=0
@@ -78,6 +81,7 @@ export class FactSheet {
     if(!this.shown)return false
     this.shown=undefined
     el('fact').hidden=true
+    document.body.classList.remove('reading')
     return true
   }
   update(now:number,hidden:boolean){
@@ -86,23 +90,30 @@ export class FactSheet {
     let sight=hidden?undefined:discovery.sight
     if(sight?.id!==this.candidate){
       this.candidate=sight?.id
-      this.since=now
+      this.since=this.moved=now
+    }
+    if(!controls.cursor.equals(this.cursor)){
+      this.cursor.copy(controls.cursor)
+      this.moved=now
     }
     // Sweeping the view across a wall of racks should not flicker.
     if(sight&&now-this.since<dwell)sight=undefined
     const pointer=controls.hovering
     const read=!!sight&&discovery.log.has(sight.id)
     const tag=el('sight')
-    // On touch screens and for a selected part in the overview, the label
-    // becomes a button next to the other actions.
+    // On touch screens and for a selected part in the overview, a button
+    // next to the other actions takes the place of the label.
     const button=el('read-more')
     const docked=!!sight&&!pointer&&(this.coarse||sim.mode==='orbit')&&this.shown!==sight.id
     if(button.hidden===docked)button.hidden=!docked
     if(docked){
-      const text=button.querySelector('span')!
-      if(text.textContent!==sight!.name)text.textContent=sight!.name
+      if(button.title!==sight!.name){
+        button.title=sight!.name
+        button.setAttribute('aria-label',sight!.name)
+      }
     }
-    const floating=!!sight&&!docked&&!this.coarse&&this.shown!==sight.id&&!document.querySelector('#flight.dragging')
+    const recent=now-this.moved<linger
+    const floating=!!sight&&!docked&&!this.coarse&&!this.shown&&recent&&!document.querySelector('#flight.dragging')
     if(floating!==this.visible){
       this.visible=floating
       tag.hidden=!floating
@@ -122,7 +133,7 @@ export class FactSheet {
       const top=Math.min(innerHeight-h-10,y+16)
       tag.style.transform=`translate(${Math.round(left)}px,${Math.round(top)}px)`
     }
-    this.frame(sight,floating||docked||!!sight&&this.shown===sight.id)
+    this.frame(sight,!!sight&&(recent||this.shown===sight.id))
   }
   // Corner marks on the face of the exhibit, in perspective.
   private frame(sight:Sight|undefined,on:boolean){

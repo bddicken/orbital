@@ -331,7 +331,7 @@ export class Simulation {
       // them after restoration would delete old handles on the new one.
       this.interior.resetGraphics()
       this.exterior.mobileMaps?.reset()
-      this.announcements('Graphics paused. Restoring the view…')
+      this.announcements('Restoring the view…')
     })
     canvas.addEventListener('webglcontextrestored',()=>{
       this.graphicsLost=false
@@ -348,7 +348,6 @@ export class Simulation {
         void this.setupCabin().catch(error=>console.warn('Cabin reload deferred',error))
         if(this.graphics.values.windows||this.windowSeat||this.pilot.tracking)void this.setupWindows()
       }
-      this.announcements('View restored')
     })
   }
   private deviceName(){
@@ -715,7 +714,7 @@ export class Simulation {
           if(this.pending!==token)return
           this.cameraRequest=false
           console.warn(error)
-          this.announcements('Could not load third person · Using first person')
+          this.announcements('Third person unavailable')
         }
       }
       if(this.pending!==token)return
@@ -736,7 +735,7 @@ export class Simulation {
       }
       const arrival=stop?undefined:site?.choose(this.pilot)
       if(site&&!stop&&!arrival){
-        this.announcements('No open space here. Select a more exposed point.')
+        this.announcements('No open space here')
         return
       }
       if(this.mode==='orbit')this.lastShip=this.inspected
@@ -797,7 +796,7 @@ export class Simulation {
             this.frame=at
             this.pilot.tracking=follow
             this.pilot.zoom=this.pilot.zoomTarget=clamp(2.5*pass.range/490,2.34,4.17)
-          }else this.announcements('Orbit updated · Find a new pass')
+          }else this.announcements('Orbit updated · Choose a new pass')
         }
       }else{
         if(site&&arrival){
@@ -815,16 +814,12 @@ export class Simulation {
       this.audio.mix(mode)
       document.body.dataset.mode=mode
       this.onEnter()
-      if(aurora){
-        const utc=new Date(aurora.when).toISOString().slice(11,16)
-        this.announcements((aurora.northern?'Northern':'Southern')+' lights · '+utc+' UTC')
-      }
       this.canvas.focus({preventScroll:true})
     }catch(e){
       if(this.pending!==token)return
       console.error(e)
       if(mode==='eva')this.evaReady=undefined
-      this.announcements('This view could not load. Try it again.')
+      this.announcements('This view could not load')
     }finally{
       clearTimeout(loading)
       if(token===this.pending){
@@ -862,12 +857,10 @@ export class Simulation {
       avatar.reset()
       this.refresh.wake()
       if(third)this.pilot.zoom=this.pilot.zoomTarget=1
-      this.announcements(!third?'First person':matchMedia('(pointer:coarse)').matches?
-        'Third person · Drag two fingers to look around':'Third person · Right-drag to look around')
     }catch(e){
       if(revision!==this.cameraChange)return
       console.error(e)
-      this.announcements('Could not load the crew model')
+      this.announcements('Third person unavailable')
     }finally{
       clearTimeout(indicator)
       if(revision===this.cameraChange){
@@ -948,7 +941,7 @@ export class Simulation {
     hull.update()
     const view=inspectEquipment(key,hull,arrays,radiators,this.camera.aspect)
     if(!view){
-      this.announcements('This part is behind other equipment. Try a different orbital time.')
+      this.announcements('Hidden by other equipment right now')
       return
     }
     await this.go('orbit')
@@ -983,7 +976,7 @@ export class Simulation {
         if(site.component.ship===ship){void this.go(site.from(this.camera));return}
       }
     }
-    this.announcements('Select a point on the spacecraft to begin a spacewalk')
+    this.announcements('Select a point on the spacecraft')
   }
   reset(){
     this.inspected=undefined
@@ -993,10 +986,8 @@ export class Simulation {
   }
   private boardArm(){
     this.sortie='arm'
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.armRide.board(this.pilot,reduced)
+    this.armRide.board(this.pilot,matchMedia('(prefers-reduced-motion: reduce)').matches)
     this.suit.reset()
-    this.announcements(reduced?'Arm paused · Use the play button to ride':'Look around · Move to float free')
   }
   private focused(){
     if(this.passage)return {label:'Skip passage',perform:()=>this.skipPassage()}
@@ -1040,13 +1031,14 @@ export class Simulation {
     const action=this.focused()
     if(action)void action.perform()
     else if(this.mode==='inside')this.announcements('Look toward an open hatch')
-    else if(this.mode==='eva')this.announcements('Reach for a handrail or approach Quest or Poisk')
+    else if(this.mode==='eva')this.announcements('Reach for a handrail')
   }
 
   private hatch(ray:Vector3,onScreen:boolean){
     const p=this.pilot
     const door=p.openingAt(ray,onScreen?this.camera.position:p.position)
-    if(door)return {label:'Enter '+door.destination.name,perform:()=>p.cross(door)}
+    // Halfway through a hatch, the room ahead is already the current one.
+    if(door&&door.destination!==p.room)return {label:'Enter '+door.destination.name,perform:()=>p.cross(door)}
   }
 
   /** The cursor, the center prompt, and F resolve the same hardware.
@@ -1080,7 +1072,7 @@ export class Simulation {
       const berth=id==='harmony'?p.quarters?.resolve(p.position,aim,hull):undefined
       if(berth)return {label:berth.label,perform:()=>{
         if(berth.kind==='switch'){
-          if(!berth.door.toggle(p.position))this.announcements('Float clear of the doors to move them')
+          if(!berth.door.toggle(p.position))this.announcements('Float clear of the doors')
         }else p.useBerth(berth.door,berth.kind==='enter')
       }}
       const hatch=this.hatch(ray,onScreen)
@@ -1147,7 +1139,6 @@ export class Simulation {
     if(this.mode!=='eva'||this.passage)return
     if(this.pilot.ride){
       this.armRide.paused=!this.armRide.paused
-      this.announcements(this.armRide.paused?'Canadarm2 paused':'Canadarm2 moving')
       return
     }
     const {pilot,camera}=this
@@ -1157,7 +1148,7 @@ export class Simulation {
       const point=pilot.hull.raycast(camera.position,aim,25+camera.position.distanceTo(pilot.position))
       if(point)clipped=pilot.clip(aim.subVectors(point,pilot.position).normalize(),point)
     }else clipped=pilot.clip()
-    this.announcements(clipped?'Tether secured':'Center a reachable surface within 25 m')
+    this.announcements(clipped?'Tether secured':'No surface within 25 m')
   }
   pause(){
     if(this.time.rate>0){this.oldClockRate=this.time.rate;this.time.setRate(0)}
@@ -1292,7 +1283,7 @@ export class Simulation {
         !this.capture&&!this.waiting&&this.refresh.betweenDraws(now))
       pilot.tick(controls,dt,frame,now)
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
-        this.announcements('End of pass · Free view')
+        this.announcements('End of pass')
       this.project((inside?76:this.avatar.active?65.7:73)+Math.max(0,1-camera.aspect)*21,pilot.zoom,eva?.046:.021)
       camera.position.copy(pilot.tracking?.lens??pilot.position)
       camera.quaternion.copy(pilot.attitude)
@@ -1430,15 +1421,15 @@ export class Simulation {
     this.capture=false
     const name='Orbital-'+this.label.replaceAll(' ','-')+'-'+new Date(this.frame.when).toISOString().replaceAll(':','-').slice(0,19)+'Z.png'
     const photo=this.display.photo(this.canvas)
-    if(!photo){this.announcements('Unable to capture frame');return}
+    if(!photo){this.announcements('Photo failed');return}
     photo.toBlob(blob=>{
-      if(!blob){this.announcements('Unable to capture frame');return}
+      if(!blob){this.announcements('Photo failed');return}
       const link=document.createElement('a')
       link.href=URL.createObjectURL(blob)
       link.download=name
       link.click()
       window.setTimeout(()=>URL.revokeObjectURL(link.href),8000)
-      this.announcements('Saved a clean frame')
+      this.announcements('Photo saved')
     })
   }
 }

@@ -1,6 +1,6 @@
 import {screenRatio} from '../render/display-size'
 import {pixelBudget,type GraphicsSettings} from '../render/graphics'
-import type {Simulation} from '../simulation'
+import type {Quality,Simulation} from '../simulation'
 import {el,icon,tool} from './icons'
 
 const names={
@@ -19,7 +19,19 @@ const descriptions:Record<Setting,string>={
 const settings=Object.keys(names) as Setting[]
 const automatic=(key:Setting)=>key==='resolution'||key==='filtering'
 
-export function graphicsPanel(){
+export const presets:[Quality,string,number][]=[['fast','Low',2],['auto','Medium',3],['ultra','High',4],['max','Ultra',5]]
+/** A finer grid for each step up, or the sliders for a custom mix. */
+export function levelIcon(quality?:Quality){
+  const columns=presets.find(([id])=>id===quality)?.[2]
+  if(!columns)return icon('SlidersHorizontal',18)
+  // Two pixels of space between cells keep the finer grids legible at 1×.
+  const cell=[7,4,3,2][columns-2],step=cell+2,size=columns*step-2
+  const cells=Array.from({length:columns*columns},(_,i)=>
+    `<rect x="${i%columns*step}" y="${Math.floor(i/columns)*step}" width="${cell}" height="${cell}" rx="${cell*.18}"/>`).join('')
+  return `<svg class="glyph" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="currentColor">${cells}</svg>`
+}
+
+export function graphicsPanel({graphics}:Simulation){
   const rows=settings.map(key=>{
     const auto=automatic(key)?`<button type="button" data-auto="${key}" aria-label="Auto ${key}">Auto</button>`:''
     return `<div class="graphics-setting">
@@ -27,25 +39,26 @@ export function graphicsPanel(){
       <input id="graphics-${key}" type="range" step="1" aria-description="${descriptions[key]}">
     </div>`
   }).join('')
+  const custom=Object.keys(graphics.overrides).length>0
+  // Ultra is only for devices that can draw it.
+  const levels=presets.filter(([id])=>id!=='max'||graphics.finest)
   return `<div class="panel-header">
-    <h2 id="panel-title">Graphics</h2>
-    <button type="button" id="graphics-reset" title="Reset preset"
-      aria-description="Restore the last graphics preset you selected.">${icon('RotateCcw',14)} Reset</button>
-    ${tool('close','X','Close (Esc)')}
+    <h2 id="panel-title">Graphics</h2>${tool('close','X','Close (Esc)')}
   </div>
-  <div class="graphics-overview">
-    <div class="graphics-meter">
-      <span>${icon('Scan',15)}<span id="graphics-pixels"></span></span>
-      <span>${icon('Gauge',15)}<span id="graphics-fps">— fps</span></span>
-    </div>
+  <div class="chooser levels" role="group" aria-label="Graphics level">${levels.map(([id,name])=>
+    `<button type="button" data-quality="${id}">${name}</button>`).join('')}</div>
+  <details${custom?' open':''}><summary>Custom${icon('ChevronDown',16)}</summary>
+    <div class="graphics-meter"><span id="graphics-pixels"></span><span id="graphics-fps">— fps</span>
+      <button type="button" id="graphics-reset" class="link" title="Reset preset"
+        aria-description="Restore the last graphics preset you selected.">Reset</button></div>
     <label class="setting switch">
       <span>Live windows</span>
       <input id="graphics-windows" type="checkbox" role="switch"
         aria-description="Turn off to reduce GPU use inside the station. Window destinations still show the view.">
       <i aria-hidden="true"></i>
     </label>
-  </div>
-  <div class="graphics-list">${rows}</div>`
+    <div class="graphics-list">${rows}</div>
+  </details>`
 }
 
 function label(key:Setting,value:number){

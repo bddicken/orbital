@@ -28,6 +28,7 @@ export function hardwareName(name:string){
 }
 
 export function briefAction(name:string){
+  if(name==='Spacewalk here')return 'Spacewalk'
   if(name==='Enter Kibo Logistics')return 'Enter Logistics'
   if(name==='Enter Quest crew lock')return 'Enter airlock'
   if(name.endsWith(' quarters'))return name.split(' ')[0]+' quarters'
