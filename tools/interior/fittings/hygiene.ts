@@ -136,7 +136,7 @@ function services(b:Build){
     b.box([s*.509,-.029,.108],[.011,1.166,.009],m.nickel,'metal')
     for(let j=-2;j<=2;j++)b.detail(()=>screw(b,s*.509,.236*j-.029,.112,.005))
   }
-  clipboard(b,[-.019,.236,.105],.24,.321,listCard('supplies'),.021)
+  clipboard(b,[-.019,.236,.105],.24,.321,listCard(1),.021)
   b.box([-.014,.498,.134],[.304,.126,.069],0xaa874c,'polymer',.009)
   cover(b,[-.014,.498,.177],.293,.118,.013,0xd3ae64,'polymer')
   latch(b,-.014,.454,.177,0,.012)

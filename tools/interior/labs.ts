@@ -1,7 +1,7 @@
 import type {Room} from '../../src/station/layout'
 import {Build, Random, palette as p} from './mesh'
 import {label} from './atlas'
-import {bag} from './equipment'
+import {softStowage} from './fittings/soft-stowage'
 import {drawerRack} from './fittings/drawer-rack'
 import {mares} from './fittings/mares'
 import {jemRobot,jemWorkstation} from './fittings/jem-console'
@@ -44,7 +44,7 @@ const layouts={
   ],
 } as const
 
-export function frame(b:Build,w:number,h:number,name:string,location:string,recess=0){
+export function frame(b:Build,w:number,h:number,name:string,location:string,recess=0,note=-.205*w){
   b.box([0,0,.017-recess],[w-.013,h-.008,.055],0x363b40,'rubber')
   b.box([0,0,.045-recess],[w-.069,h-.074,.031],0x565d60,'metal')
   for(const s of [-1,1]){
@@ -63,7 +63,7 @@ export function frame(b:Build,w:number,h:number,name:string,location:string,rece
   }
   b.decal([-.195*w,h*.5-.045,.126],Math.min(.475,w*.475),.055,label(name,'#eae5d8','#251f1f'))
   b.decal([.237*w,h*.5-.045,.126],.203,.04,label(location,'#eae7df','#242434',196,38))
-  b.decal([-.205*w,-h*.5+.05,.126],.197,.032,label('CLOSE / STOW','#e4bf55','#121f2a',160,32))
+  b.decal([note,-h*.5+.05,.126],.197,.032,label('CLOSE / STOW','#e4bf55','#121f2a',160,32))
 }
 // Depth of the service volume set back from the supporting rails.
 const recesses:Partial<Record<typeof layouts[keyof typeof layouts][number][number],number>>={
@@ -84,7 +84,12 @@ export function labRack(b:Build,r:Random,total:number,height:number,section:numb
   const thermal=title==='THERMAL CONTROL'||title==='LAB SYSTEMS'
   const recess=recesses[title]??0
   b.box([0,0,-.026-recess],[total,height,.052],p.dark,'metal')
-  frame(b,total,height,title,loc,recess)
+  // The brackets of the raceway below stand at their own pitch. Put the
+  // printed note where none of them covers it.
+  const bay=room.length/Math.ceil(room.length/.947)
+  const gap=(x:number)=>Math.abs(((b.point([x,0,0]).z+room.length/2)%bay)-bay/2)
+  const note=[-.205,0,.205].map(k=>k*total).sort((p,q)=>gap(q)-gap(p))[0]
+  frame(b,total,height,title,loc,recess,note)
   if(thermal)cooling(b,w,h,title==='LAB SYSTEMS')
   else if(title==='MSPR'||title==='MSPR 2')mspr(b,w,h,title==='MSPR'?1:2)
   else if(title==='EXPRESS 5')plantHabitat(b,w,h)
@@ -110,9 +115,8 @@ export function labRack(b:Build,r:Random,total:number,height:number,section:numb
   else if(title==='MELFI')freezer(b,w,h,room.id==='destiny'?3:2)
   else if(title==='EXPRESS 4'||title==='EXPRESS 7'||title==='EXPRESS 8')
     expressRack(b,w,h,title==='EXPRESS 4'?4:title==='EXPRESS 7'?7:8)
-  else if(title==='PAYLOAD STORAGE'){
-    for(let i=0;i<3;i++)bag(b,r,[0,(i-1)*h/3,.074],w-.012,h/3-.01,.261,i*.018)
-  }else{
+  else if(title==='PAYLOAD STORAGE')softStowage(b,w,h,room.id==='kibo')
+  else{
     const missing:never=title
     throw Error('Missing rack '+missing)
   }

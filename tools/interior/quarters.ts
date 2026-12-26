@@ -1,11 +1,10 @@
-import {quarterCloseouts} from './fittings/quarter-closeouts'
-import {crewPatch} from './fittings/crew-patches'
-import {clippedNotes} from './fittings/crew-notes'
 import {paddle,tieRing,utilityWall,ventilationPanel} from './fittings/crew-quarters'
 import {aisleHalf,berths,hatchX,hatchY,leaves,quarterWidth,type Berth} from '../../src/station/berths'
 import {Build,Random,TAU,X,Y,palette as p,type Paint,type XYZ} from './mesh'
-import {bag,bolts,handle,vent} from './equipment'
+import {bolts,handle,vent} from './equipment'
 import {label} from './atlas'
+import {bedside,doorCard,headset,meshPocket,pinBoard,quilt} from './fittings/quarters-kit'
+import {write} from './fittings/thread'
 
 const half=quarterWidth/2
 const fabric=0xd9d8ce
@@ -13,8 +12,8 @@ const accent=0x266b96
 
 // A suspended sleep restraint. The attachment tabs flatten the side seams
 // while the foot box, lining and the folded collar remain free to loft.
-function sleepRestraint(b:Build,r:Random,color:Paint){
-  const columns=36,rows=66,phase=r.range(.3,3.5)
+export function sleepRestraint(b:Build,r:Random,color:Paint,columns=36,rows=66){
+  const phase=r.range(.3,3.5)
   const shape=(t:number,angle:number):XYZ=>{
     const y=t*1.56-.77
     const c=Math.cos(angle),s=-Math.sin(angle)
@@ -29,7 +28,7 @@ function sleepRestraint(b:Build,r:Random,color:Paint){
   }
   const ring=(t:number)=>Array.from({length:columns},(_,j)=>shape(t,TAU*j/columns))
   const mesh=Array.from({length:rows+1},(_,i)=>ring(i/rows))
-  b.loft(mesh,i=>i<3||i>63?0x253448:color,'soft')
+  b.loft(mesh,i=>i<3||i>rows-3?0x253448:color,'soft')
   const edge=ring(1)
   const lining=edge.map(([x,y,z]):XYZ=>[x*.914,y-.006,z*.82])
   b.strip(edge,lining,p.silver,'soft')
@@ -111,20 +110,20 @@ function backWall(b:Build,r:Random,n:number){
     b.box([0,.652,-.089],[.528,.32,.104],0xe2dfd0,'soft',.041)
     sleepRestraint(b,r,[0x20589e,0x956347,0x657589,0x2f6581][n])
   },[0,-1.45,0])
-  for(const j of [-1,1]){
-    const y=-.486+.1*j
-    b.box([j*.187-.075,y,-1.128],[.262,.182,.15],0x8a8d81,'soft',.025)
-    bag(b,r,[j*.187-.075,y,-1.062],.335,.281,.146)
+  b.fitting('Personal items',[-.051,0,-1.1],.7,1.7,()=>b.at([.051,0,1.1],()=>{
+    meshPocket(b,[-.09,-.45,-1.128],.46,.36,n)
+    b.box([-.051,.328,-1.172],[.589,.415,.092],0x969688,'soft',.017)
+    b.box([-.051,.328,-1.127],[.601,.448,.036],[0x8b998e,0x7f8fa0,0xa09684,0x8f8b98][n],'soft',.017)
+    b.detail(()=>{for(let j=0;j<4;j++)for(const s of [-1,1])b.box([-.051+(j-1.5)*.135,.328+s*.2,-1.107],[.032,.024,.003],0xd6d8ca,'soft')})
+    b.at([-.051,.328,-1.109],()=>pinBoard(b,n))
+    bedside(b,[-.12,-.09,-1.146],n)
+    if(n%2)headset(b,[-.2,-.7,-1.05],[.3,.2,.4],[0x739383,0x46505c,0x739383,0x8a6a4c][n])
+  }))
+  for(const x of [-.352,.231]){
+    b.disc([x,.061,-1.156],.012,.107,p.silver,'metal',9)
+    b.hoop([x,.061,-1.108],.014,.004,p.gray,'metal',12)
   }
-  b.box([-.051,.328,-1.172],[.589,.415,.092],0x969688,'soft',.017)
-  b.box([-.051,.328,-1.127],[.601,.448,.036],0x8b998e,'soft',.017)
-  for(const x of [-.27,.151])for(const s of [-1,1]){
-    b.box([x,.328+s*.105,-1.107],[.049,.046,.005],0xd6d8ca,'soft')
-  }
-  clippedNotes(b,[-.051,.314,-1.108],.204,.276)
-  crewPatch(b,[.151,.433,-1.104],.057,n+58)
-  b.cable([[-.43,.056,-1.212],[-.243,.04,-1.127],[.012,.025,-1.089],
-    [.243,.042,-1.121],[.43,.056,-1.212]],.005,p.black,'rubber',17,7)
+  b.cable([[-.352,.065,-1.115],[-.215,.042,-1.08],[.036,.037,-1.085],[.231,.058,-1.117]],.005,p.black,'rubber')
   b.face([-.494,0,-.671],X,Y,()=>utilityWall(b,n))
 }
 
@@ -139,8 +138,8 @@ function front(b:Build,berth:Berth){
         b.box([j*.421,0,.013],[.064,.243,.01],0xb8b9b2,'soft')
         b.box([j*.428,s*.117,.021],[.048,.029,.007],0xa09d94,'soft')
       }
-      for(let j=-2;j<=2;j++)b.box([j*.119,.104,.017],[.036,.042,.008],0x979d99,'soft')
       ventilationPanel(b,s>0)
+      for(let j=-2;j<=2;j++)b.box([j*.119,.104,.017],[.036,.042,.008],0x979d99,'soft')
       if(s>0){
         b.decal([0,-.036,.013],.304,.048,label('CREW QUARTERS','#24506f','#e4e8eb',260,38))
         b.decal([0,-.108,.014],.16,.045,label('N2'+berth.name[0]+'5','#e8e8db','#202933',145,34))
@@ -177,8 +176,7 @@ function front(b:Build,berth:Berth){
       handle(b,x,.421,.012,.212,accent,true,.011)
       b.decal([x,-.443,.007],.16,.035,label('AIR INLET','#f4ede4','#5c2825',156,36))
     }else{
-      b.box([x,.343,.014],[.131,.258,.022],0xdbd8cb,'paint',.007)
-      clippedNotes(b,[x,.333,.025],.107,.184,true)
+      b.fitting('Door notice',[x,.343,0],.14,.26,()=>doorCard(b,[0,-.005,.004],berth.name==='Overhead'?'OVERHEAD 5':berth.name.toUpperCase()+' 5'))
       b.decal([x,.531,.009],.131,.04,label(berth.name.toUpperCase(),'#e9e7e2','#203146',128,32))
       for(const h of [-.29,-.218,-.014,.052])b.box([x+.009,h,.011],[.065,.046,.01],0x939891,'soft')
       for(const h of [-.291,.193])b.rod([x+.062,h,.015],[x+.033,h,.034],.009,p.gray)
@@ -196,7 +194,6 @@ function front(b:Build,berth:Berth){
 }
 
 export function quarters(b:Build,r:Random){
-  quarterCloseouts(b)
   berths.forEach((berth,i)=>b.local(berth.transform,()=>{
     backWall(b,r,i)
     front(b,berth)
@@ -212,16 +209,19 @@ export function quarters(b:Build,r:Random){
 // One left and one right panel are shared across all four installations.
 // Their origins are the two actual hinge axes.
 export function quarterLeaf(b:Build,i:number){
-  const sign=i===0?1:-1,w=leaves[i].width
-  b.box([sign*w/2,0,0],[w-.005,1.03,.041],0xa0a29c,'paint',.007)
+  const sign=i===0?1:-1,w=leaves[i].width,x=sign*w/2
+  b.box([x,0,0],[w-.005,1.03,.041],0xa0a29c,'paint',.007)
   for(const s of [-1,1]){
-    b.box([sign*w/2,0,s*.022],[w-.024,1.017,.019],s>0?0xd8d9d1:0xc7c6bb,'soft',.009)
-    b.box([sign*(w-.024),0,s*.032],[.017,1.012,.004],0xb1b3ad,'soft')
-    for(const a of [-1,1]){
-      b.box([sign*w/2,a*.464,s*.033],[w-.048,.028,.005],0xc5c6bc,'soft')
-      b.box([sign*w*.41,a*.314,s*.035],[.047,.048,.006],0xb7b6a9,'soft')
-    }
-    paddle(b,[sign*(w-.068),0,s*.0315],s,sign)
+    // Square pillows of white cloth inside a bound edge, as on the doors in
+    // ISS073-E-0982921. The hinge side keeps a plain strip of webbing.
+    quilt(b,[x-sign*.004,0,s*.0202],w-.046,.972,3,10,.0105,s>0?0xdedfd8:0xcfcec4,s<0)
+    for(const t of [-1,1])b.box([x,t*.5,s*.023],[w-.02,.02,.007],0xb9bab2,'soft',.002)
+    for(const t of [0,1])b.box([sign*(t?w-.012:.013),0,s*.023],[.016,1.012,.007],t?0xa9aba5:0xc5c6bc,'soft',.002)
+    const dx=sign*(w-.066)
+    b.box([dx,0,s*.031],[.075,.137,.006],0xb9bab2,'soft',.002)
+    paddle(b,[dx,0,s*.033],s,sign)
   }
-  b.decal([sign*w/2,.345,.034],.138,.036,label(i===0?'PUSH':'TO OPEN','#e4e4dd','#283c48',112,28))
+  b.box([x,.342,.0325],[.15,.044,.002],0xe9e8e0,'polymer',.0008)
+  write(b,[x,.342,.0337],.0175,i===0?'PUSH':'TO OPEN',0x22374a,{lift:.0002,weight:.18})
+  b.box([x,-.36,.0325],[.05,.05,.003],0xb7b6a9,'soft')
 }

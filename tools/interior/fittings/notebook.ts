@@ -140,7 +140,7 @@ function dockingBlock(b:Build,cords:XYZ[],side:number){
   }
 }
 
-type Mount=({foot:XYZ;elbow:XYZ}|{pin:XYZ})&{side?:number}
+type Mount=({foot:XYZ;elbow:XYZ}|{pin:XYZ})&{side?:number;power?:XYZ[];data?:XYZ[]}
 
 // Portable stations share the fitted keyboard, hinges and bezel with
 // the crew desks. Coordinates for a wall foot or existing support pin
@@ -154,6 +154,19 @@ export function laptop(b:Build,at:XYZ,angle:XYZ,mount:Mount,num=0,scale=1,tilt=-
       const cords=mountedLaptop(b,[0,0,0],[0,0,0],num%4,'SSC  '+(1+num%4),scale,tilt,side)
       dockingBlock(b,cords,side)
     },angle)
+    // Each fitted lead leaves its own ferrule on the rotating cradle.
+    // The last point in its route is the socket in the fixed rack.
+    const connect=(route:XYZ[],side:number)=>{
+      const joint=(depth:number)=>V([side*.066,-.066,depth]).applyEuler(new Euler(...angle)).toArray()
+      b.rod(joint(-.061),joint(-.072),.011,m.nickel,'metal',8)
+      b.rod(joint(-.07),joint(-.086),.0076,body,'rubber',9)
+      const socket=relative(route.at(-1)!),[x,y,z]=socket
+      port(b,socket,.0125,'plug',side)
+      b.cable([joint(-.082),joint(-.108),...route.slice(0,-1).map(relative),
+        [x,y-.012,z+.063],[x,y,z+.033]],.005,side<0?m.black:0x2a343f,'rubber',24,8)
+    }
+    if(mount.power)connect(mount.power,-1)
+    if(mount.data)connect(mount.data,1)
     if('pin' in mount){
       const pin=relative(mount.pin)
       b.rod(pin,pivot,.014,m.nickel,'metal',11)

@@ -78,6 +78,12 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
             maximum = 3840
     width,height,fields,boxes,uv,pad = (layout(fixed,width=4096,max_height=2752-extra)
                                          if dense else layout(fixed,maximum))
+    if linings and not dense and not preview and (paired is None or not len(paired)):
+        # A room with many small sleeves may need the full width of the
+        # largest page, with the panels fitted above its curved strips.
+        if height+sum(lining.height(base.p,width,pad) for lining in linings) > 4096:
+            extra = sum(lining.height(base.p,4096,pad) for lining in linings)
+            width,height,fields,boxes,uv,pad = layout(fixed,width=4096,max_height=4096-extra)
     coords = np.zeros((len(base.p),2),np.float32)
     mask = np.zeros(len(f),np.uint8)
     coords[fixed.vertex] = uv

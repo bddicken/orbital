@@ -6,15 +6,17 @@ import {tunnelOwner,type Room,type Opening} from '../../src/station/layout'
 import {Build, Random, outline, palette as p, TAU, Y, Z} from './mesh'
 import {seal} from './crewlock'
 import {label} from './atlas'
+import {bulkheadTrim,forwardEnd} from './harmony'
 import {controls} from './fittings/controls'
+import {cyrillic,sleeve} from './fittings/hatchware'
 import {fan,flag,handle,laptop,vent} from './equipment'
 
 export function hatch(b:Build,room:Room,w:number,h:number,cut:number,port:Opening){
   const russian=room.isRussian
   const dest=port.destination
   const {radius:r,round}=port.connection
-  const shape=round?1:.31,ny=round?64:48
   const lock=dest.id==='crewlock'
+  const shape=round?1:.31,ny=lock?96:round?64:48
   if(!lock&&!round)return rim(b,room,w,h,cut,port)
   const ring=(size:number,z:number)=>lock?seal(size,z,ny):outline(size,size,z,shape,ny)
   const border=outline(w,h,0,cut,ny)
@@ -32,7 +34,7 @@ export function hatch(b:Build,room:Room,w:number,h:number,cut:number,port:Openin
   b.strip(ring(r+.016,.057),ring(r,.044),p.alum,'metal')
   b.strip(ring(r,.044),ring(r,-.013),0x989586,'metal')
   const fasteners=ring(r+.50*trim,.052)
-  for(let i=0;i<fasteners.length;i+=2){
+  for(let i=0;i<fasteners.length;i+=lock?4:2){
     const a=fasteners[i]
     b.disc(a,.009,.007,p.bolt,'metal',6)
   }
@@ -87,24 +89,23 @@ export function tunnel(b:Build,room:Room,opening:Opening){
   const up=Math.abs(inward.y)>.99?Z:Y
   const right=up.clone().cross(inward)
   const delta=to.clone().sub(from),dx=delta.dot(right),dy=delta.dot(up)
-  const l=gate.length,shape=gate.round?1:.31,r=gate.radius
-  const sections=gate.round?64:48
+  const l=gate.length,r=gate.radius,sections=opening.destination.id==='crewlock'?96:48
   b.face(from.toArray(),inward,up,()=>{
     if(room.id==='unity'&&opening.destination.id==='zarya')return pma(b,dx,dy,l)
     if(!gate.round&&opening.destination.id!=='crewlock')return vestibule(b,opening)
-    const ring=(rad:number,z:number)=>opening.destination.id==='crewlock'?seal(rad,z,sections):outline(rad,rad,z,shape,sections,-z*dx/l,-z*dy/l)
+    if(gate.round)return sleeve(b,l,r,{joint:true,dx,dy,name:cyrillic[opening.destination.id]})
+    const ring=(rad:number,z:number)=>opening.destination.id==='crewlock'?seal(rad,z,sections):outline(rad,rad,z,.31,sections,-z*dx/l,-z*dy/l)
     const count=Math.max(2,Math.ceil(l/.38))
     for(let k=0;k<count;k++){
       const a=-l*k/count,c=-l*(k+1)/count
       b.strip(ring(r,a),ring(r+.024,a-.035),p.gray,'metal')
       const wall=Array.from({length:7},(_,i)=>ring(r+.024,a-.035+(c-a+.07)*i/6))
-      b.lining(wall,gate.round?0xc1bcaa:0xd5d4c9)
+      b.lining(wall,0xd5d4c9)
       b.strip(ring(r+.024,c+.035),ring(r,c),p.silver,'metal')
     }
     for(const s of [-1,1]){
-      for(let i=0;i<(gate.round?1:3);i++){
-        const x=s*(gate.round?r-.041:r-.023)
-        const y=gate.round?0:.311+i*.041
+      for(let i=0;i<3;i++){
+        const x=s*(r-.023),y=.311+i*.041
         b.rod([x,y,0],[x+dx,y+dy,-l],.017,i===1?p.gray:p.black,'rubber')
       }
     }
@@ -139,6 +140,7 @@ function closedHatch(b:Build,r:number,w:number,h:number,cut:number,name:string,r
 }
 export function sealed(b:Build,room:Room,end:boolean,rng:Random){
   const r=room.radius
+  if(room.id==='harmony'&&end)return forwardEnd(b,room)
   if(room.id==='kibo'&&end)return kiboEnd(b,rng,r)
   if(room.id==='columbus'&&end)return columbusEnd(b,rng,r)
   if(room.id==='zvezda'&&end){
@@ -164,7 +166,10 @@ export function ends(b:Build,room:Room,rng:Random) {
     b.face([0,0,sign*room.length*.5],Z.clone().multiplyScalar(-sign),Y,()=>{
       const port=room.openings.find(e=>e.face===(end?'end':'start'))
       if(room.id==='unity'&&!end)aftBulkhead(b,rng,room.radius,room.radius)
-      else if(port)hatch(b,room,room.radius,room.radius,.26,port)
+      else if(port){
+        hatch(b,room,room.radius,room.radius,.26,port)
+        if(room.kind==='node')bulkheadTrim(b,room,port.destination.id)
+      }
       else sealed(b,room,end,rng)
     })
   }

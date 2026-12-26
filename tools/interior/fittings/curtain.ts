@@ -6,7 +6,7 @@ import {pad,webbing} from './restraints'
 // A quilted service cover with a stitched hem and two pull tabs. The
 // line of top fixings stays in the rack as the crew lifts the cover.
 export function curtain(b:Build,p:XYZ,w:number,h:number,name:string,caption:string,serial:number,
-  tint:Paint=0xdadbd5,labels:[string,string]=['Lift cover','Lower cover']){
+  tint:Paint=0xdadbd5,labels:[string,string]=['Lift cover','Lower cover'],dress?:(d:Build)=>void){
   b.at(p,()=>{
     const x=w*.5,y=h*.5,hinge=y+.006
     b.box([0,hinge,-.026],[w+.003,.018,.029],m.nickel,'metal')
@@ -57,8 +57,11 @@ export function curtain(b:Build,p:XYZ,w:number,h:number,name:string,caption:stri
         webbing(d,[tab,-y+.037,.017],.061,.023,0,0x324d67,.028,.9)
       }
       const width=Math.min(w*.447,.291)
-      d.box([-.046,.072*h,.0158],[width,.051,.0036],m.tape,'soft')
-      legend(d,[-.046,.073*h,.018],width-.007,.042,caption)
+      if(dress)dress(d)
+      else{
+        d.box([-.046,.072*h,.0158],[width,.051,.0036],m.tape,'soft')
+        legend(d,[-.046,.073*h,.018],width-.007,.042,caption)
+      }
       stock(d,[x-.081,y-.057,.0174],.089,serial)
       d.at([0,-.117*h,-.007],()=>{
         d.box([0,0,0],[width,.082,.004],m.tape,'soft')

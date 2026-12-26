@@ -7,8 +7,8 @@ import {cover,metal as m,screw} from './mechanical'
 // pair of adjacent walls shares a diagonal cover, a folded return into
 // the aisle and a narrower padded seal where the two noses almost meet.
 export function quarterCloseouts(b:Build){
-  const {length,radius}=modules.harmony
-  const low=-length/2,high=quarterZ+quarterWidth/2+.034
+  const {radius}=modules.harmony
+  const low=quarterZ-quarterWidth/2-.006,high=quarterZ+quarterWidth/2+.034
   const rad=radius*.87,span=high-low
   for(const x of [-1,1])for(const y of [-1,1]){
     const inward=V([-x,-y,0]).normalize()

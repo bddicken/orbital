@@ -1,10 +1,7 @@
-import {crewPatch} from './fittings/crew-patches'
-import {clipboard} from './fittings/crew-notes'
-import {nameplate} from './fittings/nameplate'
-import {Build,Random,palette as p,type XYZ} from './mesh'
-import {label,listCard} from './atlas'
+import {Build,Random,palette as p} from './mesh'
+import {label} from './atlas'
 import {controls} from './fittings/controls'
-import {bag,handle,laptop,vent} from './equipment'
+import {bag,handle,laptop} from './equipment'
 import {distribution,loom,terminal} from './harness'
 import {provisions} from './fittings/provisions'
 import {dispenser} from './fittings/dispenser'
@@ -13,7 +10,17 @@ import {warmer} from './fittings/warmer'
 import {ration} from './fittings/rations'
 import {meal} from './fittings/meal'
 import {workLight} from './fittings/work-light'
-import {ratchet} from './fittings/cargo-strap'
+import {crate,duffel,foodTray,overheadLocker,speaker,wrappedRail} from './fittings/node-galley'
+import {compass,firePort,hooks,plug,rail,seatTrack,sheetPanel,stowTag,valvePort,wayTo} from './fittings/node-panel'
+import {bagTag,bungee,crown,drawer,lash,tapeNote} from './fittings/node-stowage'
+import {cableHank,partsBags} from './fittings/node-workbench'
+import {document,noticeBoard} from './fittings/papers'
+import {crewPatch as expeditionPatch} from './fittings/crew-patches'
+import {crewPatch,designs} from './fittings/patches'
+import {line} from './fittings/lines'
+import {cover,metal as m,vent} from './fittings/mechanical'
+import {port} from './fittings/ports'
+import {write} from './fittings/thread'
 const cream=0xe1ded0,trim=0x2c6589,foodGreen=0x112719
 
 function table(b:Build,r:Random){
@@ -25,21 +32,21 @@ function table(b:Build,r:Random){
     for(const s of [-1,1]){
       b.box([0,.005,s*.342],[w-.026,.006,.051],cream,'soft')
       b.box([s*.349,.005,0],[.036,.005,d-.021],p.white,'soft')
-      b.rod([s*.397,-.039,-.307],[s*.397,-.039,.288],.016,trim)
+      b.rod([s*.397,-.039,-.307],[s*.397,-.039,.288],.016,trim,'metal',20)
       for(const t of [-1,1]){
         const x=s*.36
         b.box([x,-.041,t*.29],[.128,.046,.094],0x838584,'metal',.009)
-        b.rod([s*.396,-.039,t*.25],[s*.396,-.039,t*.331],.018,p.gray)
+        b.rod([s*.396,-.039,t*.25],[s*.396,-.039,t*.331],.018,p.gray,'metal',20)
         b.box([s*.397,-.04,t*.142],[.039,.035,.072],0xd7cfab,'soft',.003)
         b.rod([s*.327,-.016,t*.294],[s*.327,.012,t*.294],.009,p.bolt)
       }
-      b.rod([s*.314,-.04,.226],[s*.314,-.555,-.377],.021,p.alum)
-      b.rod([s*.314,-.21,.058],[s*.314,-.485,-.281],.026,p.dark)
+      b.rod([s*.314,-.04,.226],[s*.314,-.555,-.377],.021,p.alum,'metal',20)
+      b.rod([s*.314,-.21,.058],[s*.314,-.485,-.281],.026,p.dark,'metal',20)
       b.box([s*.316,-.55,-.368],[.097,.114,.16],p.silver,'metal',.013)
       b.box([s*.314,-.057,.221],[.093,.058,.082],p.gray,'metal',.01)
-      b.rod([s*.224,-.053,.324],[s*.224,-.063,.409],.012,p.gray)
+      b.rod([s*.224,-.053,.324],[s*.224,-.063,.409],.012,p.gray,'metal',20)
     }
-    b.rod([-.237,-.063,.409],[.237,-.063,.409],.014,p.blue)
+    b.rod([-.237,-.063,.409],[.237,-.063,.409],.014,p.blue,'metal',20)
     for(let j=-1;j<=1;j++){
       b.box([j*.209,.007,0],[.038,.006,d-.069],0xe5e1ce,'soft')
       b.box([0,.008,j*.21],[w-.044,.005,.058],0xe4dfd4,'soft')
@@ -81,23 +88,31 @@ function dining(b:Build,r:Random,w:number,h:number){
     anchor:[-w*.5+.039,.748,.136],head:[-.277,.51,.586],target:[.081,-.06,.654],
     roll:.17,white:[1,.776,.488],
   }))
-  b.at([-.352,.453,.128],()=>{
-    b.box([0,0,0],[.212,.318,.114],0xe8e0d2,'paint',.012)
-    clipboard(b,[0,0,.057],.193,.283,listCard('galley'))
-  },[0,.079,-.061])
-  b.box([-.35,.111,.131],[.197,.168,.119],p.white,'paint',.012)
-  vent(b,-.35,.132,.191,.131,.083,6)
-  b.rod([-.357,.024,.116],[-.366,.022,.266],.011,p.alum)
-  b.rod([-.366,.031,.255],[-.366,-.013,.255],.008,p.gray)
+  // Menu, table rota and a note about crumbs hang where the crew eats. The
+  // little air monitor below them has its own shelf and power lead.
+  b.fitting('Galley notices',[-.352,.42,.12],.26,.44,()=>{
+    noticeBoard(b,[0,.045,.006],.236,.335,0xb9c2bd,()=>{
+      document(b,[-.012,.062,0],.158,.178,'DINNER THIS WEEK',['MON   BEEF STEW  RICE','TUE   CURRY  FLATBREAD','WED   PASTA  GREEN BEANS','THU   FISH  BEETS','FRI   PIZZA NIGHT','SAT   LEFTOVERS','*SUN   ALL CREW 1900'],{turn:.02,hold:'clip',curl:.5})
+      document(b,[-.042,-.1,0],.112,.1,'TABLE DUTY',['WIPE  JON','STOW  MARA','TRASH  YURI','VACUUM  AIKO'],{turn:-.05,hold:'tape'})
+      document(b,[.064,-.088,0],.076,.092,'CRUMBS',['CLIP BAGS SHUT','EAT OVER','THE VENT'],{turn:.07,hold:'pins',tint:0xf4e596,accent:0xb03a2a})
+    })
+    cover(b,[.012,-.215,.075],.17,.118,.075,0xdad9d0,'polymer',.012)
+    cover(b,[-.02,-.204,.0765],.078,.055,.003,0x20262a,'polymer',.004)
+    b.box([-.02,-.204,.0772],[.066,.043,.001],0x93a596,'polymer')
+    vent(b,[.063,-.215,.075],.038,.075,true)
+    b.detail(()=>{
+      write(b,[-.02,-.196,.0779],.0094,'CO2  2.1',0x1f2a24,{lift:.0001});write(b,[-.02,-.214,.0779],.0085,'MM HG',0x1f2a24,{lift:.0001})
+      write(b,[-.02,-.244,.0753],.0085,'AIR MONITOR',0x20262b,{lift:.0001})
+      for(let i=0;i<3;i++)b.disc([-.045+i*.025,-.262,.076],.0045,.003,[0x3f7a54,0x33383c,0xb03a2a][i],'polymer',12)
+    })
+    line(b,[[.07,-.268,.02],[.078,-.296,.034],[.108,-.322,.03],[.13,-.36,.012],[.134,-.372,.002]],.0036,{color:m.seal,ties:[.5]})
+    port(b,[.134,-.376,-.02],.0095,'plug')
+  })
   for(const s of [-1,1])bag(b,r,[s*.354,-.431,.092],.371,.466,.196)
-  b.at([.113,-.737,.49],()=>{
-    b.box([0,0,0],[.539,.306,.294],0x819045,'soft',.105)
-    for(const s of [-1,1]){
-      b.box([s*.173,0,0],[.031,.31,.299],0x2f3328,'soft',.013)
-      b.rod([s*.173,.145,0],[s*.224,.441,-.308],.011,p.dark,'soft')
-    }
-    b.decal([0,0,.15],.151,.056,label('PERSONAL STOW','#dfdfc4','#242413',172,44))
-  },[0,-.056,.055])
+  b.fitting('Bag numbers',[0,-.43,.29],.9,.4,()=>{for(const s of [-1,1])bagTag(b,[s*.354-.01,.118,.012],s<0?'0.5-2214':'1.0-3370',.03*s)})
+  // Empty food packs go into the green bag under the table.
+  b.fitting('Waste bag',[.113,-.737,.49],.6,.32,()=>duffel(b,[0,0,0],.62,.158,0x6f7753,'EMPTY PACKS',[0,-.056,.055]))
+  for(const s of [-1,1])b.cable([[.113+s*.167,-.59,.46],[.113+s*.19,-.46,.33],[.113+s*.235,-.36,.18],[.113+s*.245,-.17,.1]],.0065,0x23271f,'soft',14,8)
   table(b,r)
 }
 
@@ -114,7 +129,13 @@ function appliances(b:Build,r:Random,w:number,h:number){
   }
   for(const s of [-1,1]){
     b.box([s*.279,-.61,.097],[.504,.552,.107],0xe1ded2,'paint',.009)
-    controls(b,[s*.267,-.588,.155],.464,.364,s===1?16:3)
+    if(s<0){
+      b.fitting('Table drawers',[s*.279,-.61,.152],.5,.55,()=>{
+        for(const [i,name] of ['UTENSILS  SCISSORS','NAPKINS  WIPES','DRY TRASH ONLY'].entries())drawer(b,[0,.178-i*.18,.012],.49,.172,name,14+i,i===2?0xc9b58a:0xb3b8b6)
+      })
+      continue
+    }
+    controls(b,[s*.267,-.588,.155],.464,.364,16)
     handle(b,s*.265,-.753,.168,.319,trim)
     for(let j=-2;j<=1;j++)terminal(b,[s*.27+j*.073,-.515,.193],.022)
     loom(b,r,[[s*.27,-.515,.247],[s*.21,-.617,.312],[s*.319,-.81,.25],[s*.536,-.846,.201],[s*.55,-.638,.139]],.023,3)
@@ -122,48 +143,72 @@ function appliances(b:Build,r:Random,w:number,h:number){
   distribution(b,r,-.609,h,.169)
 }
 
-function forwardRacks(b:Build,r:Random,w:number,h:number,side:number){
+// Crews leave their patches on one white panel, in rows that have crept
+// outwards round the computer. S132-E-012952 shows the same corner with its
+// fire port and valve window.
+function patchPanel(b:Build,w:number,h:number){
   brackets(b,w,h)
-  const tier=side>0
-  if(tier){
-    b.box([0,.164,.116],[w-.193,1.431,.097],p.white,'paint',.021)
-    let expedition=38
-    for(let i=-3;i<=3;i++)for(let j=0;j<7;j++){
-      if(Math.abs(i)<=1&&j>=1&&j<=4)continue
-      if(Math.abs(i)===3&&j===0)continue
-      const y=.771-j*.18
-      const radius=r.range(.097,.128)*.5
-      crewPatch(b,[.145*i,y,.1645],radius,expedition++,r.range(-.104,.098))
+  const W=w-.19,z=.128
+  b.box([0,.18,.08],[W-.01,1.4,.03],0x878e90,'metal')
+  b.fitting('Patch panel',[0,.18,z],W,1.42,()=>{
+    sheetPanel(b,[0,0,0],W,1.42,{bores:[[-.4,-.53,.062]]})
+    const spots:[number,number][]=[]
+    for(const x of [-.47,-.335,.3,.432])for(let j=0;j<5;j++)spots.push([x+.01*Math.sin(j*2+x*9),.5-j*.142])
+    for(const x of [-.2,-.065,.07,.205])spots.push([x,.485-.01*Math.cos(x*20)])
+    for(const [i,[x,y]] of spots.entries()){
+      const size=.112+.012*Math.sin(i*2.7),angle=.07*Math.sin(i*4.1)
+      if(i%3===1)expeditionPatch(b,[x,y,0],size*.5,46+i,angle)
+      else crewPatch(b,[x,y,0],size,(i*7+3)%designs.length,angle)
     }
-    laptop(b,[-.017,.26,.364],[-.068,-.093,.013],{foot:[0,.151,.164],elbow:[.118,.139,.241]},0,1.1)
-    b.box([.027,-.654,.156],[.931,.449,.139],0xa29e93,'metal',.01)
-    controls(b,[.005,-.643,.228],.875,.36,4)
-    handle(b,-.246,-.746,.237,.304,trim)
+    valvePort(b,[-.4,-.53,0],.062,'PORT FWD IMV VALVE')
+    firePort(b,[-.13,-.41,0],'NOD1P3-H1');firePort(b,[.36,-.6,0],'NOD1P3-F1',-1)
+    stowTag(b,.12,-.41,0,'0018');wayTo(b,[.38,-.5,0],.03,'LAB',0)
+    // An embroidered cloth and a pen wait for the next crew.
+    b.at([.12,-.53,.001],()=>{
+      b.box([0,0,.005],[.15,.1,.008],0xd8d39c,'soft',.004);b.box([0,-.002,.0105],[.144,.03,.004],0xc9c38b,'soft',.0015)
+      tapeNote(b,[0,.03,.0095],'NEXT CREW PATCH',.0082,.02)
+    })
+    plug(b,[-.17,-.62,0],.026);hooks(b,[[-.48,-.36],[-.25,-.53],[.5,-.48],[.02,-.62]],0)
+  })
+}
+function forwardRacks(b:Build,r:Random,w:number,h:number,side:number){
+  if(side>0){
+    patchPanel(b,w,h)
+    laptop(b,[-.017,.26,.364],[-.068,-.093,.013],{
+      foot:[0,.151,.128],elbow:[-.014,.127,.209],power:[[-.207,.013,.218],[-.28,-.24,.128]],
+      data:[[.179,.077,.223],[.215,-.07,.207],[.24,-.27,.128]],
+    },0,1.1)
+    b.box([.027,-.71,.116],[.931,.36,.06],0x8d9496,'metal',.01)
+    b.fitting('Lower lockers',[.027,-.7,.15],.93,.34,()=>{
+      drawer(b,[-.235,.08,0],.45,.16,'PATCHES  DECALS',2);drawer(b,[.235,.08,0],.45,.16,'CAMERA CARDS',4,0xb9c0c4)
+      drawer(b,[0,-.085,0],.92,.155,'FLAG KITS  CEREMONY',7)
+    })
     distribution(b,r,.538,h,.156)
-    nameplate(b,[-.024,.909,.086],.277,.047,.03,label('N1P3   /   SSC','#e9e7de','#2b2e2d',202,32))
-  }else{
-    for(let i=0;i<3;i++){
-      const x=(i-1)*.354
-      b.box([x,.114,.126],[.349,1.418,.188],0xd8d8d3,'paint',.01)
-      for(let j=0;j<3;j++){
-        const y=.546-j*.446
-        controls(b,[x,y,.222],.331,.41,(4*i+j+1)%16)
-        handle(b,x,y+.181,.22,.223,p.silver,false,.008)
-      }
-      bag(b,r,[x,-.698,.215],.333,.35,.216)
-      b.rod([x,.893,.048],[x,.893,.212],.011,trim)
-    }
-    b.rod([-.517,.893,.212],[.517,.893,.212],.016,trim)
-    b.box([0,.012,.31],[.395,.405,.193],0x181e23,'rubber',.028)
-    b.box([.003,.004,.403],[.356,.374,.025],0x313b3e,'metal',.009)
-    vent(b,.003,.026,.421,.281,.221,18)
-    for(let i=0;i<4;i++){
-      const x=-.409+i*.062
-      b.cable([[x,.65,.227],[x+.019,.433,.351],[x+.018,.086,.409],[x-.05,-.408,.292],[x-.04,-.419,.219]],.007,i%2?p.black:cream)
-    }
-    b.box([0,-.836,.411],[1.06,.041,.027],p.navy,'rubber')
-    for(const x of [-.524,.524])b.rod([x,-.833,.409],[x,-.816,.075],.013,p.silver)
+    return
   }
+  // Grey crates climb one side, as in ISS073-E-0505793. The other side is
+  // the crew's own corner: speaker, clear bags and the band's spare leads.
+  brackets(b,w,h)
+  b.box([0,0,.07],[w-.16,h-.03,.02],0x6c7478,'metal')
+  b.fitting('Crate stack',[-.27,.06,.08],.6,1.6,()=>{
+    const names=['OFFICE  PAPER','GAMES  BOOKS','MUSIC','CREW CARE 71','HOLIDAY LIGHTS']
+    for(let i=0;i<5;i++)crate(b,[.008*Math.sin(i*3),.65-i*.318,0],.585,.31,.17+.012*(i%3),names[i],i,i===3?0x7e8fa0:0x8f999e)
+    for(const x of [-.2,.2]){
+      seatTrack(b,[x,0,-.004],1.6)
+      bungee(b,[[x,.83,.01],[x*1.03,.82,.15],[x,.6,.212],[x*.98,.1,.215],[x,-.4,.215],[x*1.02,-.75,.16],[x,-.79,.01]],.005)
+    }
+    tapeNote(b,[.12,.55,.177],'JAN 1',.013,.05)
+  })
+  b.fitting('Crew corner',[.31,0,.1],.52,1.7,()=>{
+    sheetPanel(b,[0,.02,0],.51,1.76,{bores:[[.14,-.6,.056]]})
+    speaker(b,[0,.44,0])
+    firePort(b,[-.12,.12,0],'NOD1S3-F1');stowTag(b,.06,.12,0,'0024');wayTo(b,[.17,.13,0],.026,'LAB',Math.PI)
+    partsBags(b,[0,-.08,0],.46)
+    cableHank(b,[-.12,-.42,0],.085,.06,0x24282c,'GUITAR LEAD',.2)
+    document(b,[.13,-.36,0],.13,.15,'CONCERT',['SATURDAY 2000','UNITY  AFT END','BRING A SPOON','TO PLAY WITH'],{turn:-.06,hold:'tape',curl:.8,tint:0xe8d9c0,accent:0xb03a2a})
+    valvePort(b,[.14,-.6,0],.056,'STBD FWD IMV VALVE');plug(b,[-.05,-.62,0],.028)
+    compass(b,[-.12,-.76,0],'STBD');hooks(b,[[-.2,-.56],[-.16,-.56],[.2,-.8],[-.2,.72]],0,.032)
+  })
 }
 export function galleyWall(b:Build,r:Random,w:number,h:number,section:number,side:number){
   if(section===0){
@@ -173,53 +218,78 @@ export function galleyWall(b:Build,r:Random,w:number,h:number,section:number,sid
 }
 
 export function unityPanel(b:Build,r:Random,w:number,h:number,up:boolean,section:number){
-  const color=up?0xc9c5b6:0xb9bab4
-  b.box([0,0,.019],[w-.017,h-.008,.062],color,'paint',.009)
-  const middle=section===1||section===2
-  if(middle){
-    const cols=up?4:3
-    const full=w-.053
-    for(let i=0;i<cols;i++){
-      const x0=full/cols*(i-.5*(cols-1))
-      for(let j=0;j<2;j++){
-        const y=(j-.5)*h*.499
-        const a=full/cols-.011,q=h*.499-.012
-        b.box([x0,y,.073],[a,q,.065],up?0xd1ccba:0xd3d4cc,'paint',.011)
-        if(up){
-          for(const sx of [-1,1])for(const sy of [-1,1]){
-            b.box([x0+sx*a*.376,y+sy*q*.344,.112],[.052,.048,.016],0xa9a697,'soft')
-          }
-          b.decal([x0,y,.1063],.137,.046,label('N1  O'+(i+1),'#e7e3da','#303838',104,34))
-          if(r.chance(.264))clipboard(b,[x0,y+.123,.1055],a*.526,.139,listCard(i%2?'stowage':'galley'))
-        }else{
-          b.box([x0,y,.109],[.27,.211,.012],r.chance(.8)?0xbc863a:0xb7bcad,'soft')
-          b.at([x0+r.range(-.025,.025),y+r.range(-.012,.015),.117],()=>{
-            b.decal([0,0,0],.103,.142,listCard((i+j)%2?'stowage':'supplies'))
-          },[0,0,r.range(-.119,.072)])
-          for(const sx of [-1,1]){
-            const x=x0+sx*a*.414
-            b.box([x,y,.115],[.052,q-.057,.023],p.gray,'metal')
-            b.box([x,y,.132],[.033,q-.086,.014],0x212828,'rubber')
-            for(const v of [-1,1])b.box([x,y+v*.082,.142],[.044,.092,.033],p.bolt,'metal',.006)
-          }
-        }
+  b.box([0,0,.019],[w-.017,h-.008,.042],0x62696c,'metal')
+  if(!up)return section===0?trays(b,w,h):bagBay(b,r,w,h,['1.0-2207','3.0-0064','M02-118'],false)
+  if(section===0)return bagBay(b,r,w,h,['1.0-0419','2.0-5533','CTB 2071'],true)
+  if(section===3)return screenBay(b,r,w,h)
+  b.fitting('Overhead lockers',[0,0,.06],w,h,()=>{
+    const W=(w-.05)/4,H=(h-.02)/2
+    for(let i=0;i<4;i++)for(let j=0;j<2;j++)overheadLocker(b,[(i-1.5)*W,(.5-j)*H,.05],W-.009,H-.01,i+4*j+(section===2?8:0))
+    rail(b,[0,(section===1?-1:1)*(h/2-.095),.063],1.24,false)
+    if(section===1){
+      // A headlamp has been left on the rail.
+      line(b,[[.3,-h/2+.095,.13],[.34,-h/2+.13,.135],[.38,-h/2+.1,.14],[.35,-h/2+.05,.13],[.3,-h/2+.06,.12],[.3,-h/2+.095,.13]],.0052,{jacket:'fabric',color:0x2f5f3d})
+      b.box([.38,-h/2+.09,.148],[.036,.04,.026],0x23272b,'polymer',.007);b.disc([.38,-h/2+.09,.163],.0125,.006,0xd8dcda,'polymer',20)
+    }
+  })
+}
+
+function trays(b:Build,w:number,h:number){
+  b.fitting('Food trays',[0,0,.05],w,h,()=>{
+    const W=(w-.09)/4,H=(h-.2)/2
+    b.box([0,0,.03],[w-.03,h-.02,.012],0x474e52,'metal')
+    for(const s of [-1,1]){
+      seatTrack(b,[s*(w/2-.02),0,.06],h-.02);cover(b,[0,s*(h/2-.045),.09],w-.09,.075,.05,0x9ba1a2,'metal')
+      for(const t of [-1,1])wrappedRail(b,[t*w*.235,s*(h/2-.045),.09],.52)
+    }
+    for(let i=0;i<8;i++)foodTray(b,[((i%4)-1.5)*W,(.5-(i>>2))*H,.112],W-.008,H-.008,i)
+    wrappedRail(b,[0,.01,.114],.9,true)
+    b.detail(()=>write(b,[-.62,-h/2+.047,.0903],.019,'FOOD LOCKERS  D4',0x20262b,{lift:.0001,weight:.18}))
+  })
+}
+
+// Three loaded bags on a closeout panel, with elastic across the row.
+function bagBay(b:Build,r:Random,w:number,h:number,codes:string[],up:boolean){
+  b.fitting(up?'Overhead bags':'Deck bags',[0,0,.05],w,h,()=>{
+    const z=.06
+    sheetPanel(b,[0,0,z],w-.09,h-.02)
+    for(const s of [-1,1])seatTrack(b,[s*(w/2-.024),0,z-.012],h-.02)
+    for(let i=0;i<3;i++){
+      const x=.59*(i-1),d=[.2,.235,.17][i],H=Math.min(.74,h-.3)
+      bag(b,r,[x,-.02,z],.56,H,d,.02*Math.sin(i*5))
+      bagTag(b,[x-.02,-.02+H*.27,z+crown(d)-.003],codes[i],.02*Math.cos(i*4))
+    }
+    for(const y of [-.17,.135])lash(b,y,z,.92,[0,1,2].map(i=>[.59*(i-1),.56,[.2,.235,.17][i]]))
+    rail(b,[0,h/2-.075,z],1.02,false)
+    firePort(b,[-.72,-h/2+.075,z],'NOD1'+(up?'O4':'D2')+'-F1');stowTag(b,-.5,-h/2+.075,z,up?'0031':'0046')
+    if(!up)wayTo(b,[.62,-h/2+.075,z],.03,'LAB',-Math.PI/2)
+    else compass(b,[.6,-h/2+.075,z],'OVHD')
+  })
+}
+
+// The projection screen for film nights rolls up beside two soft bags.
+function screenBay(b:Build,r:Random,w:number,h:number){
+  b.fitting('Film screen',[0,0,.05],w,h,()=>{
+    const z=.06
+    sheetPanel(b,[0,0,z],w-.09,h-.02)
+    for(const s of [-1,1])seatTrack(b,[s*(w/2-.024),0,z-.012],h-.02)
+    const y=-h/2+.2
+    b.at([0,y,z+.07],()=>{
+      b.rod([-.74,0,0],[.74,0,0],.046,0xe4e4de,'polymer',30)
+      for(let i=0;i<3;i++)b.box([(i-1)*.52,0,.004],[.036,.1,.1],0x2d5684,'soft',.012)
+      for(const s of [-1,1]){
+        b.rod([s*.74,0,0],[s*.775,0,0],.051,0x3a4146,'polymer',30);b.rod([s*.775,0,0],[s*.785,0,0],.02,m.nickel,'metal',16)
+        cover(b,[s*.6,0,-.045],.07,.13,.025,m.aluminum,'metal')
       }
+      b.box([0,-.044,.01],[1.42,.012,.018],0x2a2f33,'metal',.003)
+      b.detail(()=>b.at([0,.0,.0463],()=>write(b,[.26,0,.0004],.021,'SCREEN  65 IN',0x33393d,{lift:.0002})))
+    })
+    for(let i=0;i<2;i++){
+      const x=i?.42:-.42
+      bag(b,r,[x,.12,z],.72,.5,i?.19:.16,.015*(i?1:-1));bagTag(b,[x-.03,.265,z+crown(i?.19:.16)-.003],i?'2.0-4418':'0.5-7090')
     }
-    if(up){
-      const y=section===1?-.471:.471
-      handle(b,0,y,.115,1.26,trim,false,.019)
-    }else{
-      const path:XYZ[]=[[0,-h*.459,.062],[0,-h*.434,.171],[0,h*.434,.171],[0,h*.459,.062]]
-      ratchet(b,path,.045,p.gray,.53)
-    }
-  }else{
-    b.box([0,0,.062],[w-.092,h-.085,.032],p.white,'paint',.01)
-    for(let j=-1;j<=1;j++){
-      bag(b,r,[.59*j,.037,.08],.572,.716,r.range(.125,.262),r.range(-.057,.057))
-    }
-    handle(b,0,.492,.121,1.042,p.blue)
-    if(up){
-      for(const x of [-.677,-.455,-.255,.249,.465,.697])b.box([x,-.448,.094],[.209,.122,.023],0xd8e5ed,'lamp')
-    }
-  }
+    for(const s of [-.09,.075])lash(b,.12+s,z,.86,[[-.42,.72,.16],[.42,.72,.19]])
+    rail(b,[0,h/2-.07,z],1.02,false)
+    firePort(b,[.76,h/2-.08,z],'NOD1O1-F1',-1)
+  })
 }

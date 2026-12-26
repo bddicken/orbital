@@ -1,4 +1,4 @@
-import {Build,type XYZ} from '../mesh'
+import {Build,outline,type XYZ} from '../mesh'
 import {cover,grab,latch,led,metal as m,screw,studs,vent} from './mechanical'
 import {legend,stock,warning} from './markings'
 import {annulus,ringBolts,turned} from './rings'
@@ -14,7 +14,7 @@ const pale=0xd8d8d1,gray=0xb0b0ac,bronze=0xa58969
 function cap(b:Build,p:XYZ,size:number,captive=true){
   b.at(p,()=>{
     const r=size
-    b.disc([0,0,.004],r,.011,m.tungsten,'metal',28)
+    b.disc([0,0,.004],r*.985,.011,m.tungsten,'metal',28)
     annulus(b,[0,0,.014],r,.872*r,.0096,m.aluminum,'machined',36)
     turned(b,[0,0,.011],[[.922*r,-.004],[.919*r,.002],[.856*r,.009],[.743*r,.009],
       [.711*r,.006],[.383*r,.006],[.228*r,.008],[.011,.008],[.011,-.004]],gray,'machined',40)
@@ -83,9 +83,10 @@ function hatch(b:Build){
     cassette(b)
     b.part({name:'Biolab hatch',labels:['Open hatch','Close hatch'],
       pivot:[0,.137,.038],axis:[1,0,0],angle:-1.553,shift:[0,0,0],seconds:.909},d=>{
-      const outer=sheet(.397,.231,.022)
-      hole(outer,0,0,.071)
-      stamp(d,outer,.032,.017,pale,'paint',24)
+      // Rings between the bore and the edge keep the light on the face even.
+      const edge=(k:number,z:number)=>outline(.071+(.1985-.071)*k,.071+(.1155-.071)*k,z,1-k*.86,64)
+      for(const [a,c] of [[0,.3],[.3,.65],[.65,1]])d.strip(edge(c,.032),edge(a,.032),pale,'paint')
+      d.strip(edge(1,.015),edge(1,.032),pale,'paint')
       const inner=sheet(.382,.22,.021)
       hole(inner,0,0,.068)
       stamp(d,inner,.017,.008,0x222326,'rubber',24)

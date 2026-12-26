@@ -1,11 +1,13 @@
-import {nameplate} from './fittings/nameplate'
-import {Build, type XYZ,Random,palette as p,TAU} from './mesh'
+import {Matrix4,Quaternion} from 'three'
+import {Build, type XYZ,Random,V,Z,palette as p,TAU} from './mesh'
 import {label} from './atlas'
 import {feed} from '../../src/station/lab-feed'
 import {annulus,ringBolts,turned} from './fittings/rings'
 import {hole,polygon,stamp} from './fittings/punch'
 import {stock,legend} from './fittings/markings'
 import {indicator} from './indicators'
+import {cover} from './fittings/mechanical'
+import {catchPlate,dataPlate} from './fittings/service-wall'
 import {matingBoard,simvol,keypad,tray} from './fittings/docking'
 import {laptop,bolts,vent} from './equipment'
 import {loom,terminal,coiled} from './harness'
@@ -16,7 +18,7 @@ const steel=0x8c9499,gray=0x999f9d,bronze=0xb48d55,rubber=0x212122
 // Articulated clamp on a vertical rail. End positions remain explicit
 // so the camera bodies, lamp heads and portable computers can share it.
 export function arm(b:Build,path:XYZ[]){
-  b.disc(path[0],.058,.024,p.dark,'metal',16)
+  b.disc(path[0],.058,.024,p.dark,'metal',32)
   let previous=path[0]
   for(const [i,pt] of path.entries()){
     if(i){
@@ -24,8 +26,8 @@ export function arm(b:Build,path:XYZ[]){
       const mid=previous.map((v,axis)=>.72*v+.28*pt[axis]) as XYZ
       b.rod(previous,mid,.019,0x4b4b49,'metal')
     }
-    b.disc(pt,.031,.046,rubber,'rubber',16)
-    b.disc([pt[0],pt[1],pt[2]+.021],.02,.014,p.alum,'metal',14)
+    b.disc(pt,.031,.046,rubber,'rubber',26)
+    b.disc([pt[0],pt[1],pt[2]+.021],.02,.014,p.alum,'metal',22)
     b.disc([pt[0],pt[1],pt[2]+.03],.011,.009,p.dark,'metal',6)
     previous=pt
   }
@@ -89,8 +91,45 @@ function controller(b:Build,s:number){
         }
       },[0,-Math.PI/2,0])
     })
-    b.cable([[s*.05,-.061,.043],[s*.101,-.11,-.014],[s*.121,-.022,-.087],
-      [s*.095,.044,-.103],[s*.043,.043,-.183]],.006,p.padded,'braid',22)
+    b.cable([[s*.05,-.061,.043],[s*.084,-.098,.006],[s*.113,-.084,-.05],[s*.116,-.026,-.097],
+      [s*.092,.022,-.137],[s*.043,.043,-.183]],.006,p.padded,'braid',30,9)
+  })
+}
+// Bronze column that carries each armrest: a polished stem, a clamp
+// collar and a bellows over the spring.
+function gasStrut(b:Build,from:XYZ,to:XYZ){
+  const a=V(from),axis=V(to).sub(a),l=axis.length()
+  const turn=new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(Z,axis.normalize())).setPosition(a)
+  b.local(turn,()=>{
+    turned(b,[0,0,0],[[.017,0],[.017,l*.56],[.0001,l*.56],[.0001,0]],0xb9b6aa,'metal',22)
+    turned(b,[0,0,0],[[.029,l*.44],[.031,l*.45],[.031,l*.52],[.029,l*.53],[.0001,l*.53],[.0001,l*.44]],steel,'metal',26)
+    b.box([.034,0,l*.485],[.02,.022,.03],steel,'metal',.003)
+    b.disc([.046,0,l*.485],.009,.013,p.black,'polymer',12)
+    const folds:number[][]=[]
+    for(let i=0;i<=11;i++)folds.push([i%2?.041:.034,l*(.55+.034*i)])
+    turned(b,[0,0,0],[[.0001,l*.53],...folds,[.036,l*.945],[.036,l],[.0001,l]],bronze,'metal',40)
+  })
+}
+
+// Lower wall of the station: removable doors over the power units, each
+// with its frame, fasteners and number.
+function serviceDoors(b:Build,w:number){
+  const top=.347,bottom=-.869
+  b.box([0,(top+bottom)*.5,.066],[w,top-bottom,.041],0x5c625f,'metal')
+  b.fitting('Service doors',[0,0,.1025],w,top-bottom,()=>{
+    const doors:[number,number,number,number,number][]=[[-.507,.507,.31,.02,0xa3a7a2],[-.507,-.17,.012,-.36,0x9ba09b],[-.162,.162,.012,-.36,0xa3a7a2],[.17,.507,.012,-.36,0x9ba09b],
+      [-.507,.02,-.368,-.855,0xa3a7a2],[.028,.507,-.368,-.855,0x9ba09b]]
+    for(const [i,[x0,x1,y1,y0,tint]] of doors.entries()){
+      const x=(x0+x1)*.5,y=(y0+y1)*.5,ww=x1-x0,hh=y1-y0
+      cover(b,[x,y,0],ww,hh,.017,tint,'paint',.008)
+      for(const s of [-1,1])for(const t of [-1,1])catchPlate(b,x+s*(ww*.5-.034),y+t*(hh*.5-.03),0,s>0?0:Math.PI)
+      if(i>0)dataPlate(b,x+(i%2?-.04:.05),y0+.032,0,['*БП-'+i,'27 В'],.056)
+    }
+    // Finger recess and stay cord on the lower doors.
+    for(const x of [-.03,.27]){
+      cover(b,[x,-.44,.0025],.1,.03,.003,0x3c4141,'metal',.004)
+      b.box([x,-.4385,.0027],[.084,.017,.001],0x191b1b,'rubber')
+    }
   })
 }
 function screen(b:Build,x:number,channel:number){
@@ -107,7 +146,7 @@ export function toru(b:Build,r:Random,w:number){
   b.station('lev')
   b.box([0,0,.028],[w-.016,1.722,.046],0x8e8c7e,'soft')
   matingBoard(b)
-  b.box([0,-.261,.074],[w*.91,1.216,.057],0x979c9c,'metal')
+  serviceDoors(b,w*.91)
   b.at([0,.004,.031],()=>{
     b.box([0,.064,.114],[1.01,.33,.176],0x919491,'metal',.021)
     screen(b,-.238,2)
@@ -118,14 +157,13 @@ export function toru(b:Build,r:Random,w:number){
       b.box([-.454,.128-.029*k,.217],[.04,.024,.018],k===1?p.gray:0xe5e1cb,'paint')
       indicator(b,[-.418,.128-.029*k,.203],.0046,k===4?0xf8b828:0x8ccb54,k!==2&&k!==5)
     }
-    nameplate(b,[-.024,-.083,.21],.344,.026,.012,label('ТОРУ     ПУЛЬТ УПРАВЛЕНИЯ','#c7c4b8','#19191b',295,28))
+    b.decal([-.024,-.083,.21],.344,.026,label('ТОРУ     ПУЛЬТ УПРАВЛЕНИЯ','#c7c4b8','#19191b',295,28))
   },[-.207,0,0])
   // Translation and orientation handles flank the angled pushbutton tray.
   for(const s of [-1,1]){
     controller(b,s)
     b.box([s*.318,-.159,.165],[.16,.183,.361],0x5b6365,'metal',.016)
-    b.rod([s*.254,-.296,.309],[s*.248,-.733,.181],.025,bronze)
-    b.rod([s*.254,-.563,.235],[s*.248,-.752,.181],.044,bronze)
+    gasStrut(b,[s*.254,-.296,.309],[s*.248,-.741,.179])
     b.rod([s*.248,-.741,.184],[s*.225,-.789,.077],.027,steel)
     b.rod([s*.254,-.53,.241],[s*.405,-.503,.098],.014,steel)
     b.box([s*.303,-.339,.41],[.168,.03,.292],0xa7abad,'metal',.012)
@@ -138,16 +176,17 @@ export function toru(b:Build,r:Random,w:number){
     for(const s of [-1,1])b.rod([s*.214,-.321,.022],[s*.214,-.009,.022],.006,p.alum)
   },[-.919,0,0])
   simvol(b)
-  arm(b,[[-.05,.546,.061],[-.102,.439,.238],[-.21,.436,.234],[-.272,.433,.242]])
-  laptop(b,[-.259,.485,.349],[.068,.142,-.05],{pin:[-.272,.433,.242]},0,.981)
+  arm(b,[[-.05,.546,.061],[-.102,.439,.181],[-.211,.427,.205],[-.27,.401,.231]])
+  laptop(b,[-.259,.485,.379],[.068,.142,-.05],{pin:[-.27,.401,.231],power:[[-.359,.356,.211],[-.358,.293,.1025]]},0,.981)
   vent(b,-.394,-.558,.111,.203,.312)
   terminal(b,[.4,-.396,.104],.027)
   terminal(b,[.4,-.55,.104],.027)
-  loom(b,r,[[.386,-.397,.163],[.47,-.456,.244],[.471,-.688,.302],[.385,-.801,.284],[.121,-.741,.176],[.008,-.82,.138]],.026,4,p.black)
-  coiled(b,r,[.022,-.563,.142],.128,p.white,6)
+  loom(b,r,[[.386,-.397,.163],[.47,-.456,.244],[.471,-.688,.302],[.385,-.801,.284],[.121,-.741,.176],[.03,-.79,.17],[.008,-.8,.158]],.026,4,p.black,true,true)
+  terminal(b,[.008,-.8,.104],.024,p.gray)
+  coiled(b,r,[.022,-.563,.142],.128,p.white,6,true)
   for(let i=0;i<4;i++){
     const s=i%2?1:-1
     const d=r.range(.03,.15)
-    b.cable([[s*.411,.322,.057],[s*(.378+d),.158,.259],[s*.471,-.117,.361],[s*.459,-.22-d,.483],[s*.326,-.35-d,.377],[s*.32,-.531,.193],[s*.196,-.686,.086]],.004,r.pick([p.black,0xd2d1c2,0xc6c7c3,0x747776]),'rubber',27)
+    b.cable([[s*.411,.322,.057],[s*(.378+d),.158,.259],[s*.471,-.117,.361],[s*.459,-.22-d,.483],[s*.326,-.35-d,.377],[s*.32,-.531,.193],[s*.196,-.686,.086]],.004,r.pick([p.black,0xd2d1c2,0xc6c7c3,0x747776]),'rubber',40,6)
   }
 }

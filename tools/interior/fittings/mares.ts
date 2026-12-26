@@ -59,14 +59,14 @@ function dynamometer(b:Build){
 // Thick annular ridges with a tapered end and a through-bored mount.
 function stop(b:Build,p:XYZ,r:number,d:number){
   b.at(p,()=>{
-    b.disc([0,0,0],r*.9,d,alloy,'metal',21)
+    b.disc([0,0,0],r*.9,d,alloy,'metal',36)
     for(let i=0;i<10;i++){
       const z=d*((i+.2)/10-.45)
-      annulus(b,[0,0,z],r,r*.849,d*.045,m.aluminum,'metal',17)
+      annulus(b,[0,0,z],r,r*.849,d*.045,m.aluminum,'metal',32)
     }
-    annulus(b,[0,0,d*.511],r,r*.639,.009,m.nickel,'machined',22)
-    b.disc([0,0,d*.517],r*.628,.012,m.tungsten,'metal',16)
-    b.disc([0,0,d*.58],r*.311,.021,m.silver,'machined',10)
+    annulus(b,[0,0,d*.511],r,r*.639,.009,m.nickel,'machined',40)
+    b.disc([0,0,d*.517],r*.628,.012,m.tungsten,'metal',36)
+    b.disc([0,0,d*.58],r*.311,.021,m.silver,'machined',28)
   })
 }
 

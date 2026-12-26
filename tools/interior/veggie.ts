@@ -30,7 +30,7 @@ function lettuce(b:Build,r:Random,at:XYZ,size:number){
         ]
       }
       b.at([0,0,0],()=>{
-        const leaf=new PlaneGeometry(1,1,8,13)
+        const leaf=new PlaneGeometry(1,1,12,24)
         const uv=leaf.getAttribute('uv')
         const pos=leaf.getAttribute('position')
         // Curl away from the rosette with the lit side of the blade

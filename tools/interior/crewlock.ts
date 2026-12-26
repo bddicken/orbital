@@ -2,6 +2,11 @@ import {consolePanel,connection,hatchNotice,pressureGauge} from './fittings/airl
 import {umbilical} from './fittings/umbilical'
 import {cushion} from './fittings/padded-guard'
 import {nameplate} from './fittings/nameplate'
+import {hanging,hook,reel,tether,toolCaddy} from './fittings/eva-tools'
+import {legend,stock} from './fittings/markings'
+import {line} from './fittings/lines'
+import {pad} from './fittings/restraints'
+import {rivet} from './fittings/fasteners'
 import {screw} from './fittings/mechanical'
 import {annulus} from './fittings/rings'
 import type {Room} from '../../src/station/layout'
@@ -283,7 +288,7 @@ export function crewLock(b:Build,room:Room,rng:Random){
     })
     for(let i=0;i<8;i++){
       const z=i*.191-.657
-      if(s<0&&Math.abs(z+.019)<.239)continue
+      if(s<0&&Math.abs(z+.019)<.239||s>0&&Math.abs(z+.1)<.34)continue
       b.face([s*.809,.223,z],V([-s*.96,-.26,0]),Z,()=>{
         b.box([0,0,0],[.046,.052,.026],p.alum,'metal',.003)
         b.hoop([0,0,.014],.013,.003,p.gold,'metal',12)
@@ -310,6 +315,49 @@ export function crewLock(b:Build,room:Room,rng:Random){
   b.face([.009,.841,.11],Y.clone().negate(),Z,()=>{
     bag(b,rng,[0,0,.01],.261,.386,.165,-.048)
   })
+  walls(b,r,L)
+}
+
+// Smaller hardware carried on the curved wall of the lock.
+function walls(b:Build,r:number,L:number){
+  b.face([.806,.13,-.1],V([-.986,-.165,0]).normalize(),Y,()=>toolCaddy(b,.5,.37,8))
+  const on=(a:number,z:number,draw:()=>void,lift=.004)=>
+    b.face([(r-lift)*Math.cos(a),(r-lift)*Math.sin(a),z],V([-Math.cos(a),-Math.sin(a),0]),Z,draw)
+  // Reels and spare hooks are kept on the handrails, ready to clip on.
+  for(const s of [-1,1]){
+    b.face([s*.655,-.17,s>0?.36:.26],V([-s,.2,0]).normalize(),Y,()=>b.fitting('Tether reel',[0,-.085,.008],.1,.3,()=>b.detail(()=>reel(b,[0,-.02,0],s*.1,s+4))))
+    b.face([s*.655,-.17,s>0?.26:-.36],V([-s,.2,0]).normalize(),Y,()=>b.fitting('Tether hooks',[0,-.02,.006],.1,.2,()=>b.detail(()=>{
+      hook(b,[0,0,0],.1);hook(b,[.055,.002,0],-.12,.9)
+      hanging(b,[[0,-.047,.001],[.004,-.09,.009],[.018,-.133,.014],[.036,-.134,.004],[.052,-.09,-.004],[.055,-.042,-.001]],.02,0xb9a67d)
+    })))
+  }
+  tether(b,[[-.17,.79,-.56],[-.22,.72,-.55],[-.3,.62,-.57],[-.42,.52,-.6],[-.52,.46,-.61],[-.6,.4,-.64]],[.6,-.8,0])
+  tether(b,[[.17,.79,.42],[.2,.7,.44],[.29,.6,.47],[.42,.54,.5],[.5,.5,.52]],[-.6,-.8,0])
+  for(const s of [-1,1]){
+    // Power leads run beside each lamp to a junction box by the end cone.
+    b.fitting('Lamp lead',[0,0,0],1,.3,()=>{
+      const a=s>0?.94:Math.PI-.94
+      const at=(t:number,z:number,d=.012):XYZ=>[(r-d)*Math.cos(t),(r-d)*Math.sin(t),z]
+      line(b,[at(a-s*.1,.32),at(a-s*.13,.4),at(a-s*.24,.47),at(a-s*.27,.62),at(a-s*.22,.72)],.0062,{color:0x33373b,ties:[.2,.5,.8]})
+      on(a-s*.2,.755,()=>{
+        b.box([0,0,.018],[.085,.07,.036],0xc9cbc7,'metal',.006)
+        b.detail(()=>{for(const x of [-1,1])for(const y of [-1,1])rivet(b,x*.034,y*.026,.036,.0038);legend(b,[0,0,.0366],.05,.013,'LTG  '+(s>0?'A':'B'),'foil')})
+      })
+    })
+    b.fitting('Wall markings',[0,0,0],1,1,()=>b.detail(()=>{
+      const place=(a:number,z:number,turn:number,draw:()=>void)=>on(s>0?a:Math.PI-a,z,()=>b.at([0,0,0],draw,[0,0,turn]))
+      place(-.36,.12,0,()=>{b.box([0,0,0],[.078,.064,.0016],0xf3f0e6);legend(b,[0,.012,.0012],.068,.017,'EVA  PORT','red');legend(b,[0,-.012,.0012],.068,.014,'NO  HAND  HOLD')})
+      for(const [a,z] of [[.02,.66],[.02,.73],[-.33,-.03],[.86,-.62],[.86,-.7],[1.2,.55]])place(a,z,0,()=>pad(b,[0,0,0],.036,.036,0xd8cba9))
+      place(.45,.68,0,()=>stock(b,[0,0,.001],.075,s+14))
+    }))
+  }
+  // Rivet rows along the frames of the barrel.
+  b.fitting('Barrel rivets',[0,0,0],1.7,1.7,()=>b.detail(()=>{
+    for(const z of [-.83,.83])for(let i=0;i<46;i++){
+      const a=-.62+i*(Math.PI+1.24)/45
+      on(a,z*L/.875,()=>b.disc([0,0,0],.0042,.003,0xc3c6c3,'metal',7),.003)
+    }
+  }))
 }
 
 export function doggingHandle(b:Build){

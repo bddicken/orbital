@@ -1,6 +1,6 @@
 import {nameplate} from './fittings/nameplate'
 import type {Opening,Room} from '../../src/station/layout'
-import {Build,TAU,outline,subdivide,palette as p,type XYZ,type Paint,type Finish,Random} from './mesh'
+import {Build,TAU,cornered,outline,subdivide,palette as p,type XYZ,type Paint,type Finish,Random} from './mesh'
 import {flag,handle,vent} from './equipment'
 import {label,kiboCurtain} from './atlas'
 import {controls} from './fittings/controls'
@@ -12,9 +12,12 @@ const bronze=0x8e8265,gray=0x807e78,dull=0x5d6265
 const blue=0x146e9f,seal=0xb64426,chrome=0xd1cdc3,ivory=0xe1ded5
 const both=[-1,1]
 function curved(r:number,z:number,corner=.283,count=n):XYZ[]{
+  return bent(r,z,corner,Array.from({length:count},(_,i)=>TAU*i/count))
+}
+function bent(r:number,z:number,corner:number,angles:number[]):XYZ[]{
   const offset=r-corner
-  return Array.from({length:count},(_,i)=>{
-    const a=TAU*i/count,c=Math.cos(a),s=Math.sin(a)
+  return angles.map(a=>{
+    const c=Math.cos(a),s=Math.sin(a)
     const flat=r/Math.max(Math.abs(c),Math.abs(s))
     if(flat*Math.min(Math.abs(c),Math.abs(s))<=offset)return [flat*c,flat*s,z]
     const dot=(Math.abs(c)+Math.abs(s))*offset
@@ -48,8 +51,12 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
   const r=port.connection.radius-.02
   const trim=Math.min(Math.min(w,h)-r,cut===1?.094:.164)
   const paint=room.id==='unity'?0xe2b9a0:room.id==='kibo'?0xd1d8d7:room.id==='harmony'?0xd6d7d3:ivory
-  const bevel=(add:number,z:number)=>curved(r+add,z,(cut===1?.36:.283)+add*.61)
-  b.strip(outline(w,h,0,cut,n),bevel(trim,0),paint)
+  const corner=(add:number)=>(cut===1?.36:.283)+add*.61
+  const bevel=(add:number,z:number)=>bent(r+add,z,corner(add),cornered)
+  b.strip(cornered.map((a):XYZ=>{
+    const x=Math.cos(a),y=Math.sin(a),k=cut>=.999?1:1/Math.max(Math.abs(x),Math.abs(y),(Math.abs(x)+Math.abs(y))/(2-cut))
+    return [x*w*k,y*h*k,0]
+  }),bevel(trim,0),paint)
   const lands:[number,number,Paint,Finish?][]=[
     [trim,0,paint],[trim-.014,.019,0xcfcbbf],[trim-.022,.02,0xe4e0d9],
     [trim-.023,.016,dull],[.074,.016,0x877c60],[.064,.031,bronze],
@@ -57,13 +64,13 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
     [.047,.033,seal,'rubber'],[.046,.036,0xe3ded5],[.034,.036,p.silver],
     [.033,.034,dull],[.027,.034,0xb43b1d,'rubber'],
     [.025,.037,chrome],[.017,.037,aluminum],[.015,.033,gray],[.012,.034,p.black,'rubber'],
-    [.007,.029,0x736950],[0,.021,0xabaa98],[0,.0001,0x726f68],
+    [.007,.029,0x736950],[0,.021,0xabaa98],[0,.0001,0x726f68],[.004,-.014,0x726f68],
   ]
   for(let i=1;i<lands.length;i++){
     const [rise,d,color,finish]=lands[i]
-    b.strip(bevel(lands[i-1][0],lands[i-1][1]),bevel(rise,d),color,finish??'metal')
+    b.loft([bevel(lands[i-1][0],lands[i-1][1]),bevel(rise,d)],color,finish??'metal')
   }
-  for(const [i,point] of bevel(.04,.0367).entries())if(i%2===1)screw(b,...point,.0043)
+  for(const [i,point] of curved(r+.04,.0367,corner(.04)).entries())if(i%2===1)screw(b,...point,.0043)
   for(let j=0;j<4;j++)b.at([0,0,0],()=>{
     b.box([0,r+.041,.036],[.134,.032,.005],p.alum,'metal')
     b.box([0,r+.041,.039],[.066,.014,.005],chrome,'metal')
@@ -123,7 +130,15 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
     vent(b,0,h-.106,.012,.626,.151,9)
     for(let i=0;i<2;i++)b.cable([[-w+.091+.036*i,-h*.52,.064],[-w+.134+.021*i,.033,.091],
       [-w+.112+.028*i,h*.613,.121],[-w+.337,h*.827+i*.038,.063],
-      [-.206,h-.235+i*.037,.038],[.559,h-.255+i*.034,.053],[w-.193,h-.312,.074]],i?.009:.014,i?0xc0b69c:0x333431,'rubber',29)
+      [-.206,h-.235+i*.037,.038],[.559,h-.255+i*.034,.053],[w-.193,h-.312-i*.034,.074]],i?.009:.014,i?0xc0b69c:0x333431,'rubber',29)
+    // Both runs end in connectors on a small bracket.
+    for(const [x,y,turn] of [[-w+.109,-h*.52,0],[w-.193,h-.329,-Math.PI/2-.4]])b.at([x,y,.066],()=>{
+      b.box([0,-.034,-.032],[.088,.03,.062],p.alum,'metal',.004)
+      for(const [i,s] of both.entries()){
+        b.rod([s*.0175,-.022,0],[s*.0175,.02,0],i?.0135:.0185,0x9a968a,'metal',14)
+        b.rod([s*.0175,.018,0],[s*.0175,.04,0],i?.0112:.0162,p.dark,'rubber',14)
+      }
+    },[0,0,turn])
   }
 }
 const aluminum=0xbdbab1

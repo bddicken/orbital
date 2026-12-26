@@ -42,7 +42,7 @@ export class Batch {
   /** Where each part added to this batch begins. */
   readonly pieces:{vertex:number;index:number}[]=[]
   private panels:{first:number;count:number;size:[number,number]}[]=[]
-  private charts:{first:number;count:number;id:number}[]=[]
+  private charts:{first:number;count:number;id:number;at:ArrayLike<number>}[]=[]
   constructor(public finish:Finish){}
   weave(){
     if(!this.panels.length)return
@@ -68,10 +68,10 @@ export class Batch {
   lining(){
     if(!this.charts.length)return
     const data=new Float32Array(this.positions.length)
-    for(const {first,count,id} of this.charts)for(let i=first;i<first+count;i++){
-      data[3*i]=id
-      data[3*i+1]=this.uv[2*i]
-      data[3*i+2]=this.uv[2*i+1]
+    for(const {first,count,id,at} of this.charts)for(let i=0;i<count;i++){
+      data[3*(first+i)]=id
+      data[3*(first+i)+1]=at[2*i]
+      data[3*(first+i)+2]=at[2*i+1]
     }
     return data
   }
@@ -80,9 +80,11 @@ export class Batch {
     this.pieces.push({vertex:base,index:this.indices.length})
     const color=new Color(shade),tint=g.getAttribute('color')
     nm.getNormalMatrix(m)
-    const pos=g.getAttribute('position'),norm=g.getAttribute('normal'),tex=g.getAttribute('uv')
+    // A turned surface has the travel of its tool as material coordinates,
+    // apart from its place on the light map.
+    const pos=g.getAttribute('position'),norm=g.getAttribute('normal'),tex=g.getAttribute('feed')??g.getAttribute('uv')
     if(this.finish==='soft'&&g.userData.sewn)this.panels.push({first:base,count:pos.count,size:g.userData.sewn})
-    if(g.userData.chart)this.charts.push({first:base,count:pos.count,id:g.userData.chart})
+    if(g.userData.chart)this.charts.push({first:base,count:pos.count,id:g.userData.chart,at:g.getAttribute('uv').array})
     for(let i=0;i<pos.count;i++){
       position.fromBufferAttribute(pos,i).applyMatrix4(m)
       normal.fromBufferAttribute(norm,i).applyNormalMatrix(nm)
@@ -195,6 +197,8 @@ export class Build {
     this.at(at,run)
     this.bay=previous
   }
+  /** Whether the parts drawn now belong to an assembly. */
+  get mounted(){return this.bay!==undefined}
   detail(run:()=>void){
     if(this.singlePiece)return run()
     if(!this.bay)throw Error('Small fittings require a parent assembly')
@@ -364,8 +368,9 @@ export class Build {
   // smooth normals. Cuts are the first column of every sheet, and a
   // stitched sheet also carries the material coordinates of its cloth.
   // An open lining is a single sheet between its first and last column.
+  // Feed is the position of the lathe tool at each row of a turned part.
   private sheets=0
-  lining(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish='soft',{cuts=[0],stitched=false,open=false}:{cuts?:number[];stitched?:boolean;open?:boolean}={}){
+  lining(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish='soft',{cuts=[0],stitched=false,open=false,feed}:{cuts?:number[];stitched?:boolean;open?:boolean;feed?:number[]}={}){
     if(this.singlePiece||this.extra)throw Error('A lining belongs to the fixed cabin structure')
     const n=rows[0].length
     if(open&&cuts.length>1)throw Error('An open lining has no seams')
@@ -398,7 +403,7 @@ export class Build {
       const width=last-first,stride=width+1
       if(width<1)throw Error('Empty sheet in a curved lining')
       const u=measure(width,j=>mean(rows.length,i=>gap(i,first+j,i,first+j+1)))
-      const positions:number[]=[],normals:number[]=[],tex:number[]=[]
+      const positions:number[]=[],normals:number[]=[],tex:number[]=[],tool:number[]=[]
       const sheet=new BufferGeometry()
       const colors=new Map<Paint,number[]>()
       for(let i=0;i<rows.length;i++)for(let j=0;j<=width;j++){
@@ -406,6 +411,7 @@ export class Build {
         positions.push(at.getX(src),at.getY(src),at.getZ(src))
         normals.push(facing.getX(src),facing.getY(src),facing.getZ(src))
         tex.push(u[j],v[i])
+        if(feed)tool.push(.1,feed[i])
         if(i===rows.length-1||j===width)continue
         const paint=typeof shade==='function'?shade(i,(first+j)%n):shade
         const a=i*stride+j
@@ -415,6 +421,7 @@ export class Build {
       sheet.setAttribute('position',new Float32BufferAttribute(positions,3))
       sheet.setAttribute('normal',new Float32BufferAttribute(normals,3))
       sheet.setAttribute('uv',new Float32BufferAttribute(tex,2))
+      if(feed)sheet.setAttribute('feed',new Float32BufferAttribute(tool,2))
       if(stitched)stitching(sheet,width,rows.length-1)
       sheet.userData.chart=++this.sheets
       for(const [paint,indices] of colors){
@@ -448,6 +455,9 @@ export function subdivide(ring:XYZ[],count:number):XYZ[]{
 }
 // A radial parameterization matches up the octagonal frames, circular seals
 // and square wall outlines without any triangles across the open aperture.
+/** Angles for a ring with straight sides, most of them round the corners. */
+export const cornered=[0,1,2,3].flatMap(q=>[...Array.from({length:6},(_,i)=>-28+i*56/6),...Array.from({length:14},(_,i)=>28+i*34/14)]
+  .map(a=>(a+90*q)*TAU/360))
 export function outline(w:number,h:number,z:number,curve:number,segments=48,dx=0,dy=0):XYZ[]{
   const out:XYZ[]=[]
   for(let i=0;i<segments;i++){

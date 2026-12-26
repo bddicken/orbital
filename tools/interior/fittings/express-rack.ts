@@ -1,4 +1,6 @@
 import {Build,type XYZ} from '../mesh'
+import {fasteners} from './closeout'
+import {pad} from './restraints'
 import {cover,grab,latch,led,metal as m,screw,studs} from './mechanical'
 import {legend,placard,stock,warning} from './markings'
 import {line,patch} from './lines'
@@ -43,6 +45,15 @@ function tank(b:Build,h:number){
   const H=h-.066,top=H/2
   b.at([-.294,-.006,.106],()=>{
     cover(b,[0,0,.078],.277,H,.158,0x9e9992,'metal',.005)
+    // The lid is screwed down all round and carries its own paperwork.
+    b.at([0,0,.0782],()=>fasteners(b,.277,H-.012,0,.052,.011,.0042))
+    legend(b,[-.03,H*.31,.0787],.15,.02,'SAMPLE VESSEL')
+    stock(b,[-.055,H*.2,.0787],.1,22)
+    warning(b,[.075,H*.2,.0787],.08,'lift')
+    cover(b,[0,-H*.14,.0815],.19,H*.3,.004,0xb5b1aa,'metal',.012)
+    b.at([0,-H*.14,.0815],()=>fasteners(b,.19,H*.3,0,.06,.01,.0036))
+    grab(b,[0,-H*.14,.0815],.11,.03,.0062,m.silver)
+    for(const s of sides)pad(b,[s*.105,-H*.38,.0785],.04,.03)
     for(const s of sides){
       const y=(top-.006)*s
       b.box([0,y,.078],[.278,.004,.003],m.silver,'metal')
@@ -109,7 +120,7 @@ function band(b:Build){
   },[0,.031,-.018])
 }
 
-function drawers(b:Build,id:number){
+export function drawers(b:Build,id:number){
   for(const s of sides){
     const active=id===4?s>0:id===8
     b.at([.235*s,0,0],()=>{

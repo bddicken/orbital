@@ -5,6 +5,7 @@ import {cover,metal as m,screw} from './mechanical'
 import {legend} from './markings'
 import {webbing} from './restraints'
 import {annulus} from './rings'
+import {page} from './pages'
 
 const pair=[-1,1]
 
@@ -17,7 +18,8 @@ export function orientation(room:RoomId){
     tranquility:[148,351],leonardo:[136,266],bishop:[55,403],beam:[147,438],cupola:[227,399],
     zarya:[309,465],rassvet:[467,465],zvezda:[309,568],poisk:[122,568],nauka:[465,568],prichal:[465,648],
   }
-  return tile('Cabin schematic '+room,602,754,c=>{
+  return tile('Cabin schematic '+room,452,566,c=>{
+    c.scale(.75,.75)
     const ink='#262e35',blue='#175681',scarlet='#9a2920',green='#396455'
     c.fillStyle='#eeeae0';c.fillRect(0,0,602,754)
     c.fillStyle=ink;c.fillRect(17,18,568,39)
@@ -158,7 +160,16 @@ export function workShelf(b:Build,p:XYZ){
       d.box([0,.121,.015],[.11,.035,.011],m.nickel,'metal')
       webbing(d,[0,.121,.021],.093,.025,0,0x334658,.029)
       legend(d,[0,.078,.0094],.09,.021,'PULL')
-      legend(d,[-.227,-.109,.00948],.164,.021,'WORK SURFACE')
+      // Elastic bands across the leaf hold the day's plan and a pen.
+      page(d,[-.155,.018,.0094],'timeline',{w:.168,angle:.012,hold:'none',curl:.006,spare:3})
+      for(const y of [.085,-.055])d.box([-.155,y,.0152],[.214,.0075,.0024],0x2b2f34,'rubber')
+      for(const y of [.085,-.055])for(const s of pair)d.box([-.155+s*.107,y,.0125],[.009,.0135,.0085],m.nickel,'metal')
+      pen(d,[-.13,-.055,.0225],0x1b4a8c,0)
+      for(const s of pair){
+        d.box([.235,.03*s-.01,.0105],[.104,.0165,.003],0xb9b9b2,'soft')
+        d.box([.02,.045*s,.0105],[.0165,.052,.003],0xb9b9b2,'soft')
+      }
+      legend(d,[-.227,-.152,.00948],.145,.0165,'WORK SURFACE')
       warningSticker(d)
       d.at([0,0,-.006],()=>{
         d.box([0,0,0],[w-.031,h-.021,.01],0xae8c57,'soft')

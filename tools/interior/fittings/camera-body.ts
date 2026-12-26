@@ -139,7 +139,7 @@ function controls(b:Build){
 
 // The film plane is the origin. The lens points down local -Z, and the
 // hand grip is on the photographer's right.
-export function cameraBody(b:Build,prime:boolean){
+export function cameraBody(b:Build,prime:boolean,mounted=true){
   b.box([.013,-.028,-.004],[.148,.124,.048],coal,'polymer',.012)
   b.box([.012,-.064,-.013],[.146,.065,.046],rubber,'grip',.012)
   b.box([-.046,-.018,-.012],[.034,.092,.048],rubber,'grip',.008)
@@ -165,6 +165,6 @@ export function cameraBody(b:Build,prime:boolean){
     for(const s of pair)screw(b,s*.053,-.09,.02,.0016,true)
     legend(b,[.036,-.088,.021],.028,.009,prime?'SSC 4':'SSC 1')
   })
-  lens(b,prime)
+  if(mounted)lens(b,prime)
 }
 

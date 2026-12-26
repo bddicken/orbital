@@ -8,6 +8,11 @@ import {curtain} from './curtain'
 import {fluidService} from './fluid-service'
 import {rim} from './shell'
 import {pad} from './restraints'
+import {page} from './pages'
+import {pen} from './stationery'
+import {stowageCard} from './closeout'
+import {driver,spanner} from './hand-tools'
+import {tile} from '../atlas'
 
 const pair=[-1,1]
 const steel=0xbab9b3,white=0xcdcfcc,rail=0x176894
@@ -161,6 +166,42 @@ function serviceStrips(b:Build,refill:boolean){
   }
 }
 
+// Crews use the pump cover as a pin board. The cloth is quilted in three
+// panels, with a tool roll sewn on and a procedure in a clear sleeve.
+function dressing(d:Build){
+  const z=.0148,seam=0xb3b4aa
+  for(const x of [-.142,.142]){
+    d.box([x,0,z-.001],[.0085,.46,.0026],0xcfd0c7,'soft')
+    for(const s of pair)d.box([x+s*.0062,0,z-.0014],[.0009,.458,.0024],seam,'soft')
+  }
+  for(const y of [-.115,.115])for(const x of [-.285,0,.285])d.box([x,y,z-.0016],[.262,.0011,.0022],seam,'soft')
+  d.box([-.288,.168,z],[.2,.037,.003],m.tape,'soft')
+  legend(d,[-.288,.168,z+.0018],.19,.0285,'LTL   /   PPA')
+  legend(d,[-.288,.136,z+.0008],.15,.0125,'PUMP PACKAGE','foil')
+  page(d,[.012,.012,z+.0006],'activation',{w:.197,hold:'sleeve'})
+  // Tool roll: a folded band stitched into five pockets.
+  d.box([-.285,-.052,z],[.244,.142,.0034],0x35506d,'soft',.0012)
+  driver(d,[-.366,-.024,z+.0125],Math.PI*.5,0xb0382a)
+  driver(d,[-.323,-.024,z+.0125],Math.PI*.5,0x2a2e33)
+  spanner(d,[-.281,-.032,z+.0045],.135,Math.PI*.5+.02)
+  spanner(d,[-.243,-.036,z+.0045],.112,Math.PI*.5-.02)
+  pen(d,[-.203,-.03,z+.0085],0x1d5a35,Math.PI*.5,true)
+  d.box([-.285,-.082,z+.0135],[.244,.062,.0204],0x3e5b7a,'soft',.004)
+  for(const x of [-.345,-.302,-.262,-.223])d.box([x,-.082,z+.0236],[.0016,.06,.0008],0x9fb0c0,'soft')
+  for(const [x,y] of [[.215,-.17],[.33,-.172],[.225,.07],[.345,-.04],[-.06,-.19],[.06,-.19]])pad(d,[x,y,z],.046,.034,0xb9b9b2)
+  stowageCard(d,[.285,.015,z+.0006],7,-.03)
+  stowageCard(d,[.268,-.088,z+.0006],12,.02)
+  warning(d,[.327,.09,z+.0006],.074,'cold')
+  // A strip of tape with a reminder in marker.
+  d.at([-.012,-.153,z+.0004],()=>{
+    d.box([0,0,0],[.16,.03,.0009],0xd9cd9c,'soft')
+    d.decal([0,0,.0008],.146,.0252,tile('Pump reminder',190,33,g=>{
+      g.fillStyle='#fff';g.fillRect(0,0,190,33);g.fillStyle='#23324f'
+      g.font='21px "Bradley Hand","Marker Felt",Helvetica,sans-serif';g.textAlign='center';g.fillText('check filter on day 200',95,23,184)
+    }),0xd9cd9c)
+  },[0,0,.035])
+}
+
 export function cooling(b:Build,w:number,h:number,refill:boolean){
   b.fitting(refill?'Fluid System Servicer':'Internal Thermal Control',[0,0,.127],w,h,()=>{
     b.box([0,0,-.336],[w,h,.057],m.gun,'metal')
@@ -179,7 +220,7 @@ export function cooling(b:Build,w:number,h:number,refill:boolean){
         pad(b,[.349*s,-.009,.019],.106,.034,m.seal)
         b.box([.354*s,.504,.016],[.07,.021,.044],m.aluminum,'metal')
       }
-      curtain(b,[0,.255,.046],.864,.49,'Pump access','LTL   /   PPA',14)
+      curtain(b,[0,.255,.046],.864,.49,'Pump access','LTL   /   PPA',14,undefined,undefined,dressing)
       warning(b,[.281,.746,.0056],.076,'cold')
     }
   })
