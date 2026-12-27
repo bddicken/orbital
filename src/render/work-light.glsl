@@ -2,6 +2,7 @@ uniform highp sampler2DArrayShadow uWorkDepth;
 uniform vec4 uWorkDiscs[WORK_SAMPLES];
 uniform mat3 uWorkBasis[2];
 uniform vec3 uWorkOrigin[2];
+uniform vec4 uWorkBounds[2];
 uniform float uWorkPower;
 
 #ifndef EVA_RECEIVER
@@ -55,6 +56,31 @@ float workVisibility(int i,vec3 q,vec3 plane){
   return sum/float(WORK_SAMPLES);
 }
 
+vec3 workColor(int i){
+  return i==0?vec3(20.6,18.1,14.5):vec3(7.5,7.78,7.94);
+}
+// The two volumes occupy disjoint regions along the station's X axis.
+// Their packed halves share a texture, so fade before the filter can
+// reach the edge. The first moment preserves the side returning light.
+void workBounce(vec3 p,vec3 n,vec3 ray,inout vec3 irradiance,inout vec3 radiance){
+  int i=p.x<.5*(uWorkBounds[0].x+uWorkBounds[1].x)?0:1;
+  vec4 box=uWorkBounds[i];
+  vec3 reach=(p+.13*n-box.xyz)/box.w;
+  float d=max(max(abs(reach.x),abs(reach.y)),abs(reach.z));
+  // Two columns of tiles with two reflectors in the last column.
+  float limit=.5-2./float(textureSize(uStationLight,0).x);
+  if(d>=limit)return;
+  vec3 uvw=.5+reach;
+  uvw.x=(uvw.x+float(i))*.5;
+  vec4 t=readProbe(uvw,vec3(1.,2.,2.));
+  vec2 facing=vec2(dot(n,t.xyz),dot(ray,t.xyz));
+  vec2 shape=(3.*facing*facing-dot(t.xyz,t.xyz))/max(1.,t.w);
+  vec2 power=max(vec2(0.),.94*t.w+vec2(1.94,2.26)*facing+vec2(.42,.65)*shape);
+  vec3 spill=workColor(i)*(uWorkPower*(1.-smoothstep(.429,limit,d))/8192.);
+  irradiance+=power.x*spill;
+  radiance+=power.y*spill*RECIPROCAL_PI;
+}
+
 bool workLight(vec3 position,vec3 normal,out IncidentLight beam){
   vec3 plane=cross(dFdx(position),dFdy(position))*mat3(viewMatrix);
   vec3 p=cameraPosition+position*mat3(viewMatrix);
@@ -77,8 +103,7 @@ bool workLight(vec3 position,vec3 normal,out IncidentLight beam){
   #endif
   if(energy<=0.)return false;
   energy*=smoothstep(.571,.961,aim)*(1.-smoothstep(81.,169.,d2));
-  vec3 lamp=i==0?vec3(20.6,18.1,14.5):vec3(7.5,7.78,7.94);
-  beam.color=lamp*(uWorkPower*energy/(d2+.46));
+  beam.color=workColor(i)*(uWorkPower*energy/(d2+.46));
   beam.visible=true;
   return true;
 }

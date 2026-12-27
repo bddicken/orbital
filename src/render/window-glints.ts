@@ -80,9 +80,11 @@ export class WindowGlints {
     }
   }
   apply(mat:MeshStandardMaterial,display=false){
-    const setup=mat.onBeforeCompile.bind(mat),key=mat.customProgramCacheKey()
+    // The underlying lamp program can change while the set of
+    // reflected windows stays the same, even without screen effects.
+    const setup=mat.onBeforeCompile.bind(mat),key=mat.customProgramCacheKey.bind(mat)
     const count=this.planes.length
-    mat.customProgramCacheKey=()=>key+' projected windows '+count
+    mat.customProgramCacheKey=()=>key()+' projected windows '+count
     mat.onBeforeCompile=(shader,renderer)=>{
       setup(shader,renderer)
       shader.uniforms.uSkyReflection=this.reflected.sampler

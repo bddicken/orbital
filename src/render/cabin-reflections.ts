@@ -1,14 +1,35 @@
 import {
   DataTexture, DataUtils, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, Matrix4,
-  MeshStandardMaterial, PMREMGenerator, RGBAFormat, ShaderChunk, Vector3, type Scene, type Texture,
+  MeshStandardMaterial, PMREMGenerator, RGBAFormat, ShaderChunk, Vector3, type Color, type Scene, type Texture,
   type WebGLRenderer, type WebGLCubeRenderTarget,
 } from 'three'
 import type {Room,RoomId} from '../station/layout'
-import {readPixels} from './pixels'
+import {readPixels,type Pixels} from './pixels'
 
-const decode=Uint16Array.from({length:256},(_,i)=>DataUtils.toHalfFloat(2**(i/51)-1))
-export async function loadLight(id:RoomId){
-  const {width:w,height:h,pixels}=await readPixels('./interior/light/'+id+'.webp')
+const linear=Float32Array.from({length:256},(_,i)=>2**(i/51)-1)
+const decode=Uint16Array.from(linear,x=>DataUtils.toHalfFloat(x))
+
+// Meter the room once, before convolution. The panorama is in linear
+// radiance after decoding. Weight each row by its solid angle and limit
+// the contribution of bare lamps so a small hotspot cannot set exposure.
+export function roomLuminance({width,height,pixels}:Pixels){
+  let sum=0,weight=0
+  for(let y=0;y<height;y++){
+    const area=Math.sin(Math.PI*(y+.5)/height)
+    let row=0
+    for(let i=y*width*4,end=i+width*4;i<end;i+=4){
+      const value=.213*linear[pixels[i]]+.715*linear[pixels[i+1]]+.072*linear[pixels[i+2]]
+      row+=Math.min(1,value)
+    }
+    sum+=row*area
+    weight+=width*area
+  }
+  return sum/weight
+}
+
+async function loadLight(id:RoomId){
+  const image=await readPixels('./interior/light/'+id+'.webp')
+  const {width:w,height:h,pixels}=image
   const data=new Uint16Array(pixels.length)
   for(let i=0;i<data.length;i+=4){
     data[i]=decode[pixels[i]]
@@ -20,7 +41,7 @@ export async function loadLight(id:RoomId){
   texture.mapping=EquirectangularReflectionMapping
   texture.minFilter=texture.magFilter=LinearFilter
   texture.needsUpdate=true
-  return texture
+  return {texture,luminance:roomLuminance(image)}
 }
 
 // Intersect the reflected ray with the cabin's interior faces, in the
@@ -37,7 +58,12 @@ const boxProjection=`
     return normalize(origin+t*direction);
   }
 `
-const indirect=ShaderChunk.envmap_physical_pars_fragment.replace(
+// The panoramas are traced under neutral lights. Tint only this source
+// of reflected radiance. A live window, LCD or on-screen reflection
+// already contains the colour of its own illumination.
+const balanced=ShaderChunk.envmap_physical_pars_fragment.replaceAll(
+  'envMapColor.rgb * envMapIntensity','envMapColor.rgb * uProbeWhite * envMapIntensity')
+const indirect=balanced.replace(
   'envMapRotation * reflectVec, roughnessToMip',
   'localReflection(envMapRotation * reflectVec), roughnessToMip')
 
@@ -64,7 +90,8 @@ export function instrumentGlass(film=false){
 export class CabinReflections {
   private available=new Set<RoomId>()
   private active?:Room
-  private cache=new Map<RoomId,WebGLCubeRenderTarget>()
+  private cache=new Map<RoomId,{target:WebGLCubeRenderTarget;luminance:number}>()
+  luminance?:number
   private pending=new Set<RoomId>()
   private generation=0
   private filter?:PMREMGenerator
@@ -73,23 +100,27 @@ export class CabinReflections {
   private box={value:new Vector3(1,1,1)}
   private offset=0
   private gain=0
-  constructor(private scene:Scene,private limited:boolean){
+  constructor(private scene:Scene,private limited:boolean,private white:Color){
     this.original=scene.environment
   }
   register(id:RoomId){this.available.add(id)}
-  apply(material:MeshStandardMaterial){
+  apply(material:MeshStandardMaterial,projected=true){
     const setup=material.onBeforeCompile.bind(material)
     const key=material.customProgramCacheKey()
-    material.customProgramCacheKey=()=>key+' local reflections'
+    material.customProgramCacheKey=()=>key+(projected?' local reflections':' visor reflections')
     material.onBeforeCompile=(shader,renderer)=>{
       setup(shader,renderer)
+      shader.uniforms.uProbeWhite={value:this.white}
+      shader.fragmentShader='uniform vec3 uProbeWhite;\n'+shader.fragmentShader.replace(
+        '#include <envmap_physical_pars_fragment>',projected?indirect:balanced)
+      if(!projected)return
       shader.uniforms.cabinFromWorld=this.inverse
       shader.uniforms.cabinExtent=this.box
       shader.vertexShader='varying vec3 vRackPosition;\n'+shader.vertexShader.replace('#include <project_vertex>',`
         #include <project_vertex>
         vRackPosition=(modelMatrix*vec4(transformed,1.)).xyz;
       `)
-      shader.fragmentShader=boxProjection+shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>',indirect)
+      shader.fragmentShader=boxProjection+shader.fragmentShader
     }
   }
   // Capture directly into the shared HDR convolution pass. A separate
@@ -102,7 +133,7 @@ export class CabinReflections {
     const stamp=this.generation
     this.pending.add(id)
     try{
-      const map=await loadLight(id)
+      const {texture:map,luminance}=await loadLight(id)
       if(stamp!==this.generation){map.dispose();return}
       // Finish specular convolution between frames. Triggering a nested
       // PMREM pass in the middle of a draw can exhaust sampler units.
@@ -110,16 +141,16 @@ export class CabinReflections {
       // and scratch cubemap across rooms instead of linking on every visit.
       const pmrem=this.filter??=new PMREMGenerator(renderer)
       try{
-        this.cache.set(id,pmrem.fromEquirectangular(map))
+        this.cache.set(id,{target:pmrem.fromEquirectangular(map),luminance})
       }finally{
         map.dispose()
       }
       const max=this.limited?2:4
-      for(const [key,tex] of this.cache){
+      for(const [key,{target}] of this.cache){
         if(this.cache.size<=max)break
         if(key===this.active?.id||key===id)continue
         this.cache.delete(key)
-        tex.dispose()
+        target.dispose()
       }
     }catch{
       this.available.delete(id)
@@ -128,18 +159,21 @@ export class CabinReflections {
     }
   }
   select(renderer:WebGLRenderer,room:Room,now:number){
-    if(this.active===room)return
     const {id}=room
+    const probe=this.cache.get(id)
+    // The old reflection may stay on screen during a download. A missing
+    // probe should still leave this room at the neutral exposure.
+    this.luminance=probe?.luminance
+    if(this.active===room)return
     if(!this.available.has(id))return
-    const tex=this.cache.get(id)
-    if(!tex){
+    if(!probe){
       if(!this.pending.has(id))void this.load(id,renderer)
       return
     }
     this.cache.delete(id)
-    this.cache.set(id,tex)
+    this.cache.set(id,probe)
     this.active=room
-    this.scene.environment=tex.texture
+    this.scene.environment=probe.target.texture
     this.scene.environmentRotation.setFromQuaternion(room.rotation)
     this.inverse.value.copy(room.inverse)
     this.box.value.set(room.radius*.921,room.radius*.925,room.length*.488)
@@ -155,10 +189,11 @@ export class CabinReflections {
     this.filter?.dispose()
     this.filter=undefined
     this.active=undefined
+    this.luminance=undefined
     this.gain=0
     this.scene.environment=this.original
     this.scene.environmentRotation.set(0,0,0)
-    for(const map of this.cache.values())map.dispose()
+    for(const {target} of this.cache.values())target.dispose()
     this.cache.clear()
   }
 }

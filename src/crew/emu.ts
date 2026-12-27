@@ -25,6 +25,7 @@ export class Spacewalker {
   readonly legs:PressureLeg[]
   readonly harness=new Vector3()
   readonly lamp=new Vector3()
+  readonly floods=[new Vector3(),new Vector3()] as const
   readonly beam=new Vector3()
   private aim=new Vector3()
   readonly visorCenter=new Vector3()
@@ -112,6 +113,10 @@ export class Spacewalker {
     model.updateMatrixWorld(true)
     this.harness.copy(waistClip).applyMatrix4(bones.Waist.matrixWorld)
     this.point(this.lamp,0,1.673,-.291)
+    // One origin just ahead of each lens pair in tools/emu/helmet.ts.
+    // The virtual lamp above the visor is also the common aiming point.
+    this.point(this.floods[0],-.23,1.639,-.173)
+    this.point(this.floods[1], .23,1.639,-.173)
     this.point(this.visorCenter,0,1.578,-.046)
     this.point(this.chest,0,1.16,.021)
     this.forward.set(0,0,-1).applyQuaternion(balance.pose)

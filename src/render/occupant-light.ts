@@ -4,7 +4,7 @@ import {
 } from 'three'
 import {OccupiedRooms,pitch,type ProbeVolume} from './probe-volume'
 import {fullDirect} from './cabin-direct'
-import {cabinTone} from './cabin-response'
+import {eyeTone} from './eye-response'
 import type {CrewRig} from '../crew/rig'
 import type {Profile} from '../flight/profile'
 import type {RoomId} from '../station/layout'
@@ -21,7 +21,7 @@ const toHalf=DataUtils.toHalfFloat
 const uniforms=`
 uniform highp sampler3D uRoomVolume;
 uniform vec3 uGridCorner;
-uniform float uGridAmount,uCabinShadows;
+uniform float uGridAmount,uEyeShadows;
 varying vec3 vProbePoint;
 
 vec4 cabinBand(vec3 p,float band){
@@ -104,7 +104,7 @@ export class OccupantLight {
     material.customProgramCacheKey=()=>prior+' room irradiance'
     material.onBeforeCompile=(shader,renderer)=>{
       before(shader,renderer)
-      shader.uniforms.uCabinShadows=this.lamps.response.shadows
+      shader.uniforms.uEyeShadows=this.lamps.response.shadows
       shader.uniforms.uRoomVolume={value:this.texture}
       shader.uniforms.uGridCorner={value:this.corner}
       shader.uniforms.uGridAmount=this.amount
@@ -123,7 +123,7 @@ export class OccupantLight {
           reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,
             material.diffuseContribution*field.rgb,field.w);
         `)
-        .replace('#include <tonemapping_fragment>',cabinTone)
+        .replace('#include <tonemapping_fragment>',eyeTone)
     }
     material.needsUpdate=true
   }

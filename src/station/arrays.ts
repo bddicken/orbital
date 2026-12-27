@@ -16,6 +16,8 @@ export class ArrayDrive {
   private measured=false
   private pointedAt=NaN
   moving=false
+  // Cumulative angular travel. The exterior and each cabin projection
+  // can sample the same drive without resetting one another's history.
   shadowTravel=0
 
   constructor(station: Group) {

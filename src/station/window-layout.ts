@@ -1,9 +1,10 @@
-import {Vector3} from 'three'
+import {Color,Vector3} from 'three'
 import {deckWindows,modules,poiskHatchZ,type RoomId} from './layout'
 import {domeGlass,domeStep,paneNormal,paneVertical} from './cupola'
 
 // Effective solar irradiance in the cabin renderer's compressed range.
 export const incidentSun=25.3
+export const sunWhite=new Color(1,.954,.882)
 
 // Room-space position of the outer opening, including its recess. A ray
 // from here to an interior surface still has to clear the entire barrel.
@@ -56,4 +57,22 @@ export function windowsOf(id:RoomId):Aperture[]{
     return panes
   }
   return []
+}
+
+const stationPanes=new Map<RoomId,(Aperture&{right:Vector3})[]>()
+// Shared, fixed in station coordinates. Keep the originals in room
+// coordinates for the model builder and its light transport solver.
+export function stationWindows(id:RoomId){
+  let panes=stationPanes.get(id)
+  if(!panes){
+    const {rotation,transform}=modules[id]
+    panes=windowsOf(id).map(p=>{
+      p.center.applyMatrix4(transform)
+      p.outward.applyQuaternion(rotation)
+      p.up.applyQuaternion(rotation)
+      return {...p,right:p.up.clone().cross(p.outward)}
+    })
+    stationPanes.set(id,panes)
+  }
+  return panes
 }

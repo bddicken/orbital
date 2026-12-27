@@ -174,6 +174,7 @@ export class Interior {
     }
     this.fittings?.release(id)
     this.lightmaps.release(id)
+    this.lighting.panels.release(id)
     const model=group.children[0]
     const fixed=new Set<Mesh>()
     model.traverse(o=>{
@@ -211,6 +212,7 @@ export class Interior {
       cabinTexture('./interior/equipment'+suffix),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
+      this.lighting.daylight.prepare(),
     ])
     atlas.colorSpace=SRGBColorSpace
     atlas.flipY=false
@@ -254,7 +256,7 @@ export class Interior {
       this.lighting.daylight.portable=true
       this.lightmaps=CabinLightmaps.portable()
     }
-    this.reflections=new CabinReflections(this.scene,limited)
+    this.reflections=new CabinReflections(this.scene,limited,this.lighting.balance)
     if(!limited)this.glass=new DisplayGlass(this.reflections,surfaces?.wear)
     const materials=new Map<string,Material>()
     const finish:Finish=(key,room,geometry)=>{
@@ -268,7 +270,8 @@ export class Interior {
         room==='tranquility'?{id:room,weights:this.lighting.daylight.register('cupola').weights,
           solar:undefined,glints:undefined}:this.lighting.daylight.register(room):undefined
       const screens=room&&geometry?.hasAttribute('_screens')?this.lighting.screens.get(room):undefined
-      const variant=baked?key+' lit '+(page?.id??'')+(powered?' powered':'')+(sewn?' sewn':'')+
+      const panels=room&&baked&&!limited?this.lighting.panels.field(modules[room]):undefined
+      const variant=baked?key+' lit '+(panels||page?room:'')+(page?' mapped':'')+(powered?' powered':'')+(sewn?' sewn':'')+
         (day?' daylight '+day.id:'')+(screens?' screen '+screens.id:''):key==='optical'?key+' '+room:key
       if(!materials.has(variant)){
         const material=(key==='leaf'||key==='fruit')?plantMaterial(key==='leaf',this.airflow,limited):
@@ -285,7 +288,8 @@ export class Interior {
         }
         if(key==='lamp')this.lighting.fixtures(material as MeshBasicMaterial)
         if(baked&&material instanceof MeshStandardMaterial){
-          cabinIrradiance(material,this.lighting.transport,this.lighting.response.shadows,page,powered,day,screens)
+          cabinIrradiance(material,this.lighting.transport,this.lighting.response.shadows,
+            {page,powered,day,screens,panels})
           this.depth.include(material)
         }
         if(day?.glints&&material instanceof MeshStandardMaterial&&
@@ -376,7 +380,11 @@ export class Interior {
         o.receiveShadow=!limited
         const material=finish(key,room.id,o.geometry)
         if((room.id==='quest'||room.id==='poisk')&&key==='visor'){
-          if(!this.faceplates.has(room.id))this.faceplates.set(room.id,(material as MeshStandardMaterial).clone())
+          if(!this.faceplates.has(room.id)){
+            const visor=(material as MeshStandardMaterial).clone()
+            this.reflections!.apply(visor,false)
+            this.faceplates.set(room.id,visor)
+          }
           o.material=this.faceplates.get(room.id)!
         }else o.material=material
       })
@@ -422,6 +430,7 @@ export class Interior {
     this.lever.rotation.y=1.619*lever
     this.lighting.aperture=pressure*cover
     if(active){
+      this.lighting.daylight.select('crewlock',false)
       for(const {model} of this.preparing.values())if(model)model.visible=false
       for(const cabin of this.distance.values())cabin.visible=false
       for(const [id,cabin] of this.cabins)cabin.visible=id==='crewlock'
@@ -491,14 +500,16 @@ export class Interior {
   /** What a room shows at rest beyond its walls: the racks and loose
    * equipment, and the fine light on its surfaces. Wait for these before
    * an arrival is revealed, and nothing appears after the visitor has. */
-  furnish(id:RoomId,detail:Quality,lit:boolean,now:number){
-    return Promise.all([this.fittings?.require(id,detail,now),this.lightmaps.require(id,now,lit)])
+  furnish(id:RoomId,detail:Quality,lighting:number,now:number){
+    return Promise.all([this.fittings?.require(id,detail,now),this.lightmaps.require(id,now,lighting>0),
+      lighting>=2?this.lighting.panels.prepare(id,true):undefined])
   }
   needsVisor(id:RoomId){return this.faceplates.has(id)&&!this.probes.has(id)}
   // Each pair of visors shares a reflection capture of its own airlock.
   // The textured cubemap is only allocated when entering that room.
   reflect(renderer:WebGLRenderer,frame:OrbitFrame,room:Room,detailed=true,panels=detailed){
     this.lighting.panels.enable(panels)
+    if(panels&&this.downloads.lightmaps)void this.lighting.panels.prepare(room.id)
     this.lighting.daylight.select(room.id,detailed)
     this.reflections?.select(renderer,room,performance.now())
     // Keep the resident map in use until the shader transition ends.
@@ -509,7 +520,7 @@ export class Interior {
     if(!material||!this.reflections||this.probes.has(room.id)||!this.ready(room.id))return
     const eye=room.id==='quest'?room.world(0,.286,-.62):room.world(0,.25,.486)
     this.update(eye,frame,performance.now())
-    const target=this.reflections.airlock(renderer,eye)
+    const target=this.lighting.reference(eye,()=>this.reflections!.airlock(renderer,eye))
     this.probes.set(room.id,target)
     material.envMap=target.texture
     material.envMapIntensity=room.id==='poisk'?.72:.89
@@ -519,6 +530,7 @@ export class Interior {
   }
   resetGraphics(){
     this.lightmaps.resetTextures()
+    this.lighting.panels.resetTextures()
     for(const field of this.occupants.values())field.dispose()
     this.lighting.invalidate()
     this.reflections?.reset()
@@ -543,12 +555,12 @@ export class Interior {
     for(const [id,model] of this.distance)
       model.visible=visible.has(id)&&!this.cabins.get(id)?.visible&&!this.preparing.get(id)?.model
   }
-  update(position:Vector3,frame:OrbitFrame,now:number){
+  update(position:Vector3,frame:OrbitFrame,now:number,camera?:Camera){
     this.airflow.value=now*.001
-    this.lighting.update(position,frame,now)
-    this.reflections?.adjust(now,this.lighting.brightness)
+    this.lighting.update(position,frame,now,this.reflections?.luminance,camera)
+    this.reflections?.adjust(now,this.lighting.output)
     if(this.workstations)this.workstations.brightness=this.lighting.screen
     for(const [id,mat] of this.faceplates)
-      mat.envMapIntensity=(id==='poisk'?.72:.89)*(.04+.96*this.lighting.brightness)
+      mat.envMapIntensity=(id==='poisk'?.72:.89)*(.04+.96*this.lighting.output)
   }
 }

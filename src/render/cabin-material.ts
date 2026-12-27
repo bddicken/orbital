@@ -79,13 +79,13 @@ const perturb=`
 const coating=`
   vec4 base=cabinTexture(uFinish,vSurface*1.329,w);
   vec4 cells=cabinTexture(uGrain,vSurface*6.42,w);
-  vec3 relief=cells.xyz*.033+base.xyz*.008;
+  vec3 relief=cells.xyz*.024+base.xyz*.012;
   float rubbed=clamp(base.w,-2.,2.);
   // A scuff first breaks the paint's specular finish. Only the deeper
   // marks and tiny pits appreciably change the pigment underneath.
   float pits=max(-cells.w-1.11,0.);
   diffuseColor.rgb*=clamp(.989+.014*rubbed+.014*cells.w-.042*pits,.786,1.062);
-  roughnessFactor=clamp(.469-.054*rubbed+.031*cells.w+.069*pits,.323,.74);
+  roughnessFactor=clamp(.354-.063*rubbed+.036*cells.w+.091*pits,.238,.74);
 `
 const aluminum=`
   vec4 base=cabinTexture(uFinish,vSurface*1.97,w);
@@ -93,7 +93,7 @@ const aluminum=`
   vec3 relief=base.xyz*.012+grain.xyz*.029;
   float polish=clamp(.84*base.w+.68*grain.w,-2.,1.86);
   diffuseColor.rgb*=clamp(.973+.021*base.w+.031*grain.w,.762,1.116);
-  roughnessFactor=clamp(.397-.054*polish,.257,.598);
+  roughnessFactor=clamp(.343-.068*polish,.214,.598);
 `
 // A dyed oxide is an optically different surface from bright machined
 // metal. Its outer dielectric layer also scatters some reflected light
@@ -103,7 +103,7 @@ const anodized=`
   vec4 textureGrain=cabinTexture(uGrain,vSurface*3.68,w);
   vec3 relief=wear.xyz*.0074+textureGrain.xyz*.019;
   diffuseColor.rgb*=clamp(1.+.049*wear.w+.032*textureGrain.w,.71,1.34);
-  roughnessFactor=clamp(.379-.051*wear.w-.032*textureGrain.w,.208,.563);
+  roughnessFactor=clamp(.349-.056*wear.w-.036*textureGrain.w,.195,.563);
 `
 const elastomer=`
   vec4 cells=cabinTexture(uFinish,vSurface*5.13,w);

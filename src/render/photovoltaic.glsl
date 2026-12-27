@@ -183,12 +183,16 @@ PVSurface pvSheet(){
     rear=mix(rear,vec3(.046,.023,.007),holes);
     rear*=1.-.34*ring;
     vec3 color=mix(rear,frontFace,front);
-    float film=max(.07,.175+.74*rearTrace+.082*delta+.053*detail+.105*wear.r+.04*wear.b);
-    vec3 through=vec3(.095,.0148,.0028)*film;
-    through=mix(through,vec3(.146,.038,.004)*stain,max(max(ribbon,edge),band)*.82);
-    through*=1.-.46*seam;
-    through*=1.-.91*backBand;
-    through*=1.-.98*holes-.48*ring;
+    // Broad, reddened light scattered under the opaque cells and
+    // direct transmission through the exposed amber backing. Resolve
+    // the same contact pads and hinge strips as on the sunlit face.
+    float film=max(.24,1.+.58*delta+.32*detail+.82*wear.r+.27*wear.b);
+    vec3 through=vec3(.0134,.0038,.0007)*film;
+    through+=vec3(.157,.075,.009)*gap*stain;
+    through=mix(through,vec3(.119,.045,.0049)*stain,max(max(ribbon,edge),band));
+    through*=1.-.67*trace-.18*stripe;
+    through*=1.-.94*max(contact,max(seam,backBand));
+    through*=1.-.97*holes-.62*ring;
   #endif
   #ifdef ROLL_OUT
     vec2 tilt=vec2(.007*crease+.009*delta,.049*sin(g.y*6.28318)+.013*crease);

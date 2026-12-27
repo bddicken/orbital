@@ -5,6 +5,8 @@
 // It excludes the compositor's refresh interval, loading and shader warmup.
 // ALL_VIEWS=1 npm run test:renderers covers every model destination.
 // QUALITY=ultra SCALE=150 npm run test:renderers -- ship/dragon eva/arrays kibo
+// CABIN_LIGHT=alert npm run test:renderers -- kibo columbus unity
+// HELMET_LIGHT=1 QUALITY=ultra npm run test:renderers -- eva/rail eva/quest
 // ORBIT_TIME=2026-12-24T07:13:59.259Z selects sunrise with the bundled orbit.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
@@ -12,11 +14,13 @@ import sharp from 'sharp'
 import {sorties} from '../src/flight/pilot.ts'
 import {pixelBudget} from '../src/render/graphics.ts'
 import {cabins} from '../src/station/layout.ts'
+import {programs} from '../src/station/ssla.ts'
 import {windowIds,windows} from '../src/station/viewpoints.ts'
 import {visiting} from '../src/station/visitors.ts'
 import {packaged} from './packaged.mjs'
 
 const frames=Number(process.env.FRAMES??0)
+const program=process.env.CABIN_LIGHT
 const epoch=Date.parse(process.env.ORBIT_TIME??'2026-12-24T06:13:00Z')
 const width=Number(process.env.WIDTH??1280),height=Number(process.env.HEIGHT??800)
 const resolution=Number(process.env.SCALE??100)
@@ -33,6 +37,7 @@ assert.ok(Number.isInteger(frames)&&frames>=0)
 assert.ok(Number.isFinite(epoch),'ORBIT_TIME must be a valid date and time')
 assert.ok([width,height].every(n=>Number.isInteger(n)&&n>0),'Invalid viewport size')
 assert.ok(quality,'QUALITY must be low, medium, high or ultra')
+assert.ok(!program||programs.includes(program),'CABIN_LIGHT must be '+programs.join(', '))
 assert.ok(Number.isInteger(resolution)&&resolution>=64&&resolution<=240,'SCALE must be 64 to 240')
 for(const view of views)assert.ok(all.includes(view),'Unknown destination '+view)
 const serve=await packaged()
@@ -85,7 +90,7 @@ async function open(renderer){
       await page.bringToFront()
       const ship=visiting.find(s=>view==='ship/'+s.id)
       const room=view.startsWith('window/')?windows[view.slice(7)].room:view
-      const data=await page.evaluate(async({view,ship,room,frames,index,epoch})=>{
+      const data=await page.evaluate(async({view,ship,room,frames,index,epoch,program,helmet})=>{
         const s=window.sim,gl=s.renderer.getContext()
         // Give each view the same animation times on both devices. Keep
         // moving forward across visits and pans, since the terrain atlas
@@ -114,6 +119,12 @@ async function open(renderer){
           if(view==='eva/arm')s.armRide.elapsed=s.armRide.duration*.82
           if(ship)await s.inspect(ship)
           else await s.go(view)
+          if(helmet&&s.mode==='eva')s.pilot.lamp=true
+          if(program&&s.mode==='inside'){
+            // Settle the eye and the lamps at the same step on both APIs.
+            s.interior.lighting.program=program
+            s.interior.lighting.invalidate()
+          }
           if(view==='eva/arm')s.armRide.paused=true
           if(s.suit.astronaut)s.suit.astronaut.balance.clock=0
           if(view==='orbit')s.overview.home(s.frame)
@@ -190,7 +201,7 @@ async function open(renderer){
           return {cost:(performance.now()-begin)/frames,total}
         }
         return {png,calls,triangles,geometry,offscreen}
-      },{view,ship,room,frames,index:rows.size,epoch})
+      },{view,ship,room,frames,index:rows.size,epoch,program,helmet:process.env.HELMET_LIGHT==='1'})
       assert.deepEqual(errors,[])
       assert.ok(data.calls>0&&data.triangles>0&&data.geometry>0,'Empty view '+view)
       const png=Buffer.from(data.png.split(',')[1],'base64')

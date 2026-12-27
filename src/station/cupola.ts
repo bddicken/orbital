@@ -1,5 +1,6 @@
-import {Group,MathUtils,Vector3,type Object3D} from 'three'
+import {Group,MathUtils,Vector3,type Object3D,type Vector4} from 'three'
 import {modules} from './layout'
+import {cabinPrograms,screenLevel,type LuminaireControls} from './ssla'
 
 // ESA ISS AO Annex 1, figs. 39 / 45 / 46. The 80 cm circular window
 // assembly has a 70.6 cm clear diameter. Depths include both pressure
@@ -26,6 +27,15 @@ export const pinPhase=Math.PI*5/6
 export const openingArc=150*Math.PI/180
 export const shutterIndices=[0,1,2,3,4,5,6] as const
 export const windowNames=['Port','Forward port','Forward starboard','Starboard','Aft starboard','Aft port','Nadir'] as const
+
+// An observer outside is adapted to the orbital lighting, so use the
+// actual dimmer ratio here. The screens remain on at lights out.
+export function domePower(out:Vector4,lamps:LuminaireControls|undefined,adaptation:number,exposure:number){
+  const {white}=cabinPrograms[lamps?.program??'general']
+  const ratio=(lamps?.cd??cabinPrograms.general.cd)/cabinPrograms.general.cd
+  out.set(white.r*ratio,white.g*ratio,white.b*ratio,1.7*screenLevel(Math.sqrt(ratio)))
+    .multiplyScalar((.024+.56*adaptation)*exposure)
+}
 
 // Rotations are in the room's frame. The local +Z axis points down to
 // Earth, +Y along the flight path and +X to port. Shutter 7 pivots on

@@ -13,6 +13,7 @@ export const cabinPrograms={
 }
 export type Program=keyof typeof cabinPrograms
 export const programs=Object.keys(cabinPrograms) as Program[]
+export const screenLevel=(brightness:number)=>Math.min(1.08,.349+.651*brightness)
 export const lightLabel=(key:Program)=>{
   const {kelvin,name}=cabinPrograms[key]
   return name+(kelvin?' · '+kelvin+' K':'')

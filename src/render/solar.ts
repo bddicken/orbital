@@ -1,11 +1,16 @@
 import {Color,MathUtils,Vector3} from 'three'
-import type {OrbitFrame} from '../orbit'
+import {limbAngle,type OrbitFrame} from '../orbit'
 import {aerosol,ozone,R,rayleigh} from './air'
 
-export interface Sunlight {
+export interface ApparentDisc {
   direction:Vector3
   color:Color
   mean:number
+  radiusX:number
+  radiusY:number
+}
+
+export interface Sunlight extends ApparentDisc {
   night:number
 }
 
@@ -13,9 +18,40 @@ const refractivity=.000277
 const heightScale=8
 const bend0=refractivity*Math.sqrt(2*Math.PI*R/heightScale)
 const bands=13
-const weights=Array.from({length:bands},(_,i)=>Math.sqrt(1-((2*i+1)/bands-1)**2))
-const sum=weights.reduce((a,b)=>a+b)
+// Integrate the limb-darkening curve used to draw the Sun over each
+// strip. The second moments of the clear disc set the unit radius.
+const strips=Array.from({length:bands},(_,i)=>{
+  const y=(2*i+1)/bands-1
+  const width=Math.sqrt(1-y*y)
+  const edge=.483*width,core=.517*Math.PI/4*width*width
+  return {y,weight:edge+core,xx:(edge/3+core/4)*width*width/(edge+core)}
+})
+const sum=strips.reduce((a,s)=>a+s.weight,0)
+const horizontal=strips.reduce((a,s)=>a+s.weight*s.xx,0)/sum
+const vertical=strips.reduce((a,s)=>a+s.weight*s.y*s.y,0)/sum
 const up=new Vector3(0,1,0)
+
+// Direct light across the limb passes through hundreds of kilometres
+// of ozone. Three individual wavelengths miss much of the absorption
+// in the red primary. Fit the transmitted solar spectrum in linear sRGB
+// over tangent heights of 0–60 km, retaining the two optical columns.
+const beamRayleigh=[.00702,.014876,.031601]
+const beamOzone=[.002557,.001541,0]
+// The sky shader already integrates the scattering model along the ray.
+// Correct only its view of the two discs by the difference in depth.
+const difference=(a:number[],b:number[])=>'vec3('+a.map((v,i)=>(v-b[i]).toFixed(7)).join(',')+')'
+export const limbCorrection={
+  LIMB_RAY:difference(beamRayleigh,rayleigh),LIMB_OZONE:difference(beamOzone,ozone),
+}
+
+// Tangents in station coordinates. Roll of the observer's head must
+// not rotate the flattened solar image relative to the limb.
+export function discAxes(direction:Vector3,x:Vector3,y:Vector3){
+  if(Math.abs(direction.y)>.9999)x.set(0,0,1)
+  else x.copy(up)
+  x.cross(direction).normalize()
+  y.crossVectors(direction,x)
+}
 
 // Bending for a nearly tangent ray in an exponential atmosphere. The
 // impact parameter b = n(r) r is conserved along a refracted path. Invert
@@ -40,27 +76,20 @@ function ozonePath(h:number){
   return 4/45*Math.sqrt(2*(R+h))*(ramp(40)-2*ramp(25)+ramp(10))
 }
 
-const cache=new WeakMap<OrbitFrame,Sunlight>()
-export function stationSun(frame:OrbitFrame):Sunlight{
-  const cached=cache.get(frame)
-  if(cached)return cached
-  const {sun,solarElevation:alt,sunRadius}=frame
-  const state={direction:sun.clone(),color:new Color(1,1,1),mean:1,night:0}
-  cache.set(frame,state)
+function throughLimb(pos:Vector3,source:Vector3,radius:number,alt:number):ApparentDisc{
+  const state={direction:source.clone(),color:new Color(1,1,1),mean:1,radiusX:radius,radiusY:radius}
   if(alt>3.5)return state
   state.color.setRGB(0,0,0)
-  state.night=1-MathUtils.smoothstep(alt,-1.15,.4)
   state.mean=0
   if(alt< -1.5)return state
-  const pos=frame.position
   const r=Math.hypot(pos.x,pos.y,pos.z*1.00336409)
   const dip=Math.acos(R/r)
   const cos=Math.cos(dip)
   const c=state.color
-  let offset=0
+  let offset=0,xx=0,yy=0
   const alpha=alt*Math.PI/180
-  for(let i=0;i<bands;i++){
-    const da=((2*i+1)/bands-1)*sunRadius
+  for(const strip of strips){
+    const da=strip.y*radius
     const h=rayHeight(alpha+da,dip,r)
     if(h<0)continue
     const density=Math.exp(-h/heightScale)
@@ -71,8 +100,8 @@ export function stationSun(frame:OrbitFrame):Sunlight{
     const path=Math.sqrt(2*Math.PI*(R+h)*heightScale)*density
     const haze=Math.sqrt(2*Math.PI*(R+h)*1.2)*Math.exp(-h/1.2)*aerosol
     const O=ozonePath(h)
-    const w=weights[i]*distortion/sum
-    const channel=(k:number)=>w*Math.exp(-rayleigh[k]*path-haze-ozone[k]*O)
+    const w=strip.weight*distortion/sum
+    const channel=(k:number)=>w*Math.exp(-beamRayleigh[k]*path-haze-beamOzone[k]*O)
     const red=channel(0),green=channel(1),blue=channel(2)
     const power=.2126*red+.7152*green+.0722*blue
     c.r+=red
@@ -80,10 +109,58 @@ export function stationSun(frame:OrbitFrame):Sunlight{
     c.b+=blue
     state.mean+=power
     offset+=power*(bend+da)
+    // Horizontal variance and the vertical second moment about the
+    // true centre before correcting for refraction.
+    xx+=power*strip.xx
+    yy+=power*(bend+da)**2
   }
   if(state.mean>1e-9){
     const elevation=offset/state.mean
     state.direction.addScaledVector(up,elevation/cos).normalize()
+    // Match the two variances with an ellipse, normalizing by the same
+    // quadrature of the unobscured disc. No extra rays in the renderer.
+    state.radiusX=radius*Math.sqrt(xx/(state.mean*horizontal))
+    state.radiusY=Math.sqrt(Math.max(0,yy/state.mean-elevation**2)/vertical)
   }
   return state
+}
+
+const cache=new WeakMap<OrbitFrame,Sunlight>()
+export function stationSun(frame:OrbitFrame):Sunlight{
+  const cached=cache.get(frame)
+  if(cached)return cached
+  const {position,sun,solarElevation:alt,sunRadius}=frame
+  const disc=throughLimb(position,sun,sunRadius,alt)
+  const state=Object.assign(disc,{night:1-MathUtils.smoothstep(alt,-1.15,.4)})
+  cache.set(frame,state)
+  return state
+}
+
+export function stationMoon({position,worldToEarth,moon,moonRadius}:OrbitFrame){
+  const alt=MathUtils.radToDeg(limbAngle(position,worldToEarth,moon))
+  return throughLimb(position,moon,moonRadius,alt)
+}
+
+// Exposure for exterior surfaces. Share the shadow maps between the two
+// bodies, fading the outgoing light to zero before changing direction.
+// Work lamps stay visible through the first red sliver of sunrise.
+export function exteriorLight(frame:OrbitFrame){
+  const sun=stationSun(frame)
+  const solar=sun.mean>.0015
+  const source=solar?sun:stationMoon(frame)
+  const work=1-MathUtils.smoothstep(sun.mean,.0015,.14)
+  const phase=.5*(1-frame.sun.dot(frame.moon))
+  // The eye loses its dark adaptation as the incident light rises.
+  // These are display-relative levels, including a moonlit exposure.
+  const adaptation=(1-sun.mean)/(1+12*sun.mean)
+  // Recover the shaded side of the vehicle as the sky darkens. Leave
+  // the exposure of sunlit surfaces, the Moon and work lights alone.
+  const shadows=.17+.27*(1-sun.mean)+.23*adaptation
+  const gain=solar?
+    5.02*(1+.97*adaptation)*MathUtils.smoothstep(sun.mean,.0015,.005):
+    1.08*phase**3*(1-MathUtils.smoothstep(sun.mean,.0001,.0015))
+  const {r,g,b}=source.color
+  const peak=Math.max(r,g,b)
+  const color=new Color(solar?0xfffbf6:0xcddfff).multiply(source.color).multiplyScalar(1/(peak||1))
+  return {source,color,intensity:peak*gain,work,adaptation,shadows}
 }

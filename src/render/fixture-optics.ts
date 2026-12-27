@@ -63,7 +63,10 @@ export function fixtureOptics(material:MeshBasicMaterial,lamps:Color,emitter:Vec
           float rim=smoothstep(.012,.26,margin);
           float spread=.906+.094*cos(3.14*local.x);
           float gain=mix(.29,1.,rim)*spread*(.74+.26*facing);
-          diffuseColor.rgb*=lampLight*gain+vec3(.007,.01,.014);
+          // A direct view through the diffuser is much brighter than a
+          // reflection in a plastic indicator. Keep this energy in HDR
+          // until the lens has scattered its share over the surround.
+          diffuseColor.rgb*=lampLight*(1.68*gain)+vec3(.007,.01,.014);
         }
       }
     `)

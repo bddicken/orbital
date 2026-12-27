@@ -5,7 +5,7 @@ import {DataUtils,PerspectiveCamera,Vector2,Vector3} from 'three'
 import {Orbit} from '../src/orbit'
 import {activity,bins,bundledForecast,charts,columns,oval,parseAurora,rows} from '../src/weather/aurora'
 import {R,top,rayleigh,ozone,aerosol,size,directWidth as W,directHeight as H,horizontal,direction} from '../src/render/air'
-import {stationSun} from '../src/render/solar'
+import {discAxes,exteriorLight,stationMoon,stationSun} from '../src/render/solar'
 import {findAurora} from '../src/flight/skywatch'
 import {Overview} from '../src/flight/overview'
 import type {Controls} from '../src/flight/controls'
@@ -107,6 +107,58 @@ test('light near the geometric limb reddens and falls smoothly in an eclipse',()
     prior=beam.mean
   }
   assert.equal(prior,0)
+})
+
+test('the atmosphere compresses the beam along the local vertical at sunrise',()=>{
+  const orbit=new Orbit(),rise=orbit.crossing(start,true)!
+  const middle=orbit.frame(rise),source=stationSun(middle)
+  assert.ok(source.radiusX>.95*middle.sunRadius)
+  assert.ok(source.radiusY<.5*middle.sunRadius&&source.radiusY>.3*middle.sunRadius)
+  const high=orbit.frame(rise+90000),clear=stationSun(high)
+  assert.equal(clear.radiusX,high.sunRadius)
+  assert.equal(clear.radiusY,high.sunRadius)
+  const moon=stationMoon({...middle,moon:middle.sun,moonRadius:middle.sunRadius})
+  assert.ok(moon.color.equals(source.color))
+  assert.equal(moon.radiusY,source.radiusY)
+  const x=new Vector3(),y=new Vector3()
+  for(const ray of [source.direction,new Vector3(0,1,0),new Vector3(0,0,1)]){
+    discAxes(ray,x,y)
+    assert.ok(Math.abs(x.length()-1)<1.e-7&&Math.abs(y.length()-1)<1.e-7)
+    assert.ok(Math.abs(x.dot(ray))+Math.abs(y.dot(ray))+Math.abs(x.dot(y))<1.e-7)
+  }
+})
+
+test('the first red sliver gives way to a cool band in the ozone layer before clear sunlight',()=>{
+  const orbit=new Orbit(),limb=orbit.frame(orbit.crossing(start,true)!)
+  const beam=(solarElevation:number)=>stationSun({...limb,solarElevation}).color
+  const low=beam(0),middle=beam(.46),high=beam(1.2)
+  assert.ok(low.r>3*low.b&&low.r<.055)
+  assert.ok(middle.b>middle.g&&middle.g>middle.r)
+  assert.ok(middle.b>1.7*middle.r&&middle.b<.3)
+  assert.ok(high.r>.95&&high.b>.91&&high.b<high.r)
+  for(const alt of [-1.5,-.55,0,.35,.58,.88,1.2,2,3.5,4]){
+    const c=beam(alt)
+    assert.ok(c.toArray().every(x=>x>=0&&x<=1.000001))
+  }
+})
+
+test('eclipse changes the shadow caster only at vanishing power',()=>{
+  const orbit=new Orbit(),rise=orbit.crossing(start,true)!
+  let prior=exteriorLight(orbit.frame(rise-30000)),changes=0
+  assert.ok(prior.intensity>0&&prior.work===1)
+  for(let ms=-29960;ms<=50000;ms+=40){
+    const key=exteriorLight(orbit.frame(rise+ms))
+    assert.ok(key.intensity>=0&&key.work<=prior.work+1.e-6)
+    assert.ok(key.shadows<=prior.shadows+1.e-6&&prior.shadows-key.shadows<.005)
+    assert.ok([key.intensity,...key.color.toArray(),key.source.radiusY].every(Number.isFinite))
+    if(prior.source.direction.dot(key.source.direction)<.5){
+      changes++
+      assert.ok(prior.intensity<.002&&key.intensity<.002)
+    }
+    prior=key
+  }
+  assert.equal(changes,1)
+  assert.ok(prior.intensity>4&&prior.work===0)
 })
 
 test('sunrise and sunset framing clears a moving wing across screen shapes',()=>{

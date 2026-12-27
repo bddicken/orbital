@@ -87,6 +87,7 @@ test('hatch warm-up covers the actual transit materials and keeps the smallest m
     const mesh=live.children.find(m=>m instanceof Mesh&&m.geometry===part.geometry)
     assert.ok(sample instanceof Mesh&&mesh instanceof Mesh)
     assert.equal(sample.material,mesh.material)
+    if(part===lamp)assert.equal(mesh.material,lamp.material,'a transit draw keeps the live lamp controls')
     assert.equal(part.parent,root)
   }
   assert.equal(large.parent,root)

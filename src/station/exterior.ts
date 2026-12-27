@@ -3,12 +3,12 @@ import {fittingScale} from '../render/display-size'
 import {
   DataTexture, MeshDepthMaterial, FrontSide, DirectionalLight, EquirectangularReflectionMapping, FloatType, Group,
   HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, Object3D, PMREMGenerator, RGBAFormat,
-  Scene, Vector3, WebGLRenderer, InstancedMesh, DoubleSide, AmbientLight, SpotLight, Sphere, TextureLoader, SRGBColorSpace,type Texture,type Camera,
+  Scene, Vector3, Vector4, WebGLRenderer, InstancedMesh, DoubleSide, AmbientLight, SpotLight, Sphere, TextureLoader, SRGBColorSpace,type Texture,type Camera,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { OrbitFrame } from '../orbit'
-import {stationSun} from '../render/solar'
+import {exteriorLight} from '../render/solar'
 import {Hardware} from '../render/hardware'
 import {MobileMaps} from '../render/mobile-maps'
 import {TextureFiltering} from '../render/graphics'
@@ -25,7 +25,8 @@ import {installCoolers} from './pvr'
 import {Radiators} from './thermal'
 import {ArrayDrive} from './arrays'
 import {BlanketGuides} from './blanket-guides'
-import {Shutters} from './cupola'
+import {domePower,Shutters} from './cupola'
+import type {LuminaireControls} from './ssla'
 import {Canadarm} from './canadarm'
 import {RailProfiles} from './rail-profile'
 import {ShieldHardware,shields} from './shield-hardware'
@@ -74,6 +75,8 @@ export class Exterior {
   readonly cover=new Group()
   readonly arm=new Canadarm()
   readonly shutters=new Shutters()
+  cabin?:LuminaireControls
+  private readonly cabinPower=new Vector4()
   private shutterState=-1
   markings!:Texture
   readonly sun=new DirectionalLight(0xfff6ea,3.15)
@@ -81,10 +84,11 @@ export class Exterior {
   private armShadow=new ArmShadow(this.sun,this.arm)
   readonly fill=new HemisphereLight(0xbdceef,0xbbdcff,1)
   readonly ambient=new AmbientLight(0xd5dffc,.05)
-  readonly lamp=new SpotLight(0xfff6ed,0,38,Math.PI*.305,.84,2)
+  readonly lamp=new SpotLight(0xfff6ed,0,38,Math.PI*.305,.48,2)
   readonly meshes:Mesh[]=[]
   readonly arrays=new ArrayDrive(this.station)
   readonly radiators=new Radiators(this.station)
+  private lastArray=0
   private lastGamma={P1:0,S1:0}
   private lastSun=new Vector3()
   private lastCover=NaN
@@ -125,8 +129,8 @@ export class Exterior {
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
       model('station',14),model('visitors',3),new TextureLoader().loadAsync('./models/hardware.webp?rev=3'),
       model('hardware',3),new TextureLoader().loadAsync('./models/markings.webp'),
-      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling',2),model('pvr'),model('service',2),model('cupola'),model('worksites',10),
-      finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(),this.nearby.work.load(),
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling',2),model('pvr'),model('service',2),model('cupola',2),model('worksites',10),
+      finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(this.limited),this.nearby.work.load(),
     ])
     hardware.flipY=false
     hardware.colorSpace=SRGBColorSpace
@@ -150,7 +154,10 @@ export class Exterior {
         o.castShadow=false
         this.nearby.cast(o,transparent)
       }
-      if(mat.name==='Node.MRM2')this.poisk.push(o)
+      if(mat.name==='Node.MRM2'){
+        o.userData.windowShell='poisk'
+        this.poisk.push(o)
+      }
       if(!mat.userData.prepared){
         mat.userData.prepared=true
         if(['craft-print','craft-cells','craft-fan','craft-wing'].includes(mat.name))mat.map=hardware
@@ -164,6 +171,7 @@ export class Exterior {
         mat.depthWrite=true
         finish.finish(mat)
         if(o.geometry.attributes._visibility)finish.visibility(mat)
+        if(o.geometry.attributes._cabin)finish.cabin(mat,this.cabinPower)
         payloads.add(mat)
         this.nearby.receive(mat)
         if(mat.name==='Lettering_1'){mat.polygonOffset=true;mat.polygonOffsetFactor=-1}
@@ -198,7 +206,10 @@ export class Exterior {
       const radiator=this.radiators.attach(child,cooling.scene)
       if(radiator)radiator.traverse(prepare)
       else{
-        if(name==='Cupola')this.cupola=child
+        if(name==='Cupola'){
+          this.cupola=child
+          child.traverse(o=>{o.userData.windowShell='cupola'})
+        }
         this.station.add(child)
       }
     }
@@ -283,47 +294,35 @@ export class Exterior {
     if(this.cupola)this.cupola.visible=!insideCupola
     this.shutters.base.visible=!insideCupola
     const {disc}=this.nearby
-    disc.update(this.renderer)
-    const direction=frame.sun
-    const light=stationSun(frame)
-    const solar=1-light.night
-    // In eclipse the eye adapts to a much fainter environment. Reuse the
-    // shadow map for lunar illumination when the Moon clears the limb.
-    const moonVisible=MathUtils.smoothstep(frame.moon.y,-.35,-.324)
-    const phase=(1-direction.dot(frame.moon))*.5
-    const moonLight=(1-MathUtils.smoothstep(frame.solarElevation,-1.72,-.58))*moonVisible*Math.pow(phase,1.69)
-    // Switch the shadow caster only when the outgoing beam is very faint.
-    const day=light.mean>.0049
-    const key=day?light.direction:frame.moon
+    const {source,color,intensity,work,adaptation,shadows}=exteriorLight(frame)
+    domePower(this.cabinPower,this.cabin,adaptation,this.exposure)
+    const key=source.direction
     lightUp(key,this.sun.shadow.camera.up)
     this.sun.position.copy(key).multiplyScalar(110)
-    if(day){
-      this.sun.color.set(0xfff7ec).multiply(light.color)
-      this.sun.intensity=4.35*this.exposure*(disc.variant.on?1.4:1)
-    }else{
-      this.sun.color.set(0xc3d8ff)
-      this.sun.intensity=1.58*moonLight*this.exposure
-    }
-    this.nearby.work.set(light.night*this.exposure)
-    // The filtered planet supplies the broad light from below. Keep a
-    // weaker cool fill for unresolved station bounce and night adaptation.
-    this.nearby.earthGain.value=(1.47+.42*(1-solar))*this.exposure
-    // With the disc come traced reflections between nearby parts. They
-    // replace much of the constant light that stood in for them.
-    const traced=disc.variant.on
-    this.fill.intensity=(.323+.112*(1-solar))*this.exposure*(traced?.4:1)
+    this.sun.color.copy(color)
+    this.sun.intensity=intensity*this.exposure
+    this.nearby.bounced.point(key)
+    // The helmet floodlights become more prominent after sunset.
+    this.lamp.color.set(0xfff6ed).multiplyScalar((.28+.72*adaptation)*this.exposure)
+    disc.update(this.renderer,source)
+    this.nearby.work.set(work*this.exposure)
+    this.nearby.shadows.value=shadows
+    // The extended disc changes the shape of a shadow at Ultra. It
+    // supplies the same energy as the directional model on every preset.
+    this.nearby.earthGain.value=(1.54+.59*adaptation)*this.exposure
+    this.fill.intensity=(.086+.072*adaptation)*this.exposure
     this.fill.color.set(0xadb7c9).multiplyScalar(.48)
     this.fill.groundColor.set(0x95b8e5)
-    this.ambient.intensity=(.166-.059*solar)*this.exposure*(traced?.25:1)
-    this.scene.environmentIntensity=(.21+.26*(1-solar))*this.exposure
+    this.ambient.intensity=(.025+.021*adaptation)*this.exposure
+    this.scene.environmentIntensity=(.17+.08*adaptation)*this.exposure
     if(this.sun.intensity>0 && (this.lastSun.distanceToSquared(key)>.00065**2 ||
-       this.arrays.shadowTravel>.00065||Math.abs(this.radiators.angles.P1-this.lastGamma.P1)>.0007||
+       this.arrays.shadowTravel-this.lastArray>.00065||Math.abs(this.radiators.angles.P1-this.lastGamma.P1)>.0007||
        Math.abs(this.radiators.angles.S1-this.lastGamma.S1)>.0007||this.hideCupola!==insideCupola||
        this.hidePoisk!==insidePoisk||this.shutterState!==this.shutters.revision||
        this.lastCover!==this.cover.rotation.x)){
       this.sun.shadow.needsUpdate=true
       Object.assign(this.lastGamma,this.radiators.angles)
-      this.arrays.shadowTravel=0
+      this.lastArray=this.arrays.shadowTravel
       this.lastSun.copy(key)
       this.lastCover=this.cover.rotation.x
       this.shutterState=this.shutters.revision

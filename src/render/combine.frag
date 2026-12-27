@@ -32,17 +32,20 @@ uniform int uCrewSize;
 vec4 bounceAt(float z){
   vec2 p=vUV*uBounceSize-.5,base=floor(p),f=p-base;
   vec4 sum=vec4(0.);
-  float total=0.;
+  float total=0.,nearest=1.;
   for(int i=0;i<4;i++){
     vec2 corner=vec2(float(i&1),float(i>>1));
     vec2 uv=(base+corner+.5)/uBounceSize;
     vec2 side=mix(1.-f,f,corner);
     float away=abs(textureLod(uSurface,uv,0.).a-z)/z;
+    nearest=min(nearest,away);
     float w=(side.x*side.y+.002)/(.0004+away*away);
     sum+=w*texture2D(uBounce,uv);
     total+=w;
   }
-  return sum/total;
+  // Thin cables and lettering can miss all four half-resolution taps.
+  // A sample from the wall behind them would produce a dark fringe.
+  return sum*((1.-smoothstep(.012,.06,nearest))/total);
 }
 #endif
 vec3 glowAt(vec2 uv){
@@ -61,7 +64,7 @@ void main(){
   #endif
   #ifdef FINE_LIGHT
   vec3 veil=texture2D(uVeil,vUV).rgb;
-  float veiling=uCabin?.085:.075;
+  float veiling=uCabin?.149:.095;
   if(scene.a<.001&&max(veil.r,max(veil.g,veil.b))<.002)discard;
   #else
   if(scene.a<.001)discard;
@@ -71,24 +74,29 @@ void main(){
   if(scene.a>=.001){
     vec4 bounce=bounceAt(readDepth(vUV));
     float luma=dot(c,vec3(.21,.72,.07));
-    // Radiance a white surface in open shade returns here. Dividing by it
-    // estimates the reflectance of this one.
-    float open=uCabin?.62:.27;
-    float direct=uCabin?.35*luma:.8*luma;
-    vec3 reflectance=min(c/(open+direct),vec3(.92));
-    // Direct sunlight and bright lamps are not dimmed by a nearby wall.
-    float shade=bounce.a*(uCabin?.86:.92)*(1.-smoothstep(uCabin?1.05:.42,uCabin?2.1:1.2,luma));
-    c*=1.-min(.8,shade);
-    c+=reflectance*bounce.rgb*(uCabin?.98:1.25);
+    if(uCabin){
+      // The cabin already contains diffuse bounce. Replace the fraction
+      // of its surround we can see, using the local average as the prior.
+      // Only close contact casts an additional shadow in a uniform room.
+      vec3 nearby=textureLod(uSurface,vUV,5.).rgb;
+      float ambient=mix(luma,dot(nearby,vec3(.21,.72,.07)),.55);
+      float returned=dot(bounce.rgb,vec3(.21,.72,.07));
+      vec3 change=(mix(vec3(returned),bounce.rgb,.65)-ambient*bounce.a)/(.08+ambient);
+      float response=.56*(1.-smoothstep(.5,1.5,luma));
+      c*=1.+response*clamp(change,vec3(-.85),vec3(.38));
+    }else{
+      // Solar shadows are resolved separately. Exchange the indirect
+      // part of the illumination, reducing its share on bright surfaces.
+      vec3 reflectance=min(c/(.18+.84*luma),vec3(.92));
+      float indirect=1.-.8*smoothstep(.09,1.,luma);
+      c*=1.-min(.78,bounce.a)*indirect;
+      c+=reflectance*bounce.rgb*(.38+.4*indirect);
+    }
     if(uCrewSize>0)c*=1.-min(.72,cavity()*uOcclusion);
   }
   vec2 q=(vUV-.5)*2.;
   c*=1.-.038*dot(q,q);
-  c=mix(c,veil,veiling);
-  if(uCabin) {
-    c=mix(vec3(dot(c,vec3(.235,.65,.115))),c,1.08);
-    c*=vec3(1.,.996,.986);
-  }
+  c+=veiling*(veil-c*scatterShare(c));
   #elif !defined(NO_EFFECTS)
   float occlusion=cavity()*uOcclusion;
   float luma=dot(c,vec3(.21,.72,.07));
@@ -96,11 +104,8 @@ void main(){
   vec2 q=(vUV-.5)*2.;
   c*=1.-.038*dot(q,q);
   vec3 glow=glowAt(vUV);
+  c*=1.-uDiffusion*smoothstep(.88,2.4,luma);
   c+=uDiffusion*glow;
-  if(uCabin) {
-    c=mix(vec3(dot(c,vec3(.235,.65,.115))),c,1.08);
-    c*=vec3(1.,.996,.986);
-  }
   #endif
   gl_FragColor=vec4(max(c,vec3(0.)),scene.a);
   #include <tonemapping_fragment>

@@ -4,7 +4,7 @@ import {
   BufferGeometry,Color,Float32BufferAttribute,InterleavedBuffer,InterleavedBufferAttribute,Mesh,
   RectAreaLight,RedFormat,Scene,Texture,Uint8BufferAttribute,Vector3,
 } from 'three'
-import {CabinPanels,panel} from '../src/render/cabin-panels'
+import {CabinPanels,panel,panelBands,panelPixels} from '../src/render/cabin-panels'
 import {CabinLightmaps,type LightTexture} from '../src/render/cabin-lightmaps'
 import {modules} from '../src/station/layout'
 import {lightCompartment,openingLight} from '../src/station/compartment-light'
@@ -27,10 +27,83 @@ test('the extended highlight uses the actual diffuser plane including in a rotat
   const output=strip.intensity
   lights.update(at.clone().add(down),new Color(1,1,1),.5)
   assert.ok(Math.abs(strip.intensity-output*.5)<1e-7)
+  // A glancing pass beside the bezel should fade, even if no other
+  // panel is competing for its slot.
+  const beside=at.clone().addScaledVector(room.across,.42)
+  lights.update(beside.clone().addScaledVector(down,.095),new Color(1,1,1),1)
+  assert.ok(strip.intensity>output*.25&&strip.intensity<output*.75)
+  lights.update(beside,new Color(1,1,1),1)
+  assert.ok(strip.intensity<1e-8)
   lights.update(at.clone().sub(down),new Color(1,1,1),1)
   assert.equal(strip.intensity,0)
   lights.enable(false)
   assert.ok(scene.children.every(l=>!l.visible))
+})
+
+test('hardware uses its own room lights regardless of eye position, with independent live displays',async()=>{
+  const lights=new CabinPanels(),room=modules.kibo
+  const eye=room.world(0,0,-3.5),far=room.world(.45,1,3.6)
+  const lamp=panel(far,room,[.17,0,0],[0,0,.05],1.7,[1,.9,.85])
+  const display=panel(room.world(1,0,3.5),room,[0,0,.159],[0,.11,0],.07,[1,1,1])
+  display.display=new Vector3(.4,.5,.6)
+  lights.add(display)
+  const {uPanelFrame:frame,uPanelBands:bands}=lights.field(room).uniforms
+  lights.add(lamp)
+  lights.add(panel(modules.destiny.center,modules.destiny,[0,0,.16],[0,.11,0],5,[1,1,1]))
+  await lights.initialize(new Scene())
+  const white=new Color(1,1,1)
+  lights.update(eye,white,1)
+  const data=frame.value
+  const axis=(i:number)=>new Vector3().fromArray(data,i)
+  assert.ok(axis(0).distanceTo(far)<1.e-6)
+  assert.ok(axis(4).cross(axis(8)).normalize().dot(lamp.normal)<-.9999)
+  assert.ok(Math.abs(data[3]-lamp.intensity)<1.e-5)
+  assert.ok(Math.abs(data[7]-lamp.intensity*.9)<1.e-5)
+  assert.ok(Math.abs(data[15]-display.intensity*.4)<1.e-5)
+  assert.equal(Math.max(...bands.value),2)
+  const same=data.slice()
+  lights.update(far,white,1)
+  assert.deepEqual(data,same)
+  display.display.set(.8,.12,.2)
+  lights.update(far,white,0)
+  assert.deepEqual([data[3],data[7],data[11]],[0,0,0])
+  assert.ok(Math.abs(data[15]-display.intensity*.8)<1.e-5)
+  assert.ok(Math.abs(data[19]-display.intensity*.12)<1.e-5)
+})
+
+test('neighbouring aisle bands share every emitter with nonzero weight at their boundary',()=>{
+  const lights=new CabinPanels(),room=modules.destiny,field=lights.field(room)
+  const positions=[.12,1.43,2.7,4.11,5.07,6.5,7.3]
+  for(const z of positions.slice().reverse())for(const lcd of [true,false]){
+    const p=panel(room.world(0,.92,z-room.length*.5),room,[0,0,.16],[.05,0,0],1,[1,1,1])
+    if(lcd)p.display=new Vector3(.3,.3,.3)
+    lights.add(p)
+  }
+  const {uPanelBands:{value:bands},uPanelAxis:{value:axis},uPanelRange:{value:range}}=field.uniforms
+  const counts=[]
+  for(const fine of [false,true,false]){
+    lights.fine.enable(fine)
+    field.update(new Color(1,1,1),1)
+    let count=0
+    for(let j=1;j<panelBands;j++){
+      const z=room.length*j/panelBands
+      const p=room.world(0,0,z-room.length*.5)
+      assert.ok(Math.abs(p.dot(new Vector3(axis.x,axis.y,axis.z))+axis.w-z)<1.e-6)
+      for(let i=0;i<positions.length;i++)for(const lcd of [false,true]){
+        const reach2=lcd?range.y:range.x
+        if((1+range.z)*(positions[i]-z)**2>=reach2)continue
+        const index=i+(lcd?positions.length:0)
+        count++
+        for(const k of [j-1,j]){
+          const first=k*4+(lcd?2:0)
+          assert.ok(bands[first]<=index&&index<bands[first+1])
+        }
+      }
+    }
+    counts.push(count)
+  }
+  assert.ok(counts[1]>counts[0]&&counts[0]>0)
+  assert.equal(counts[0],counts[2])
 })
 
 function build(slots=false){
@@ -137,6 +210,102 @@ const map=()=>{
   return t
 }
 const next=()=>new Promise(resolve=>setImmediate(resolve))
+
+test('lamp visibility streams once per room, with no stale textures after a crossing',async()=>{
+  const lights=new CabinPanels(),room=modules.destiny,field=lights.field(room)
+  const {uPanelDepth:depth,uPanelAtlas:atlas}=field.uniforms
+  const image=()=>{
+    const t=map()
+    t.image={width:panelPixels*4,height:panelPixels*2}
+    return t
+  }
+  assert.equal(field.prepare(async()=>image()),undefined)
+  for(let i=0;i<6;i++)lights.add(panel(room.world(0,.91,i-3),room,[.08,0,0],[0,0,.21],1,[1,1,1]))
+  const old=image(),current=image()
+  let released=0
+  for(const t of [old,current])t.addEventListener('dispose',()=>released++)
+  let finish!:(tex:LightTexture)=>void
+  const pending=field.prepare(()=>new Promise(resolve=>{finish=resolve}))
+  assert.equal(field.prepare(),pending)
+  lights.release(room.id)
+  let file=''
+  await field.prepare(async path=>{file=path;return current},true)
+  assert.equal(file,'./interior/light/destiny.lamps.webp')
+  finish(old)
+  await pending
+  assert.equal(released,1)
+  assert.equal(depth.value,current)
+  assert.equal(current.generateMipmaps,false)
+  assert.equal(current.format,RedFormat)
+  assert.deepEqual(atlas.value.toArray(),[.5,1])
+  lights.release(room.id)
+  assert.equal(released,2)
+  assert.equal(depth.value,null)
+  assert.deepEqual(atlas.value.toArray(),[0,0])
+  // Eviction while the decoded image is queued behind other uploads.
+  const queued=image()
+  queued.addEventListener('dispose',()=>released++)
+  const staged=field.prepare(async()=>queued,true)
+  await Promise.resolve()
+  assert.equal(queued.generateMipmaps,false)
+  lights.release(room.id)
+  await staged
+  assert.equal(released,3)
+  assert.equal(depth.value,null)
+  assert.deepEqual(atlas.value.toArray(),[0,0])
+})
+
+test('a lower lighting setting frees resident and pending lamp maps across rooms',async()=>{
+  const lights=new CabinPanels()
+  await lights.initialize(new Scene())
+  const [here,next]=[modules.unity,modules.destiny].map(room=>{
+    lights.add(panel(room.center,room,[.12,0,0],[0,0,.11],1,[1,1,1]))
+    return lights.field(room)
+  })
+  let released=0
+  const load=async()=>{
+    const texture=map()
+    texture.image={width:4*panelPixels,height:panelPixels}
+    texture.addEventListener('dispose',()=>released++)
+    return texture
+  }
+  await here.prepare(load,true)
+  const pending=next.prepare(load)
+  // The temporary light switches used by the shader warm-up keep the old picture.
+  lights.enable(false)
+  assert.ok(here.uniforms.uPanelDepth.value)
+  lights.releaseMaps()
+  await pending
+  assert.equal(released,2)
+  for(const field of [here,next]){
+    assert.equal(field.uniforms.uPanelDepth.value,null)
+    assert.deepEqual(field.uniforms.uPanelAtlas.value.toArray(),[0,0])
+  }
+  lights.enable(true)
+  await here.prepare(load,true)
+  assert.equal(here.uniforms.uPanelAtlas.value.y,1)
+})
+
+test('missing and incompatible lamp maps leave the diffuse visibility estimate intact',async()=>{
+  const lights=new CabinPanels(),room=modules.unity,field=lights.field(room)
+  lights.add(panel(room.center,room,[.12,0,0],[0,0,.11],1,[1,1,1]))
+  const {uPanelDepth:depth,uPanelAtlas:atlas}=field.uniforms
+  const outdated=map()
+  let released=false
+  outdated.addEventListener('dispose',()=>{released=true})
+  await field.prepare(async()=>outdated)
+  assert.equal(released,true)
+  assert.equal(depth.value,null)
+  lights.release(room.id)
+  let loads=0
+  const missing=async()=>{loads++;throw Error('offline')}
+  await field.prepare(missing)
+  await field.prepare(missing)
+  field.update(new Color(),1)
+  assert.equal(loads,1)
+  assert.equal(depth.value,null)
+  assert.deepEqual(atlas.value.toArray(),[0,0])
+})
 
 test('the cabin light atlas has a bounded LRU and releases texture memory on Fast',async()=>{
   const maps=new CabinLightmaps(2*32768,async()=>map())

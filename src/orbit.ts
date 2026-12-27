@@ -18,6 +18,17 @@ const rotationZ = (angle: number) => {
   return new Matrix3().set(c,-s,0, s,c,0, 0,0,1)
 }
 
+// Signed elevation in radians from the local WGS84 limb. Transform the
+// ellipsoid into a sphere just as the sky shader does for each view ray.
+export function limbAngle(position:Vector3,worldToEarth:Matrix3,direction:Vector3){
+  const scaled=position.clone()
+  scaled.z*=1.00336409
+  const light=direction.clone().applyMatrix3(worldToEarth)
+  light.z*=1.00336409
+  const distance=scaled.length()
+  return Math.asin(MathUtils.clamp(light.normalize().dot(scaled)/distance,-1,1))+Math.acos(R/distance)
+}
+
 export interface State {
   r: Vector3
   v: Vector3
@@ -193,13 +204,7 @@ export class Orbit {
     const moonRadius=Math.asin(1737.4/moon.length())
     moon.normalize()
     const position=r.applyMatrix3(rotationZ(-gmst))
-    // Transform the WGS84 ellipsoid into a sphere before computing the
-    // signed angle to its tangent. This matches the rendered limb.
-    const scaled=position.clone()
-    scaled.z*=1.00336409
-    const light=sun.clone().applyMatrix3(worldToEarth)
-    light.z*=1.00336409
-    const delta=Math.asin(MathUtils.clamp(light.normalize().dot(scaled)/scaled.length(),-1,1))+Math.acos(R/scaled.length())
+    const delta=limbAngle(position,worldToEarth,sun)
     const solarElevation=delta/DEG
     // Fraction of the solar disk above the geometric limb.
     const q=MathUtils.clamp(delta/sunRadius,-1,1)

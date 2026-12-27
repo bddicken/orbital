@@ -13,6 +13,9 @@ vec3 tent(sampler2D image,float level){
 }
 void main(){
   vec3 c=tent(uSurface,uLevel);
+  // A diffuse panel sends very little into the wings of the lens.
+  // Give bright sources a soft core and retain a faint wider halo.
+  c*=scatterShare(c);
   if(uShare>0.)c=mix(c,tent(uWider,0.),uShare);
   gl_FragColor=vec4(c,1.);
 }

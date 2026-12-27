@@ -1,4 +1,4 @@
-import {MathUtils,Vector3} from 'three'
+import {MathUtils,Vector3,type Camera} from 'three'
 import {modules} from '../station/layout'
 import type {WindowFields} from '../station/daylight'
 
@@ -8,48 +8,49 @@ import type {WindowFields} from '../station/daylight'
 // exposure of the whole frame.
 export class CabinResponse {
   readonly shadows={value:.42}
+  exposure=.78
   private offset=new Vector3()
-  update(position:Vector3,daylight:WindowFields,level:number,elapsed:number,reset:boolean){
+  private forward=new Vector3()
+  update(position:Vector3,daylight:WindowFields,level:number,elapsed:number,reset:boolean,luminance=.21,camera?:Camera){
     const dome=1-MathUtils.smoothstep(position.distanceToSquared(modules.cupola.center),.36,4.31)
     let sky=0
-    for(const window of daylight.openings){
-      const r2=this.offset.subVectors(position,window.at).lengthSq()
-      if(r2>12.25)continue
-      sky+=daylight.brightness(window.id)*window.area/(1+1.3*r2)
+    if(camera)this.forward.setFromMatrixColumn(camera.matrixWorld,2).negate()
+    for(const {at,area,light,outward} of daylight.openings){
+      if(light.y<=0)continue
+      const r2=this.offset.subVectors(at,position).lengthSq()
+      if(r2>=12.25)continue
+      // Each shutter reveals a different part of Earth. Give a window
+      // straight ahead its projected area and retain the softer light
+      // reflected into the cabin when turning away from it.
+      this.offset.normalize()
+      const projected=.28+.72*Math.max(0,this.offset.dot(outward))
+      const view=camera?.42+1.1*Math.max(0,this.forward.dot(this.offset)):1
+      const nearby=1-MathUtils.smoothstep(r2,6.25,12.25)
+      sky+=light.y*area*projected*view*nearby/(1+1.3*r2)
     }
-    const ambient=.77*level*(1-.81*dome)+sky*1.53
+    // The same lamp output looks very different among white lockers and
+    // dark fabric. Compensate for part of that difference, preserving the
+    // character of each room. The dome is lit chiefly through its windows.
+    const room=MathUtils.lerp(MathUtils.clamp(luminance,.09,.32),.21,dome)
+    const gain=.78*Math.pow(.21/room,.32)
+    const tau=gain<this.exposure?185:575
+    this.exposure+=(gain-this.exposure)*(reset?1:1-Math.exp(-elapsed/tau))
+    const ambient=.77*level*this.exposure*(1-.81*dome)+sky*1.53
     const target=.36+1.91/(1+5.7*ambient)
     const time=target<this.shadows.value?184:786
     this.shadows.value+=(target-this.shadows.value)*(reset?1:1-Math.exp(-elapsed/time))
   }
 }
 
-// Lift the short toe of the ACES curve while the eye adapts. Shift
-// the deepest tones toward rod vision using Ward Larson et al., 1997,
-// eq. 13. Use the same response on the direct and composited paths.
-export const cabinTone=`
-  {
-  #ifdef TONE_MAPPING
-    vec3 cabinSensorRGB=max(gl_FragColor.rgb,vec3(0.));
-  #endif
-  #include <tonemapping_fragment>
-  #ifdef TONE_MAPPING
-    if(uCabinShadows>0.){
-      float y=dot(cabinSensorRGB,vec3(.213,.715,.072));
-      float adapted=smoothstep(.58,2.27,uCabinShadows);
-      // Approximate rod luminance from CIE XYZ, scaled to keep D65
-      // neutral. Clamp the fit outside the range of reflective colours.
-      float x=dot(cabinSensorRGB,vec3(.41246,.35758,.18044));
-      float z=dot(cabinSensorRGB,vec3(.01933,.11919,.95030));
-      float rod=clamp(.389*(1.33*(y+z)/max(.000001,x)-.35),.3,1.85);
-      float share=0.54*adapted/(1.+128.*y);
-      vec3 dim=vec3(0.93,1.01,1.124)*rod;
-      vec3 signal=mix(mix(vec3(y),cabinSensorRGB,.85),y*dim,share);
-      float toe=1./(1.+mix(40.,35.,adapted)*y);
-      float slope=uCabinShadows*toe*toe*(1.+0.835*adapted)*(1.-smoothstep(.046,.193,y));
-      float yOut=dot(gl_FragColor.rgb,vec3(.213,.715,.072));
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,yOut*dim,share)+signal*slope;
-    }
-  #endif
+// When the ceiling lights are on, reduce diffuse fill most in recesses
+// and keep the pools of direct light beneath the fixtures. Comparing
+// direct-only and full solves puts the typical fill around .13 in the
+// lightmaps' irradiance / pi units. The normal and transit draws share
+// this curve, including its fade to the night floor.
+export const overheadResponse=`
+  vec3 overheadLight(vec3 tint,float irradiance){
+    float fill=min(1.,.13/(irradiance+.03));
+    float key=smoothstep(.34,.95,irradiance);
+    return tint*(1.+(.18*key-.39*fill)*smoothstep(.02,.48,tint.g));
   }
 `

@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {Build,TAU,type XYZ} from '../interior/mesh'
+import {Build,TAU,type Batch,type Finish,type XYZ} from '../interior/mesh'
 import {domeFrame,sideFrame,round,hex,bevel,pane,disc,surround,around} from '../cupola-geometry'
 import {cos30,domeGlass as optics,domeStep,nadirPin,sidePin,shutterIndices} from '../../src/station/cupola'
 import {label} from './graphics'
@@ -172,7 +172,18 @@ function grapple(b:Build){
 // From outside the stack the far rails and monitors are still visible
 // through the glass. Keep a low-polygon version with the hull so orbit
 // mode doesn't download the station's entire interior.
-function cabin(b:Build){
+export class Observatory extends Build {
+  readonly interior=new Map<Batch,number>()
+  readonly pixels=new Map<Batch,Set<number>>()
+  screen(at:XYZ,size:XYZ,color:number,finish:Finish='paint'){
+    const batch=this.batch(finish),first=batch.positions.length/3
+    this.box(at,size,color,finish)
+    const pixels=this.pixels.get(batch)??new Set<number>()
+    for(let i=first;i<batch.positions.length/3;i++)pixels.add(i)
+    this.pixels.set(batch,pixels)
+  }
+}
+function cabin(b:Observatory){
   domeFrame(b,false)
   b.strip(round(.713,-.631),round(.713,-1.087),0x696b6a,'metal')
   b.strip(round(.713,-1.087),round(.612,-1.126),alum,'metal')
@@ -228,12 +239,13 @@ function cabin(b:Build){
   },[0,0,i*domeStep])
   for(const s of sides)b.at([s*.187,-.591,-.247],()=>{
     b.box([0,0,0],[.344,.227,.028],0x171921)
-    b.box([0,0,.016],[.319,.198,.004],0x2a465c,'metal')
-    for(let j=0;j<5;j++)b.box([-.093,.072-.024*j,.02],[.116,.006,.002],0x487e93)
+    b.screen([0,0,.016],[.319,.198,.004],0x2a465c,'metal')
+    for(let j=0;j<5;j++)b.screen([-.093,.072-.024*j,.02],[.116,.006,.002],0x487e93)
   },[-1.02,-.18*s,0])
+  for(const batch of b.batches.values())b.interior.set(batch,batch.positions.length/3)
 }
 function shell(){
-  const b=new Build()
+  const b=new Observatory()
   cabin(b)
   const radius=optics.radius,top=optics.exterior
   disc(b,round(radius,top),0x2b3b51,'glazing')

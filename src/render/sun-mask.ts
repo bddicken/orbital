@@ -3,9 +3,9 @@ import {
   ShapeUtils,Vector2,Vector3,
 } from 'three'
 import type {Profile} from '../flight/profile'
-import {modules,type RoomId} from '../station/layout'
+import type {RoomId} from '../station/layout'
 import {cutDepth,openingRadius,questMouth} from '../station/quest'
-import {windowsOf} from '../station/window-layout'
+import {stationWindows} from '../station/window-layout'
 
 // The interior view streams only the part of the pressure vessel the
 // crew can see. Keep the missing hull opaque to sunlight. Project both
@@ -46,16 +46,13 @@ function bores(id:RoomId){
     return [{outward:new Vector3(0,-1,0),depth:0,
       front:shape.map(p=>questMouth.clone().add(new Vector3(p.x,0,p.y)))}]
   }
-  const room=modules[id]
-  return windowsOf(id).map(({center,outward,up,depth,round,bottom,top,height})=>{
-    const right=up.clone().cross(outward)
+  return stationWindows(id).map(({center,outward,right,up,depth,round,bottom,top,height})=>{
     const shape=round?circle(bottom/2):[
       new Vector2(-bottom/2,-height/2),new Vector2(bottom/2,-height/2),
       new Vector2(top/2,height/2),new Vector2(-top/2,height/2),
     ]
-    const front=shape.map(p=>center.clone().addScaledVector(right,p.x)
-      .addScaledVector(up,p.y).applyMatrix4(room.transform))
-    return {outward:outward.applyQuaternion(room.rotation),depth,front}
+    const front=shape.map(p=>center.clone().addScaledVector(right,p.x).addScaledVector(up,p.y))
+    return {outward,depth,front}
   })
 }
 
@@ -66,6 +63,7 @@ const frame=[new Vector2(-size,-size),new Vector2(size,-size),new Vector2(size,s
 const shapes=new Map<RoomId,ReturnType<typeof bores>>()
 
 export class SunMask extends Mesh<BufferGeometry,MeshDepthMaterial>{
+  readonly apertures:{pane:number;outline:Vector2[]}[]=[]
   private shafts:{start:Vector3;end:Vector3;radius:number}[]=[]
   private coords=new BufferAttribute(new Float32Array(256*3),3).setUsage(DynamicDrawUsage)
   private order=new BufferAttribute(new Uint16Array(256*3),1).setUsage(DynamicDrawUsage)
@@ -94,10 +92,10 @@ export class SunMask extends Mesh<BufferGeometry,MeshDepthMaterial>{
     this.position.copy(origin).addScaledVector(sun,plane)
     this.quaternion.setFromUnitVectors(z,sun)
     const inverse=this.quaternion.clone().invert()
-    const apertures:Vector2[][]=[]
+    const openings:Vector2[][]=[]
+    this.apertures.length=0
     for(let i=0;i<holes.length;i++){
       const {outward,depth,front}=holes[i]
-      if(open&&open[i]<=.0001)continue
       const toLight=origin.clone().addScaledVector(sun,sunDistance).sub(front[0])
       if(outward.dot(toLight)<=.01)continue
       const project=(offset:number)=>front.map(point=>{
@@ -107,13 +105,18 @@ export class SunMask extends Mesh<BufferGeometry,MeshDepthMaterial>{
       })
       const outer=project(0)
       const clear=depth?intersect(outer,project(depth)):outer
-      if(clear.length>=3&&ShapeUtils.area(clear)>1e-7)apertures.push(clear)
+      if(clear.length>=3&&ShapeUtils.area(clear)>1e-7){
+        // The station's shadow is independent of the lids. Keep the full
+        // set of bores for it, but only cut open panes in the depth mask.
+        if(!open||open[i]>.0001)openings.push(clear)
+        this.apertures.push({pane:i,outline:clear})
+      }
     }
     // Bound the light behind each clear polygon. Include the divergence
     // to the far edge of the depth pass and clearance around the fitted
     // body. A moving person outside these volumes cannot change the shadow.
     this.shafts.length=0
-    for(const line of apertures){
+    for(const line of openings){
       const center=new Vector2()
       for(const p of line)center.add(p)
       center.multiplyScalar(1/line.length)
@@ -124,15 +127,15 @@ export class SunMask extends Mesh<BufferGeometry,MeshDepthMaterial>{
         .multiplyScalar(43/(sunDistance-plane)).add(start)
       this.shafts.push({start,end,radius:size*1.32+.085})
     }
-    const indices=ShapeUtils.triangulateShape(frame,apertures)
+    const indices=ShapeUtils.triangulateShape(frame,openings)
     let n=0
-    for(const line of [frame,...apertures]){
+    for(const line of [frame,...openings]){
       for(const p of line)this.coords.setXYZ(n++,p.x,p.y,0)
     }
     let k=0
     for(const tri of indices)for(const index of tri)this.order.setX(k++,index)
     this.geometry.setDrawRange(0,k)
     this.coords.needsUpdate=this.order.needsUpdate=true
-    return apertures.length
+    return openings.length
   }
 }

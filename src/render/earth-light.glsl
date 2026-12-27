@@ -24,41 +24,63 @@ vec3 groundRadiance(vec3 r,float rough){
 }
 
 uniform highp sampler3D uStationLight;
-uniform vec3 uProbeOrigin,uProbeScale;
+uniform vec4 uSunTransfer[3];
+uniform vec3 uProbeOrigin,uProbeScale,uProbeCore,uProbeSpan,uProbeExtra;
 struct StationLight {
-  vec3 reflected;
-  float sky;
+  vec3 diffuse;
+  vec3 specular;
+  vec2 sky;
 };
-vec4 readProbe(vec3 p,float layer){
-  vec3 uvw=vec3(p.x,(p.y+layer)/7.,p.z);
+vec4 readProbe(vec3 p,vec3 tile){
+  vec3 uvw=(p+tile)/vec3(2.,3.,3.);
   return textureLod(uStationLight,uvw,0.)*255.-vec4(128.,128.,128.,0.);
 }
 
-StationLight nearbyLight(vec3 surface,vec3 n){
-  // Bias the sample toward free space. Fade before the outer half texel
-  // to keep the trilinear sampler inside its own volume.
-  vec3 p=.5+(surface+.465*n-uProbeOrigin)*uProbeScale;
-  vec3 d=abs(p-.5);
-  float w=1.-smoothstep(.39,.485,max(max(d.x,d.y),d.z));
-  if(w<=0.)return StationLight(vec3(0.),1.);
-  vec4 mask=readProbe(p,0.);
-  float blocked=(mask.w/255.+2.13*dot(n,mask.xyz)/176.)/max(.43,1.-1.43*n.y);
-  float sky=1.-w*clamp(blocked,0.,.9);
-  vec3 fill=vec3(0.);
+// The first moment points into the part of the Earth hidden by nearby
+// hardware. Approximate the blocked projected solid angle, then divide
+// by the projected area of the full cap for this orientation. The
+// quadratic term keeps a small patch behind the face from shading it.
+float blockedEarth(vec4 mask,vec3 n){
+  float d=dot(n,mask.xyz);
+  float quadratic=(3.*d*d-dot(mask.xyz,mask.xyz))/max(.004,mask.w);
+  float covered=1.35*mask.w+2.5*d+.45*quadratic;
+  return clamp(covered/max(.19,1.-1.62*n.y+.51*n.y*n.y),0.,.98);
+}
+
+// Evaluate each directional transfer twice. A polished tube sees the
+// bright hull in its reflected direction, a painted shield over a much
+// wider lobe. Coefficients include the byte scales in the probe bake.
+vec2 returnedLight(vec4 t,vec3 n,vec3 ray){
+  vec2 facing=vec2(dot(n,t.xyz),dot(ray,t.xyz));
+  return max(vec2(0.),(.91/512.)*t.w+vec2(.68,.94)*facing/256.);
+}
+
+StationLight nearbyLight(vec3 surface,vec3 n,vec3 ray){
+  // Bias toward free space. Stay inside the outer half texel of each
+  // volume, even where it shares a boundary with another light field.
+  vec3 q=surface+.34*n;
+  vec3 p=(q-uProbeOrigin+clamp(q-uProbeCore,vec3(0.),uProbeSpan)*uProbeExtra)*uProbeScale;
+  vec3 size=vec3(textureSize(uStationLight,0))/vec3(2.,3.,3.);
+  vec3 edge=(.5-abs(p-.5))*size;
+  float w=smoothstep(.5,3.,min(min(edge.x,edge.y),edge.z));
+  if(w<=0.)return StationLight(vec3(0.),vec3(0.),vec2(1.));
+  vec4 mask=readProbe(p,vec3(0.))/vec4(176.,176.,176.,255.);
+  vec2 sky=1.-w*vec2(blockedEarth(mask,n),blockedEarth(mask,ray));
+  // Integrated Earthlight reaching this point via a diffuse reflection
+  // on another part. The nadir-facing projected disc covers 1-.34^2
+  // of a hemisphere's cosine-weighted solid angle.
+  vec2 planet=returnedLight(readProbe(p,vec3(1.,1.,2.)),n,ray);
+  vec3 mean=groundIrradiance(vec3(0.,-1.,0.))/(1.-.34*.34);
+  vec3 diffuse=planet.x*mean,specular=planet.y*mean;
   #if NUM_DIR_LIGHTS > 0
-    vec3 sun=transformDirectionByInverseViewMatrix(directionalLights[0].direction,viewMatrix);
-    vec3 layer=vec3(1.,3.,5.)+step(vec3(0.),-sun);
-    vec3 blend=sun*sun;
-    vec4 transfer=blend.x*readProbe(p,layer.x)+blend.y*readProbe(p,layer.y)+blend.z*readProbe(p,layer.z);
-    float bounce=max(0.,transfer.w/1020.+dot(n,transfer.xyz)/508.);
-    // Directional probes resolve the first reflection. Between closely
-    // spaced modules the remaining diffuse exchanges keep the shadow
-    // side legible, particularly on anodized metal facing away from Earth.
-    float shelter=clamp(mask.w/255.,0.,1.);
-    vec3 mean=groundIrradiance(vec3(0.,-1.,0.));
-    vec3 scattered=vec3(.142,.163,.184)*min(mean,vec3(1.13))+.018*directionalLights[0].color;
-    fill=w*(bounce*directionalLights[0].color*vec3(1.,.973,.938)
-      +shelter*scattered*(.98+.32*shelter-.317*n.y-.112*dot(sun,n)));
+    vec4 a=uSunTransfer[0],b=uSunTransfer[1],c=uSunTransfer[2];
+    vec4 transfer=a.w*readProbe(p,a.xyz)+b.w*readProbe(p,b.xyz)+c.w*readProbe(p,c.xyz);
+    vec2 power=returnedLight(transfer,n,ray);
+    diffuse+=power.x*directionalLights[0].color;
+    specular+=power.y*directionalLights[0].color;
   #endif
-  return StationLight(fill,sky);
+  // Probes integrate each triangle's linear reflectance. Retain the
+  // slight warm cast of the average return from the station exterior.
+  vec3 hull=w*vec3(1.012,.991,.948);
+  return StationLight(hull*diffuse,hull*specular*RECIPROCAL_PI,sky);
 }

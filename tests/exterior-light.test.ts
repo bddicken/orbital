@@ -3,27 +3,113 @@ import {readFileSync,readdirSync} from 'node:fs'
 import {test} from 'node:test'
 import {inflateSync} from 'node:zlib'
 import {DataTexture,Vector2,Vector3,type WebGLRenderer} from 'three'
-import {grid,gridOrigin,gridScale,layers,StationLight} from '../src/render/station-light'
+import {compactGrid,grid,incident,layers,StationLight} from '../src/render/station-light'
 import {WorkLights,workMapSize,workSamples} from '../src/render/work-lights'
 import {Terrain} from '../src/render/terrain'
 
-test('fixed modules intercept Earthlight and bounce light from the illuminated side',()=>{
-  const [w,h,d]=grid
-  const bytes=inflateSync(readFileSync('public/models/station-light.bin'))
-  assert.equal(bytes.length,w*h*d*layers*4)
-  assert.ok(Math.max(w,h*layers,d)<=256)
-  const probe=(x:number,y:number,z:number,layer:number)=>{
-    const p=new Vector3(x,y,z).sub(gridOrigin).multiply(gridScale).addScalar(.5)
-    const row=Math.floor(p.y*h)+h*(layer+layers*Math.floor(p.z*d))
-    return bytes[4*(Math.floor(p.x*w)+w*row)+3]
+test('solar return is continuous and conserves energy from zenith to the limb',()=>{
+  const lights=new StationLight()
+  function weights(v:Vector3){
+    lights.point(v)
+    const values=new Float64Array(16)
+    for(const {x,y,z,w} of lights.sun.value){
+      const k=x*9+z*3+y
+      assert.ok(k>=0&&k<16&&w>=0&&w<=1)
+      values[k]+=w
+    }
+    assert.equal(values[0],0,'the Earth mask cannot contribute energy')
+    assert.ok(Math.abs(values.reduce((s,w)=>s+w,0)-1)<1e-8)
+    return values
   }
-  // The upper face of the truss is screened from the planet. The
-  // opposite face of Columbus has an unobstructed view of Earth.
-  assert.ok(probe(0,4,0,0)>174)
-  assert.ok(probe(10,-8,4,0)<20)
-  assert.ok(probe(0,4,0,3)>probe(0,4,0,4)+46)
-  assert.ok(probe(10,-8,4,4)>probe(10,-8,4,3)+70)
+  for(const [i,v] of incident.entries())assert.ok(weights(v)[i+1]>.99999)
+  for(let i=0;i<2048;i++){
+    const y=1-1.4*i/2048,phi=2.399963*i,r=Math.sqrt(1-y*y)
+    const dir=new Vector3(r*Math.cos(phi),y,r*Math.sin(phi))
+    const a=weights(dir),b=weights(dir.add(new Vector3(.00001,0,-.00001)).normalize())
+    assert.ok(a.every((w,j)=>Math.abs(w-b[j])<.0001))
+  }
 })
+
+function probeOffset(x:number,y:number,z:number,layer:number,size:readonly number[]){
+  const [w,h,d]=size
+  const column=x+Math.floor(layer/9)*w
+  const row=y+(layer%3)*h
+  const slice=z+(Math.floor(layer/3)%3)*d
+  return 4*(column+2*w*(row+3*h*slice))
+}
+
+for(const limited of [false,true]){
+  const size=limited?compactGrid:grid
+  const model=limited?'station-light-small.bin':'station-light.bin'
+  test(model+' screens Earth and returns both sunlight and Earthlight',async t=>{
+    const [w,h,d]=size
+    const packed=readFileSync('public/models/'+model)
+    const bytes=inflateSync(packed)
+    assert.equal(bytes.length,w*h*d*layers*4)
+    if(limited)assert.ok(bytes.length<=4257792) // Previous mobile texture budget.
+    const requests:string[]=[]
+    t.mock.method(globalThis,'fetch',async(url:string)=>{
+      requests.push(url.split('?')[0])
+      return new Response(packed)
+    })
+    const lights=new StationLight()
+    await lights.load(limited)
+    assert.deepEqual(requests,['./models/'+model])
+    const {width,height,depth}=lights.map.value.image
+    assert.deepEqual([width,height,depth],[w*2,h*3,d*3])
+    assert.ok(Math.max(width,height,depth)<=256)
+    const u=lights.uniforms
+    const coords=(x:number,y:number,z:number)=>{
+      const p=new Vector3(x,y,z)
+      const extra=p.clone().sub(u.uProbeCore.value).clamp(new Vector3(),u.uProbeSpan.value)
+      return p.sub(u.uProbeOrigin.value).add(extra.multiply(u.uProbeExtra.value)).multiply(u.uProbeScale.value)
+    }
+    const probe=(x:number,y:number,z:number,layer:number)=>{
+      const p=coords(x,y,z)
+      return bytes[probeOffset(Math.floor(p.x*w),Math.floor(p.y*h),Math.floor(p.z*d),layer,size)+3]
+    }
+    // The upper face of the truss is screened from the planet. The
+    // opposite face of Columbus has an unobstructed view of Earth.
+    assert.ok(probe(0,4,0,0)>174)
+    assert.ok(probe(10,-8,4,0)<20)
+    // Overhead sunlight returns off the truss. A low Sun on the
+    // Columbus side reaches its underside, as does the planet below.
+    assert.ok(probe(0,4,0,1)>probe(0,4,0,11)+25)
+    assert.ok(probe(10,-8,4,11)>probe(10,-8,4,1)+15)
+    assert.ok(probe(10,-8,4,16)>probe(0,4,0,16)+30)
+    // Both ends of the fixed truss, Dragon and Soyuz lie inside the grid.
+    for(const [x,y,z] of [[0,3,-23],[0,3,23],[11,8,0],[-23,-25,0]]){
+      assert.ok(probe(x,y,z,0)>100)
+      const p=coords(x,y,z)
+      assert.ok(p.toArray().every((v,i)=>Math.min(v,1-v)*size[i]>3))
+    }
+  })
+
+  test(model+' keeps the two work areas separate and resolves the direction of the return',()=>{
+    const field=inflateSync(readFileSync('public/models/'+model))
+    const [w,h,d]=size
+    const [unity,destiny]=new WorkLights().bounds.value
+    assert.ok(unity.x+unity.w/2<destiny.x-destiny.w/2)
+    // The split axis must have the largest texel pitch. Its half-texel
+    // inset is also the fade margin on the other two axes in workBounce.
+    assert.ok(w%2===0&&w/2<=Math.min(h,d))
+    const sample=(i:number,x:number,y:number,z:number)=>{
+      const box=i?destiny:unity
+      const cell=(at:number,center:number,count:number)=>Math.floor(((at-center)/box.w+.5)*count)
+      const offset=probeOffset(cell(x,box.x,w/2)+i*w/2,cell(y,box.y,h),cell(z,box.z,d),17,size)
+      return field.subarray(offset,offset+4)
+    }
+    // Sample in metres. The bright shield at Unity sends more light back
+    // than darker equipment. Opposite sides of the two work areas are lit.
+    const dark=sample(0,-9.15,-3.14,-2.32),bright=sample(0,-10.28,-3.85,-.91)
+    assert.ok(dark[3]>(limited?20:30)&&dark[3]<65&&bright[3]>2*dark[3])
+    assert.ok(bright[2]>(limited?135:145))
+    const b=sample(1,5.63,-3.87,2.13)
+    assert.ok(b[3]>(limited?155:180)&&b[2]<50)
+    assert.ok(sample(0,-14.07,-8.15,-5.16)[3]<4)
+    assert.ok(sample(1,1.47,-7.45,-.14)[3]<4)
+  })
+}
 
 test('missing station transfer data leaves a neutral light field',async t=>{
   t.mock.method(globalThis,'fetch',async()=>new Response(new Uint8Array(7)))

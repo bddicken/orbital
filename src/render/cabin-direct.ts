@@ -1,5 +1,6 @@
 import {ShaderChunk} from 'three'
 import {threadReflection} from './flight-fabric'
+import {maxPanels,panelBands,panelPixels} from './cabin-panels'
 
 // Real-time window, screen and instrument light still changes as the
 // station moves. Only the ceiling lamps have their diffuse component
@@ -21,61 +22,172 @@ const projection=`
   vec4 brdf=textureLod(ltc_2,uv,0.);
   mat3 inverseLobe=mat3(vec3(fit.x,0.,fit.y),vec3(0.,1.,0.),vec3(fit.z,0.,fit.w));
   vec3 fresnel=material.specularColorBlended*brdf.x+(material.specularF90-material.specularColorBlended)*brdf.y;
-  vec3 tangent=normalize(geometryViewDir-geometryNormal*dot(geometryViewDir,geometryNormal));
+  vec3 tangent=geometryViewDir-geometryNormal*dot(geometryViewDir,geometryNormal);
+  if(dot(tangent,tangent)<1.e-8){
+    tangent=cross(geometryNormal,abs(geometryNormal.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.));
+  }
+  tangent=normalize(tangent);
   vec3 bitangent=-cross(geometryNormal,tangent);
   mat3 basis=transpose(mat3(tangent,bitangent,geometryNormal));
-  mat3 toLobe=inverseLobe*basis;
+  mat3 toLobe=inverseLobe*basis*panelToEye;
 `
 
-// Hardware already has diffuse in its lightmap. Only the directional
-// relief and moving highlights need to be calculated here.
+// The solved rectangle is the front face of the luminaire. About 15 mm
+// of the frosted lens also projects out of its bezel. Approximate those
+// curved shoulders by two thin strips, visible even just behind the face.
+// Their contribution is confined to the housing and nearby hardware.
+export const panelSource=`
+  #if NUM_RECT_AREA_LIGHTS > 0
+  #ifdef LOCAL_PANELS
+    uniform vec4 uPanelFrame[${maxPanels*3}];
+    uniform ivec4 uPanelBands[${panelBands}];
+    uniform vec4 uPanelAxis;
+    uniform vec3 uPanelRange;
+    uniform float uBandsPerMetre;
+    uniform sampler2D uPanelDepth;
+    uniform vec2 uPanelAtlas;
+
+    // Match the hemispherical projection in panel_light.py. The
+    // stored V axis points down. Compare on the original face, allowing
+    // for its depth change across one texel and the finite aperture.
+    float panelVisibility(int i,vec3 dir,vec3 u,vec3 v,float facing,float r,float incidence){
+      vec2 scale=inversesqrt(vec2(dot(u,u),dot(v,v)));
+      vec2 p=vec2(-dot(u,dir),dot(v,dir))*scale/(1.+.35*facing*scale.x*scale.y);
+      const float pitch=1./${panelPixels}.;
+      vec2 cell=vec2(float(i&3),float(i>>2));
+      vec2 uv=cell+clamp(.5+.5*p,.5*pitch,1.-.5*pitch);
+      float value=textureLod(uPanelDepth,uv*vec2(.25,uPanelAtlas.x),0.).r;
+      float gap=5.*value*value-r;
+      float footprint=4.*pitch*r;
+      float bias=.017+.37*footprint/max(.333,incidence);
+      float feather=.014+.35*footprint;
+      return mix(1.,smoothstep(-feather,feather,gap+bias),uPanelAtlas.y);
+    }
+  #endif
+
+  float diffuserEdge(vec3 offset,vec3 u,vec3 v,vec3 N){
+    vec2 extent2=vec2(dot(u,u),dot(v,v));
+    vec2 projected=vec2(dot(offset,u),dot(offset,v))/extent2;
+    vec2 limit=clamp(projected,-1.,1.);
+    vec2 outside=abs(projected-limit)*sqrt(extent2);
+    vec3 back=cross(u,v)*inversesqrt(extent2.x*extent2.y);
+    vec3 delta=offset-u*limit.x-v*limit.y+.009*back;
+    float r2=dot(delta,delta)+.00014;
+    // Integrate the projected length of each edge. A surface behind
+    // the mounting tray cannot see either strip.
+    vec2 span=inversesqrt(1.+r2/extent2);
+    float angle=2.*dot(outside,span.yx)/r2;
+    float cosine=max(0.,dot(N,delta))*inversesqrt(r2);
+    float visible=(1.-smoothstep(.055,.123,-dot(back,delta)))*(1.-smoothstep(.016,.067,r2));
+    return .0007*angle*cosine*visible;
+  }
+  #endif
+`
+
+// The lightmap contains the diffuse response to the flat emitting face.
+// Keep the moving highlights, surface relief and spill at the lens edge.
 const rectangles=`
+  // The indexed sources are in station space, the small live pool
+  // in eye space. Transform the lobe once for every panel in the band.
+  #ifdef LOCAL_PANELS
+    mat3 panelToEye=mat3(viewMatrix);
+  #else
+    mat3 panelToEye=mat3(1.);
+  #endif
+  vec3 surfaceN=transpose(panelToEye)*geometryNormal;
+  vec3 flatN=transpose(panelToEye)*nonPerturbedNormal;
   #ifdef CABIN_LUSTRE
     ${projection}
   #endif
   vec3 highlights=vec3(0.);
-  for(int i=0;i<NUM_RECT_AREA_LIGHTS;i++){
-    RectAreaLight lamp=rectAreaLights[i];
-    if(lamp.color.g>0.){
-      vec3 offset=lamp.position-geometryPosition;
-      float r2=dot(offset,offset);
-      vec3 incoming=offset*inversesqrt(max(r2,.00001));
-      vec3 w=lamp.halfWidth,h=lamp.halfHeight;
-      // Three winds the diffuser toward its local negative Z.
-      float facing=dot(cross(w,h),incoming);
-      float weight=4.*max(0.,facing)*lamp.color.g/(.034+r2);
-      cabinCosines+=(.39+max(vec2(0.),vec2(dot(normal,incoming),
-        dot(nonPerturbedNormal,incoming))))*weight;
-      #ifdef CABIN_LUSTRE
-        if(facing>=0.){
-          // Project all four corners. Keep Three's winding, edge
-          // integral and horizon clipping.
-          vec3 center=toLobe*offset,right=toLobe*w,up=toLobe*h;
-          vec3 a=normalize(center+right-up),b=normalize(center-right-up);
-          vec3 c=normalize(center-right+up),d=normalize(center+right+up);
-          vec3 area=LTC_EdgeVectorFormFactor(a,b)+LTC_EdgeVectorFormFactor(b,c)
-            +LTC_EdgeVectorFormFactor(c,d)+LTC_EdgeVectorFormFactor(d,a);
-          highlights+=lamp.color*LTC_ClippedSphereFormFactor(area);
-        }
-      #else
-        // On rough dielectrics the highlight is broad relative to the
-        // aperture. Integrate at the centroid, preserving projected area.
-        if(weight>.0002){
-          vec3 energy=saturate(dot(geometryNormal,incoming))*(lamp.color*(weight/lamp.color.g));
-          highlights+=energy*BRDF_GGX(incoming,geometryViewDir,geometryNormal,material);
-          #ifdef CABIN_TEXTILE
-            ${threadReflection}
-          #endif
-        }
-      #endif
+  float access=sqrt(cabinAccess);
+  #ifdef LOCAL_PANELS
+  // The directional test resolves a visible highlight in the shade.
+  // Allow for obstacles below the map resolution in the lamp circuit.
+  // Display light is independent of the room's ceiling illumination.
+  float overheadAccess=mix(access,1.,.61*uPanelAtlas.y);
+  float screenAccess=mix(access,1.,uPanelAtlas.y);
+  vec3 receiver=cameraPosition+transpose(mat3(viewMatrix))*geometryPosition;
+  float axial=dot(uPanelAxis,vec4(receiver,1.));
+  ivec4 band=uPanelBands[clamp(int(axial*uBandsPerMetre),0,${panelBands-1})];
+  int lamps=band.y-band.x;
+  for(int j=0;j<lamps+band.w-band.z;j++){
+    // Select lights at the receiving surface. A rack halfway down the
+    // module retains its local highlights as the eye moves down the aisle.
+    int i=j<lamps?band.x+j:band.z+j-lamps;
+    vec4 source=uPanelFrame[3*i];
+    vec3 offset=source.xyz-receiver;
+    float r2=dot(offset,offset);
+    float reach2=j<lamps?uPanelRange.x:uPanelRange.y;
+    float dz=dot(uPanelAxis.xyz,offset);
+    float falloff=r2+uPanelRange.z*dz*dz;
+    if(falloff>=reach2||r2<.000001)continue;
+    vec4 axisU=uPanelFrame[3*i+1],axisV=uPanelFrame[3*i+2];
+    vec3 u=axisU.xyz,v=axisV.xyz;
+    vec3 light=vec3(source.w,axisU.w,axisV.w)*(1.-smoothstep(.49*reach2,reach2,falloff));
+    if(max(light.r,max(light.g,light.b))<.00001)continue;
+    float lens=j<lamps?1.:0.;
+    float weight=j<lamps?overheadAccess:screenAccess;
+  #else
+  // The six nearby lights also illuminate moving equipment.
+  for(int j=0;j<NUM_RECT_AREA_LIGHTS;j++){
+    RectAreaLight panel=rectAreaLights[j];
+    vec3 light=panel.color;
+    if(max(light.r,max(light.g,light.b))<.00001)continue;
+    vec3 offset=panel.position-geometryPosition;
+    float r2=max(.000001,dot(offset,offset));
+    vec3 u=panel.halfWidth,v=panel.halfHeight;
+    // Fade out the lens contribution with the pooled light. The
+    // low radiance of an LCD produces no appreciable edge spill.
+    float lens=smoothstep(.8,2.1,light.g);
+    float weight=access;
+  #endif
+    if(r2<.32&&lens>0.){
+      float spill=lens*diffuserEdge(offset,u,v,flatN)*(1.-smoothstep(.24,.32,r2));
+      reflectedLight.directDiffuse+=material.diffuseContribution*light*spill;
     }
+    vec3 direction=offset*inversesqrt(r2);
+    float facing=max(0.,dot(cross(u,v),direction));
+    #ifdef CABIN_LUSTRE
+      if(facing<=0.)continue;
+    #endif
+    float solidAngle=4.*facing/(.034+r2);
+    vec2 incidence=max(vec2(0.),vec2(dot(surfaceN,direction),dot(flatN,direction)));
+    #ifdef LOCAL_PANELS
+      if(uPanelAtlas.y>0.){
+        float clear=panelVisibility(i,direction,u,v,facing,sqrt(r2),incidence.y);
+        if(clear<=0.)continue;
+        light*=clear;
+      }
+    #endif
+    cabinCosines+=(.39+incidence)*(solidAngle*light.g);
+    #ifdef CABIN_LUSTRE
+      // Skip only rectangles entirely below the surface. For a partial
+      // view retain Three's winding, edge integral and horizon clipping.
+      if(dot(surfaceN,offset)+abs(dot(surfaceN,u))+abs(dot(surfaceN,v))<=0.)continue;
+      vec3 center=toLobe*offset,right=toLobe*u,up=toLobe*v;
+      vec3 a=normalize(center+right-up),b=normalize(center-right-up);
+      vec3 c=normalize(center-right+up),d=normalize(center+right+up);
+      vec3 area=LTC_EdgeVectorFormFactor(a,b)+LTC_EdgeVectorFormFactor(b,c)
+        +LTC_EdgeVectorFormFactor(c,d)+LTC_EdgeVectorFormFactor(d,a);
+      highlights+=light*(weight*LTC_ClippedSphereFormFactor(area));
+    #else
+      // On rough dielectrics the highlight is broad relative to the
+      // aperture. Integrate at the centroid, preserving projected area.
+      vec3 incoming=direction;
+      vec3 energy=weight*incidence.x*solidAngle*light;
+      highlights+=energy*BRDF_GGX(incoming,geometryViewDir,geometryNormal,material);
+      #ifdef CABIN_TEXTILE
+        ${threadReflection}
+      #endif
+    #endif
   }
   #ifdef CABIN_LUSTRE
     highlights*=fresnel;
   #else
     highlights*=material.multiScatteringCompensation;
   #endif
-  reflectedLight.directSpecular+=highlights*(1.296*cabinAccess);
+  reflectedLight.directSpecular+=highlights*1.4;
 `
 
 // Keeping the pool sizes fixed avoids recompiling materials as the nearest

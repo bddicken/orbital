@@ -1,5 +1,5 @@
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,Vector3,type Texture} from 'three'
-import {cabinTexture} from './cabin-texture'
+import {cabinTexture,discard} from './cabin-texture'
 import {stageTexture} from './staged-upload'
 import type {RoomId} from '../station/layout'
 
@@ -9,8 +9,13 @@ export type LightTexture=Texture<{width:number;height:number}>
 
 interface Field {width:number;height:number;pixels:Uint8Array}
 
-async function request(id:RoomId,compact:boolean):Promise<LightTexture>{
-  const path='./interior/light/'+id+(compact?'-compact.webp':'-surfaces.webp')
+function request(id:RoomId,compact:boolean){
+  return scalarTexture('./interior/light/'+id+(compact?'-compact.webp':'-surfaces.webp'),compact)
+}
+
+// The room irradiance and the lamp shadow maps only need one channel.
+// Keep a byte per texel for context recovery even on the largest maps.
+export async function scalarTexture(path:string,compact=false):Promise<LightTexture>{
   if(compact||typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')
     return cabinTexture(path)
   const response=await fetch(path)
@@ -36,13 +41,6 @@ async function request(id:RoomId,compact:boolean):Promise<LightTexture>{
 }
 
 const signals=(id:RoomId,compact:boolean)=>cabinTexture('./interior/light/'+id+(compact?'.signals-small.webp':'.signals.webp'))
-
-// A context reset only releases the GPU handle. Eviction can release
-// the decoded image too, including late replies for an abandoned room.
-function discard(texture:Texture){
-  texture.dispose()
-  if(typeof ImageBitmap!=='undefined'&&texture.image instanceof ImageBitmap)texture.image.close()
-}
 
 export class SurfaceLight {
   indicators?:{value:Texture}

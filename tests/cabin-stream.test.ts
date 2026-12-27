@@ -243,12 +243,15 @@ test('a visor upload keeps the neighbouring racks attached until its last batch 
 test('airlocks capture the finished cabin once per visor pair and graphics context',async t=>{
   const inside=new Interior(new Texture(),files.room)
   inside.configure(new Texture())
+  inside.lighting.program='dark'
   const frame=new Orbit().frame(Date.UTC(2026,8,22,13))
   const renderer={} as WebGLRenderer
   let captures=0,disposed=0
   t.mock.method(CabinReflections.prototype,'select',()=>{})
   t.mock.method(CabinReflections.prototype,'airlock',()=>{
     captures++
+    assert.ok(inside.lighting.lamps.g>8)
+    assert.deepEqual(inside.lighting.balance.toArray(),[1,1,1])
     const target=new WebGLCubeRenderTarget(256)
     target.addEventListener('dispose',()=>disposed++)
     return target
@@ -263,7 +266,11 @@ test('airlocks capture the finished cabin once per visor pair and graphics conte
       assert.equal(captures,before)
     }
     await inside.indexCabin(id,new Hull())
+    inside.lighting.program='dark'
+    inside.lighting.invalidate()
     draw()
+    assert.ok(inside.lighting.lamps.g<.03)
+    inside.lighting.program='alert'
     draw()
     assert.ok(!inside.needsVisor(id))
     assert.equal(captures,before+1)

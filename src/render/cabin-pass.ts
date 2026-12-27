@@ -1,7 +1,8 @@
 import {DoubleSide,Group,Mesh,PlaneGeometry,ShaderMaterial,Vector3,type Object3D,type Texture} from 'three'
 import type {RoomId} from '../station/layout'
 import type {CabinLighting} from '../station/lighting'
-import {cabinTone} from './cabin-response'
+import {overheadResponse} from './cabin-response'
+import {eyeTone} from './eye-response'
 
 // A crossing can reach the hatch before the reflective finishes, local
 // lights and live instruments have compiled. Use the real collision
@@ -11,7 +12,6 @@ export class CabinPass {
   private plain:ShaderMaterial
   private marked:ShaderMaterial
   private panel:ShaderMaterial
-  private lamp:ShaderMaterial
   private sky={value:Array.from({length:7},()=>new Vector3())}
   constructor(atlas:Texture,private lighting:CabinLighting){
     // The distant mesh already stores lit colour. With no irradiance
@@ -20,7 +20,7 @@ export class CabinPass {
     const material=(print:boolean,gain:number)=>{
       const m=new ShaderMaterial({
         name:'CabinPass',side:DoubleSide,
-        uniforms:{uAtlas:{value:atlas},uTint:{value:lighting.transport},uCabinShadows:lighting.response.shadows,uSky:this.sky,
+        uniforms:{uAtlas:{value:atlas},uTint:{value:lighting.transport},uEyeShadows:lighting.response.shadows,uSky:this.sky,
           uPrint:{value:print},uGain:{value:gain}},
         vertexShader:`
           attribute vec3 color;
@@ -33,8 +33,11 @@ export class CabinPass {
           uniform float uGain;
           varying vec3 vLight;
           varying vec2 vLabel;
+          ${overheadResponse}
           void main(){
-            vec3 flux=(vec3(.024)+7.43*_irradiance*_irradiance)*mix(uTint,vec3(1.),_powered);
+            vec3 incoming=_irradiance*_irradiance;
+            vec3 overhead=overheadLight(uTint,4.*dot(incoming,vec3(.213,.715,.072)));
+            vec3 flux=(vec3(.024)+7.43*incoming)*mix(overhead,vec3(1.),_powered);
             vec4 s=_sky*_sky;
             vec3 t=_sky_1*_sky_1;
             vec3 daylight=uSky[0]*s.x+uSky[1]*s.y+uSky[2]*s.z+uSky[3]*s.w+
@@ -49,11 +52,11 @@ export class CabinPass {
           varying vec2 vLabel;
           uniform sampler2D uAtlas;
           uniform bool uPrint;
-          uniform float uCabinShadows;
+          uniform float uEyeShadows;
           void main(){
             gl_FragColor=vec4(vLight,1.);
             if(uPrint)gl_FragColor.rgb*=texture2D(uAtlas,vLabel).rgb;
-            ${cabinTone}
+            ${eyeTone}
             #include <colorspace_fragment>
           }
         `,
@@ -64,7 +67,6 @@ export class CabinPass {
     this.plain=material(false,0)
     this.marked=material(true,0)
     this.panel=material(true,1.09)
-    this.lamp=material(false,2.3)
   }
   distant(key:string){
     return key==='print'?this.marked:this.plain
@@ -81,7 +83,9 @@ export class CabinPass {
       !o.geometry.hasAttribute('color')||o.userData.control)return
     if(shells)return o.material===this.plain?this.plain:o.material===this.marked?this.marked:undefined
     const key=o.material.name
-    return key==='lamp'||key==='growLight'?this.lamp:key==='screen'?this.panel:
+    // The unlit emitter materials already work without a lightmap or
+    // reflection probe. Keep their live switches and independent power.
+    return key==='lamp'||key==='growLight'?o.material:key==='screen'?this.panel:
       key==='print'||key==='laminate'?this.marked:this.plain
   }
   // WebGPU also specializes the program for the vertex layout. A shell
@@ -122,7 +126,7 @@ export class CabinPass {
       draw.matrixAutoUpdate=false
       draw.matrixWorldAutoUpdate=false
       draw.matrixWorld=o.matrixWorld
-      draw.onBeforeRender=()=>{
+      if(m instanceof ShaderMaterial)draw.onBeforeRender=()=>{
         if(this.sky.value===sky)return
         this.sky.value=sky
         m.uniformsNeedUpdate=true

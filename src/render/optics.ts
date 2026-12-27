@@ -11,8 +11,8 @@ import type {OccupantLight} from './occupant-light'
 import {CrewShadow} from './crew-shadow'
 import {FeedTarget} from './feed-target'
 import type {Profile} from '../flight/profile'
-import {FineLight} from './fine-light'
-import {cabinTone} from './cabin-response'
+import {FineLight,lensResponse} from './fine-light'
+import {eyeTone} from './eye-response'
 import contact from './contact.frag?raw'
 import combine from './combine.frag?raw'
 
@@ -20,18 +20,25 @@ import combine from './combine.frag?raw'
 // extra full-resolution texture nor an additional trip through the canvas.
 const fxaa=FXAAShader.fragmentShader.match(/#define EDGE_STEP_COUNT[\s\S]*?(?=void main\s*\()/)?.[0]
 if(!fxaa)throw Error('Missing FXAA filter')
-const composite='uniform float uCabinShadows;\n#ifdef USE_FXAA\n'+fxaa+'\n#endif\n'+
-  combine.replace('#include <tonemapping_fragment>',cabinTone)
+const composite='uniform float uEyeShadows;\n#ifdef USE_FXAA\n'+fxaa+'\n#endif\n'+lensResponse+
+  combine.replace('#include <tonemapping_fragment>',eyeTone)
 
 const vertexShader=`varying vec2 vUV;
 void main(){vUV=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`
 const filter=`varying vec2 vUV;
 uniform sampler2D uInput;
-uniform vec2 uStep;
-vec3 bright(vec2 uv){
+uniform vec2 uStep,uFootprint;
+vec3 luminous(vec2 uv){
   vec4 c=texture2D(uInput,uv);
-  float y=max(c.r,max(c.g,c.b));
-  return min(c.rgb,vec3(4.0))*smoothstep(.72,2.,y)*c.a;
+  float y=dot(c.rgb,vec3(.21,.72,.07));
+  // Preserve the tint of a bright diffuser when limiting its peak.
+  float peak=max(c.r,max(c.g,c.b));
+  return c.rgb*(smoothstep(.88,2.4,y)*min(1.,8./max(.001,peak))*c.a);
+}
+vec3 bright(vec2 uv){
+  // Thin lamps and specular glints can slip between downsampled rows.
+  vec2 s=uFootprint,t=vec2(s.x,-s.y);
+  return .25*(luminous(uv-s)+luminous(uv+s)+luminous(uv-t)+luminous(uv+t));
 }
 void main(){
   vec3 outColor=.2161*bright(vUV);
@@ -60,7 +67,7 @@ export class Optics {
   private crewShadow=new CrewShadow()
   private uniforms={
     ...this.crewShadow.uniforms,
-    uCabinShadows:{value:0},
+    uEyeShadows:{value:0},
     uScene:{value:this.full.texture},uDepth:{value:this.full.depthTexture},
     uAO:{value:this.ao.texture},uGlow:{value:this.glow.texture},
     uAOSize:{value:new Vector2()},uGlowSize:{value:new Vector2()},
@@ -73,7 +80,7 @@ export class Optics {
   }
   private shade=new ShaderMaterial({vertexShader,fragmentShader:contact,uniforms:this.uniforms,depthTest:false,depthWrite:false})
   private scatter=new ShaderMaterial({vertexShader,fragmentShader:filter,depthTest:false,depthWrite:false,
-    uniforms:{uInput:{value:this.full.texture},uStep:{value:new Vector2()}}})
+    uniforms:{uInput:{value:this.full.texture},uStep:{value:new Vector2()},uFootprint:{value:new Vector2()}}})
   private finish=new ShaderMaterial({vertexShader,fragmentShader:composite,uniforms:this.uniforms,depthTest:false,depthWrite:false,transparent:true})
   private quad=new Mesh(new PlaneGeometry(2,2),this.shade)
   private foreground?:FeedTarget
@@ -162,7 +169,8 @@ export class Optics {
     const small=Math.max(1,Math.sqrt(w*h/3_000_000))
     const res=Math.min(.59,.53/small)*(this.effects===1?.66:1)
     const aw=Math.ceil(w*res),ah=Math.ceil(h*res)
-    const spread=this.effects===1?8:5
+    // Tie the halo to the image, including at higher render scales.
+    const spread=(this.effects===1?8:5)*MathUtils.clamp(h/810,.72,1.72)
     const gw=Math.ceil(w/spread),gh=Math.ceil(h/spread)
     this.full.setSize(w,h)
     // Only restrict the cabin draw and its resolve. Re-evaluate contact
@@ -172,6 +180,7 @@ export class Optics {
     this.ao.setSize(aw,ah)
     this.glow.setSize(gw,gh)
     this.scatter.uniforms.uStep.value.set(1/gw,0)
+    this.scatter.uniforms.uFootprint.value.set(.25/gw,.25/gh)
     const u=this.uniforms
     u.uAOSize.value.set(aw,ah)
     u.uGlowSize.value.set(gw,gh)
@@ -181,10 +190,10 @@ export class Optics {
     u.uPixel.value.set(1/w,1/h)
     u.uRange.value=cabin?5.5:48
     u.uCabin.value=cabin
-    // Traced reflections light the corners. Lift the shadows less.
-    u.uCabinShadows.value=cabin?shadows*(this.fine.on?.5:1):0
+    // Dark adaptation depends on the illumination, including on Ultra.
+    u.uEyeShadows.value=shadows
     u.uOcclusion.value=cabin?1.34:.95
-    u.uDiffusion.value=cabin?.088:.058
+    u.uDiffusion.value=cabin?.116:.058
     // Finish the light maps before clearing the multisample target.
     // Switching targets between clear and draw can force tile-based
     // GPUs to store and reload full-resolution colour and depth.

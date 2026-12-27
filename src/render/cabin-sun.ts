@@ -4,6 +4,7 @@ import {openingArc,type Shutters} from '../station/cupola'
 import {modules,type RoomId} from '../station/layout'
 import {incidentSun,windowsOf} from '../station/window-layout'
 import {stationSun} from './solar'
+import type {WindowShadows} from './window-shadows'
 import {readResponse} from './pixels'
 import {unpackResponse} from './response-rows'
 
@@ -63,6 +64,7 @@ export class CabinSun {
   private retry=0
   private lastSun=new Vector3(9,0,0)
   private revision=-1
+  private occlusion=-1
   constructor(readonly id:RoomId,private fetchTable=curves){
     const panes=windowsOf(id)
     this.apertureSamples=new Float32Array(panes.length*3)
@@ -104,7 +106,7 @@ export class CabinSun {
     this.apertureSamples.fill(0)
     this.projectionRevision++
   }
-  update(frame:OrbitFrame,shutters?:Shutters){
+  update(frame:OrbitFrame,shutters?:Shutters,shadows?:WindowShadows){
     const now=performance.now()
     if(!this.table||!this.energy){
       if(!this.loading&&now>this.retry)void this.load()
@@ -119,9 +121,12 @@ export class CabinSun {
     // a correction for the weaker higher-order bounces.
     this.gain.copy(color).multiplyScalar(incidentSun/Math.PI*1.29*MathUtils.smoothstep(now-this.started,0,252))
     const revision=shutters?.revision??0
-    if(this.lastSun.distanceToSquared(direction)<1.e-7&&this.revision===revision)return
+    const through=shadows?.id===this.id?shadows:undefined
+    const occlusion=through?.revision??0
+    if(this.lastSun.distanceToSquared(direction)<1.e-7&&this.revision===revision&&this.occlusion===occlusion)return
     this.lastSun.copy(direction)
     this.revision=revision
+    this.occlusion=occlusion
     this.energy.fill(0)
     this.apertureSamples.fill(0)
     this.projectionRevision++
@@ -129,7 +134,8 @@ export class CabinSun {
       const {outward,right,up}=this.axes[i]
       const z=direction.dot(outward)
       if(z<=0)continue
-      const weight=shutters?1-Math.max(0,Math.cos(shutters.open[i]*openingArc)):1
+      const open=shutters&&!through?.includesLids?1-Math.max(0,Math.cos(shutters.open[i]*openingArc)):1
+      const weight=open*(through?.transmission[i]??1)
       if(weight<.00001)continue
       const scale=1/Math.sqrt(1+z)
       const u=direction.dot(right)*scale,v=direction.dot(up)*scale

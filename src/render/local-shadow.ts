@@ -1,31 +1,53 @@
 import {
   BackSide, BoxGeometry, CapsuleGeometry, DoubleSide, FrontSide, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshDepthMaterial,
-  MeshStandardMaterial, PerspectiveCamera, Quaternion, ShaderChunk, SkinnedMesh, SphereGeometry, Vector3, type Camera,
+  MeshStandardMaterial, Quaternion, ShaderChunk, SkinnedMesh, SphereGeometry, Vector2, Vector3, type Camera,
   type DirectionalLight, type Material, type Object3D, type Scene, type SpotLight, type Texture, type WebGLRenderer,
 } from 'three'
-import {comparisonTarget,ShadowPose,ShadowView,tiles,tileScale,tileStep,toShadow} from './shadow-view'
-import {StationLight,gridOrigin,gridScale} from './station-light'
+import {comparisonTarget,ShadowPose,ShadowView,tiles,tileScale,tileStep} from './shadow-view'
+import {HelmetShadow} from './helmet-shadow'
+import {StationLight} from './station-light'
 import {WorkLights,workSamples} from './work-lights'
 import {discPhysical,SolarDisc} from './solar-disc'
+import {eyeTone} from './eye-response'
 import workLight from './work-light.glsl?raw'
 import fragment from './shadows.glsl?raw'
 import earthLight from './earth-light.glsl?raw'
 
-// Leave the built-in light evaluation and BRDF intact. Ground the bias
-// on the receiver's actual triangle, including double-sided blankets.
+// The exterior has one Three spotlight, the suit. Evaluate its BRDF
+// from both sides of the visor on Ultra. Skip the loop when switched off.
+const spotLoop=/SpotLight spotLight;[\s\S]*?#pragma unroll_loop_end/
+if(!spotLoop.test(ShaderChunk.lights_fragment_begin))throw Error('Missing helmet light stage')
 const receivers=ShaderChunk.lights_fragment_begin.replace(
   /getShadow\( directionalShadowMap\[ i \][^;]*?vDirectionalShadowCoord\[ i \] \)/,
   'stationVisibility(directionalShadowMap[ i ], vDirectionalShadowCoord[ i ].xyz, directionalLightShadow.shadowMapSize)',
-).replace('getSpotLightInfo( spotLight, geometryPosition, directLight );',`
-  getSpotLightInfo( spotLight, geometryPosition, directLight );
-  // Limit illuminance in the close work area without dimming the far
-  // end of the beam. Keep a soft edge even at fingertip distances.
-  vec3 toLamp=spotLight.position-geometryPosition;
-  float range2=dot(toLamp,toLamp);
-  directLight.color*=range2/(range2+10.);
-  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-    directLight.color*=lampVisibility();
-  #endif
+).replace(spotLoop,`
+  SpotLight beam=spotLights[0];
+  if(beam.color.g>0.){
+    int beams=1;
+    #if defined(SOLAR_DISC) && defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+      beams=max(1,uLampCount);
+    #endif
+    for(int i=0;i<beams;i++){
+      #if defined(SOLAR_DISC) && defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+        if(beams==2)beam.position=uLampOrigin[i];
+      #endif
+      getSpotLightInfo(beam,geometryPosition,directLight);
+      // Soften the inverse square falloff within reach of the lenses.
+      // The single virtual lamp sits farther forward above the visor.
+      vec3 delta=beam.position-geometryPosition;
+      float r2=dot(delta,delta);
+      directLight.color*=beams==2?.5*r2/(r2+.05):r2/(r2+.22);
+      // The two spot axes meet three metres ahead. The bright core
+      // spans about 46 cm there. Keep some spill outside that cone.
+      vec3 axis=normalize(beam.direction+(beam.position-spotLights[0].position)/3.);
+      float spot=smoothstep(.977,.997,dot(axis,directLight.direction));
+      directLight.color*=mix(1.,.17+9.2*spot,uLampFocus);
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+        directLight.color*=lampVisibility(i);
+      #endif
+      RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+    }
+  }
 `)
 // The same stage without the lookup table. See solar-disc.ts.
 const discReceivers=receivers.replace(
@@ -61,6 +83,7 @@ export class LocalShadow {
   readonly crew=new Group()
   readonly posture=new Quaternion()
   readonly earthGain={value:1}
+  readonly shadows={value:0}
   readonly bounced=new StationLight()
   readonly work=new WorkLights()
   readonly disc:SolarDisc
@@ -71,12 +94,9 @@ export class LocalShadow {
   private stale:boolean[]=Array(tiles).fill(true)
   private near={fromEye:{value:Array.from({length:tiles},()=>new Matrix4())},center:{value:Array.from({length:tiles},()=>new Vector3())}}
   private walker:ShadowView
-  private beam=comparisonTarget()
-  private lampLens:PerspectiveCamera
-  private lampWorld=new Matrix4()
-  private lampEye={value:new Matrix4()}
-  private lampShadow={value:false}
+  readonly helmet:HelmetShadow
   private slope={value:new Vector3()}
+  private hullSlope={value:new Vector2()}
   private amount={value:0}
   private walkerAmount={value:0}
   private custom:{mesh:Mesh;original:Material|Material[]}[]=[]
@@ -85,19 +105,24 @@ export class LocalShadow {
   private partial=false
 
   constructor(private renderer:WebGLRenderer,private scene:Scene,private assembly:Group,
-    private lamp:SpotLight,private limited:boolean,private lighting:Texture,sun:DirectionalLight) {
+    lamp:SpotLight,private limited:boolean,private lighting:Texture,sun:DirectionalLight) {
     const size=Math.min(limited?1536:2048,Math.floor((renderer.capabilities?.maxTextureSize??16384)/tiles))
     const shared=comparisonTarget()
     this.station=tileScale.map((scale,i)=>new ShadowView(3.28/scale,size,shared,i,tiles))
     this.walker=new ShadowView(1.66,limited?768:1536)
     this.walker.lens.layers.enable(1)
-    this.lampLens=new PerspectiveCamera(MathUtils.radToDeg(lamp.angle)*2,1,.067,26)
-    this.disc=new SolarDisc(sun,2*this.station[0].lens.right)
+    this.helmet=new HelmetShadow(lamp,limited)
+    const close=this.station[0].lens,global=sun.shadow.camera
+    this.disc=new SolarDisc(sun,2*close.right,this.walker.lens)
+    // Limit extrapolation at a near-tangent fold to eight texels of
+    // travel along the light ray per texel across the receiving face.
+    this.hullSlope.value.set((global.right-global.left)/(global.far-global.near),
+      (close.right-close.left)/(close.far-close.near)).multiplyScalar(8)
     // Convert a shadow texel into normalized depth for each projection.
-    const sunLens=this.walker.lens,{near,far}=this.lampLens
+    const sunLens=this.walker.lens,{near,far}=this.helmet.lens
     this.slope.value.set((sunLens.right-sunLens.left)/(sunLens.far-sunLens.near),
       2*Math.tan(lamp.angle),far/(far-near))
-    const targets=[shared,this.walker.target,this.beam]
+    const targets=[shared,this.walker.target,this.helmet.target]
     const initialize=()=>{for(const target of targets)renderer.initRenderTarget(target)}
     initialize()
     // These depth textures are bound even before their first shadow pass.
@@ -224,17 +249,18 @@ export class LocalShadow {
       shader.defines!.LOCAL_STEP=tileStep.toFixed(2)
       shader.defines!.WORK_SAMPLES=workSamples
       Object.assign(shader.uniforms,{
-        uEarthGain:this.earthGain,uEarthLight:{value:this.lighting},
-        uStationLight:this.bounced.map,uProbeOrigin:{value:gridOrigin},uProbeScale:{value:gridScale},
+        uEyeShadows:this.shadows,uEarthGain:this.earthGain,uEarthLight:{value:this.lighting},
+        ...this.bounced.uniforms,
         uWorkPower:this.work.power,uWorkDepth:this.work.depth,uWorkOrigin:this.work.origins,uWorkBasis:this.work.bases,
+        uWorkBounds:this.work.bounds,
         uWorkDiscs:this.work.discs,uWorkCenter:this.work.center,uWorkParts:this.work.parts,uWorkCount:this.work.count,
         uLocalAmount:this.amount,uLocalFromEye:this.near.fromEye,uLocalCenter:this.near.center,
         uLocalDepth:{value:this.station[0].target.depthTexture},
         uWalkerAmount:this.walkerAmount,uWalkerFromEye:this.walker.fromEye,
-        uSuitSlope:this.slope,
+        uSuitSlope:this.slope,uHullSlope:this.hullSlope,
         uWalkerDepth:{value:this.walker.target.depthTexture},
-        uBlockers:disc.blockers,uDiscSpread:disc.spread,
-        uLampFromEye:this.lampEye,uLampShadow:this.lampShadow,uLampDepth:{value:this.beam.depthTexture},
+        uBlockers:disc.blockers,uDiscSpread:disc.spread,uDiscShape:disc.shape,
+        ...this.helmet.uniforms,
       })
       if(disc.variant.on){
         shader.defines!.SOLAR_DISC=1
@@ -247,7 +273,8 @@ export class LocalShadow {
       }
       // Windows and array glass already resolve the full-resolution disc.
       const mirror=shader.uniforms.uEarthshine||shader.uniforms.uOrbitalDisc
-      shader.fragmentShader=shader.fragmentShader
+      shader.fragmentShader='uniform float uEyeShadows;\n'+shader.fragmentShader
+        .replace('#include <tonemapping_fragment>',eyeTone)
         .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n'+fragment+earthLight+workLight)
         .replace('#include <lights_fragment_begin>',(disc.variant.on?discReceivers:receivers)+`
           if(uWorkPower>0.&&workLight(geometryPosition,geometryNormal,directLight)){
@@ -259,20 +286,22 @@ export class LocalShadow {
           // the light reflected from fixed modules at this position.
           vec3 toEarth=transformDirectionByInverseViewMatrix(geometryNormal,viewMatrix);
           vec3 pStation=cameraPosition+geometryPosition*mat3(viewMatrix);
-          StationLight sampleLight=nearbyLight(pStation,toEarth);
-          irradiance+=sampleLight.reflected+groundIrradiance(toEarth)*sampleLight.sky;
+          vec3 planetRay=reflect(-geometryViewDir,geometryNormal);
+          planetRay=normalize(mix(planetRay,geometryNormal,material.roughness*material.roughness));
+          planetRay=transformDirectionByInverseViewMatrix(planetRay,viewMatrix);
+          StationLight sampleLight=nearbyLight(pStation,toEarth,planetRay);
+          irradiance+=sampleLight.diffuse+groundIrradiance(toEarth)*sampleLight.sky.x;
+          radiance+=sampleLight.specular;
+          if(uWorkPower>0.)workBounce(pStation,toEarth,planetRay,irradiance,radiance);
           ${mirror?'':`
-            vec3 planetRay=reflect(-geometryViewDir,geometryNormal);
-            planetRay=normalize(mix(planetRay,geometryNormal,material.roughness*material.roughness));
-            radiance+=groundRadiance(transformDirectionByInverseViewMatrix(planetRay,viewMatrix),material.roughness)
-              *sampleLight.sky+sampleLight.reflected*RECIPROCAL_PI;
+            radiance+=groundRadiance(planetRay,material.roughness)*sampleLight.sky.y;
           `}
         `)
     }
   }
   reset(){
     this.amount.value=this.walkerAmount.value=0
-    this.lampShadow.value=false
+    this.helmet.count.value=0
     for(const view of this.station)view.reset()
   }
   // A shutter or an array can move on every frame. Spread the three maps
@@ -295,17 +324,17 @@ export class LocalShadow {
   }
   update(camera:Camera,sun:DirectionalLight,active:boolean,avatar:boolean,riding=false,focus?:Vector3,detailed=true){
     if(!active){this.reset();return}
-    const {renderer,scene,station,walker,assembly,crew,lamp}=this
+    const {renderer,scene,station,walker,assembly,crew,helmet}=this
     const center=focus??camera.position
     forward.copy(sun.position).normalize()
     this.amount.value=MathUtils.smoothstep(sun.intensity,.018,.107)
     this.walkerAmount.value=detailed&&(avatar||focus)?this.amount.value:0
-    this.lampShadow.value=detailed&&lamp.intensity>0
+    const beams=helmet.select(detailed,this.disc.variant.on)
     // Without sunlight the maps may be out of date by the next sunrise.
     if(!this.amount.value)this.stale.fill(true)
     const due=this.amount.value?this.due(center,forward,sun.shadow.needsUpdate):[]
     const refresh=due.includes(true)
-    if(refresh||this.walkerAmount.value||this.lampShadow.value){
+    if(refresh||this.walkerAmount.value||beams){
       const oldTarget=renderer.getRenderTarget(),oldOverride=scene.overrideMaterial
       const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel()
       const shadow=renderer.shadowMap.enabled,visible=assembly.visible
@@ -336,18 +365,7 @@ export class LocalShadow {
           assembly.visible=visible
           this.body.visible=false
         }
-        if(this.lampShadow.value){
-          const lens=this.lampLens,size=this.limited?512:1024
-          if(this.beam.width!==size)this.beam.setSize(size,size)
-          lens.position.copy(lamp.position)
-          // The sampling grid is mounted on the helmet. Orbiting the
-          // chase camera around a resting pilot must not rotate it.
-          lens.up.copy(lamp.up)
-          lens.lookAt(lamp.target.position)
-          lens.updateMatrixWorld()
-          toShadow(lens,this.lampWorld)
-          this.draw(lens,this.beam)
-        }
+        if(beams)helmet.capture((lens,target)=>this.draw(lens,target))
       }finally{
         renderer.setRenderTarget(oldTarget,face,level)
         renderer.shadowMap.enabled=shadow
@@ -368,6 +386,6 @@ export class LocalShadow {
       this.near.center.value[i].copy(view.blendCenter.value)
     }
     this.walker.view(camera)
-    this.lampEye.value.multiplyMatrices(this.lampWorld,camera.matrixWorld)
+    this.helmet.view(camera)
   }
 }
