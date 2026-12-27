@@ -11,6 +11,8 @@ import {workLamps,workMapSize,restoreDepths} from '../src/render/work-lights'
 import {serviceTargets,isServiceTarget,steppedBearing,type ServiceWing} from '../src/station/service-arrays'
 import {joints,isWing} from '../src/station/angles'
 import {inspectEquipment} from '../src/flight/inspection'
+import {frameModel} from '../src/flight/framing'
+import {offsetForShip,shipCenter,visiting} from '../src/station/visitors'
 import {Site} from '../src/flight/site'
 import {flexible,requiresSupport} from '../src/flight/collision'
 import {accessible,modules} from '../src/station/layout'
@@ -105,6 +107,27 @@ await t.test('the rings at the end of the Poisk boom survive the orbital view',a
 new RailProfiles().install(assembly,new MeshStandardMaterial())
 pilot.handrails.load(assembly)
 await hull.prepare(meshes)
+await t.test('the station clears the solar panels in both visiting vehicle views',()=>{
+  const camera=new PerspectiveCamera(40),point=new Vector3(),ray=new Vector3()
+  for(const ship of visiting){
+    const model=assembly.getObjectByName(ship.id)!
+    const center=new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),shipCenter(ship))
+    const panel=model.children.find(part=>part instanceof Mesh&&/^craft-(cells|fan|wing)$/.test(part.material.name)) as Mesh
+    const position=panel.geometry.attributes.position
+    for(const side of [-1,1])for(const aspect of [.39,.8,1.92]){
+      camera.aspect=aspect
+      const offset=new Vector3(...offsetForShip(ship,side))
+      const {target,distance}=frameModel(model,center,offset,camera)
+      const eye=target.addScaledVector(offset,distance/offset.length())
+      // A hull, frame or wing on this vehicle can hide its own cells.
+      for(let i=0;i<position.count;i++){
+        point.fromBufferAttribute(position,i).applyMatrix4(panel.matrixWorld)
+        const hit=hull.contact(eye,ray.subVectors(point,eye).normalize(),point.distanceTo(eye))
+        assert.ok(!hit||hit.mesh.parent===model,ship.id+' array obscured at '+aspect)
+      }
+    }
+  }
+})
 const depths=restoreDepths(new Uint8Array(inflateSync(await readFile('public/models/work-lights.bin'))))
 for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
   const cover=hull.contact(origin,forward.clone().negate(),.04,.0001)

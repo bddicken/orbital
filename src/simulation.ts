@@ -986,7 +986,8 @@ export class Simulation {
     await this.go('orbit')
     this.inspected=ship
     const at=new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),shipCenter(ship))
-    this.overview.inspect(at,new Vector3(...offsetForShip(ship,this.frame.sun.x)))
+    const model=this.exterior.station.getObjectByName(ship.id)
+    this.overview.inspect(at,new Vector3(...offsetForShip(ship,this.frame.sun.x)),model)
     this.snap=true
   }
   /** Bring something small that floats near the station into view. */

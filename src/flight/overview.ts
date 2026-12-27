@@ -1,5 +1,6 @@
-import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3, type Object3D } from 'three'
 import type {OrbitFrame} from '../orbit'
+import {frameModel} from './framing'
 import type {Inspection} from './inspection'
 import type {Site} from './site'
 import type {Controls} from './controls'
@@ -30,10 +31,12 @@ export class Overview {
   private framedAspect=0
   private disk=new Vector3()
   private mount?:Inspection
+  private subject?:{model:Object3D;at:Vector3;offset:Vector3;aspect:number}
   private upright=new Vector3()
   drift=true
   site?:Site
   home(frame:OrbitFrame){
+    this.subject=undefined
     this.mount=undefined
     this.site=undefined
     this.horizon=undefined
@@ -100,7 +103,8 @@ export class Overview {
     this.upright.copy(mount.up).transformDirection(mount.frame.matrixWorld).applyQuaternion(this.inv)
     this.rollTarget=Math.atan2(-this.upright.x,this.upright.y)
   }
-  inspect(at:Vector3,offset:Vector3) {
+  inspect(at:Vector3,offset:Vector3,model?:Object3D) {
+    this.subject=model?{model,at:at.clone(),offset:offset.clone(),aspect:0}:undefined
     this.mount=undefined
     this.site=undefined
     this.target.copy(at)
@@ -111,6 +115,7 @@ export class Overview {
     this.rollTarget=0
   }
   zoomBy(logarithm:number) {
+    this.subject=undefined
     this.follow=false
     this.range=clamp(this.range*Math.exp(logarithm),this.site?.28:2.2,450)
   }
@@ -158,6 +163,16 @@ export class Overview {
     const roll=dt*(c.key('KeyQ')-c.key('KeyE'))+(c.twist||0)
     const zoom=c.zoom+dt*(c.key('Minus')-c.key('Equal'))
     const dragging=(x||y||zoom||roll||c.pan.lengthSq())
+    if(dragging)this.subject=undefined
+    if(this.subject&&this.subject.aspect!==camera.aspect){
+      const {model,at,offset}=this.subject
+      const view=frameModel(model,at,offset,camera)
+      this.target.copy(view.target)
+      this.range=view.distance
+      this.rollTarget=view.roll
+      this.subject.aspect=camera.aspect
+      snap=true
+    }
     this.site?.position(this.target)
     if(x||y||roll||c.pan.lengthSq())this.mount=undefined
     if(this.mount){

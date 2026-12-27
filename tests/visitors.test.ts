@@ -2,14 +2,17 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {connections} from './attachments'
-import {Mesh,Raycaster,Vector3,type Material} from 'three'
+import {Matrix4,Mesh,PerspectiveCamera,Raycaster,Vector2,Vector3,type Material} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {identify} from '../src/station/components'
 import {Hull,requiresSupport} from '../src/flight/collision'
-import {visiting} from '../src/station/visitors'
+import {offsetForShip,shipCenter,visiting} from '../src/station/visitors'
 import {modules} from '../src/station/layout'
 import {windows} from '../src/station/viewpoints'
+import {Overview} from '../src/flight/overview'
+import type {Controls} from '../src/flight/controls'
+import {Orbit} from '../src/orbit'
 
 const vehicles=readFile('public/models/visitors.glb').then(async file=>{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -64,6 +67,45 @@ test('the open Dragon nose cap projects outboard of the docking tunnel',async()=
     }
   })
   assert.ok(rim>50,'missing far edge of the deployed cover')
+})
+
+test('inspection keeps each deployed vehicle in frame on rotation and releases framing after input',async()=>{
+  const scene=await vehicles,overview=new Overview()
+  const camera=new PerspectiveCamera(40,1,.021,800)
+  const frame=new Orbit().frame(Date.parse('2026-12-24T06:18:00Z'))
+  const controls={key:()=>0,sensitivity:1,pan:new Vector2(),look:new Vector2(),zoom:0} as unknown as Controls
+  const p=new Vector3(),toScreen=new Matrix4()
+  for(const ship of visiting)for(const side of [-1,1]){
+    const model=scene.getObjectByName(ship.id)!
+    const center=new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),shipCenter(ship))
+    overview.inspect(center,new Vector3(...offsetForShip(ship,side)),model)
+    for(const aspect of [1.92,.39,.682,.92,1,1.18,2.4,.476]){
+      camera.aspect=aspect
+      camera.updateProjectionMatrix()
+      overview.tick(camera,controls,frame,1/60)
+      camera.updateMatrixWorld()
+      let x=0,y=0,z=0
+      model.traverse(m=>{
+        if(!(m instanceof Mesh))return
+        const position=m.geometry.attributes.position
+        toScreen.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(m.matrixWorld)
+        for(let i=0;i<position.count;i++){
+          p.fromBufferAttribute(position,i).applyMatrix4(toScreen)
+          x=Math.max(x,Math.abs(p.x))
+          y=Math.max(y,Math.abs(p.y))
+          z=Math.max(z,Math.abs(p.z))
+        }
+      })
+      assert.ok(x<.87&&y<.84&&z<1,ship.id+' cropped at '+aspect)
+      assert.ok(Math.max(x,y)>.56,ship.id+' too distant at '+aspect)
+    }
+    overview.zoomBy(-.39)
+    overview.tick(camera,controls,frame,1/60,true)
+    const eye=camera.position.clone()
+    camera.aspect=1.92
+    overview.tick(camera,controls,frame,1/60)
+    assert.ok(camera.position.distanceTo(eye)<.0001,ship.id+' interrupted manual zoom')
+  }
 })
 
 test('Dragon glass and rocket ports are recessed while the hatch and ink follow the hull',async()=>{

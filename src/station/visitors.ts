@@ -24,9 +24,9 @@ export function offsetForShip(ship:Ship,solarX:number):XYZ{
     case 'dragon':return [face>0?11:-4,4,face>0?8:-13]
     // From aft, the Progress arrays at Rassvet cross this sightline.
     case 'cygnus':return [9.43,-12.41,-5.5]
-    case 'progress95':return [-4,4,16]
-    case 'progress96':return [face*14,5,6]
-    case 'progress97':return [face*14,-5,4]
+    case 'progress95':return [-5,14,4]
+    case 'progress96':return face>0?[11,9.5,-6]:[-14,5,6]
+    case 'progress97':return face>0?[8,-11,5.5]:[-13,-3.7,7.4]
     default:return [face*15,-3,4]
   }
 }
