@@ -1,0 +1,75 @@
+// A pair of flexible slit tubes unrolls behind the end drums. Coordinates
+// on their skins are continuous from one edge of the opening to the other.
+void rolloutSurface(inout vec3 base,inout vec3 n,inout float rough,inout float metal){
+  vec2 uv=vMapUv;
+  float range=length(vViewPosition);
+  float detail=1.-smoothstep(8.,32.,range);
+  vec3 grain=vec3(0.);
+  if(detail>0.)grain=wear()*detail;
+  float bump=dot(grain,vec3(.000091,.000049,.000064));
+  if(uv.x<.618&&uv.y>.54){
+    // The bare slit in a boom faces the back of the wing. The short
+    // sleeve outboard of the last band carries a ring of fasteners.
+    bool tube=uv.y<.745;
+    vec2 p=(uv-vec2(.02,tube?.56:.77))/vec2(.57,tube?.16:.2);
+    vec2 metres=p*(tube?vec2(19.153,.555):vec2(.504,.823));
+    vec2 d=fwidth(metres);
+    float w=max(.00006,max(d.x,d.y));
+    float fine=1.-smoothstep(.003,.013,w);
+    float seam;
+    vec2 bolt;
+    if(tube){
+      float edge=min(p.y,1.-p.y)*.555;
+      seam=(1.-smoothstep(.002,.003+w,edge))*(1.-smoothstep(.002,.012,w));
+      float x=min(metres.x,19.153-metres.x);
+      // Rows of small fittings along the transition to the flattened
+      // end. Keep the smooth curved surface along the deployed run.
+      bolt=vec2((fract(x/.043)-.5)*.043,(p.y-.5)*.555);
+      fine*=1.-smoothstep(.815,.83,x);
+    }else{
+      float longitudinal=(fract(p.y*2.+.5)-.5)*.4115;
+      seam=(1.-smoothstep(.0006,.0013+w,abs(longitudinal)))*(1.-smoothstep(.001,.006,w));
+      bolt=vec2((p.x-.5)*.504,(fract(p.y*20.+.5)-.5)*.04115);
+    }
+    float r=length(bolt);
+    float seat=(1.-smoothstep(.004-w*.49,.004+w*.49,r))*fine;
+    float head=(1.-smoothstep(.0024-w*.45,.0024+w*.45,r))*fine;
+    base*=1.-.137*seam-.78*seat+.26*head;
+    rough=.46-.153*head;
+    metal=.133+.54*head;
+    bump+=.00072*seat+.00061*head-.00041*seam;
+  }else if(uv.x<.53&&uv.y>.345){
+    // One retaining band for each of the 18 web ends. Resolve the
+    // woven strip and its narrow lip before fading to the atlas mip.
+    float phase=(.51-uv.x)*(18.36/.49)-.957;
+    float w=max(fwidth(phase),.000025);
+    float fine=1.-smoothstep(.073,.32,w);
+    float d=abs(fract(phase+.5)-.5);
+    float band=1.-smoothstep(.05-.5*w,.05+.5*w,d);
+    float lip=exp(-abs(d-.058)*120.);
+    float rim=cos(6.2831853*phase);
+    float shade=.88+.098*(1.-exp(-d*17.))+.015*sin(phase*6.2831853);
+    vec3 film=vec3(.815,.457,.087)*shade*shade;
+    base=mix(base,mix(film,vec3(.039,.031,.018),band)*(1.+.28*lip),fine);
+    rough=.489-.136*band*fine;
+    metal=.19+.162*band*fine;
+    bump+=fine*(.00084*band-.00132*rim+.00024*lip);
+  }else if(length(uv-vec2(.78125,.59375))<.004||length(uv-vec2(.65625,.84375))<.004){
+    // White covers on the upper, lower and diagonal struts of the
+    // modification kit. Their folds are much finer than the mast shroud.
+    if(detail>0.){
+      float cavities;
+      n=reliefNormal(n,.31*detail*blanketRelief(2.88,range,cavities));
+      base*=1.+detail*.71*cavities;
+    }
+    base*=vec3(.974,.956,.909);
+    rough=.742;
+    metal=.042;
+  }else{
+    rough=.47;
+    metal=.493;
+  }
+  base*=1.+dot(grain,vec3(.196,.126,.122));
+  rough=clamp(rough+.16*grain.r+.081*grain.b,.22,.9);
+  n=applyRelief(n,bump);
+}

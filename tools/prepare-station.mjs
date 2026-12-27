@@ -259,7 +259,7 @@ for(const [name,groups] of parts){
     // small faces breaks the longerons into disconnected fragments.
     const mast=name.includes('BETA_ROT')&&mat==='Truss'
     if(big&&key!=='Grips'&&!mast){
-      const fine=key.startsWith('Fine/')||key.startsWith('Worksite/')
+      const fine=key.startsWith('Fine/')||key.startsWith('Worksite/')||mat==='IROSA'
       const idx=new Uint32Array(p.getIndices().getArray())
       const pos=p.getAttribute('POSITION').getArray()
       const uv=p.getAttribute('TEXCOORD_0')?.getArray()
@@ -302,7 +302,7 @@ for(const mat of root.listMaterials()){
   mat.setRoughnessFactor(.78)
   mat.setNormalScale(Math.min(1,mat.getNormalScale()))
   // Don't spend 200 MiB of video memory on 1k roughness masks for individual experiments.
-  if (!/ELC_Base|Truss|IROSA|USLab|Cupola|Zvezda|MLM|Zarya|PMA|Node |^MLI\./.test(mat.getName())){
+  if (!/ELC_Base|Truss|USLab|Cupola|Zvezda|MLM|Zarya|PMA|Node |^MLI\./.test(mat.getName())){
     mat.setMetallicRoughnessTexture(null).setMetallicFactor(.13)
     if (!/Airlock|PMM|Columbus$|JEM_P[M|S]|BEAM/.test(mat.getName())) mat.setNormalTexture(null)
   }

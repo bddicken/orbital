@@ -76,6 +76,55 @@ export function checkRollout(mesh:Mesh,group:Group){
       }
     }
   }
+  const mid=(sides[0].get(12)!.y+sides[1].get(0)!.y)*.5
+  const frameParts=mesh.parent!.children.find(o=>o instanceof Mesh&&o.material.name==='IROSA')
+  assert.ok(frameParts instanceof Mesh)
+  const deployed=new Vector3(along*Math.cos(Math.PI/18),0,front*Math.sin(Math.PI/18))
+  checkDrumBands(frameParts,group,mid,deployed,n)
+}
+
+// Measure the tabs where they disappear under the drum. Neither the
+// mast axis nor the station centreline bisects the two deployed sheets.
+function checkDrumBands(mesh:Mesh,group:Group,mid:number,deployed:Vector3,n:Vector3){
+  const {position,uv}=mesh.geometry.attributes
+  const matrix=new Matrix4().copy(group.matrixWorld).invert().multiply(mesh.matrixWorld)
+  const p=new Vector3()
+  for(const side of [-1,1]){
+    const ends:number[]=[]
+    let from=Infinity,to=-Infinity,u0=0,u1=0,axisX=0,axisZ=0,count=0
+    for(let i=0;i<position.count;i++){
+      const u=uv.getX(i),v=uv.getY(i)
+      if(u>.53||v<.35||v>.52)continue
+      p.fromBufferAttribute(position,i).applyMatrix4(matrix)
+      const y=side*(p.y-mid)
+      if(y<0)continue
+      if(y<from){from=y;u0=u}
+      if(y>to){to=y;u1=u}
+      // The seam at angle zero has two copies.
+      if(v<.507){
+        axisX+=p.dot(deployed)
+        axisZ+=p.dot(n)
+        count++
+      }
+    }
+    assert.ok(Math.abs(to-from-2.359)<.002)
+    axisX/=count
+    axisZ/=count
+    for(let i=0;i<position.count;i++){
+      if(Math.abs(uv.getX(i)-.811)>.001)continue
+      p.fromBufferAttribute(position,i).applyMatrix4(matrix)
+      if(Math.abs(p.dot(deployed)-axisX+.011)>.0015||Math.abs(p.dot(n)-axisZ+.127)>.0015)continue
+      if(side*(p.y-mid)>0)ends.push(side*(p.y-mid))
+    }
+    assert.equal(ends.length,36)
+    ends.sort((a,b)=>a-b)
+    for(let j=0;j<18;j++){
+      const y=.5*(ends[2*j]+ends[2*j+1])
+      const u=u0+(u1-u0)*(y-from)/(to-from)
+      const band=(.51-u)*18.36/.49-.957
+      assert.ok(Math.abs(band-j)*.1285<.0012,group.name+' drum misregistered at strap '+j)
+    }
+  }
 }
 
 // Approach each bar in the plane normal to its shaft. Several are

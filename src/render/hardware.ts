@@ -28,6 +28,7 @@ import earthReflection from './earth-reflection.glsl?raw'
 import photovoltaic from './photovoltaic.glsl?raw'
 import blanketBox from './blanket-box.glsl?raw'
 import canister from './mast-canister.glsl?raw'
+import rollout from './rollout.glsl?raw'
 import launchPins from './launch-pins.glsl?raw'
 import throughFilm from './through-film.glsl?raw'
 import service from './service.glsl?raw'
@@ -202,18 +203,19 @@ export class Hardware {
         `)
     }
   }
-  private canister(material:MeshStandardMaterial){
+  private deployment(material:MeshStandardMaterial){
+    const rolled=material.name==='IROSA'
     material.customProgramCacheKey=()=>material.name
     material.onBeforeCompile=shader=>{
       shader.uniforms.uShields={value:this.cloth}
       shader.uniforms.uMetalGrain={value:this.grain}
-      shader.vertexShader='varying vec2 vCover;\n'+surfaceCoordinates(shader.vertexShader)
+      shader.vertexShader=surfaceCoordinates(shader.vertexShader)
+      if(!rolled)shader.vertexShader='varying vec2 vCover;\n'+shader.vertexShader
         .replace('#include <begin_vertex>','#include <begin_vertex>\n vCover=uv;')
       shader.fragmentShader=shader.fragmentShader
-        .replace('void main() {',relief+wear+insulation+canister+'\nvoid main() {')
-        .replace('#include <normal_fragment_maps>',`
-          canisterSurface(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);
-        `)
+        .replace('void main() {',relief+wear+insulation+(rolled?rollout:canister)+'\nvoid main() {')
+        .replace('#include <normal_fragment_maps>',
+          (rolled?'rolloutSurface':'canisterSurface')+'(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);')
     }
   }
   private mullion(material:MeshStandardMaterial){
@@ -459,7 +461,7 @@ export class Hardware {
     if(name==='exterior-glazing')return this.window(m)
     if(name==='exterior-mullion')return this.mullion(m)
     if(name==='exterior-laminate')return this.blanketBox(m)
-    if(name==='exterior-shield')return this.canister(m)
+    if(name==='exterior-shield'||name==='IROSA')return this.deployment(m)
     if(name==='Hinge stabilizers'){
       // White tape covers the wire pairs and most of each toggle.
       m.metalness=.024

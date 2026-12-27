@@ -4,20 +4,24 @@ import {Vector3} from 'three'
 
 const {sin,cos,PI,sign}=Math
 
-// The retaining bands run around the drum. Keep these narrow markings
-// in the original atlas, where mip filtering can resolve them at range.
+// The retaining bands run around the drum. Use the filtered image at
+// range and resolve the edges of the bands individually up close. The
+// old flat panel artwork below it is free for the two white sleeves.
 export async function drumWrap(image){
   const {data,info:{width,height,channels}}=await sharp(image).ensureAlpha().raw().toBuffer({resolveWithObject:true})
   if(width!==1024||height!==1024)throw Error('Unexpected iROSA atlas layout')
-  const base=[229,178,85]
+  for(let y=554;y<height;y++){
+    const color=y<764?[231,228,218,255]:[239,236,228,255]
+    for(let x=0;x<630;x++)data.set(color,(y*width+x)*channels)
+  }
+  const base=[233,180,83]
   for(let x=16;x<528;x++)for(let y=357;y<528;y++){
     const i=(y*width+x)*channels
-    // The inner flange covers the first fraction of a band pitch.
-    const phase=(.51-(x+.5)/width)/.49*18.46-.10
+    const phase=(.51-(x+.5)/width)/.49*18.36-.957
     const edge=Math.abs(phase-Math.round(phase))
-    const shade=.856+.09*(1-Math.exp(-edge*14))+.035*sin(phase*PI*2)+.025*cos(y*.07)
-    const ink=Math.max(0,Math.min(1,(.078-edge)*30))
-    for(let k=0;k<3;k++)data[i+k]=Math.round(base[k]*shade*(1-.83*ink))
+    const shade=.88+.098*(1-Math.exp(-edge*17))+.015*sin(phase*PI*2)
+    const ink=Math.max(0,Math.min(1,(.069-edge)*26))
+    for(let k=0;k<3;k++)data[i+k]=Math.round(base[k]*shade*(1-.79*ink))
   }
   return sharp(data,{raw:{width,height,channels}}).png().toBuffer()
 }
@@ -33,8 +37,8 @@ const axis=new Vector3(0,1,0)
 
 export function rollout(doc,pivot){
   const points=[],normals=[],uv=[],elements=[],faces=[]
-  const tubes=[],tabs=[],drums=[]
-  let material,endStraps=0,hems=0
+  const tubes=[],tabs=[],drums=[],endStraps=[]
+  let material,hems=0
   const along=sign(pivot[0]),sunward=-sign(pivot[2])
   const angle=PI/18
   const span=new Vector3(along*cos(angle),0,sunward*sin(angle))
@@ -60,20 +64,23 @@ export function rollout(doc,pivot){
     else faces.push(j,j+1,j+2,j,j+2,j+3)
   }
   function tube({start,end,y,z,r,element}){
-    const steps=28
+    const steps=36
     const radial=i=>{
       const angle=-PI+.043+(2*PI-.086)*i/steps
       return axis.clone().multiplyScalar(sin(angle)).addScaledVector(front,cos(angle))
     }
     const ring=(s,n,rad=r)=>at(s,y,z).addScaledVector(n,rad)
+    const stations=[start,start+.34,end-.35,end]
+    const u=s=>.02+.57*(s-start)/(end-start)
     // The long surface is single thickness. Only the rolled edges
     // and open ends need a short return on the inside.
     for(let i=0;i<steps;i++){
       const a=radial(i),b=radial(i+1)
-      const stations=[start,start+.34,end-.35,end]
+      const va=.56+.16*i/steps,vb=.56+.16*(i+1)/steps
       for(let k=1;k<stations.length;k++){
         const s=stations[k-1],t=stations[k]
         quad(ring(s,a),ring(s,b),ring(t,b),ring(t,a),alloy,element,[a,b,b,a])
+        uv.splice(-8,8,u(s),va,u(s),vb,u(t),vb,u(t),va)
       }
       for(const s of [start,end]){
         const outward=span.clone().multiplyScalar(s===start?-1:1)
@@ -130,7 +137,7 @@ export function rollout(doc,pivot){
       }
     }
   }
-  function drum({x,z,lo,hi,element}){
+  function drum({x,z,lo,hi,element},straps){
     const side=sign(hi+lo),width=hi-lo
     const center=at(x,side>0?lo:hi,z)
     // The root and deployment bearings stay in their original frames.
@@ -145,7 +152,14 @@ export function rollout(doc,pivot){
       [width-.006,.097,steel],[width-.006,.046,dark],[width+.01,.046,steel],
       [width+.01,.026,steel],[width+.013,.026,dark],[width+.013,0,dark],
     ]
-    const sides=28
+    // The first strap lands about one pitch outboard from the inner
+    // bearing. Use the actual retained end tabs to register both drums.
+    const first=(straps[0]-(side>0?lo:hi))*side
+    const pitch=(straps[17]-straps[0])*side/17
+    const band=s=>.51-.49*((s-first)/pitch+.957)/18.36
+    if(Math.abs(band(0)-.51)>.003||Math.abs(band(shoulder)-.02)>.003)
+      throw Error('Band outside the drum atlas at '+pivot)
+    const sides=40
     for(let i=0;i<sides;i++){
       const a=radius(i*2*PI/sides),b=radius((i+1)*2*PI/sides)
       for(let j=1;j<profile.length;j++){
@@ -155,7 +169,10 @@ export function rollout(doc,pivot){
         quad(seat(s,r,a),seat(s,r,b),seat(t,h,b),seat(t,h,a),paint??gold,element,[na,nb,nb,na])
         if(!paint){
           const va=.36+.148*i/sides,vb=.36+.148*(i+1)/sides
-          uv.splice(-8,8,.51,va,.51,vb,.02,vb,.02,va)
+          uv.splice(-8,8,band(s),va,band(s),vb,band(t),vb,band(t),va)
+        }else if(paint===white){
+          const va=.77+.2*i/sides,vb=.77+.2*(i+1)/sides
+          uv.splice(-8,8,.02,va,.02,vb,.59,vb,.59,va)
         }
       }
     }
@@ -198,7 +215,7 @@ export function rollout(doc,pivot){
     }
     // Two disconnected faces at each of the 36 end fastenings.
     if(vertices.length===6&&lo[0]>19&&spanX>.12&&spanX<.13&&width<.04){
-      endStraps++
+      endStraps.push(y)
       return true
     }
     if(vertices.length===6&&spanX<.03&&width<.116){
@@ -223,7 +240,7 @@ export function rollout(doc,pivot){
   // unloaded edge of the laminate. The outboard straps wrap under the
   // drum at the centres of the dark bands. Follow the actual film edge
   // at both ends, including the small height difference at every bay.
-  function secure(sheet,columns,{x,z,element}){
+  function secure(sheet,columns,{x,z,element},straps){
     const lo=sheet.lo[1],hi=sheet.hi[1]
     const alongEdge=(row,y)=>{
       const t=(y-lo)/(hi-lo)*columns
@@ -246,15 +263,17 @@ export function rollout(doc,pivot){
       for(const [k,tint] of [steel,alloy,dark,gold,white].entries())
         quad(a[k],b[k],b[k+1],a[k+1],tint,element)
     }
-    for(let j=0;j<18;j++){
-      const y=lo+.019+(hi-lo-.038)*j/17
+    for(const y of straps){
+      const seat=Math.max(lo+.019,Math.min(y,hi-.019))
       const web=side=>{
-        const p=alongEdge(32,y+.018*side)
-        return [fold(p,-.013,-.006),fold(p,.003,.007),at(x-.023,y+.012*side,z-.11)]
+        const p=alongEdge(32,seat+.018*side)
+        return [fold(p,-.013,-.006),fold(p,.003,.007),at(x-.046,y+.012*side,z-.131),
+          at(x-.011,y+.007*side,z-.127)]
       }
-      const [a,b,c]=web(-1),[d,e,f]=web(1)
-      quad(a,d,e,b,white,element)
-      quad(b,e,f,c,dark,element)
+      const [a,b,c,d]=web(-1),[e,f,g,h]=web(1)
+      quad(a,e,f,b,white,element)
+      quad(b,f,g,c,dark,element)
+      quad(c,g,h,d,steel,element)
     }
   }
 
@@ -296,11 +315,16 @@ export function rollout(doc,pivot){
     }
   }
   function build(film,columns){
-    if(tubes.length!==2||drums.length!==2||tabs.length!==96||endStraps!==72||hems!==2)throw Error('Unexpected roll-out hardware on '+pivot)
+    if(tubes.length!==2||drums.length!==2||tabs.length!==96||endStraps.length!==72||hems!==2)throw Error('Unexpected roll-out hardware on '+pivot)
     for(const part of tubes){tube(part);saddle(part)}
     for(const part of drums){
-      drum(part)
-      secure(film.find(sheet=>sign(sheet.lo[1])===sign(part.lo+part.hi)),columns,part)
+      const side=sign(part.lo+part.hi)
+      const ends=endStraps.filter(y=>y*side>0).sort((a,b)=>(a-b)*side)
+      const straps=ends.filter((_,i)=>i%2===0).map((a,i)=>(a+ends[2*i+1])*.5)
+      if(straps.length!==18||straps.some((y,i)=>Math.abs(y-straps[0]-i*side*.1285)>.001))
+        throw Error('Unexpected drum band pitch at '+pivot)
+      drum(part,straps)
+      secure(film.find(sheet=>sign(sheet.lo[1])===side),columns,part,straps)
     }
     straps(film,columns)
     const buffer=doc.getRoot().listBuffers()[0]
