@@ -324,8 +324,23 @@ export class Interior {
     const hatch=geometry.children.filter(o=>o.userData.hatch)
     const exits=geometry.children.filter(o=>o.userData.poisk)
     const plugs=geometry.children.filter(o=>o.userData.plug)
-    for(const model of [...geometry.children]){
-      if(model.userData.motion||model.userData.leaf!==undefined||model.userData.hatch||model.userData.poisk||model.userData.plug||model===knob)continue
+    const models=geometry.children.filter(({userData:d})=>
+      !d.motion&&d.leaf===undefined&&!d.hatch&&!d.poisk&&!d.plug&&!d.wheel)
+    // A tab can request its first airlock after a deployment. Validate
+    // every root before publishing even the first wall. Otherwise a new
+    // kind of moving part can leave a permanent hole in a "ready" cabin.
+    for(const {userData:{id}} of models){
+      if(!modules[id as RoomId])throw Error('Unknown cabin part')
+      if(this.resting.has(id))continue // Moving parts survived eviction.
+      if(id==='poisk')for(const {side} of this.poiskDoors){
+        for(const part of ['panel','latch']){
+          if(!exits.some(({userData:{poisk}})=>poisk.side===side&&poisk.part===part))
+            throw Error('Missing Poisk '+part+' on side '+side)
+        }
+      }
+      if(id==='crewlock'&&!hatch.some(o=>o.userData.hatch==='leaf'))throw Error('Missing Quest pressure hatch')
+    }
+    for(const model of models){
       const room=modules[model.userData.id as RoomId]
       const previous=this.resting.get(room.id)
       const group=previous?.group??new Group()

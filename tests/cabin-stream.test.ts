@@ -150,6 +150,37 @@ test('a failed room fetch can be retried without rebuilding the textures or dest
   assert.equal(inside.cabins.size,1)
 })
 
+test('an incompatible airlock cannot publish a room with a missing door or poison the next visit',async()=>{
+  for(const id of ['poisk','crewlock'] as const){
+    let attempt=0
+    const inside=new Interior(new Texture(),async(room,returning)=>{
+      const model=await files.room(room)
+      if(returning)model.remove(...model.children.filter(o=>!o.userData.id))
+      else if(++attempt===1){
+        const door=model.children.find(({userData:d})=>id==='poisk'?
+          d.poisk?.side===1&&d.poisk.part==='panel':d.hatch==='leaf')!
+        model.remove(door)
+      }else if(attempt===2)model.add(new Mesh())
+      return model
+    })
+    inside.configure(new Texture())
+    await assert.rejects(inside.ensure(id),/Missing (Poisk panel|Quest pressure hatch)/)
+    await assert.rejects(inside.ensure(id),/Unknown cabin part/)
+    assert.equal(inside.ready(id),false)
+    assert.equal(inside.mechanisms.rooms.has(id),false)
+    await inside.ensure(id)
+    assert.ok(inside.release(id))
+    await inside.ensure(id)
+    const group=inside.cabins.get(id)
+    assert.ok(group)
+    if(id==='poisk')for(const door of inside.poiskDoors){
+      assert.equal(door.panel.parent,group)
+      assert.ok(door.panel.children.some(o=>o.userData.poisk?.part==='panel'))
+    }
+    else assert.equal(inside.hatch.door.parent,group)
+  }
+})
+
 test('the simplified room fills a distant hatch until the real mesh is in the scene',async()=>{
   const inside=new Interior(new Texture(),files.room)
   inside.configure(new Texture())

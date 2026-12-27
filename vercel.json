@@ -3,7 +3,21 @@
   "framework": null,
   "buildCommand": "npx tsc --noEmit && npx vite build --outDir dist/orbital --emptyOutDir",
   "outputDirectory": "dist",
-  "redirects": [{ "source": "/", "destination": "/orbital/", "permanent": false }],
+  "redirects": [
+    { "source": "/", "destination": "/orbital/", "permanent": false },
+    {
+      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(poisk[.-].*)",
+      "has": [{ "type": "query", "key": "rev", "value": "3" }],
+      "destination": "/orbital/interior/legacy/:folder/:file",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(crewlock[.-].*)",
+      "missing": [{ "type": "query", "key": "rev" }],
+      "destination": "/orbital/interior/legacy/:folder/:file",
+      "permanent": false
+    }
+  ],
   "rewrites": [{ "source": "/iss/(.*)", "destination": "/orbital/$1" }],
   "headers": [
     {
