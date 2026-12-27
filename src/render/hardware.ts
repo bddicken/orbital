@@ -10,6 +10,7 @@ import handhold from './handhold.glsl?raw'
 import relief from './relief-normal.glsl?raw'
 import fittings from './fittings.glsl?raw'
 import wear from './wear.glsl?raw'
+import rigid from './rigid.glsl?raw'
 import insulation from './insulation.glsl?raw'
 import moduleCover from './module-cover.glsl?raw'
 import coverVertex from './module-cover.vert.glsl?raw'
@@ -80,6 +81,19 @@ export class Hardware {
   private printed=false
   constructor(private earthshine:Texture){}
   get nodePlates(){return !!this.node}
+  rigid(m:MeshStandardMaterial){
+    m.customProgramCacheKey=()=>'Rigid exterior'
+    m.onBeforeCompile=shader=>{
+      shader.uniforms.uMetalGrain={value:this.grain}
+      shader.vertexShader=surfaceCoordinates(shader.vertexShader)
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',wear+rigid+'\nvoid main() {')
+        .replace('#include <normal_fragment_maps>',`
+          #include <normal_fragment_maps>
+          rigidSurface(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);
+        `)
+    }
+  }
   handhold(){
     const m=new MeshStandardMaterial({name:'Rail extrusion',metalness:.69,roughness:.346})
     m.customProgramCacheKey=()=>m.name
@@ -384,7 +398,8 @@ export class Hardware {
     // sheets keeps the highest detail node material at 16 samplers.
     const asset=printAsset(limited)
     const [maps,glass,node,codes]=await Promise.all([
-      Promise.all(['grain','plates','foil','insulation','collectors','xtj'].map(key=>loader.loadAsync('./models/'+key+'.webp'))),
+      Promise.all(['grain.webp?rev=2','plates.webp','foil.webp','insulation.webp','collectors.webp','xtj.webp']
+        .map(file=>loader.loadAsync('./models/'+file))),
       loader.loadAsync('./models/glass.webp'),
       loader.loadAsync('./models/node-shield.webp').catch(()=>undefined),
       loader.loadAsync(asset.url).then(map=>{

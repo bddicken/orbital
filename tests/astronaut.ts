@@ -111,7 +111,7 @@ export async function spacewalk(load:(id:string)=>Promise<Group>,pilot:Pilot,arm
     const g=new Group()
     g.add(glove.clone())
     g.scale.x=side
-    return new Gauntlet(g,new Texture(),{receive(){}})
+    return new Gauntlet(g,new Texture(),()=>{})
   }))
   const space=new FlightSpace(),chase=new ChaseCamera()
   const camera=new PerspectiveCamera(65.7,1.612,.046,800)

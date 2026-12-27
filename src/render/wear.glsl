@@ -9,9 +9,10 @@ vec3 faceWeights(){
   w*=w;
   return w/max(dot(w,vec3(1.)),.0001);
 }
+const float grainRate=1.371;
 vec3 wear(){
   vec3 w=faceWeights();
-  vec3 t=vHardware*1.371;
+  vec3 t=vHardware*grainRate;
   return texture2D(uMetalGrain,t.yz).rgb*w.x+
     texture2D(uMetalGrain,t.zx).rgb*w.y+
     texture2D(uMetalGrain,t.xy).rgb*w.z-.5;

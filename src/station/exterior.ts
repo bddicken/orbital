@@ -32,7 +32,7 @@ import {ShieldHardware,shields} from './shield-hardware'
 import {reflectors} from './reflectors'
 import {PortShadow} from './port-shadow'
 import {ArmShadow} from './arm-shadow'
-import {cabinSurface} from '../render/surfaces'
+import {fabricSurface} from '../render/surfaces'
 
 export function model(path:string,revision?:number) {
   const url='./models/'+path+'.glb'+(revision?'?rev='+revision:'')
@@ -67,6 +67,8 @@ export class Exterior {
   readonly station=new Group()
   readonly levels:ExteriorLevels
   readonly filtering=new TextureFiltering()
+  private readonly hardware:Hardware
+  private readonly suitMaterials=new WeakSet<MeshStandardMaterial>()
   private railProfiles=new RailProfiles()
   private sockets=new ShieldHardware()
   private guides=new BlanketGuides()
@@ -101,6 +103,7 @@ export class Exterior {
     this.limited=limited
     if(limited)this.mobileMaps=new MobileMaps(renderer)
     this.earthshine=earthshine.texture
+    this.hardware=new Hardware(this.earthshine)
     // The disc measures blockers with this projection.
     const shadow=this.sun.shadow
     Object.assign(shadow.camera,{near:20,far:205,left:-68,right:68,bottom:-68,top:68})
@@ -119,8 +122,16 @@ export class Exterior {
     shadow.needsUpdate=true
     this.scene.environment=environment(renderer)
   }
+  // Hooks and the two halves of the fallback glove rig share materials.
+  // Install the finish once, before wrapping it in the suit shadow pass.
+  suitSurface=(m:MeshStandardMaterial)=>{
+    if(this.suitMaterials.has(m))return
+    this.suitMaterials.add(m)
+    if(!this.limited&&/^(emu|glove|exterior)-(paint|metal)$/.test(m.name))this.hardware.rigid(m)
+    this.nearby.receive(m,'suit')
+  }
   async load(){
-    const finish=new Hardware(this.earthshine)
+    const finish=this.hardware
     const payloads=new PayloadDetail(this.limited)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
       model('station',31),model('visitors',4),new TextureLoader().loadAsync('./models/hardware.webp?rev=4'),
@@ -157,9 +168,9 @@ export class Exterior {
         mat.userData.prepared=true
         if(['craft-print','craft-cells','craft-fan','craft-wing'].includes(mat.name))mat.map=hardware
         if(mat.name==='exterior-print'||mat.name==='exterior-stencil')mat.map=markings
-        if(mat.name==='exterior-soft'||mat.name==='exterior-print')cabinSurface(mat,fabric,true)
+        if(mat.name==='exterior-soft'||mat.name==='exterior-print')fabricSurface(mat,fabric)
         if(!this.limited&&['exterior-metal','exterior-paint'].includes(mat.name))
-          cabinSurface(mat,fabric,false)
+          finish.rigid(mat)
         if(mat.map)this.filtering.add(mat.map,anisotropy)
         mat.side=glazing?FrontSide:DoubleSide
         mat.transparent=false

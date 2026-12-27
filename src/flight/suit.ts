@@ -3,7 +3,7 @@ import {
   SRGBColorSpace,TextureLoader,Vector3,
 } from 'three'
 import {SafetyLine} from './safety-line'
-import {cabinSurface,sleeveDepth} from '../render/surfaces'
+import {fabricSurface,sleeveDepth} from '../render/surfaces'
 import {model,type Exterior} from '../station/exterior'
 import {Pilot} from './pilot'
 import {Spacewalker} from '../crew/emu'
@@ -88,7 +88,7 @@ export class Suit {
       if(!(o instanceof Mesh))return
       o.receiveShadow=true
       if(o.material.name==='exterior-print')o.material.map=this.exterior.markings
-      this.exterior.nearby.receive(o.material,'suit')
+      this.exterior.suitSurface(o.material)
     })
     const hand=gloveModel.scene
     hand.traverse(o=>{
@@ -113,10 +113,10 @@ export class Suit {
           const pivot=o.worldToLocal(new Vector3(0,-.003,.212))
           const scale=o.matrixWorld.getMaxScaleOnAxis()
           const sleeve={rotation:this.gestures[i].elbow,pivot,scale}
-          cabinSurface(o.material,texture,true,sleeve)
+          fabricSurface(o.material,texture,sleeve)
           this.exterior.nearby.cast(o,sleeveDepth(sleeve))
         }
-        this.exterior.nearby.receive(o.material,'suit')
+        this.exterior.suitSurface(o.material)
       })
       return meshes
     })
@@ -124,7 +124,7 @@ export class Suit {
     this.exterior.levels.install(this.rig)
   }
   private install(scene:Group){
-    const gloves=this.hands.map(hand=>new Gauntlet(hand,this.cloth,this.exterior.nearby))
+    const gloves=this.hands.map(hand=>new Gauntlet(hand,this.cloth,this.exterior.suitSurface))
     const body=new Spacewalker(scene,gloves)
     body.prepare(this.exterior,this.cloth)
     return this.astronaut=body

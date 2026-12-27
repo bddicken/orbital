@@ -35,6 +35,30 @@ test('both print sheets have the same layout, mip gutters and panel coordinates'
   assert.ok(print.small.width*print.small.height<=2048*3072)
 })
 
+test('machining lines stay out of weathering and painted grain after texture compression',async()=>{
+  const {data,info:{width,height,channels}}=await sharp('public/models/grain.webp').raw().toBuffer({resolveWithObject:true})
+  assert.equal(channels,3)
+  // Compare neighbouring texels, including the seam. Only the middle
+  // field should have a preferred direction. A lossy color conversion
+  // copies its high-frequency changes into both of the other channels.
+  const energy=(vertical:boolean)=>{
+    const sum=[0,0,0]
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=(y*width+x)*3
+      const j=(vertical?(y+1)%height*width+x:y*width+(x+1)%width)*3
+      for(let c=0;c<3;c++)sum[c]+=(data[i+c]-data[j+c])**2
+    }
+    return sum.map(n=>Math.sqrt(n/(width*height)))
+  }
+  const x=energy(false),y=energy(true)
+  for(const row of [x,y]){
+    assert.ok(row[0]>1&&row[0]<4,'weathering')
+    assert.ok(row[2]>14&&row[2]<27,'pitting')
+  }
+  assert.ok(y[1]>8*x[1],'brushed finish')
+  for(const c of [0,2])assert.ok(Math.abs(1-x[c]/y[c])<.06,'isotropic channel '+c)
+})
+
 // Test the final quantized mesh. In the source assembly the ASI decal
 // crossed behind the PMM, even though the original image was intact.
 function decals(mesh:Mesh){

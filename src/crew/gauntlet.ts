@@ -2,8 +2,7 @@ import {
   BufferGeometry,Group,Mesh,MeshStandardMaterial,Vector3,
   type Texture,type Quaternion,type Object3D,
 } from 'three'
-import {cabinSurface} from '../render/surfaces'
-import type {LocalShadow} from '../render/local-shadow'
+import {fabricSurface} from '../render/surfaces'
 import type {HandContact} from '../flight/eva-motion'
 import {palmToBar} from '../station/rail-section'
 
@@ -50,7 +49,7 @@ export class Gauntlet {
   readonly root=new Group()
   readonly aperture:number[]
   private morphs:number[][]=[]
-  constructor(model:Object3D,cloth:Texture,shadows:Pick<LocalShadow,'receive'>){
+  constructor(model:Object3D,cloth:Texture,finish:(m:MeshStandardMaterial)=>void){
     this.aperture=gloveAperture(model)
     const hand=model.clone()
     hand.position.set(0,0,0)
@@ -62,11 +61,11 @@ export class Gauntlet {
       const mat:MeshStandardMaterial=o.material=o.material.clone()
       if(mat.name==='glove-soft'){
         cut(o)
-        cabinSurface(mat,cloth,true,undefined,true)
+        fabricSurface(mat,cloth,'pressure')
       }
       o.frustumCulled=false
       o.receiveShadow=true
-      shadows.receive(mat,'suit')
+      finish(mat)
       if(o.morphTargetInfluences)this.morphs.push(o.morphTargetInfluences)
     })
     hand.position.copy(seat)

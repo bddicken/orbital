@@ -2,7 +2,7 @@ import {
   Bone,MeshStandardMaterial,Quaternion,SkinnedMesh,Vector3,
   type Group,type Texture,
 } from 'three'
-import {cabinSurface} from '../render/surfaces'
+import {fabricSurface} from '../render/surfaces'
 import type {Exterior} from '../station/exterior'
 import type {Pilot} from '../flight/pilot'
 import {Profile} from '../flight/profile'
@@ -63,11 +63,9 @@ export class Spacewalker {
       const material=mesh.material as MeshStandardMaterial
       if(prepared.has(material))continue
       prepared.add(material)
-      if(material.name==='emu-soft')cabinSurface(material,cloth,true,undefined,true)
+      if(material.name==='emu-soft')fabricSurface(material,cloth,'pressure')
       if(material.name==='emu-print')material.map!.anisotropy=8
-      if(material.name==='emu-metal'||material.name==='emu-paint')
-        cabinSurface(material,cloth,false)
-      exterior.nearby.receive(material,'suit')
+      exterior.suitSurface(material)
     }
     exterior.nearby.receive(this.display.mesh.material,'suit')
     exterior.levels.install(this.model)

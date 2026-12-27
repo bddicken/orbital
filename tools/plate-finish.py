@@ -162,5 +162,11 @@ Image.fromarray(panels).save(output/"plates.webp",lossless=True,method=5)
 age=.42*rough(6)+.25*rough(14)+.14*rough(50)+.09*rough(100)+.05*rough(360)
 striae=.32*rough(520,11)+.21*rough(71,14)+.22*rough(976,39)+.124*rough(31,111)
 fine=.27*rough(481)+.185*rough(1024)+.087*rough(198)
-grain=compose(.5+.284*age,.5+.338*striae,.5+.417*fine)
-Image.fromarray(grain).save(output/"grain.webp",quality=94,method=5)
+# These are three independent fields, not a color image. Chroma
+# subsampling would copy the tool marks into both the slow weathering
+# pattern and the isotropic grain on top of paint. Set the contrast
+# after decoding and round the finer fields a little more coarsely.
+grain=compose(.5+.282*age,.5+.313*striae,.5+.263*fine)
+step=np.array([2,4,5],dtype="f")
+grain=128+np.rint((grain.astype("f")-128)/step)*step
+Image.fromarray(np.clip(grain,0,255).astype("uint8")).save(output/"grain.webp",lossless=True,method=5)

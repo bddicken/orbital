@@ -5,7 +5,7 @@ varying vec3 vSurface;
 varying vec3 vFaces;`
 const projected=`
   #include <worldpos_vertex>
-  // Keep wrinkles and brush marks fixed to the part while a joint turns.
+  // Keep folds and woven threads fixed to the part while a joint turns.
   vSurface=position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));
   vFaces=abs(normal);
 `
@@ -18,40 +18,25 @@ const detail=`
     +texture2D(uSurface,uv.zx).rgb*w.y
     +texture2D(uSurface,uv.xy).rgb*w.z;
   detail-=.50;
-  #ifdef CLOTH
-    #ifdef GLOVE
-      float height=.00049*detail.r+.000164*detail.g+.000041*detail.b;
-      diffuseColor.rgb*=vec3(.913,.907,.888)+.385*detail.r+.177*detail.g+.162*detail.b;
-    #else
-      // A sample of the four-texel weave is no longer a raised thread
-      // once its neighbours land on alternate warps. Retain the folds.
-      float footprint=length(fwidth(uv))*float(textureSize(uSurface,0).x);
-      float threads=1.-smoothstep(.61,2.43,footprint);
-      float height=.00256*detail.r+threads*(.00016*detail.g+.000039*detail.b);
-      #ifdef USE_MAP
-        // The printed panels have the same grain under a coat of ink.
-        height*=.34;
-        diffuseColor.rgb*=.967+.151*detail.r+.069*detail.g+.055*detail.b;
-      #else
-        diffuseColor.rgb*=vec3(.913,.907,.888)+.369*detail.r+.158*detail.g+.108*detail.b;
-      #endif
-    #endif
-    roughnessFactor=clamp(roughnessFactor+.2*detail.r,.59,1.);
+  // A sample of the four-texel weave is no longer a raised thread
+  // once its neighbours land on alternate warps. Retain the folds.
+  float footprint=length(fwidth(uv))*float(textureSize(uSurface,0).x);
+  float threads=1.-smoothstep(.61,2.43,footprint);
+  float height=.00256*detail.r+threads*(.00016*detail.g+.000039*detail.b);
+  #ifdef USE_MAP
+    // The printed panels have the same grain under a coat of ink.
+    height*=.34;
+    diffuseColor.rgb*=.967+.151*detail.r+.069*detail.g+.055*detail.b;
   #else
-    float height=.00011*detail.b;
-    diffuseColor.rgb*=.969+.177*detail.b+.036*detail.r;
-    roughnessFactor=clamp(roughnessFactor+.321*detail.b+.114*detail.r,.215,.97);
+    diffuseColor.rgb*=vec3(.913,.907,.888)+.369*detail.r+.158*detail.g+.108*detail.b;
   #endif
+  roughnessFactor=clamp(roughnessFactor+.2*detail.r,.59,1.);
   vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
   vec3 b1=cross(dy,normal),b2=cross(normal,dx);
   float det=dot(dx,b1);
   vec3 slope=sign(det)*(dFdx(height)*b1+dFdy(height)*b2);
-  #if defined(CLOTH) && !defined(GLOVE)
-    // Bound the slope of a crease at glancing incidence.
-    normal=normalize(normal-slope/max(abs(det)+2.3*length(slope),1e-10));
-  #else
-    normal=normalize(normal-slope/max(abs(det),1e-10));
-  #endif
+  // Bound the slope of a crease at glancing incidence.
+  normal=normalize(normal-slope/max(abs(det)+2.3*length(slope),1e-10));
 `
 
 // Spacesuit fabric is seen within centimetres of the helmet in raking
@@ -112,17 +97,15 @@ export function sleeveDepth(glove:Sleeve){
 // The source meshes include curved tubes, merged rack faces and an EMU
 // with no common UV layout. Project the textile in metres on all three
 // axes so seams do not track a camera turn or a change in level of detail.
-export function cabinSurface(material:MeshStandardMaterial,texture:Texture,cloth:boolean,glove?:Sleeve,pressure=false){
+export function fabricSurface(material:MeshStandardMaterial,texture:Texture,kind:'cover'|'pressure'|Sleeve='cover'){
+  const glove=typeof kind==='object'?kind:undefined
+  // The fallback sleeve and the articulated suit use the same glove.
+  // Keep a common weave scale and relief across both rigs.
+  const pressure=kind!=='cover'
   texture.wrapS=texture.wrapT=RepeatWrapping
   texture.anisotropy=4
-  const defines=(cloth?'#define CLOTH\n':'')+(glove?'#define GLOVE\n':'')
-  const projection=glove?`
-    #include <worldpos_vertex>
-    vSurface=position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz))*2.54;
-    vFaces=abs(normal);
-  `:projected
   const grain=pressure?pressureCloth:detail
-  material.customProgramCacheKey=()=>pressure?'pressure textile':glove?'glove':cloth?'textile':'panels'
+  material.customProgramCacheKey=()=>glove?'glove':pressure?'pressure textile':'textile'
   material.onBeforeCompile=shader=>{
     shader.uniforms.uSurface={value:texture}
     if(glove){
@@ -141,8 +124,8 @@ export function cabinSurface(material:MeshStandardMaterial,texture:Texture,cloth
           transformed=uPivot+applyWrist(wrist,armPoint);
         `)
     }
-    shader.vertexShader=attributes+'\n'+shader.vertexShader.replace('#include <worldpos_vertex>',projection)
-    shader.fragmentShader=defines+attributes+'\nuniform sampler2D uSurface;\n'+
+    shader.vertexShader=attributes+'\n'+shader.vertexShader.replace('#include <worldpos_vertex>',projected)
+    shader.fragmentShader=attributes+'\nuniform sampler2D uSurface;\n'+
       shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+grain)
   }
 }
