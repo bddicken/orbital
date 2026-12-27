@@ -5,6 +5,11 @@ export const bays=32,hingesPerBlock=4
 // Coordinates in metres along a nominal deployment. The station model
 // gives each wing its own small offset and angle relative to this frame.
 export const lidReach=33.894,tensionEdge=1.78,guideOutlet=1.32
+// White jumpers leave the four roll-out connectors at socketZ. Their
+// lower ends share a pair of Y fittings on each original blanket box.
+// The same point has two sets of coordinates in the nominal assembly.
+export const junction={x:.962,y:.777,z:.007,pitch:.048}
+export const jumper={x:-.231,z:-1.258,socketZ:.298}
 export const repairCenter=15.827
 export const battenBow=.04445,battenHalf=.00476
 export const wireRadius=.00118

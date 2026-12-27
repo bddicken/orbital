@@ -2,7 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
-import {Box3,BoxGeometry,CubeCamera,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Scene,Vector2,Vector3,Vector4,WebGLCubeRenderTarget,WebGLRenderTarget,type WebGLRenderer} from 'three'
+import {Box3,BoxGeometry,BufferGeometry,CubeCamera,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Scene,Vector2,Vector3,Vector4,WebGLCubeRenderTarget,WebGLRenderTarget,type WebGLRenderer} from 'three'
+import {MeshBVH} from 'three-mesh-bvh'
+import {ArrayDrive} from '../src/station/arrays'
 import {connections} from './attachments'
 import {FeedTarget} from '../src/render/feed-target'
 import {MeshoptEncoder} from 'meshoptimizer'
@@ -263,6 +265,67 @@ test('both roll-out sheets, booms and drum ends reach the mount at every detail 
   }
 })
 
+test('four separate power jumpers seat in both boxes at every independent level',async()=>{
+  const {scene}=await materialEdges('station')
+  const truss=await materialEdges('truss')
+  const drive=new ArrayDrive(scene)
+  for(const child of [...scene.children])if(child.userData.joint)drive.attach(child)
+  drive.fitMasts(truss.scene,()=>{})
+  drive.point(new Vector3(4,-2,3).normalize())
+  scene.updateMatrixWorld(true)
+  const cache=new Map<BufferGeometry,MeshBVH[]>()
+  function tiers(mesh:Mesh){
+    const key=mesh.geometry
+    if(!cache.has(key))cache.set(key,truss.indices(mesh).map(list=>{
+      const geometry=new BufferGeometry()
+      geometry.setAttribute('position',key.attributes.position)
+      geometry.setIndex(list)
+      return new MeshBVH(geometry,{indirect:true})
+    }))
+    return cache.get(key)!
+  }
+  // The geometry is shared, but the offset between the two sets of
+  // terminals differs per wing. A cable must be continuous on its own,
+  // without touching its neighbour or relying on the detail collars.
+  const leads=truss.scene.children.find(o=>o.userData.part==='Roll-out jumpers')
+  assert.ok(leads instanceof Mesh&&tiers(leads).length>=2)
+  const p=new Vector3(),vertices:number[]=[],attr=leads.geometry.attributes.position
+  for(let i=0;i<attr.count;i++)vertices.push(...p.fromBufferAttribute(attr,i).toArray())
+  const wires=tiers(leads).map(tree=>{
+    const index=Array.from(tree.geometry.index!.array)
+    const root=connections(vertices,index)
+    assert.equal(new Set(index.map(root)).size,4)
+    return {tree,root}
+  })
+  assert.equal(drive.betas.length,8)
+  for(const {group,wing} of drive.betas){
+    const meshes:Mesh[]=[]
+    group.traverse(o=>{if(o instanceof Mesh)meshes.push(o)})
+    const loom=meshes.find(m=>m.userData.part==='Roll-out jumpers')!
+    const frame=loom.matrixWorld.clone().invert()
+    const support=meshes.find(m=>!Array.isArray(m.material)&&m.material.name==='IROSA')!
+    const tree=new MeshBVH(support.geometry,{indirect:true})
+    assert.ok(!wires[0].tree.bvhcast(tree,frame.clone().multiply(support.matrixWorld),{
+      intersectsTriangles:(a,b)=>a.intersectsTriangle(b,undefined,true),
+    }),wing+' cable through a support')
+    for(const part of ['Roll-out beam','Blanket base']){
+      const body=meshes.find(m=>m.parent?.userData.part===part&&!Array.isArray(m.material)&&m.material.name==='exterior-metal')!
+      const matrix=frame.clone().multiply(body.matrixWorld)
+      for(const [i,{tree,root}] of wires.entries())for(const [j,metal] of tiers(body).entries()){
+        const attached=new Set<number>()
+        tree.bvhcast(metal,matrix,{
+          intersectsTriangles(a,b,k){
+            const lead=root(tree.geometry.index!.getX(k*3))
+            if(!attached.has(lead)&&a.intersectsTriangle(b,undefined,true))attached.add(lead)
+            return attached.size===4
+          },
+        })
+        assert.equal(attached.size,4,wing+' '+part+' jumper level '+i+' housing '+j)
+      }
+    }
+  }
+})
+
 test('the paired roller arms and the centre hinge stay intact at distance',async()=>{
   const {scene,indices}=await materialEdges('truss')
   const hardware=scene.children.find(o=>o.userData.part==='Roll-out drum')
@@ -454,7 +517,7 @@ test('all exterior index sets match their source and restore full geometry after
           MeshoptDecoder.decodeIndexBuffer(new Uint8Array(reduced.buffer),count,4,pack.subarray(start,start+bytes))
           assert.ok(reduced.every(i=>i<source.attributes.position.count))
           assert.ok(count<index.count)
-          if(file==='truss'&&!Array.isArray(mesh.material)&&mesh.material.name==='exterior-laminate'){
+          if(mesh.parent?.userData.part==='Blanket base'&&!Array.isArray(mesh.material)&&mesh.material.name==='exterior-laminate'){
             checkSprings(mesh,reduced)
             springs++
           }

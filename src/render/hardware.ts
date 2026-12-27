@@ -198,7 +198,7 @@ export class Hardware {
         .replace('#include <lights_fragment_end>',`
           #include <lights_fragment_end>
           if(vBox.x<1.5)totalEmissiveRadiance+=linerImage(normal,roughnessFactor);
-          else if(vBox.x>9.5)totalEmissiveRadiance+=
+          else if(vBox.x>9.5&&vBox.x<18.5)totalEmissiveRadiance+=
             earthReflection(normal,1.,roughnessFactor)*diffuseColor.rgb*4.17;
         `)
     }

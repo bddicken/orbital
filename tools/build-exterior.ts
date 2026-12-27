@@ -19,6 +19,7 @@ import {cooling} from './exterior/cooling'
 import {mast,fittings} from './exterior/mast'
 import {blanketLid,lidFittings} from './exterior/blanket-box'
 import {blanketBase,baseFittings} from './exterior/array-base'
+import {rolloutBeam,beamFittings,jumpers} from './exterior/rollout-beam'
 import {drumArms,drumFittings} from './exterior/rollout-drum'
 import {tetherParts} from './exterior/tether'
 import {rider} from './exterior/rider'
@@ -89,7 +90,7 @@ for(const [name,b] of objects){
     // Transparent glazing does not occlude the camera wells.
     const transparent=key==='glazing'
     const placement=transparent?1800:name.startsWith('Blanket lid')?-600:name.startsWith('Blanket base')?600:
-      name.startsWith('Roll-out drum')?1200:shift
+      name.startsWith('Roll-out drum')?1200:name.startsWith('Roll-out')?-1200:shift
     const enlarged=new Float32Array(pos.getArray()!).map((x,k)=>x*6+(k%3===0?placement:0))
     for(const blob of [new Int32Array([pos.getCount(),index.getCount()]),enlarged,normal.getArray()!,new Uint32Array(index.getArray()!)])fs.writeSync(stream,blob)
   }
@@ -148,6 +149,7 @@ if(!process.argv.includes('--suit-only')){
   await exportModel(new Map([
     ['FAST mast',lattice],['FAST fittings',joints],['Blanket lid',blanketLid()],
     ['Blanket lid fittings',lidFittings()],['Blanket base',blanketBase()],['Blanket base fittings',baseFittings()],
+    ['Roll-out beam',rolloutBeam()],['Roll-out beam fittings',beamFittings()],['Roll-out jumpers',jumpers()],
     ['Roll-out drum',drumArms()],['Roll-out drum fittings',drumFittings()],
   ]),'truss')
 }

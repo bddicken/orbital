@@ -1,6 +1,7 @@
 // The chart starts at zero for the reflector, two for the painted lid,
 // four for the binding, six for springs, eight for conduits and ten
-// for the bronze floor. The curled foil margins start at twelve.
+// for the bronze floor. The curled foil margins start at twelve and
+// the wrapped roll-out jumpers are centred on twenty.
 varying vec2 vBox;
 varying vec3 vWidth;
 varying vec3 vSunward;
@@ -86,12 +87,24 @@ void boxSurface(inout vec3 base,inout vec3 n,inout float rough,inout float metal
     base*=1.+.169*grain.g-.191*seam;
     rough=.351-.145*smoothness+.098*grain.r;
     metal=.623+.081*smoothness;
-  }else{
+  }else if(p.y<18.5){
     vec3 film=texture2D(uFoil,vBox*4.219).rgb*2.-1.;
     vec2 slope=film.xy*(.79/max(.46,film.z));
     n=reliefNormal(n,vec2(dot(slope,dFdx(vBox)),dot(slope,dFdy(vBox))));
     rough=clamp(sqrt(.039+.35*max(0.,1.-dot(film,film))),.196,.439);
     metal=.67;
+  }else{
+    // Bias tape makes a shallow diagonal overlap. Keep the gently
+    // crumpled highlight at lower resolutions as the thread fades.
+    vec2 uv=vec2(.028*(vBox.x-20.),vBox.y);
+    vec3 cloth=texture2D(uFoil,uv*6.8).rgb*2.-1.;
+    float turn=uv.y*83.+uv.x*27.+.082*cloth.x;
+    float fade=1.-smoothstep(.095,.53,fwidth(turn));
+    float fold=fade*smoothstep(.22,.48,abs(fract(turn)-.5));
+    n=applyRelief(n,.00043*cloth.x+.00023*cloth.y+.00029*fold);
+    base*=1.+.093*cloth.y-.139*fold;
+    metal=.095;
+    rough=.569+.112*cloth.x-.104*fold;
   }
 }
 

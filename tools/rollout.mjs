@@ -38,7 +38,7 @@ const axis=new Vector3(0,1,0)
 export function rollout(doc,pivot){
   const points=[],normals=[],uv=[],elements=[],faces=[]
   const tubes=[],tabs=[],drums=[],endStraps=[]
-  let material,hems=0,cranks=0,hinges=0
+  let material,hems=0,cranks=0,hinges=0,terminals=0
   let beam,legY
   const along=sign(pivot[0]),sunward=-sign(pivot[2])
   const angle=PI/18
@@ -215,6 +215,13 @@ export function rollout(doc,pivot){
       beam=min.add(max).multiplyScalar(.5)
     }
     if(vertices.length===236*3&&y*along*sunward<-.55)legY=y*along*sunward
+    // The four plain elbow plugs, two brackets and six posts with
+    // their feet are now part of the common inboard beam assembly.
+    const station=x*cos(angle)+z*sin(angle)
+    if(station>1.075&&station<1.255&&z*cos(angle)-x*sin(angle)>1.287&&Math.abs(y)<2.12){
+      terminals++
+      return true
+    }
     // The arm, axle, strap and guide wheels are one linkage in the
     // shared truss asset. Leave the end flange with the drum itself.
     if(lo[0]>18&&Math.min(Math.abs(lo[1]),Math.abs(hi[1]))>2.53){
@@ -346,7 +353,7 @@ export function rollout(doc,pivot){
   }
   function build(film,columns){
     if(tubes.length!==2||drums.length!==2||tabs.length!==96||endStraps.length!==72||hems!==2||
-        cranks!==30||hinges!==8)throw Error('Unexpected roll-out hardware on '+pivot)
+        cranks!==30||hinges!==8||terminals!==18)throw Error('Unexpected roll-out hardware on '+pivot)
     for(const part of tubes){tube(part);saddle(part)}
     for(const part of drums){
       const side=sign(part.lo+part.hi)

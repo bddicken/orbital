@@ -82,7 +82,7 @@ export function canister(b:Build){
 // Uniform samples of arc length flatten the tight elbows. Subdivide at
 // changes in tangent, parallel transporting the section through turns.
 // The texture uses distance down the surface so its rib pitch is fixed.
-export function conduit(b:Build,path:XYZ[],radius:number){
+export function conduit(b:Build,path:XYZ[],radius:number,wrapped=false){
   const curve=new CatmullRomCurve3(path.map(V))
   const sample=(t:number)=>({t,p:curve.getPoint(t),dir:curve.getTangent(t)})
   const start=sample(0),points=[start]
@@ -108,11 +108,13 @@ export function conduit(b:Build,path:XYZ[],radius:number){
     const normal=new Vector3().crossVectors(dir,radial)
     return Array.from({length:8},(_,j)=>{
       const a=PI*j/4
-      uv.push(8,length)
+      // The folded coordinate wraps the protective tape without a
+      // seam across the closing triangles of the octagonal section.
+      uv.push(wrapped?20+.5*cos(a):8,length)
       return p.clone().addScaledVector(radial,radius*cos(a)).addScaledVector(normal,radius*sin(a)).toArray()
     })
   })
-  b.loft(rows,0xc25632,'laminate',uv)
+  b.loft(rows,wrapped?0xe1e1d8:0x913b27,'laminate',uv)
 }
 
 const ties=[-70,-30,2.5,30,70,98]

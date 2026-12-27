@@ -367,7 +367,7 @@ test('guidewires follow the alternate rear folds of every rotating silicon blank
   }
 })
 
-test('moving blanket boxes and drum arms carry their fasteners on the exposed metal faces',async()=>{
+test('moving blanket boxes, power beams and drum arms carry their fasteners on the exposed metal faces',async()=>{
   const scene=await station(),drive=new ArrayDrive(scene),hardware=new ShieldHardware()
   for(const child of [...scene.children])if(child.userData.joint)drive.attach(child)
   drive.fitMasts(await station('truss'),()=>{})
@@ -380,7 +380,7 @@ test('moving blanket boxes and drum arms carry their fasteners on the exposed me
     let banks=0
     for(const {group} of drive.betas)group.traverse(detail=>{
       const name=detail.userData.part
-      if(name!=='Blanket base fittings'&&name!=='Blanket lid fittings'&&name!=='Roll-out drum fittings')return
+      if(!['Blanket base fittings','Blanket lid fittings','Roll-out drum fittings','Roll-out beam fittings'].includes(name))return
       const mount=detail.parent!,rows=detail.userData.fittings as number[][]
       assert.ok(rows.length>(name==='Roll-out drum fittings'?80:150))
       if(!checked.has(name)){
@@ -420,9 +420,9 @@ test('moving blanket boxes and drum arms carry their fasteners on the exposed me
       }),group.name+' lost '+name)
       banks++
     })
-    assert.equal(banks,24)
+    assert.equal(banks,32)
   }
-  assert.equal(checked.size,3)
+  assert.equal(checked.size,4)
 })
 
 test('nearby shield sockets fit all four hulls and leave the view outside working range',async()=>{

@@ -32,7 +32,8 @@ export function label(text:string,paper='#d4c6a3',ink='#2b231b'):Rect{
 
 export async function saveExteriorLabels(directory:string){
   reelLabel()
-  for(let i=1;i<=4;i++)releaseMark(i)
+  for(const i of [1,2,3,4,11,12])releaseMark(i)
+  beamLabels()
   await sharp(pixels.toBuffer('image/png')).webp({quality:96,smartSubsample:true})
     .toFile(directory+'/markings.webp')
 }
@@ -40,17 +41,75 @@ export async function saveExteriorLabels(directory:string){
 // Like the reel, these occupy fixed positions in the atlas so the arm,
 // tether and roll-out assemblies can be regenerated independently.
 export function releaseMark(index:number):Rect{
-  const x=16+(index-1)*144,y=1584
+  const x=16+(index>10?index-7:index-1)*144,y=1584
   ctx.save()
   ctx.fillStyle='#ebe9e3'
   ctx.fillRect(x,y,136,136)
   ctx.fillStyle='#28262c'
-  ctx.font='bold 74px Helvetica, sans-serif'
+  ctx.font='bold '+(index>10?62:74)+'px Helvetica, sans-serif'
   ctx.textAlign='center'
   ctx.textBaseline='alphabetic'
-  ctx.fillText('R'+index,x+68,y+94)
+  ctx.fillText('R'+index,x+68,y+(index>10?91:94),114)
   ctx.restore()
   return [(x+7)/size,(y+7)/size,122/size,122/size]
+}
+
+// ISS065-E-144867 shows the alternate black and yellow border, the
+// direction arrow at the fold and the reading order of the two sides.
+export function beamLabels(){
+  const y=1584
+  const patch=(x:number,w:number,h:number):Rect=>[(x+5)/size,(y+5)/size,(w-10)/size,(h-10)/size]
+  const ink='#202025',paper='#efede5'
+  ctx.save()
+  ctx.textAlign='center'
+  ctx.textBaseline='alphabetic'
+  ctx.fillStyle=ink
+  ctx.fillRect(880,y,250,136)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(880,y,250,136)
+  ctx.clip()
+  ctx.fillStyle='#dcb657'
+  for(let i=-3;i<5;i++){
+    const x=876+i*63
+    ctx.beginPath()
+    ctx.moveTo(x,y+136)
+    ctx.lineTo(x+31,y+136)
+    ctx.lineTo(x+159,y)
+    ctx.lineTo(x+128,y)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.restore()
+  ctx.fillStyle=paper
+  ctx.fillRect(898,y+18,214,100)
+  ctx.fillStyle=ink
+  ctx.font='bold 19px Helvetica, sans-serif'
+  ctx.fillText('C A U T I O N',1005,y+40)
+  ctx.font='bold 15px Helvetica, sans-serif'
+  const lines=['DO NOT RELEASE UNTIL','SOLAR ARRAY IS','CONFIRMED FULLY','DEPLOYED']
+  for(const [i,line] of lines.entries())ctx.fillText(line,1005,y+59+16*i)
+  const legend=(x:number,text:string)=>{
+    ctx.fillStyle=paper
+    ctx.fillRect(x,y,214,58)
+    ctx.fillStyle=ink
+    ctx.font='bold 40px Helvetica, sans-serif'
+    ctx.fillText(text,x+107,y+43,191)
+    return patch(x,214,58)
+  }
+  const left=legend(1142,'LEFT'),right=legend(1412,'RIGHT'),name=legend(1830,'ISS ROSA')
+  ctx.fillStyle=paper
+  ctx.fillRect(1682,y,136,136)
+  ctx.fillStyle=ink
+  ctx.fillRect(1732,y+68,36,55)
+  ctx.beginPath()
+  ctx.moveTo(1696,y+72)
+  ctx.lineTo(1750,y+13)
+  ctx.lineTo(1804,y+72)
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
+  return {caution:patch(880,250,136),left,right,name,arrow:patch(1682,136,136)}
 }
 
 // Fixed patch beside the two arm emblems. A partial build of the arm

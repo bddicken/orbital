@@ -261,7 +261,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   // The small drum arms lose their through pins before the much
   // larger blanket boxes reach their most distant level.
   const tolerances=shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:
-    housing==='Roll-out drum'?[.004,.0082]:
+    housing?.startsWith('Roll-out ')?[.004,.0082]:
     housing?[.004,.0082,.0135]:
     rail?[.0055,.009,.015,.025]:suit?[.00124,.0034]:fixture?[.0018,.0059,.011,.022,.026]:
     small?[.008]:service?[.006,.015]:hardware?[.0052,.011,.022,.033]:[.0052,.011,.022]
@@ -272,10 +272,14 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const ao=geometry.attributes._visibility
   const paint=color&&!fixture&&!uv&&!ao
   const truss=mat==='Truss',deck=mat==='ELC_Base',film=mat==='MLI.Generic'
-  const direction=mat==='MLM'||mat.includes('Payload')?.044:small?.065:
+  // Along the wrapped jumpers the texture uses metres, but across the
+  // wire it is a folded angular coordinate. Let the section simplify
+  // once smaller than a pixel without dropping an entire lead.
+  const lead=housing==='Roll-out jumpers'
+  const direction=lead?.016:mat==='MLM'||mat.includes('Payload')?.044:small?.065:
     truss?.087:deck?.062:film?.06:
     service||hull?.045:mat.startsWith('exterior-')?.05:.003
-  const texture=truss||deck?.105:paint?.12:small?.076:.046
+  const texture=lead?.003:truss||deck?.105:paint?.12:small?.076:.046
   // Rails store the mount tag in slot 3 and visibility in slot 4.
   // Never collapse a shoe into a grip that can be replaced separately.
   const weights=rail?[.0012,.0012,.0012,1,.09]:shared?[.14,.14,.14,.042,.042,.15,.27]:
@@ -429,7 +433,7 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     // The original and roll-out mechanisms share their levels across
     // all eight gimbals. Their small fittings are culled independently.
     const part=o.userData.part??o.parent?.userData.part
-    if(file==='truss'&&!['Blanket base','Blanket lid','Roll-out drum'].includes(part))return
+    if(file==='truss'&&!['Blanket base','Blanket lid','Roll-out drum','Roll-out beam','Roll-out jumpers'].includes(part))return
     if(file==='worksites'&&o.userData.layer==='lettering')return
     const mat=o.material.name
     if(['emu-visor','exterior-ceramic','Lettering_1'].includes(mat))return

@@ -1,7 +1,8 @@
-import {Build,Random,X,Y,Z,type XYZ} from '../interior/mesh'
+import {Build,Random,Y,Z,type XYZ} from '../interior/mesh'
 import {tensionEdge,guideOutlet} from '../../src/station/mast-layout'
 import {canister,canisterFittings,conduit} from './mast-canister'
 import {bar} from './blanket-box'
+import {powerPlate,plateFittings} from './blanket-junction'
 import {Fixture} from '../worksites/machine'
 import {winders,winderFittings,tensioners} from './array-reels'
 
@@ -36,8 +37,7 @@ function bridge(b:Build,s:number){
   b.box([1.126,s*.563,.085],[.217,.065,.058],metal,'metal')
   b.box([1.135,s*1.029,.292],[.218,.052,.458],ivory)
   b.rod([1.031,s*1.01,.058],[1.031,s*1.01,.529],.019,steel,'metal',10)
-  b.box([1.123,s*.803,-.015],[.194,.298,.181],light)
-  b.box([1.124,s*.803,-.11],[.205,.307,.014],white)
+  powerPlate(b,s)
 }
 
 // Extruded section of the containment box with two inclined faces and
@@ -154,12 +154,12 @@ function tension(b:Build,s:number){
 function harness(b:Build){
   for(const s of both){
     const side=(path:XYZ[])=>path.map(([x,y,z]):XYZ=>[x,s*y,z])
-    conduit(b,side([[1.064,.931,-.062],[1.066,1.001,-.093],[1.089,1.086,-.093],
+    conduit(b,side([[1.064,.953,-.062],[1.064,1.023,-.063],[1.089,1.086,-.093],
       [1.095,1.155,-.046],[1.101,1.209,.064],[1.102,1.266,.1],[1.102,1.422,.103],
       [1.102,1.819,.103],[1.103,2.104,.093],[1.103,2.275,.051],[1.103,2.446,.083],
       [1.105,2.656,.104],[1.103,3.684,.104],[1.103,4.274,.095],[1.103,4.451,.054],[1.103,4.632,.095],
       [1.104,5.046,.101],[1.118,5.333,.094],[1.139,5.462,.083]]),.0136)
-    conduit(b,side([[1.166,.934,-.056],[1.172,1.026,-.08],[1.206,1.097,-.072],
+    conduit(b,side([[1.166,.953,-.062],[1.166,1.023,-.062],[1.206,1.097,-.072],
       [1.218,1.144,-.018],[1.205,1.148,.056]]),.0135)
     b.box([1.134,s*5.468,.119],[.074,.054,.071],steel,'metal')
     for(const a of tensioners){
@@ -178,33 +178,7 @@ function clips(b:Fixture){
     }
     b.box([.603,s*.631,.074],[.047,.077,.015],metal,'metal')
     b.box([.603,s*.678,.074],[.027,.012,.104],light,'metal')
-    // Both the input and return have their own threaded connectors.
-    for(const j of both){
-      const z=.009+j*.024
-      b.rod([1.003,s*.735,z+.006],[1.029,s*.741,z],.021,metal,'metal',10)
-      b.rod([1.016,s*.738,z+.003],[1.025,s*.74,z+.001],.023,bronze,'metal',6)
-    }
-    for(const x of [1.062,1.166]){
-      b.rod([x,s*.935,-.062],[x,s*.968,-.069],.022,metal,'metal',10)
-      b.rod([x,s*.944,-.064],[x,s*.961,-.068],.026,bronze,'metal',6)
-    }
-    for(const j of both){
-      for(const k of both){
-        b.bolt(1.124+j*.083,s*.803+k*.131,-.117,.005,rear)
-        b.bolt(1.124+j*.083,s*.952,-.018+k*.069,.006,Y.clone().multiplyScalar(s))
-      }
-    }
-    b.panel([1.124,s*.845,-.118],[.162,.119,.004],light,.009,.0007,'metal')
-    b.box([1.124,s*.759,-.117],[.2,.003,.002],steel,'metal')
-    b.box([1.125,s*.68,-.118],[.168,.008,.004],metal,'metal')
-    for(const j of both)b.bolt(1.124+j*.068,s*.848,-.12,.004,rear)
-    for(const x of [1.024,1.222]){
-      b.box([x,s*.812,-.014],[.007,.252,.025],metal,'metal')
-      for(const j of both){
-        const left=x<1.1
-        b.bolt(x+(left?-.0035:.0035),s*(.846+j*.071),-.014,.006,left?X.clone().negate():X)
-      }
-    }
+    plateFittings(b,s)
     for(const a of [1.301,1.52,1.859,2.686,2.942,3.256,3.769,4.185,4.719,4.973,5.241]){
       const y=a*s
       const x=1.103+Math.max(0,a-5.045)*.042

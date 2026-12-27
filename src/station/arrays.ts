@@ -1,9 +1,9 @@
-import {Group, LOD, MathUtils, Mesh, type Object3D, type Vector3} from 'three'
+import {Group, LOD, MathUtils, Mesh, type Object3D, Vector3} from 'three'
 
 import {ServiceArrays} from './service-arrays'
 import type {PVR} from './pvr'
 import {radians,type JointAngles,type Wing} from './angles'
-import {bay,bays,hingesPerBlock,lidReach} from './mast-layout'
+import {bay,bays,hingesPerBlock,jumper,junction,lidReach} from './mast-layout'
 export {bay,faceHalf,hingesPerBlock} from './mast-layout'
 
 // Offsets in tenths of a millimetre from the station assembly. Base
@@ -93,6 +93,26 @@ export class ArrayDrive {
       frame.rotateY(-Math.PI/18)
       group.add(frame)
       mount(frame,'Roll-out drum',19)
+      mount(frame,'Roll-out beam',0)
+
+      // The two deployment frames are independently surveyed. Move
+      // the lower ends to the original box and keep the plug plane at
+      // the beam fixed. The correction varies linearly down the wire.
+      const tilt=new Vector3(end-lidReach+junction.x,0,junction.z)
+        .applyQuaternion(axis.quaternion).sub(frame.position)
+        .applyQuaternion(frame.quaternion.clone().invert())
+        .sub(new Vector3(jumper.x,0,jumper.z))
+        .divideScalar(jumper.z-jumper.socketZ)
+      const loom=new Group()
+      loom.matrixAutoUpdate=false
+      loom.matrix.set(1,0,tilt.x,-tilt.x*jumper.socketZ,
+                      0,1,tilt.y,-tilt.y*jumper.socketZ,
+                      0,0,1+tilt.z,-tilt.z*jumper.socketZ,
+                      0,0,0,1)
+      const wires=part('Roll-out jumpers').clone()
+      loom.add(wires)
+      frame.add(loom)
+      wires.traverse(o=>{if(o instanceof Mesh)prepare(o)})
       const base=new Group()
       base.position.set(end-.303-bays*bay,0,-.139)
       base.rotateX(.164)
