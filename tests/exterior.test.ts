@@ -626,11 +626,12 @@ function checkArrayDrive(station:Group,truss:Group) {
   const drive=new ArrayDrive(station)
   for(const o of [...station.children])if(o.userData.joint)drive.attach(o)
   assert.equal(drive.betas.length,8)
-  const members:Mesh[]=[],lids:Mesh[]=[],bases:Mesh[]=[]
+  const members:Mesh[]=[],lids:Mesh[]=[],bases:Mesh[]=[],arms:Mesh[]=[]
   drive.fitMasts(truss,(mesh,solid=true)=>{
     if(!solid)mesh.userData.detail=true
     else if(mesh.parent?.userData.part==='Blanket lid')lids.push(mesh)
     else if(mesh.parent?.userData.part==='Blanket base')bases.push(mesh)
+    else if(mesh.userData.part==='Roll-out drum')arms.push(mesh)
     else members.push(mesh)
   })
   station.updateMatrixWorld(true)
@@ -640,6 +641,8 @@ function checkArrayDrive(station:Group,truss:Group) {
   assert.equal(new Set(lids.map(m=>m.geometry)).size,3)
   assert.equal(bases.length,32)
   assert.equal(new Set(bases.map(m=>m.geometry)).size,4)
+  assert.equal(arms.length,8)
+  assert.equal(new Set(arms.map(m=>m.geometry)).size,1)
   for(const member of members){
     const bounds=new Box3().setFromObject(member,true).getSize(new Vector3())
     const count=!Array.isArray(member.material)&&member.material.name==='exterior-paint'?31:32

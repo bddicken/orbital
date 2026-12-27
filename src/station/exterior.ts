@@ -123,9 +123,9 @@ export class Exterior {
     const finish=new Hardware(this.earthshine)
     const payloads=new PayloadDetail(this.limited)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      model('station',25),model('visitors',4),new TextureLoader().loadAsync('./models/hardware.webp?rev=4'),
-      model('hardware',3),new TextureLoader().loadAsync('./models/markings.webp'),
-      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',3),model('cooling',2),model('pvr'),model('service',2),model('cupola'),model('worksites',15),
+      model('station',26),model('visitors',4),new TextureLoader().loadAsync('./models/hardware.webp?rev=4'),
+      model('hardware',3),new TextureLoader().loadAsync('./models/markings.webp?rev=2'),
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',4),model('cooling',2),model('pvr'),model('service',2),model('cupola'),model('worksites',15),
       finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(),this.nearby.work.load(),
     ])
     hardware.flipY=false
@@ -156,7 +156,7 @@ export class Exterior {
       if(!mat.userData.prepared){
         mat.userData.prepared=true
         if(['craft-print','craft-cells','craft-fan','craft-wing'].includes(mat.name))mat.map=hardware
-        if(mat.name==='exterior-print')mat.map=markings
+        if(mat.name==='exterior-print'||mat.name==='exterior-stencil')mat.map=markings
         if(mat.name==='exterior-soft'||mat.name==='exterior-print')cabinSurface(mat,fabric,true)
         if(!this.limited&&['exterior-metal','exterior-paint'].includes(mat.name))
           cabinSurface(mat,fabric,false)

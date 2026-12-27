@@ -263,6 +263,30 @@ test('both roll-out sheets, booms and drum ends reach the mount at every detail 
   }
 })
 
+test('the paired roller arms and the centre hinge stay intact at distance',async()=>{
+  const {scene,indices}=await materialEdges('truss')
+  const hardware=scene.children.find(o=>o.userData.part==='Roll-out drum')
+  assert.ok(hardware instanceof Mesh)
+  const attr=hardware.geometry.attributes.position
+  const pos:number[]=[],p=new Vector3()
+  for(let i=0;i<attr.count;i++)pos.push(...p.fromBufferAttribute(attr,i).applyMatrix4(hardware.matrixWorld).toArray())
+  const tiers=indices(hardware)
+  assert.ok(tiers.length>=3)
+  for(const [tier,list] of tiers.entries()){
+    const root=connections(pos,list),pieces=new Map<number,Box3>()
+    for(const i of list){
+      const part=root(i)
+      if(!pieces.has(part))pieces.set(part,new Box3())
+      pieces.get(part)!.expandByPoint(p.fromArray(pos,i*3))
+    }
+    assert.equal(pieces.size,3,'detached roller or spring on tier '+tier)
+    const [left,hinge,right]=[...pieces.values()].sort((a,b)=>a.min.y-b.min.y)
+    assert.ok(left.min.y< -3.038&&left.max.y> -2.648)
+    assert.ok(right.min.y<2.648&&right.max.y>3.038)
+    assert.ok(hinge.min.y<-.018&&hinge.max.y>.018&&hinge.max.z>.29)
+  }
+})
+
 test('both Canada panels on each boom share their entire perimeter with every sleeve level',async()=>{
   const {scene,levels}=await materialEdges('hardware')
   for(const name of ['Shoulder pitch','Elbow pitch']){

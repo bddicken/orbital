@@ -19,6 +19,7 @@ import {cooling} from './exterior/cooling'
 import {mast,fittings} from './exterior/mast'
 import {blanketLid,lidFittings} from './exterior/blanket-box'
 import {blanketBase,baseFittings} from './exterior/array-base'
+import {drumArms,drumFittings} from './exterior/rollout-drum'
 import {tetherParts} from './exterior/tether'
 import {rider} from './exterior/rider'
 
@@ -63,7 +64,10 @@ for(const [name,b] of objects){
   let count=0
   for(const [key,data] of b.batches){
     const attr=(type:'VEC2'|'VEC3',values:number[])=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(new Float32Array(values))
-    const material=doc.createMaterial('exterior-'+key).setDoubleSided(true)
+    // Decals on the machined release arms lie flat. Cloth grain is
+    // reserved for the soft panels printed on the suit and robot arm.
+    const surface=key==='print'&&name.startsWith('Roll-out')?'stencil':key
+    const material=doc.createMaterial('exterior-'+surface).setDoubleSided(true)
       .setMetallicFactor(key==='metal'?.63:key==='paint'||key==='mullion'?.24:key==='visor'?.77:.065)
       .setRoughnessFactor(key==='soft'?.88:key==='visor'?.115:key==='metal'?.387:.594)
     const prim=doc.createPrimitive().setMaterial(material)
@@ -84,7 +88,8 @@ for(const [name,b] of objects){
     const shift=name==='Waist hook'?-600:name==='Station hook'?600:name==='Ring'?900:alt?600:name==='Zarya'||name==='Nadir lid'?-600:name==='Nauka'||name==='Trapezoidal lid'?600:name.startsWith('Lid ')?900+Number(name.slice(-1))*40:0
     // Transparent glazing does not occlude the camera wells.
     const transparent=key==='glazing'
-    const placement=transparent?1800:name.startsWith('Blanket lid')?-600:name.startsWith('Blanket base')?600:shift
+    const placement=transparent?1800:name.startsWith('Blanket lid')?-600:name.startsWith('Blanket base')?600:
+      name.startsWith('Roll-out drum')?1200:shift
     const enlarged=new Float32Array(pos.getArray()!).map((x,k)=>x*6+(k%3===0?placement:0))
     for(const blob of [new Int32Array([pos.getCount(),index.getCount()]),enlarged,normal.getArray()!,new Uint32Array(index.getArray()!)])fs.writeSync(stream,blob)
   }
@@ -143,9 +148,13 @@ if(!process.argv.includes('--suit-only')){
   await exportModel(new Map([
     ['FAST mast',lattice],['FAST fittings',joints],['Blanket lid',blanketLid()],
     ['Blanket lid fittings',lidFittings()],['Blanket base',blanketBase()],['Blanket base fittings',baseFittings()],
+    ['Roll-out drum',drumArms()],['Roll-out drum fittings',drumFittings()],
   ]),'truss')
 }
-if(process.argv.includes('--truss-only'))process.exit(0)
+if(process.argv.includes('--truss-only')){
+  await saveExteriorLabels(output)
+  process.exit(0)
+}
 await exportModel(tetherParts(),'tether')
 await saveExteriorLabels(output)
 if(!process.argv.includes('--suit-only'))await exportModel(objects,'hardware')

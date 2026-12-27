@@ -38,7 +38,8 @@ const axis=new Vector3(0,1,0)
 export function rollout(doc,pivot){
   const points=[],normals=[],uv=[],elements=[],faces=[]
   const tubes=[],tabs=[],drums=[],endStraps=[]
-  let material,hems=0
+  let material,hems=0,cranks=0,hinges=0
+  let beam,legY
   const along=sign(pivot[0]),sunward=-sign(pivot[2])
   const angle=PI/18
   const span=new Vector3(along*cos(angle),0,sunward*sin(angle))
@@ -148,9 +149,9 @@ export function rollout(doc,pivot){
     const profile=[
       [0,.1335],[shoulder,.1335,null],[shoulder,.14,dark],[shoulder+.084,.14,dark],
       [shoulder+.084,.131,steel],[width-.026,.131,white],[width-.022,.135,dark],
-      [width-.005,.135,dark],[width,.129,dark],[width,.097,dark],
-      [width-.006,.097,steel],[width-.006,.046,dark],[width+.01,.046,steel],
-      [width+.01,.026,steel],[width+.013,.026,dark],[width+.013,0,dark],
+      [width-.005,.135,dark],[width,.129,dark],[width,.124,dark],
+      [width,.041,alloy],[width+.006,.041,gold],[width+.006,.027,gold],
+      [width+.009,.027,steel],[width+.009,0,steel],
     ]
     // The first strap lands about one pitch outboard from the inner
     // bearing. Use the actual retained end tabs to register both drums.
@@ -176,16 +177,23 @@ export function rollout(doc,pivot){
         }
       }
     }
-    for(let i=0;i<8;i++){
-      const a=radius((i+.5)*PI/4)
-      const head=seat(width,.114,a)
-      for(let k=0;k<6;k++){
-        const ring=(j,r,d)=>head.clone().addScaledVector(axis,side*d).addScaledVector(radius(PI*j/3),r)
-        const n=axis.clone().multiplyScalar(side)
-        quad(ring(k,.008,-.003),ring(k+1,.008,-.003),ring(k+1,.006,.005),ring(k,.006,.005),steel,element)
-        quad(ring(k,.006,.005),ring(k+1,.006,.005),ring(k,0,.005),ring(k,0,.005),silver,element,[n,n,n,n])
-      }
-    }
+  }
+
+  // Both the flight kit and the lower strut can be displaced relative
+  // to the drum and wing. Measure in the inclined deployment plane,
+  // where the hardware for either end of the truss is interchangeable.
+  function layout(){
+    if(!beam||legY===undefined)throw Error('Missing roll-out frame at '+pivot)
+    const u=(drums[0].x+drums[1].x)*.5-19
+    const y=drums.reduce((sum,d)=>sum+(d.lo+d.hi)*.25,0)
+    const h=(drums[0].z+drums[1].z)*.5
+    const center=at(u,y,h).sub(origin)
+    const offset=beam.sub(new Vector3(u,y*along*sunward,h)).sub(new Vector3(-.10487,-.00049,.09521))
+    const leg=legY-y*along*sunward-offset.y+.71075
+    if(offset.length()>.006||Math.min(Math.abs(leg),Math.abs(leg-.039))>.0005)
+      throw Error('Unexpected roll-out kit displacement at '+pivot)
+    const pack=n=>Math.round(n*1e4)
+    return {base:center.toArray().map(pack),kit:offset.toArray().map(pack),leg:pack(leg)}
   }
 
   // Retain the measured spacing between the 96 rows of tabs on each
@@ -195,6 +203,28 @@ export function rollout(doc,pivot){
     const spanX=hi[0]-lo[0],width=hi[1]-lo[1]
     const element=p.getAttribute('_ELEMENT').getScalar(vertices[0])
     const x=(lo[0]+hi[0])*.5,y=(lo[1]+hi[1])*.5,z=(lo[2]+hi[2])*.5
+    if(vertices.length===399*3&&width>1.55&&width<1.58){
+      const xyz=p.getAttribute('POSITION').getArray()
+      const point=new Vector3()
+      const min=new Vector3(Infinity,Infinity,Infinity),max=min.clone().negate()
+      for(const i of vertices){
+        point.fromArray(xyz,3*i).sub(origin)
+        point.set(point.dot(span),point.y*along*sunward,point.dot(front))
+        min.min(point);max.max(point)
+      }
+      beam=min.add(max).multiplyScalar(.5)
+    }
+    if(vertices.length===236*3&&y*along*sunward<-.55)legY=y*along*sunward
+    // The arm, axle, strap and guide wheels are one linkage in the
+    // shared truss asset. Leave the end flange with the drum itself.
+    if(lo[0]>18&&Math.min(Math.abs(lo[1]),Math.abs(hi[1]))>2.53){
+      cranks++
+      return true
+    }
+    if(lo[0]>19&&Math.abs(y)<.06&&width>.004&&width<.05&&spanX<.31){
+      hinges++
+      return true
+    }
     // Replace the old flat caps at the inner ends of the booms.
     if(x<1.20&&Math.abs(y)>2.5&&z*cos(angle)-x*sin(angle)<1.105)return true
     // Keep the original narrow flanges dark. The old drum geometry
@@ -315,7 +345,8 @@ export function rollout(doc,pivot){
     }
   }
   function build(film,columns){
-    if(tubes.length!==2||drums.length!==2||tabs.length!==96||endStraps.length!==72||hems!==2)throw Error('Unexpected roll-out hardware on '+pivot)
+    if(tubes.length!==2||drums.length!==2||tabs.length!==96||endStraps.length!==72||hems!==2||
+        cranks!==30||hinges!==8)throw Error('Unexpected roll-out hardware on '+pivot)
     for(const part of tubes){tube(part);saddle(part)}
     for(const part of drums){
       const side=sign(part.lo+part.hi)
@@ -336,5 +367,5 @@ export function rollout(doc,pivot){
       .setAttribute('_ELEMENT',attr(Accessor.Type.SCALAR,new Uint16Array(elements)))
       .setIndices(attr(Accessor.Type.SCALAR,new Uint32Array(faces)))
   }
-  return {replace,build}
+  return {replace,build,layout}
 }

@@ -12,7 +12,7 @@ export function label(text:string,paper='#d4c6a3',ink='#2b231b'):Rect{
   if(codes.has(key))return codes.get(key)!
   const w=4*Math.min(173,Math.max(27,Math.round(text.length*10.45))),h=64
   if(x+w+8>size){x=0;y+=h+10}
-  if(y+72>size-324)throw Error('Exterior label sheet is full')
+  if(y+72>size-480)throw Error('Exterior label sheet is full')
   ctx.fillStyle=paper
   ctx.fillRect(x,y,w+8,h+8)
   ctx.fillStyle=ink
@@ -32,8 +32,25 @@ export function label(text:string,paper='#d4c6a3',ink='#2b231b'):Rect{
 
 export async function saveExteriorLabels(directory:string){
   reelLabel()
+  for(let i=1;i<=4;i++)releaseMark(i)
   await sharp(pixels.toBuffer('image/png')).webp({quality:96,smartSubsample:true})
     .toFile(directory+'/markings.webp')
+}
+
+// Like the reel, these occupy fixed positions in the atlas so the arm,
+// tether and roll-out assemblies can be regenerated independently.
+export function releaseMark(index:number):Rect{
+  const x=16+(index-1)*144,y=1584
+  ctx.save()
+  ctx.fillStyle='#ebe9e3'
+  ctx.fillRect(x,y,136,136)
+  ctx.fillStyle='#28262c'
+  ctx.font='bold 74px Helvetica, sans-serif'
+  ctx.textAlign='center'
+  ctx.textBaseline='alphabetic'
+  ctx.fillText('R'+index,x+68,y+94)
+  ctx.restore()
+  return [(x+7)/size,(y+7)/size,122/size,122/size]
 }
 
 // Fixed patch beside the two arm emblems. A partial build of the arm

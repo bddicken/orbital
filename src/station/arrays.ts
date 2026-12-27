@@ -6,12 +6,16 @@ import {radians,type JointAngles,type Wing} from './angles'
 import {bay,bays,hingesPerBlock,lidReach} from './mast-layout'
 export {bay,faceHalf,hingesPerBlock} from './mast-layout'
 
+// Offsets in tenths of a millimetre from the station assembly. Base
+// is in the gimbal frame, kit and leg in the inclined iROSA frame.
+type Rollout={base:number[];kit:number[];leg:number}
+
 // A solar alpha rotary joint turns the outboard truss at each end of
 // the station. Four independent beta gimbals sit on each rotating truss.
 export class ArrayDrive {
   readonly service:ServiceArrays
   readonly banks = new Map<string, Group>()
-  readonly betas: {group:Group; side:number; wing:Wing; lid:[number,number]}[] = []
+  readonly betas: {group:Group; side:number; wing:Wing; lid:[number,number]; rollout:Rollout}[] = []
   coolers=new Map<PVR,Group>()
   private measured=false
   private pointedAt=NaN
@@ -42,7 +46,8 @@ export class ArrayDrive {
       child.position.sub(pivot.position)
       pivot.add(child)
       bank.add(pivot)
-      this.betas.push({group:pivot,side:side==='PORT'?1:-1,wing:joint.slice(-2) as Wing,lid:child.userData.lid})
+      const {lid,rollout}=child.userData
+      this.betas.push({group:pivot,side:side==='PORT'?1:-1,wing:joint.slice(-2) as Wing,lid,rollout})
     } else return false
     return true
   }
@@ -51,7 +56,7 @@ export class ArrayDrive {
            display?:(base:Group,lattice:Object3D)=>void){
     const part=(name:string)=>source.children.find(o=>o.userData.part===name)!
     const fittings=part('FAST fittings'),mast=part('FAST mast')
-    for(const {group,side,lid:[x,y]} of this.betas){
+    for(const {group,side,lid:[x,y],rollout} of this.betas){
       // The two plate centres in the source are up to 21 mm off the
       // nominal beta axis. Carry this small angle through the lattice,
       // so the end ferrules meet the sockets on all eight wings.
@@ -61,10 +66,10 @@ export class ArrayDrive {
       if(side<0)axis.rotateX(Math.PI)
       group.add(axis)
       const end=Math.hypot(x,y)*.001
-      const mount=(name:string,x:number)=>{
+      const mount=(parent:Group,name:string,x:number)=>{
         const body=part(name).clone()
         body.position.x+=x
-        axis.add(body)
+        parent.add(body)
         body.traverse(o=>{if(o instanceof Mesh)prepare(o)})
         const trim=new LOD()
         const detail=part(name+' fittings').clone()
@@ -75,10 +80,19 @@ export class ArrayDrive {
         trim.position.x=x
         trim.addLevel(detail,0)
         trim.addLevel(new Group(),14,.08)
-        axis.add(trim)
+        parent.add(trim)
       }
-      mount('Blanket base',end-lidReach)
-      mount('Blanket lid',end)
+      mount(axis,'Blanket base',end-lidReach)
+      mount(axis,'Blanket lid',end)
+      // The roll-out hardware is tilted from the gimbal, independent
+      // of the small cant of the much longer original mast above.
+      const frame=new Group()
+      frame.position.fromArray(rollout.base).multiplyScalar(.0001)
+      if(along<0)frame.rotation.z=Math.PI
+      if(side<0)frame.rotateX(Math.PI)
+      frame.rotateY(-Math.PI/18)
+      group.add(frame)
+      mount(frame,'Roll-out drum',19)
       const base=new Group()
       base.position.set(end-.303-bays*bay,0,-.139)
       base.rotateX(.164)

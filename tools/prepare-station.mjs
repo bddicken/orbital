@@ -247,6 +247,7 @@ for(const [name,groups] of parts){
   const mesh=doc.createMesh(name)
   scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({
     joint:name,pivot:pivot.get(name),spans:spans[name]||[],mounts:mounts[name],lid:attachments.get(name)?.lid,
+    rollout:attachments.get(name)?.frame,
   }))
   for (const [key,list] of groups){
     const used=list.filter(p=>p.getIndices().getCount()>0)

@@ -68,14 +68,20 @@ function clusters(pos:Float32Array,idx:Uint32Array,fixture:boolean,dense:boolean
     part.indices.push(i)
     for(let j=i;j<i+3;j++)part.box.expandByPoint(p.fromArray(pos,3*idx[j]))
   }
-  // On a roll-out array a single folded strap ties the film to the
-  // drum. The small bearing blocks join its ends to the two booms.
-  if(protect)for(const piece of islands.values()){
-    const {x,y}=piece.box.getSize(p)
-    const count=piece.indices.length
-    const strap=count===4&&x>.08
-    const bearing=count===12&&y>.032&&Math.abs(piece.box.getCenter(p).y)>2.5
-    if(strap||bearing)for(const i of piece.indices)for(let j=i;j<i+3;j++)protect[idx[j]]=1
+  // Three quads form each of the narrow straps between a roll-out
+  // sheet and its drum. Keep both turns in the strap even at distance.
+  if(protect){
+    let straps=0
+    for(const piece of islands.values()){
+      const {x,y}=piece.box.getSize(p)
+      const count=piece.indices.length
+      // The first web on either side also turns around the inner hem.
+      const strap=count===6&&x>.08&&x<.13&&y>.032&&y<.06
+      const bearing=count===12&&y>.032&&Math.abs(piece.box.getCenter(p).y)>2.5
+      if(strap)straps++
+      if(strap||bearing)for(const i of piece.indices)for(let j=i;j<i+3;j++)protect[idx[j]]=1
+    }
+    assert.equal(straps,36,'Roll-out suspension straps')
   }
   type Island=NonNullable<ReturnType<typeof islands.get>>
   for(const s of islands.values())s.box.getCenter(s.center)
@@ -237,7 +243,7 @@ const stabilizers={
   minimum:(t:number)=>2*t,
 }
 
-function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false,opaque?:Opacity,housing=false){
+function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false,opaque?:Opacity,housing?:string){
   const {position:p,normal:n,uv,color}=geometry.attributes
   const orig=new Uint32Array(geometry.index!.array)
   // Small fittings need just one conservative reduction for the whole-
@@ -252,7 +258,10 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const service=mat==='Node.MRM2'||mat==='Zvezda.SM'
   // The extra distant level is restricted to small hardware. Even
   // subpixel displacements can change long solar or radiator edges.
+  // The small drum arms lose their through pins before the much
+  // larger blanket boxes reach their most distant level.
   const tolerances=shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:
+    housing==='Roll-out drum'?[.004,.0082]:
     housing?[.004,.0082,.0135]:
     rail?[.0055,.009,.015,.025]:suit?[.00124,.0034]:fixture?[.0018,.0059,.011,.022,.026]:
     small?[.008]:service?[.006,.015]:hardware?[.0052,.011,.022,.033]:[.0052,.011,.022]
@@ -417,9 +426,10 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
   scene.traverse(o=>{
     if(!(o instanceof Mesh)||o.geometry.index!.count<(suit?21000:minIndices))return
     // The narrow lattice already changes to strokes in mastView.
-    // Each stationary base and travelling lid shares its levels across
+    // The original and roll-out mechanisms share their levels across
     // all eight gimbals. Their small fittings are culled independently.
-    if(file==='truss'&&!['Blanket base','Blanket lid'].includes(o.parent?.userData.part))return
+    const part=o.userData.part??o.parent?.userData.part
+    if(file==='truss'&&!['Blanket base','Blanket lid','Roll-out drum'].includes(part))return
     if(file==='worksites'&&o.userData.layer==='lettering')return
     const mat=o.material.name
     if(['emu-visor','exterior-ceramic','Lettering_1'].includes(mat))return
@@ -438,7 +448,7 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     const ship=o.parent?.userData.craft
     const wrapped=ship==='soyuz'||ship?.startsWith('progress')
     const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,
-      o.material.userData.uvScale,shared,seam,wrapped,masks.get(o.material.userData.index),file==='truss')
+      o.material.userData.uvScale,shared,seam,wrapped,masks.get(o.material.userData.index),file==='truss'?part:undefined)
     if(parts.length===1&&!parts[0].levels.length)return
     manifest[key]=parts
     total+=parts.length

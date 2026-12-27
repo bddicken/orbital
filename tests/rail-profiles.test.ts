@@ -367,7 +367,7 @@ test('guidewires follow the alternate rear folds of every rotating silicon blank
   }
 })
 
-test('each moving blanket box carries its fasteners on the exposed metal faces',async()=>{
+test('moving blanket boxes and drum arms carry their fasteners on the exposed metal faces',async()=>{
   const scene=await station(),drive=new ArrayDrive(scene),hardware=new ShieldHardware()
   for(const child of [...scene.children])if(child.userData.joint)drive.attach(child)
   drive.fitMasts(await station('truss'),()=>{})
@@ -380,9 +380,9 @@ test('each moving blanket box carries its fasteners on the exposed metal faces',
     let banks=0
     for(const {group} of drive.betas)group.traverse(detail=>{
       const name=detail.userData.part
-      if(name!=='Blanket base fittings'&&name!=='Blanket lid fittings')return
+      if(name!=='Blanket base fittings'&&name!=='Blanket lid fittings'&&name!=='Roll-out drum fittings')return
       const mount=detail.parent!,rows=detail.userData.fittings as number[][]
-      assert.ok(rows.length>150)
+      assert.ok(rows.length>(name==='Roll-out drum fittings'?80:150))
       if(!checked.has(name)){
         const frame=mount.matrixWorld.clone().invert()
         const surfaces:{tree:MeshBVH;from:Matrix4;to:Matrix4}[]=[]
@@ -393,7 +393,7 @@ test('each moving blanket box carries its fasteners on the exposed metal faces',
           surfaces.push({tree:new MeshBVH(o.geometry,{indirect:true}),from,to:from.clone().invert()})
         })
         // Cast from the outside to catch both buried and floating
-        // heads. Both boxes and their contact lists are shared.
+        // heads. The hardware and its contact lists are shared.
         for(const row of rows){
           seat.fromArray(row).multiplyScalar(.0001)
           ray.direction.fromArray(row,3).normalize().negate()
@@ -420,9 +420,9 @@ test('each moving blanket box carries its fasteners on the exposed metal faces',
       }),group.name+' lost '+name)
       banks++
     })
-    assert.equal(banks,16)
+    assert.equal(banks,24)
   }
-  assert.equal(checked.size,2)
+  assert.equal(checked.size,3)
 })
 
 test('nearby shield sockets fit all four hulls and leave the view outside working range',async()=>{

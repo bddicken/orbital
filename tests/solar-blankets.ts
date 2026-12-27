@@ -81,6 +81,34 @@ export function checkRollout(mesh:Mesh,group:Group){
   assert.ok(frameParts instanceof Mesh)
   const deployed=new Vector3(along*Math.cos(Math.PI/18),0,front*Math.sin(Math.PI/18))
   checkDrumBands(frameParts,group,mid,deployed,n)
+  checkRollers(frameParts,group)
+}
+
+// Project from inside each spring tube to the inner edge of the four
+// guide wheels. The mechanism and the tube are quantized independently
+// and loaded from separate files, then mounted on the same gimbal.
+function checkRollers(hardware:Mesh,group:Group){
+  let arms:Mesh|undefined
+  group.traverse(o=>{if(o instanceof Mesh&&o.userData.part==='Roll-out drum')arms=o})
+  assert.ok(arms instanceof Mesh&&arms.parent)
+  const frame=arms.parent.matrixWorld
+  const axis=new Vector3(0,0,-1).transformDirection(frame)
+  const ray=new Raycaster()
+  assert.ok(!Array.isArray(hardware.material))
+  const side=hardware.material.side
+  hardware.material.side=DoubleSide
+  for(const s of [-1,1])for(const [x,w] of [[-.034,.053],[-.414,.041]])for(const k of [-1,1]){
+    const p=new Vector3(19+x,s*(2.7082+k*(w-.0068)),-.2223).applyMatrix4(frame)
+    ray.set(p,axis)
+    const wheel:Intersection|undefined=ray.intersectObject(arms)[0]
+    const tube:Intersection|undefined=ray.intersectObject(hardware)[0]
+    assert.ok(wheel&&tube&&wheel.distance>.074&&wheel.distance<.083)
+    const gap:number=wheel.distance-tube.distance
+    assert.ok(gap<.00025&&gap>-.0016,group.name+' roller contact '+gap)
+    assert.equal(identify({mesh:arms,point:wheel.point,normal:axis}).name,
+      group.name.slice(-2)+' roll-out array')
+  }
+  hardware.material.side=side
 }
 
 // Measure the tabs where they disappear under the drum. Neither the

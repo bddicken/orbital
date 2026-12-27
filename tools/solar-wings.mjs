@@ -241,7 +241,8 @@ export function solarWings(doc,parts,pivots){
         }
         return membrane(surface)
       }))
-    if(rolled)attachments.set(joint,{rollout:hardware.build(panels,rollColumns),lid:lidPosition(lid)})
+      if(rolled)attachments.set(joint,{rollout:hardware.build(panels,rollColumns),
+        frame:hardware.layout(),lid:lidPosition(lid)})
     }
   }
   if(count!==8||repairs!==1)throw Error('Expected eight articulated wings with one repaired blanket')

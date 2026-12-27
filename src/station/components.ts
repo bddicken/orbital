@@ -87,7 +87,7 @@ export function identify({mesh,point,element}:Contact):Component {
     }
     if(/BETA_ROT_[1-4][AB]$/.test(id)){
       const wing=id.slice(-2)
-      const rollout=material==='Roll-out blanket'||material==='IROSA'||
+      const rollout=part.startsWith('Roll-out ')||material==='Roll-out blanket'||material==='IROSA'||
         material==='EVA handrail'&&element!==undefined&&rolloutGrips.has(element)
       const kind=part==='FAST mast'?'array mast':rollout?'roll-out array':'solar wing'
       return {name:wing+' '+kind}
