@@ -58,7 +58,9 @@ Finish hardware(vec3 baseColor,vec2 uv){
   s.height=(grain.x*.00028+grain.y*.000068+grain.z*.000079)*closeUp;
   s.roughness=(grain.y*.294+.177*grain.r+.148*grain.z)*closeUp;
   s.metal=.062*metal*closeUp;
-  #ifdef INSULATED
+  #ifdef MODULE_COVER
+  moduleCover(s,range,closeUp,gray);
+  #elif defined(INSULATED)
   {
     #ifdef ADAPTER_COVERS
     // Slack insulation between restraints, without a tiled square hem.

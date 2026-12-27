@@ -10,6 +10,11 @@ import handhold from './handhold.glsl?raw'
 import relief from './relief-normal.glsl?raw'
 import fittings from './fittings.glsl?raw'
 import wear from './wear.glsl?raw'
+import insulation from './insulation.glsl?raw'
+import moduleCover from './module-cover.glsl?raw'
+import coverVertex from './module-cover.vert.glsl?raw'
+import moduleCooling from './module-cooling.glsl?raw'
+import {coolingSheets,maxCoolFaces} from '../station/cooling-sheets'
 import vehicle from './vehicle.glsl?raw'
 import carrier from './carrier.glsl?raw'
 import film from './film.glsl?raw'
@@ -26,6 +31,7 @@ import service from './service.glsl?raw'
 import mullions from './mullions.glsl?raw'
 
 const fabric=/^MLI\.|PMA|Zarya|Zvezda|Russian Docking Module|Node\.MRM|Node\.MLM|^MLM$|BEAM/
+const garment=/^(Zarya|Zvezda\.SM|Russian Docking Module|Node\.MRM[12]|Node\.MLM1|MLM)$/
 const paint=/^Node[ .]|^ELC_Base|^Truss$|^JEM_|^PMM$|BishopMaterial/
 
 function surfaceCoordinates(vertex:string){
@@ -44,6 +50,7 @@ export class Hardware {
   private grain!:Texture
   private plates!:Texture
   private foil!:Texture
+  private cloth!:Texture
   private codes!:Texture
   private node?:Texture
   private printed=false
@@ -248,12 +255,12 @@ export class Hardware {
     material.customProgramCacheKey=()=>material.name
     material.onBeforeCompile=shader=>{
       shader.uniforms.uMetalGrain={value:this.grain}
-      shader.uniforms.uShields={value:this.plates}
+      shader.uniforms.uShields={value:this.cloth}
       shader.uniforms.uEarthshine={value:this.earthshine}
       shader.vertexShader='varying vec2 vFinish;\n'+surfaceCoordinates(shader.vertexShader)
         .replace('#include <begin_vertex>','#include <begin_vertex>\n vFinish=uv;')
       shader.fragmentShader=shader.fragmentShader
-        .replace('void main() {',relief+wear+fittings+earthReflection+'\nvoid main() {')
+        .replace('void main() {',relief+wear+insulation+fittings+earthReflection+'\nvoid main() {')
         .replace('#include <normal_fragment_maps>',`
           fitSurface(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);
           float occlusion=diffuseColor.a;
@@ -302,7 +309,7 @@ export class Hardware {
     // sheets keeps the highest detail node material at 16 samplers.
     const asset=printAsset(limited)
     const [maps,node,codes]=await Promise.all([
-      Promise.all(['grain','plates','foil'].map(key=>loader.loadAsync('./models/'+key+'.webp'))),
+      Promise.all(['grain','plates','foil','insulation'].map(key=>loader.loadAsync('./models/'+key+'.webp'))),
       loader.loadAsync('./models/node-shield.webp').catch(()=>undefined),
       loader.loadAsync(asset.url).then(map=>{
         if(map.image.width!==asset.width||map.image.height!==asset.height){
@@ -327,6 +334,8 @@ export class Hardware {
     this.plates=maps[1]
     this.foil=maps[2]
     this.foil.wrapS=this.foil.wrapT=RepeatWrapping
+    this.cloth=maps[3]
+    this.cloth.wrapS=this.cloth.wrapT=RepeatWrapping
     this.codes=codes
     codes.flipY=false
     codes.colorSpace=SRGBColorSpace
@@ -370,6 +379,7 @@ export class Hardware {
     if(name==='Silicon blanket'||name==='Roll-out blanket'||name==='exterior-service')return this.solar(m)
     if(/^exterior-(ceramic|core|peeled|pvr)$/.test(name))return this.panel(m)
     const blanket=fabric.test(name)
+    const covered=garment.test(name)
     const panel=panels.get(name)
     const unity=name==='Node 1'
     const section=panel?.section??(unity?5:name==='Node 2_3'&&this.node?6:0)
@@ -379,11 +389,11 @@ export class Hardware {
     const row=this.printed?printLayout(name):undefined
     const key=name==='JEM_PS'?'logistics':name==='PMM'?'pressure plates':
       grid?'node panels':adapterMap?'adapter covers':panel?'shield surface':
-      blanket?'insulated surface':'painted surface'
+      covered?'module insulation':blanket?'insulated surface':'painted surface'
     m.customProgramCacheKey=()=>row===undefined?key:key+' printed'
     m.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,{
-        uShields:{value:section===6?this.node:this.plates},uMetalGrain:{value:this.grain},uCodes:{value:this.codes},
+        uShields:{value:section===6?this.node:covered?this.cloth:this.plates},uMetalGrain:{value:this.grain},uCodes:{value:this.codes},
         uPanelGrid:{value:this.printed?printGrid:[8,64]},
         uPlate:{value:panel?.tile??new Vector4()},
         uModule:{value:section},uBlanket:{value:blanket?name==='MLI.Generic'?.89:.67:0},
@@ -392,7 +402,23 @@ export class Hardware {
       if(blanket)shader.defines!.INSULATED=1
       if(panel)shader.defines!.MODULE_SHIELD=1
       let surface=shields
-      if(adapterMap){
+      if(covered){
+        Object.assign(shader.uniforms,coolingSheets(name))
+        shader.defines!.COOL_CAPACITY=maxCoolFaces
+        shader.vertexShader=coverVertex+shader.vertexShader
+          .replace('#include <begin_vertex>',`
+            #include <begin_vertex>
+            vCoverId=_element;
+            vCoverPosition=(modelMatrix*vec4(transformed,1.)).xyz;
+            #ifdef USE_MAP
+              vSheet=coolingChart(vMapUv);
+            #else
+              vSheet=vec4(0.);
+            #endif
+          `)
+        const cover=pressurePlates+moduleCooling+moduleCover
+        surface='#define MODULE_COVER\n'+insulation+shields.replace('Finish hardware(',cover+'\nFinish hardware(')
+      }else if(adapterMap){
         shader.uniforms.uAdapterMarks={value:adapterMap}
         shader.vertexShader='attribute float _element; flat varying float vAdapter;\n'+shader.vertexShader
           .replace('#include <begin_vertex>',`
