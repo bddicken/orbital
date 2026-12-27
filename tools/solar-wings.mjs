@@ -4,6 +4,7 @@ import {compactPrimitive} from '@gltf-transform/functions'
 
 import {components} from './islands.mjs'
 import {accordion} from './accordion.mjs'
+import {repairColumns,stabilize} from './array-repair.ts'
 
 const {sign,cos,sin}=Math
 
@@ -124,7 +125,7 @@ export function solarWings(doc,parts,pivots){
   const rollout=doc.createMaterial('Roll-out blanket').setDoubleSided(true)
     .setBaseColorFactor([.018,.024,.05,1]).setRoughnessFactor(.39).setMetallicFactor(.18)
   const attachments=new Map()
-  let count=0
+  let count=0,repairs=0
   for(const [joint,batches] of parts){
     if(!joint.includes('BETA_ROT'))continue
     const pivot=pivots.get(joint),hardware=solarHardware(doc,pivot)
@@ -136,12 +137,26 @@ export function solarWings(doc,parts,pivots){
         for(const p of list)strip(p,pivot,rolled,panels,hardware,tabs)
       }
       if(panels.length!==2)throw Error('Unexpected blanket count at '+joint+' '+match+' '+panels.length)
-      batches.set(mat.getName(),panels.map(sheet=>mesh(doc,mat,
-        rolled?flexible(pivot,sheet):accordion(sheet,pivot,tabs))))
+      batches.set(mat.getName(),panels.map(sheet=>{
+        if(rolled)return mesh(doc,mat,flexible(pivot,sheet))
+        const repair=joint==='PORT_BETA_ROT_4B'&&sheet.hi[1]<0
+        const surface=accordion(sheet,pivot,tabs,repair?repairColumns:undefined)
+        if(repair){
+          const {positions:points,normals,uv,indices:faces,colors}=stabilize(surface)
+          const straps=doc.createMaterial('Hinge stabilizers').setDoubleSided(true).setMetallicFactor(.31)
+          const clips=mesh(doc,straps,{points,normals,uv,faces})
+          const color=doc.createAccessor().setBuffer(doc.getRoot().listBuffers()[0])
+            .setType(Accessor.Type.VEC3).setArray(new Float32Array(colors))
+          clips.setAttribute('COLOR_0',color).setAttribute('TEXCOORD_0',null)
+          batches.set(straps.getName(),[clips])
+          repairs++
+        }
+        return mesh(doc,mat,surface)
+      }))
       if(rolled)attachments.set(joint,hardware.build(panels,6))
     }
   }
-  if(count!==8)throw Error('Expected eight articulated solar array wings')
+  if(count!==8||repairs!==1)throw Error('Expected eight articulated wings with one repaired blanket')
   console.log('Fitted',count,'pairs of original and roll-out blankets')
   return attachments
 }

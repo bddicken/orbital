@@ -86,8 +86,10 @@
   .system-row h3{font-size:13px}
 }
 
-.inspect-caption>div{display:flex;gap:15px}
+.inspect-caption>div{display:flex;gap:15px;flex-wrap:wrap}
+@media(max-width:475px){
+  .inspect-caption{flex-wrap:wrap;gap:2px}
+}
 @media(max-width:360px){
   .inspect-caption>div{gap:8px}
-  .inspect-caption{flex-wrap:wrap;gap:2px}
 }

@@ -56,6 +56,7 @@ export function vehicle(ship:Ship):Component{return {name:ship.name,ship}}
 
 export function identify({mesh,point,element}:Contact):Component {
   const material=(Array.isArray(mesh.material)?mesh.material[0]:mesh.material).name
+  if(material==='Hinge stabilizers')return {name:'4B · STS-120 repair'}
   if(material.startsWith('craft-')){
     const id=mesh.userData.craft??mesh.parent?.userData.craft
     const craft=visiting.find(ship=>ship.id===id)

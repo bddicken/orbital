@@ -87,7 +87,8 @@ export function power(){
     ${diagram}${moduleMap}
     <div class="inspect-caption">
       <button class="link" data-systems="modules" id="module-toggle" aria-controls="module-map">Module arrays ${icon('ChevronRight',15)}</button>
-      <div><button class="link" data-joint="impact">P4 impact ${icon('ArrowUpRight',15)}</button>
+      <div><button class="link" data-joint="repair">4B repair ${icon('ArrowUpRight',15)}</button>
+      <button class="link" data-joint="impact">P4 impact ${icon('ArrowUpRight',15)}</button>
       <button class="link" data-joint="panel7">Panel 7 ${icon('ArrowUpRight',15)}</button></div></div>
     <div id="truss-controls">
     <section class="system-control">

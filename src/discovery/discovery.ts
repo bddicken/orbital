@@ -157,8 +157,8 @@ export class Discovery {
     }
     if(!exhibit)return
     if(!exhibit.zones){
+      if(exhibit.equipment){await sim.showEquipment(exhibit.equipment);return}
       if(!exhibit.view)return
-      if(id==='debris-hole'){await sim.showEquipment('impact');return}
       await sim.pilot.hull.prepare(sim.exterior.meshes)
       await sim.go('orbit')
       if(sim.mode!=='orbit')return

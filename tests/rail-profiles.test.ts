@@ -277,7 +277,24 @@ test('guidewires follow the alternate rear folds of every rotating silicon blank
     for(const {group} of drive.betas){
       const guidesMesh=group.getObjectByName('Solar blanket guidewires') as InstancedMesh
       assert.ok(guidesMesh instanceof InstancedMesh)
-      assert.equal(guidesMesh.instanceMatrix.count,2*3*42)
+      const repaired=group.name==='PORT_BETA_ROT_4B'
+      assert.equal(guidesMesh.instanceMatrix.count,2*3*42-(repaired?19:0))
+      const empty=group.getObjectByName('Empty 4B eyelets')
+      if(repaired){
+        assert.ok(empty instanceof InstancedMesh)
+        // The lower wire retracted and the snagged eyelet is gone.
+        // Leave the eyelets up to (but excluding) the damaged fold.
+        assert.equal(empty.instanceMatrix.count,18)
+        empty.geometry.computeBoundingBox()
+        assert.ok(empty.geometry.boundingBox!.max.x<.003)
+        guides.update(new Vector3(-8.6,-1.26,-1).applyMatrix4(group.matrixWorld),2)
+        assert.equal(empty.count,18)
+        for(let i=0;i<empty.count;i++){
+          empty.getMatrixAt(i,instance)
+          point.setFromMatrixPosition(instance)
+          assert.ok(point.x< -1.3&&point.x> -14.5&&point.y< -1.2&&point.y> -1.3)
+        }
+      }else assert.equal(empty,undefined)
       let sheet:Mesh|undefined
       group.traverse(o=>{if(o instanceof Mesh&&o.material.name==='Silicon blanket')sheet=o})
       assert.ok(sheet&&!Array.isArray(sheet.material))

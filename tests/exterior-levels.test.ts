@@ -193,6 +193,33 @@ async function materialEdges(file:string){
   return {scene,levels,indices}
 }
 
+test('all five 4B wire pairs keep their projected area when the cross section becomes subpixel',async()=>{
+  const {scene,indices}=await materialEdges('station')
+  const wing=scene.children.find(o=>o.userData.joint==='PORT_BETA_ROT_4B')!
+  const clips=wing.children.find(o=>o instanceof Mesh&&o.material.name==='Hinge stabilizers')
+  assert.ok(clips instanceof Mesh)
+  const origin=new Vector3(...wing.userData.pivot)
+  const p=clips.geometry.attributes.position
+  const v=Array.from({length:p.count},(_,i)=>new Vector3().fromBufferAttribute(p,i).applyMatrix4(clips.matrixWorld).sub(origin))
+  // Exclude the bulky end plates and the taped loops in the centre.
+  // Count both faces of each cylindrical wire at every level.
+  const [full,...tiers]=indices(clips).map(draw=>{
+    const area=[0,0,0,0,0,0]
+    for(let i=0;i<draw.length;i+=3){
+      const a=v[draw[i]],b=v[draw[i+1]],c=v[draw[i+2]]
+      const rib=Math.round((a.y+5.4)/.844)
+      const dx=Math.abs((a.x+b.x+c.x)/3+15.58)
+      if(dx<.068||dx>(rib===1||rib===4?.37:.76))continue
+      area[rib]+=Math.abs((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))*.5
+    }
+    return area
+  })
+  assert.equal(full.filter(a=>a>.01).length,5)
+  assert.ok(tiers.length)
+  for(const [i,tier] of tiers.entries())for(const [j,a] of tier.entries())
+    assert.ok(a>=full[j]*(i===0?.93:.7)&&a<=full[j]*1.1,'tier '+i+' stiffener '+(6-j))
+})
+
 test('both roll-out sheets, booms and drum ends reach the mount at every detail level',async()=>{
   const {scene,indices}=await materialEdges('station')
   const wings=scene.children.filter(o=>o.userData.joint?.includes('BETA_ROT'))

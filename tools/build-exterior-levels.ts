@@ -228,6 +228,15 @@ const rollout={
   minimum:(t:number)=>1.22*t,
 }
 
+// The twisted wire pairs are only a few millimetres across. Put much
+// more weight on their cross-section than on turns along the wire.
+// Otherwise a long run can collapse to one edge in the inspection view.
+const stabilizers={
+  weights:[.44,.44,.44,.046,.046,.147],
+  steps:[.00265,.0063,.012],
+  minimum:(t:number)=>2*t,
+}
+
 function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false,opaque?:Opacity){
   const {position:p,normal:n,uv,color}=geometry.attributes
   const orig=new Uint32Array(geometry.index!.array)
@@ -348,10 +357,13 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
       }
     }
     const profile=roll?rollout:wrapped&&mat==='craft-soft'?blanket:wrapped&&hull?fittings:
+      mat==='Hinge stabilizers'?stabilizers:
       hull&&seam&&high.some(j=>seam[j]===1)?capsule:undefined
     const flags:SimplifierFlags[]=['Permissive','ErrorAbsolute','Sparse']
-    if(profile)flags.push('PreserveFolds')
-    if(profile&&profile!==blanket)flags.push('RegularizeLight')
+    if(profile&&profile!==stabilizers){
+      flags.push('PreserveFolds')
+      if(profile!==blanket)flags.push('RegularizeLight')
+    }
     const reduce:Reduce=(source,tolerance,distant)=>{
       if(!source.length)return [source,0]
       const target=shared?288:Math.max(3,Math.floor(source.length/(distant?150:36))*3)

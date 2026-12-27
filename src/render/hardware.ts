@@ -398,6 +398,12 @@ export class Hardware {
     if(name.startsWith('craft-'))return this.craft(m)
     if(name==='exterior-glazing')return this.window(m)
     if(name==='exterior-mullion')return this.mullion(m)
+    if(name==='Hinge stabilizers'){
+      // White tape covers the wire pairs and most of each toggle.
+      m.metalness=.024
+      m.roughness=.575
+      return
+    }
     if(name==='Silicon blanket'||name==='Roll-out blanket'||name==='exterior-service')return this.solar(m)
     if(/^exterior-(ceramic|core|peeled|pvr)$/.test(name))return this.panel(m)
     const blanket=fabric.test(name)

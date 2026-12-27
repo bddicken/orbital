@@ -9,7 +9,8 @@ float pinWidth(vec2 dp){
   return max(dp.x*.456,dp.y);
 }
 vec3 pinSeat(vec2 panel){
-  float stagger=mod(floor(panel.x)+floor(panel.y+.5),2.);
+  float rib=floor(panel.y+.5);
+  float stagger=mod(floor(panel.x)+min(rib,5.-rib),2.);
   float offset=(stagger-.5)*.275;
   return vec3((fract(panel.x)-.5)*.456-offset,fract(panel.y+.5)-.5,offset);
 }

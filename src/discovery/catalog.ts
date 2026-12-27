@@ -1,4 +1,5 @@
 import type {RoomId,XYZ} from '../station/layout'
+import type {Equipment} from '../flight/inspection'
 
 export type Topic='Living'|'Science'|'Systems'|'Robotics'|'Spacewalk'|'Views'|'Structure'|'Vehicles'
 /** An axis-aligned box in the module's own coordinates, in metres. */
@@ -20,6 +21,8 @@ export interface Exhibit {
   parts?:RegExp
   /** A point on the part and the side to see it from, in station axes. */
   view?:{at:XYZ;from:XYZ}
+  /** Follow the inspection point as its joint turns. */
+  equipment?:Equipment
 }
 
 const wall=(room:RoomId,side:-1|1,z:[number,number],y:[number,number],near=.6,far=1.75):Zone=>({
@@ -291,6 +294,10 @@ export const exhibits:Exhibit[]=[
     parts:/ solar wing$|^(P4|P5|P6|S4|S5|S6) truss$|array mast$/,view:{at:[10,0,36],from:[.5,.45,.75]},
     text:'Eight golden wings, each 35 metres long, turn to follow the Sun. On most orbits the station spends about a third of the time in darkness, so batteries store enough energy for the night side. The arrays are so large that on a clear evening you can see them from the ground without a telescope, as a bright moving star.',
     source:['NASA','https://www.nasa.gov/international-space-station/space-station-facts-and-figures/']},
+  {id:'array-repair',name:'Solar cufflinks',topic:'Spacewalk',
+    parts:/^4B · STS-120 repair$/,equipment:'repair',
+    text:'Look for five white cords on the back of wing 4B. In 2007 a guidewire snagged as this solar blanket unfolded, tearing it in two places. The crew made five fasteners on board. Scott Parazynski threaded their ends through holes left by the launch pins. Like cufflinks, they hold the two sides together.',
+    source:['NASA','https://www.nasa.gov/wp-content/uploads/2018/04/iss-operating_an_outpost-tagged.pdf#page=360']},
   {id:'irosa',name:'Roll-out arrays',topic:'Systems',
     parts:/roll-out array$/,view:{at:[8,1,33],from:[.62,.5,.6]},
     text:'The first big wings had been in sunlight since 2000 and were fading. Starting in 2021, spacewalkers mounted these smaller blankets in front of them. Each arrived rolled up like a carpet, and the stored tension in its side booms opened it in minutes with no motor. They need half the area to make a similar amount of power.',
@@ -366,7 +373,7 @@ export const exhibits:Exhibit[]=[
     text:'The station is also an observatory. Instruments bolted to its outside look down at Earth and out at space. SAGE III measures the ozone layer, EMIT maps the minerals in deserts, and ASIM films lightning that shoots upward from the tops of storms. MISSE leaves samples of new materials out in the open to see how they age.',
     source:['NASA JPL','https://earth.jpl.nasa.gov/emit/']},
   {id:'debris-hole',name:'Impact hole',topic:'Structure',
-    parts:/^P4 · Panel 3$/,view:{at:[-3.5,-6,-29.3],from:[-.93,.1,.35]},
+    parts:/^P4 · Panel 3$/,equipment:'impact',
     text:'Something the size of a pebble tore through this radiator panel. The way in is a neat hole about 18 mm wide. On the far side it blew out a gash 13 cm across. Debris in orbit hits at around 10 km per second, faster than any bullet, so the modules wear layered shields and the station sometimes steps aside.',
     source:['NASA','https://orbitaldebris.jsc.nasa.gov/Quarterly-News/pdfs/ODQNv18i4.pdf']},
 ]

@@ -116,6 +116,7 @@ export class Overview {
   }
   zoomBy(logarithm:number) {
     this.subject=undefined
+    if(this.mount)this.mount.resize=undefined
     this.follow=false
     this.range=clamp(this.range*Math.exp(logarithm),this.site?.28:2.2,450)
   }
@@ -173,8 +174,15 @@ export class Overview {
       this.subject.aspect=camera.aspect
       snap=true
     }
-    this.site?.position(this.target)
     if(x||y||roll||c.pan.lengthSq())this.mount=undefined
+    if(this.mount?.resize&&this.mount.aspect!==camera.aspect){
+      const view=this.mount.resize(camera.aspect)
+      if(view){
+        this.followEquipment(view)
+        snap=true
+      }else this.mount.aspect=camera.aspect
+    }
+    this.site?.position(this.target)
     if(this.mount){
       this.align(this.mount)
       this.yaw=this.yawTarget

@@ -7,12 +7,14 @@ import type {Radiators} from '../station/thermal'
 import type {Hull} from './collision'
 import {Site} from './site'
 
-export type Equipment=Joint|ServiceTarget|'panel7'|'impact'
+export type Equipment=Joint|ServiceTarget|'panel7'|'impact'|'repair'
 export type Inspection={
   site:Site
   frame:Object3D
   offset:Vector3
   up:Vector3
+  aspect:number
+  resize?:(aspect:number)=>Inspection|undefined
 }
 
 // Look along the hardware from its outer edge. Resolve against the same
@@ -23,7 +25,7 @@ export function inspectEquipment(
 ):Inspection|undefined{
   let frame:Object3D
   const target=new Vector3(),offset=new Vector3(),up=new Vector3(),axis=new Vector3()
-  const portrait=1/Math.min(1,Math.max(aspect,.56))
+  let portrait=1/Math.min(1,Math.max(aspect,.56))
   if(isServiceTarget(key)){
     const [name,side]=key.split('-') as [ServiceWing,string]
     const pair=arrays.service.wings.get(name)!
@@ -40,6 +42,23 @@ export function inspectEquipment(
       offset.set(long?-2.21:2.75,long?5.57:4.396,long?8.91:7.72)
       up.set(.038,1,0)
     }
+  }else if(key==='repair'){
+    frame=arrays.betas.find(b=>b.wing==='4B')!.group
+    // The loop on stiffener 3 stays visible from behind the blanket.
+    // An oblique view separates the wire pairs from the ribbons below.
+    target.set(-15.58,-2.879,0)
+    axis.set(0,0,-1)
+    // The other four fasteners extend 2.58 m toward one edge and
+    // 1.74 m toward the other. Keep the long span across a wide
+    // monitor and along a phone, with the lower edge clear of the HUD.
+    if(aspect>=1){
+      offset.set(-.5,.21,-.84).setLength(Math.max(4.78,7.38/aspect))
+      up.set(1,.15,0)
+    }else{
+      offset.set(-.1,-.55,-.83).setLength(Math.max(8.58,3.78/aspect))
+      up.set(.06,-1,0)
+    }
+    portrait=1
   }else if(key==='impact'){
     frame=arrays.coolers.get('P4')!
     const s=Math.sin(pvrTilt),c=Math.cos(pvrTilt)
@@ -94,6 +113,7 @@ export function inspectEquipment(
     left.copy(hit.point).addScaledVector(dir,.09)
     if(hull.obstruction(left,eye,.027))continue
     const site=new Site(hit,eye,up.clone().transformDirection(frame.matrixWorld))
-    return {site,frame,offset:offset.setLength(d),up}
+    return {site,frame,offset:offset.setLength(d),up,aspect,
+      resize:next=>inspectEquipment(key,hull,arrays,radiators,next)}
   }
 }

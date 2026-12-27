@@ -32,6 +32,7 @@ import {Passage} from '../src/flight/airlock'
 import {blanketPivot,questOrigin} from '../src/station/quest'
 import {spacewalk} from './astronaut'
 import {checkCrewLock} from './quest-exterior'
+import {checkAccordion,checkRepairView} from './solar-blankets'
 import {Pilot,sorties,type Sortie} from '../src/flight/pilot'
 
 test('EVA routes wrap and unwind on the actual station and vehicle meshes',async t=>{
@@ -391,7 +392,8 @@ checkInspections(pilot,assembly,drive!,radiators!)
 function checkInspections(pilot:Pilot,station:Group,drive:ArrayDrive,radiators:Radiators){
  const {hull}=pilot
  const cam=new PerspectiveCamera()
- const targets={P1:'Port radiators',S1:'Starboard radiators',port:'P4 truss',starboard:'S4 truss',panel7:'S1-3 · Panel 7',impact:'P4 · Panel 3'}
+ const targets={P1:'Port radiators',S1:'Starboard radiators',port:'P4 truss',starboard:'S4 truss',
+   panel7:'S1-3 · Panel 7',impact:'P4 · Panel 3',repair:'4B · STS-120 repair'}
  for(let i=0;i<14;i++){
    const sun=new Vector3(Math.cos(i),Math.sin(i),Math.cos(i*.85)).normalize()
    drive.point(sun)
@@ -399,12 +401,13 @@ function checkInspections(pilot:Pilot,station:Group,drive:ArrayDrive,radiators:R
    radiators.point({when:i*3e5,sun,solarElevation:21})
    station.updateMatrixWorld(true)
    hull.update()
-   for(const key of [...joints,...serviceTargets,'panel7' as const,'impact' as const]){
+   for(const key of [...joints,...serviceTargets,'panel7','impact','repair'] as const){
      const view=inspectEquipment(key,hull,drive,radiators,i%3?.49:1.61)
      assert.ok(view,key+' is visible')
+     if(key==='repair'&&!i)checkRepairView(view)
      const {site,offset,frame,up}=view
      const expected=isServiceTarget(key)?key.replace('-',' · ')+(key.startsWith('Zarya')?' folded wing':' solar wing'):
-       key==='panel7'||key==='impact'?targets[key]:isWing(key)?key+' solar wing':targets[key]
+       key==='panel7'||key==='impact'||key==='repair'?targets[key]:isWing(key)?key+' solar wing':targets[key]
      assert.equal(site.component.name,expected)
      const at=site.position()
      cam.position.copy(offset).transformDirection(frame.matrixWorld).multiplyScalar(offset.length()).add(at)
@@ -416,7 +419,7 @@ function checkInspections(pilot:Pilot,station:Group,drive:ArrayDrive,radiators:R
      assert.ok(choice,key+' safe arrival')
      site.arrive(pilot,choice)
      assert.ok(!hull.near(pilot.position,.47))
-     assert.ok(pilot.distance<26&&!flexible(choice.hook.mesh))
+     assert.ok(pilot.distance<26&&!requiresSupport(choice.hook.mesh))
    }
  }
 }
@@ -612,39 +615,6 @@ function checkObservations(pilot:Pilot){
         // The interior test independently checks the window and its rim.
         assert.equal(pilot.hull.contact(watch.lens,pilot.forward,70,1.1),undefined,target.name)
       }
-    }
-  }
-}
-
-// Use the packed vertices for these checks. A retainer that straddles
-// a fold or turns over during compression will also be wrong in EVA.
-function checkAccordion(mesh:Mesh,group:Group){
-  const {position,uv}=mesh.geometry.attributes
-  const frame=new Matrix4().copy(group.matrixWorld).invert().multiply(mesh.matrixWorld)
-  const points=Array.from({length:position.count},(_,i)=>
-    new Vector3().fromBufferAttribute(position,i).applyMatrix4(frame))
-  const front=-Math.sign(group.position.z)
-  const indices=mesh.geometry.index!
-  for(let i=0;i<indices.count;i+=3){
-    const a=points[indices.getX(i)],b=points[indices.getX(i+1)],c=points[indices.getX(i+2)]
-    assert.ok(((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))*front>.0007)
-  }
-  for(const side of [-1,1]){
-    const tabs=new Set<number>(),folds=new Map<number,Vector3>()
-    for(const [i,p] of points.entries()){
-      if(Math.sign(p.y)!==side)continue
-      const u=uv.getX(i)*84,v=uv.getY(i)
-      if(Math.abs(v-.5)<.0001)folds.set(Math.round(u),p)
-      if(v>.004&&v<.996)continue
-      assert.ok(side*p.y>5.5&&Math.abs(u%1-.5)<.31)
-      tabs.add(Math.floor(u))
-    }
-    assert.equal(folds.size,85)
-    assert.equal(tabs.size,82)
-    for(let i=1;i<=82;i++){
-      assert.ok(tabs.has(i))
-      const pitch=folds.get(i)!.distanceTo(folds.get(i+1)!)
-      assert.ok(Math.abs(pitch-.385)<.003)
     }
   }
 }

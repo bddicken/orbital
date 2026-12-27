@@ -5,7 +5,7 @@ const {abs,cos,sin,sign,PI}=Math
 const middle=(p,d)=>(p.lo[d]+p.hi[d])*.5
 const lerp=(a,b,t)=>a+(b-a)*t
 
-export function accordion(sheet,pivot,tabs){
+export function accordion(sheet,pivot,tabs,columns=[.028,.045,.219,.407,.5,.593,.781,.955,.972]){
   const side=sign(middle(sheet,1)),along=sign(pivot[0]),sunward=-sign(pivot[2])
   const supports=tabs.filter(p=>sign(middle(p,1))===side).sort((a,b)=>middle(a,0)-middle(b,0))
   if(supports.length!==82)throw Error('Expected one cable retainer per active panel')
@@ -28,7 +28,6 @@ export function accordion(sheet,pivot,tabs){
     if(along*sunward===order)faces.push(a,b,c)
     else faces.push(a,c,b)
   }
-  const columns=[.028,.045,.219,.407,.5,.593,.781,.955,.972]
   const folds=[]
   for(let i=0;i<=84;i++){
     const x=i===0?lo[0]:i===84?hi[0]:middle(first,0)+(i-1.5)*pitch
