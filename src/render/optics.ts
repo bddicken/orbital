@@ -1,5 +1,7 @@
 import {screenSize} from './display-size'
 import type {ViewDepth} from './view-depth'
+import type {CabinPrograms} from './cabin-programs'
+import type {WebGPUContext} from './webgpu/context'
 import {
   Color,DepthTexture,HalfFloatType,MathUtils,Mesh,NearestFilter,OrthographicCamera,
   PerspectiveCamera,PlaneGeometry,RGFormat,Scene,ShaderMaterial,UnsignedIntType,Vector2,Vector3,
@@ -140,7 +142,15 @@ export class Optics {
       this.glow.dispose()
     }
     fine&&=enabled&&effects>0&&!this.limited
-    if(!!this.finish.defines.USE_FXAA!==(aa===1)||!!effects!==!!this.effects||fine!==this.fine.on){
+    this.filters(aa,effects,fine)
+    if(fine!==this.fine.on)this.fine.enable(fine)
+    if(this.foreground)this.releaseForeground()
+    this.effects=effects
+    this.enabled=enabled
+  }
+  private filters(aa:number,effects:number,fine:boolean){
+    const {USE_FXAA,NO_EFFECTS,FINE_LIGHT}=this.finish.defines
+    if(!!USE_FXAA!==(aa===1)||!!NO_EFFECTS!==!effects||!!FINE_LIGHT!==fine){
       this.finish.defines={}
       if(aa===1)this.finish.defines.USE_FXAA=1
       if(!effects)this.finish.defines.NO_EFFECTS=1
@@ -149,14 +159,50 @@ export class Optics {
       this.finish.premultipliedAlpha=fine
       this.finish.needsUpdate=true
     }
-    if(fine!==this.fine.on){
+    if(!!this.shade.defines.FINE_LIGHT!==fine){
       this.shade.defines=fine?{FINE_LIGHT:1}:{}
       this.shade.needsUpdate=true
-      this.fine.enable(fine)
     }
-    if(this.foreground)this.releaseForeground()
-    this.effects=effects
-    this.enabled=enabled
+  }
+  // The last composite uses display shaders even when all its inputs
+  // are linear. Link the exact variants without reallocating live targets
+  // or discarding the cabin's reflection history during preparation.
+  async prepare(programs:Pick<CabinPrograms,'prepare'>,aa:number,effects:number,fine:boolean,backend?:Pick<WebGPUContext,'prepare'>){
+    const part=(material:ShaderMaterial)=>new Mesh(this.quad.geometry,material)
+    const display=part(this.finish)
+    const linear=effects?[part(this.shade),...(fine?this.fine.parts:[part(this.scatter)])]:[]
+    const select=<T>(run:()=>T)=>{
+      const currentAA=this.finish.defines.USE_FXAA?1:0
+      this.filters(aa,effects,fine)
+      try{return run()}finally{this.filters(currentAA,this.effects,this.fine.on)}
+    }
+    await select(()=>Promise.all([programs.prepare(display,undefined,false),
+      ...linear.map(mesh=>programs.prepare(mesh,undefined,true))]))
+    const {renderer}=this
+    if(!backend||renderer.getContext().isContextLost())return
+    // WebGPU specializes the depth reads for the camera's sample count.
+    // Resolve a single pixel to supply the right input without resizing
+    // the live view. prepare() selects pipelines but writes no pixels.
+    const input=new WebGLRenderTarget(1,1,{samples:aa>1?aa:0,depthTexture:new DepthTexture(1,1,this.depth.type)})
+    const old=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel()
+    const depth=this.uniforms.uDepth.value
+    try{
+      return select(()=>backend.prepare(()=>{
+        renderer.setRenderTarget(input)
+        renderer.render(new Scene(),this.view)
+        this.uniforms.uDepth.value=input.depthTexture
+        for(const mesh of linear){
+          renderer.setRenderTarget(mesh.material===this.shade?this.ao:this.glow)
+          renderer.render(mesh,this.view)
+        }
+        renderer.setRenderTarget(null)
+        renderer.render(display,this.view)
+      }))
+    }finally{
+      renderer.setRenderTarget(old,face,mip)
+      this.uniforms.uDepth.value=depth
+      input.dispose()
+    }
   }
   begin(camera:PerspectiveCamera,cabin:boolean,shadows=0,region?:Vector4,caster?:Caster){
     const renderer=this.renderer

@@ -13,6 +13,7 @@ import type {InstrumentView} from '../station/lab-feed'
 
 // A number is the MSAA count of the pilot's linear target. Auxiliary
 // cameras can use the same format with a different depth comparison.
+export type GraphicsTarget=number|'canvas'|'feed'|'linear'
 type Surface=number|'canvas'|'sun'
 type Output=Surface|'feed'|InstrumentView['target']
 
@@ -46,6 +47,15 @@ function instanceSample(item:InstancedMesh){
   const color=item.instanceColor
   if(color)sample.instanceColor=new InstancedBufferAttribute(color.array.slice(0,color.itemSize),color.itemSize,color.normalized)
   sample.receiveShadow=item.receiveShadow
+  sample.frustumCulled=false
+  return sample
+}
+
+function meshSample(item:Mesh){
+  const sample=item instanceof SkinnedMesh?item.clone(false):
+    item instanceof InstancedMesh?instanceSample(item):new Mesh(item.geometry,item.material)
+  sample.receiveShadow=item.receiveShadow
+  sample.visible=true
   sample.frustumCulled=false
   return sample
 }
@@ -193,7 +203,7 @@ export class CabinPipelines {
       // Native pipeline creation already has a completion promise. Its
       // buffers are ordered on the same queue as the next frame. Avoid
       // draining unrelated frames after every batch of streamed materials.
-      if(!draw||!this.backend)await this.submitted(gl,generation)
+      if(!draw||!this.backend)await this.submitted()
       if(generation===this.generation)this.record(start)
     })
     this.queue=work.catch(()=>{})
@@ -215,6 +225,42 @@ export class CabinPipelines {
       shadow.autoUpdate=auto
       shadow.needsUpdate=needs
     }
+  }
+
+  // A graphics change reuses resident buffers. One mesh of each layout
+  // is enough, including close-up instances whose live count can be zero.
+  // Submit synchronously while the requested lighting is selected.
+  async variants(root:Object3D,scene:Scene,output:GraphicsTarget){
+    const samples=new Map<string,Mesh>()
+    root.traverse(o=>{
+      if(!(o instanceof Mesh)||Array.isArray(o.material)||o.userData.control)return
+      const g:Mesh['geometry']=o.geometry
+      if(!g.attributes.position||retiredGeometry(g))return
+      const layout=Object.entries(g.attributes).map(([name,a])=>
+        name+':'+a.array.constructor.name+'/'+a.itemSize+'/'+a.normalized).join(',')
+      const kind=o instanceof InstancedMesh?'instance'+!!o.instanceColor:o.type
+      const key=o.material.id+' '+kind+' '+layout
+      const prior=samples.get(key)
+      if(!prior||g.attributes.position.count<prior.geometry.attributes.position.count)samples.set(key,o)
+    })
+    if(!samples.size)return
+    const batch=lightBatch(scene),hidden=new Set<Mesh['geometry']>()
+    for(const item of samples.values()){
+      batch.add(meshSample(item))
+      if(item.geometry.drawRange.count===0)hidden.add(item.geometry)
+    }
+    const camera=output==='feed'||output==='linear'?this.auxiliary:this.camera
+    try{
+      // Low can hide a detail (e.g. hair) by drawing zero triangles.
+      // Submit one triangle and restore the range before the next frame.
+      let ready:Promise<void>|undefined
+      for(const g of hidden)g.drawRange.count=3
+      try{ready=this.draw(batch,camera,output==='linear'?0:output)}
+      finally{for(const g of hidden)g.drawRange.count=0}
+      // Even a fully linked GL program can stall the GPU on its first
+      // draw. Don't queue another one until that draw completes.
+      await (ready??this.submitted())
+    }finally{for(const o of batch.children)if(o instanceof InstancedMesh)o.dispose()}
   }
 
   async prepare(root:Object3D,scene:Scene,output:Surface|'linear',reflection:boolean,pause?:()=>Promise<void>){
@@ -304,12 +350,8 @@ export class CabinPipelines {
         const instances:InstancedMesh[]=[]
         for(const item of pending){
           if(retiredGeometry(item.geometry))continue
-          const sample=item instanceof SkinnedMesh?item.clone(false):
-            item instanceof InstancedMesh?instanceSample(item):new Mesh(item.geometry,item.material)
+          const sample=meshSample(item)
           if(sample instanceof InstancedMesh)instances.push(sample)
-          sample.receiveShadow=item.receiveShadow
-          sample.visible=true
-          sample.frustumCulled=false
           batch.add(sample)
           // The reduced triangle lists of a sectioned mesh are index
           // buffers of their own. Send them now as well, or the first
@@ -334,7 +376,10 @@ export class CabinPipelines {
     }
     await Promise.all(compiling)
   }
-  private async submitted(gl:WebGL2RenderingContext,generation:number){
+  /** Wait only for commands already issued, independent of queued room uploads. */
+  async submitted(){
+    const {generation}=this,gl=this.renderer.getContext() as WebGL2RenderingContext
+    if(gl.isContextLost())return
     // Check asynchronously. Never block the drawing thread with finish().
     const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
     if(!fence)return

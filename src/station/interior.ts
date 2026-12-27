@@ -113,6 +113,7 @@ export class Interior {
   readonly filtering=new TextureFiltering()
   readonly lighting=new CabinLighting(this.scene)
   private occupants=new Map<CrewRig,OccupantLight>()
+  get rigs(){return this.occupants.keys()}
   private volumes=new OccupiedRooms()
   private field(rig:CrewRig){
     let field=this.occupants.get(rig)

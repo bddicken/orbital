@@ -4,7 +4,7 @@ import {registerHooks} from 'node:module'
 import {test} from 'node:test'
 import {
   Color,DataTexture,DepthTexture,DirectionalLight,MeshStandardMaterial,Object3D,OrthographicCamera,PerspectiveCamera,
-  PlaneGeometry,Mesh,Scene,ShaderLib,SpotLight,Texture,Vector2,WebGLRenderTarget,
+  PlaneGeometry,Mesh,Scene,ShaderLib,ShaderMaterial,SpotLight,Texture,Vector2,WebGLRenderTarget,
   type WebGLProgramParametersWithUniforms,type WebGLRenderer,
 } from 'three'
 import {mirrorRoom} from '../src/render/room-mirror'
@@ -12,6 +12,7 @@ import {cabinIrradiance} from '../src/render/cabin-irradiance'
 import {PanelField} from '../src/render/cabin-panels'
 import {instrumentGlass} from '../src/render/cabin-reflections'
 import {ShaderVariant} from '../src/render/shader-variant'
+import {ViewDepth} from '../src/render/view-depth'
 import {SolarDisc,solarRadius} from '../src/render/solar-disc'
 import {stationSun} from '../src/render/solar'
 import {Orbit} from '../src/orbit'
@@ -25,6 +26,7 @@ registerHooks({load(url,context,next){
   return {format:'module',shortCircuit:true,source:'export default '+JSON.stringify(source)}
 }})
 const {FineLight}=await import('../src/render/fine-light')
+const {Optics}=await import('../src/render/optics')
 const {LocalShadow}=await import('../src/render/local-shadow')
 
 const renderer={domElement:new EventTarget(),initRenderTarget(){}} as unknown as WebGLRenderer
@@ -55,6 +57,49 @@ test('a variant asks for new programs only when its level changes',()=>{
   material.dispose()
   variant.enable(false)
   assert.equal(material.version,version+1)
+})
+
+test('preparing Ultra links the display and linear filters without replacing the live FXAA view',async()=>{
+  const original=new WebGLRenderTarget()
+  let target:WebGLRenderTarget|null=original
+  const draws:(number|undefined)[]=[]
+  const gl={getExtension:(name:string)=>name==='EXT_color_buffer_float',getInternalformatParameter:()=>[4],
+    getParameter:()=>4,isContextLost:()=>false}
+  const r={domElement:new EventTarget(),getContext:()=>gl,
+    getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+    setRenderTarget:(to:WebGLRenderTarget|null)=>target=to,
+    render:()=>draws.push(target?.samples),
+  } as unknown as WebGLRenderer
+  const optics=new Optics(r,false,new ViewDepth(r,new PerspectiveCamera()))
+  optics.configure(1,0)
+  let finish!:ShaderMaterial,depth!:DepthTexture
+  const links:boolean[]=[]
+  const restored=()=>{
+    assert.equal(target,original)
+    assert.deepEqual(finish.defines,{USE_FXAA:1,NO_EFFECTS:1})
+    assert.equal(finish.premultipliedAlpha,false)
+    assert.equal(finish.uniforms.uDepth.value,depth)
+    assert.equal(optics.fine.on,false)
+    assert.equal(optics.sampleCount,0)
+  }
+  const ready=optics.prepare({async prepare(mesh,_,linear){
+    links.push(linear)
+    if(linear)return
+    assert.ok(mesh instanceof Mesh)
+    finish=mesh.material
+    depth=finish.uniforms.uDepth.value
+    assert.deepEqual(finish.defines,{FINE_LIGHT:1})
+    assert.ok(finish.premultipliedAlpha)
+  }},4,2,true,{async prepare(draw){
+    draw()
+    assert.notEqual(finish.uniforms.uDepth.value,depth)
+    await Promise.resolve()
+    restored()
+  }})
+  restored()
+  await ready
+  assert.deepEqual(links,[false,true,true,true,true,true])
+  assert.deepEqual(draws,[4,0,0,0,0,0,undefined])
 })
 
 test('the same cabin materials can link both levels of area lighting in either order',()=>{

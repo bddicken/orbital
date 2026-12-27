@@ -79,6 +79,10 @@ export class Hud {
     this.observer=new ObservationPanel(sim,()=>this.close(),()=>this.open('track'))
     this.facts=new FactSheet(sim,message=>this.notify(message,4200))
     sim.announcements=(s)=>this.notify(s)
+    sim.onGraphicsBusy=busy=>{
+      actionButton('graphics').setAttribute('aria-busy',String(busy))
+      document.body.classList.toggle('loading-graphics',busy)
+    }
     sim.updated=(t,drawn)=>{
       if(drawn)this.tuning?.frame(t)
       this.update(t)

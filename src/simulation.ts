@@ -18,7 +18,7 @@ import {WindowShadows} from './render/window-shadows'
 import {CabinRefresh} from './render/cabin-refresh'
 import {CabinRegion} from './render/cabin-region'
 import {CabinPrograms} from './render/cabin-programs'
-import {CabinPipelines} from './render/cabin-pipelines'
+import {CabinPipelines,type GraphicsTarget} from './render/cabin-pipelines'
 import {Graphics,cabinDetail,type GraphicsSettings,type Quality} from './render/graphics'
 import {expectFittings,swiftLink} from './station/fittings'
 import {sectionDetail} from './render/cabin-sections'
@@ -56,6 +56,11 @@ export type {Quality} from './render/graphics'
 type Stop={pilot:ReturnType<Pilot['park']>,camera?:ReturnType<Avatar['camera']['framing']>}
 const direction=new Vector3(),point=new Vector3()
 const {clamp}=MathUtils
+// Basic and Balanced share programs, as do both strengths of the effects.
+function samePrograms(a:GraphicsSettings,b:GraphicsSettings){
+  return a.aa===b.aa&&!!a.effects===!!b.effects&&
+    (a.lighting===b.lighting||a.lighting<2&&b.lighting<2)
+}
 export class Simulation {
   readonly renderer:WebGLRenderer
   readonly camera=new PerspectiveCamera(40,1,.021,800)
@@ -100,132 +105,230 @@ export class Simulation {
   get quality(){return this.graphics.preset}
   set quality(preset:Quality){
     this.graphics.select(preset)
-    this.applyGraphics(true)
+    this.changeGraphics(true)
   }
   tuneGraphics(changes:unknown){
     this.graphics.tune(changes)
-    this.applyGraphics(!!changes&&typeof changes==='object'&&'resolution' in changes)
+    this.changeGraphics(!!changes&&typeof changes==='object'&&'resolution' in changes)
   }
-  private applyGraphics(resize:boolean,linked=false){
-    this.refresh.wake()
-    const {aa,effects,filtering,lighting,windows}=this.graphics.values
-    // The old picture can stay up while Low links. New rooms should
-    // already skip any downloads the selected settings won't use.
-    this.interior.downloads.fittings=this.graphics.values.detail>0
-    this.interior.downloads.lightmaps=lighting>0
-    // Low draws straight to the canvas, which takes another version of
-    // every material. Keep the current picture while those link.
-    if(!linked&&this.last>0&&!this.graphicsLost&&this.optics.active&&!this.optics.needed(aa,effects)){
-      if(resize)this.resize()
-      void this.linkCanvas()
+  // Preferences and the controls reflect the last selection immediately.
+  // Keep drawing the last complete settings until its replacement is ready.
+  private shown:GraphicsSettings
+  private graphicsReady=false
+  private changingGraphics?:GraphicsSettings
+  private otherView?:{inside:boolean,settings:GraphicsSettings,ready:Promise<void>}
+  private cabinArrivals?:Set<Object3D>
+  onGraphicsBusy:(busy:boolean)=>void=()=>{}
+  private changeGraphics(resize:boolean){
+    const {values}=this.graphics
+    // Stop speculative downloads as soon as Low is requested.
+    this.interior.downloads.fittings=values.detail>0
+    this.interior.downloads.lightmaps=values.lighting>0
+    if(this.graphicsLost)return
+    const applicable=samePrograms(values,this.shown)
+    // Resolution, filtering and model detail can share an in-flight link.
+    // The final commit reads the latest values, including custom settings.
+    if(this.changingGraphics&&!applicable&&samePrograms(values,this.changingGraphics))return
+    if(!this.graphicsReady||!this.changingGraphics&&!resize&&applicable){
+      this.applyGraphics(resize)
       return
     }
-    this.applied={...this.graphics.values}
-    if(lighting<2)this.interior.lighting.panels.releaseMaps()
+    if(!this.changingGraphics)this.onGraphicsBusy(true)
+    const next=this.changingGraphics={...values}
+    void this.switchGraphics(next)
+  }
+  private async switchGraphics(next:GraphicsSettings){
+    const current=()=>this.changingGraphics===next
+    try{
+      // Let the browser paint the selection and coalesce rapid changes
+      // before asking the driver to do any work.
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+      if(!current())return
+      try{await this.prepareGraphics(next,current)}
+      catch(error){
+        if(current())console.warn('Graphics preparation deferred',error)
+      }
+      if(!current())return
+      const previous=this.last
+      this.applyGraphics(true)
+      // The frame pacer can skip a refresh. Wait for a real frame and
+      // its GPU work, including allocations deferred until the first draw.
+      while(current()&&this.last===previous)await new Promise(requestAnimationFrame)
+      if(current())await this.pipelines.submitted()
+    }finally{
+      if(current()){
+        this.changingGraphics=undefined
+        this.onGraphicsBusy(false)
+      }
+    }
+  }
+  private async reduceViewport(current:()=>boolean){
+    const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
+    const {scale}=this.graphics.size(w,h,devicePixelRatio,this.automaticScale)
+    if(scale>=this.renderScale)return
+    // A WebGL canvas resize can block on every frame in flight. Start
+    // drawing fewer pixels in the current buffer straight away, leaving
+    // room on the GPU for the new programs. Retire the old frames and
+    // the smaller ones queued behind them before shrinking the canvas.
+    this.refresh.wake()
+    this.renderScale=scale
+    this.display.resize(this.renderer,w,h,scale,this.renderer.getPixelRatio())
+    await this.pipelines.submitted()
+    if(current())await this.pipelines.submitted()
+  }
+  private applyGraphics(resize:boolean){
+    this.refresh.wake()
+    this.shown={...this.graphics.values}
+    const {aa,effects,filtering,lighting,windows,detail}=this.shown
+    const {panels}=this.interior.lighting
+    if(lighting<2)panels.releaseMaps()
     if(windows){
       this.windowSeat=undefined
       if(this.cabinSetup)void this.setupWindows()
     }
-    const enhanced=this.optics.active,fine=this.optics.fine.on
     const finest=lighting===3
-    // Keep drawing the current picture while the new programs link.
-    const link=finest&&effects>0&&!fine&&this.last>0&&!this.graphicsLost
-    this.optics.configure(aa,effects,finest&&!link)
-    this.exterior.nearby.disc.enable(finest&&!link)
-    // Direct illumination works even with the separate glow and
-    // screen-space effects switched off.
-    const lampsChanged=this.interior.lighting.panels.fine.enable(finest&&!link)
-    if(link)void this.linkFinest()
+    this.optics.configure(aa,effects,finest)
+    this.exterior.nearby.disc.enable(finest)
+    panels.fine.enable(finest)
+    panels.enable(lighting>=2)
     this.interior.filtering.apply(filtering,this.renderer)
     this.exterior.filtering.apply(filtering,this.renderer)
-    this.exterior.mobileMaps?.select(this.graphics.values.detail===0)
+    this.exterior.mobileMaps?.select(detail===0)
     if(resize)this.resize()
     else{
       this.keepPacing()
       this.pacing.restart()
     }
-    if(this.interior.fittings&&(lampsChanged||enhanced!==this.optics.active||fine!==this.optics.fine.on||this.interior.lighting.panels.active!==(lighting>=2)))
-      void this.prepareCabin()
   }
-  private leaving?:Promise<void>
-  private applied?:GraphicsSettings
-  /** The settings on screen. A new choice waits here for its programs. */
-  private get shown(){return this.leaving&&this.applied||this.graphics.values}
-  private linkCanvas(){
-    return this.leaving??=(async()=>{
-      const {optics,exterior,interior,programs}=this,{fine}=optics,{variant}=exterior.nearby.disc
-      const {panels}=interior.lighting
-      // Each batch restores the versions on screen before the next frame.
-      const link=async(root:Object3D,scene:Scene|undefined,offscreen:boolean)=>{
-        for(const batch of programs.batches(root)){
-          if(this.graphicsLost)return
-          const extended=panels.active,finest=fine.mirror.on,disc=variant.on,lamps=panels.fine.on
-          fine.mirror.enable(false)
-          variant.enable(this.graphics.values.lighting===3)
-          panels.fine.enable(this.graphics.values.lighting===3)
-          if(this.cabinSetup)panels.enable(this.graphics.values.lighting>=2)
-          let ready:Promise<void>
-          try{ready=programs.prepare(batch,scene,offscreen)}
-          finally{
-            if(this.cabinSetup)panels.enable(extended)
-            panels.fine.enable(lamps)
-            fine.mirror.enable(finest)
-            variant.enable(disc)
-          }
-          await ready
-        }
+  // A switch can finish its second scene after the first has gone live.
+  private preparing(next:GraphicsSettings){
+    return this.changingGraphics===next||this.otherView?.settings===next
+  }
+  private async prepareSurface(root:Object3D,scene:Scene,target:GraphicsTarget,next:GraphicsSettings,resampling:boolean){
+    const {programs,pipelines,exterior,interior}=this
+    const {panels}=interior.lighting,{disc}=exterior.nearby,{mirror}=this.optics.fine
+    const {lighting}=next,finest=lighting===3
+    if(!this.preparing(next))return
+    // Both compileAsync and the tiny pipeline draws select their programs
+    // synchronously. Restore the live lighting before yielding to the loop.
+    const select=(run:()=>Promise<void>)=>{
+      if(scene===exterior.scene){
+        const solar=disc.variant.on
+        disc.variant.enable(finest)
+        try{return run()}finally{disc.variant.enable(solar)}
       }
-      // The cabin links after the change when nobody is in it.
-      if(this.mode!=='inside'){await link(exterior.scene,exterior.scene,false);return}
-      await link(interior.depth.parts,interior.scene,false)
-      await link(interior.scene,interior.scene,false)
-      // Visors and dome glass still draw linear cube faces.
-      await link(interior.scene,interior.scene,true)
-    })().finally(()=>{
-      this.leaving=undefined
-      if(!this.graphicsLost)this.applyGraphics(true,true)
-    })
-  }
-  private linking?:Promise<void>
-  // Three retains every version of a material by its key. Submit the
-  // Ultra versions, return to the current ones at once, and only change
-  // over when the driver has them ready.
-  private linkFinest(){
-    return this.linking??=(async()=>{
-      const {optics,exterior,interior,programs}=this,{fine}=optics,{variant}=exterior.nearby.disc
-      const {panels}=interior.lighting,extended=panels.active
-      const tasks:Promise<void>[]=[]
-      fine.mirror.enable(true)
-      variant.enable(true)
+      if(scene!==interior.scene)return run()
+      const extended=panels.active,lamps=panels.fine.on,reflected=mirror.on
       try{
-        const outside=exterior.scene
-        tasks.push(programs.prepare(outside,undefined,true),
-          ...fine.parts.map(part=>programs.prepare(part,undefined,true)))
-        if(this.cabinSetup){
-          panels.enable(true)
-          panels.fine.enable(true)
-          tasks.push(programs.prepare(interior.scene,undefined,true))
-          // The view through a window goes straight to the canvas.
-          tasks.push(programs.prepare(outside,undefined,false))
-        }
+        panels.enable(lighting>=2)
+        panels.fine.enable(finest)
+        mirror.enable(finest&&next.effects>0)
+        return run()
       }finally{
+        mirror.enable(reflected)
+        panels.fine.enable(lamps)
         panels.enable(extended)
-        panels.fine.enable(false)
-        fine.mirror.enable(false)
-        variant.enable(false)
       }
-      await Promise.all(tasks)
-    })().finally(()=>{
-      this.linking=undefined
-      const {aa,effects,lighting}=this.graphics.values
-      if(lighting!==3||this.graphicsLost)return
-      this.optics.configure(aa,effects,true)
-      this.exterior.nearby.disc.enable(true)
-      this.interior.lighting.panels.fine.enable(true)
-      this.refresh.wake()
-      this.pacing.restart()
-      if(this.interior.fittings)void this.prepareCabin()
-    })
+    }
+    const draw=async(batch:Object3D)=>{
+      // WebGL compiles on the graphics queue. Submit one material
+      // at a time so ordinary frames can pass between them.
+      for(const part of this.backend?[batch]:programs.batches(batch,1)){
+        if(!this.preparing(next))break
+        await select(()=>pipelines.variants(part,scene,target))
+      }
+    }
+    const compiling:Promise<void>[]=[]
+    const parallel=this.backend||this.renderer.getContext().getExtension('KHR_parallel_shader_compile')
+    for(const batch of programs.batches(root,parallel?8:1)){
+      // Keep the graphics queue available to a new selection. A flight
+      // to this view takes priority and must never wait on that selection.
+      while(this.otherView?.settings===next&&this.changingGraphics&&!this.waiting)
+        await new Promise(resolve=>setTimeout(resolve,32))
+      if(!this.preparing(next))break
+      const before=this.renderer.info.programs?.length
+      const ready=select(()=>programs.prepare(batch,scene,target!=='canvas'&&target!=='feed'))
+      const added=before!==this.renderer.info.programs?.length
+      await ready
+      // Changing MSAA can require a new pipeline for an existing
+      // linear program. WebGPU also specializes every vertex layout.
+      if(!this.backend&&!added&&!resampling)continue
+      // Overlap the next link with the previous draw. Bound concurrent
+      // WebGPU pipeline creation so the compositor can keep up.
+      if(compiling.length>=(this.backend?4:1))await compiling.shift()
+      compiling.push(draw(batch).catch(error=>console.warn('Graphics pipeline preparation deferred',error)))
+    }
+    await Promise.all(compiling)
+  }
+  private async prepareGraphics(next:GraphicsSettings,current:()=>boolean){
+    // Finish any resize wait before taking a snapshot of the loaded rooms.
+    if(!this.backend){
+      await this.reduceViewport(current)
+      if(!current())return
+    }
+    const {programs,optics,exterior,interior}=this
+    const {panels}=interior.lighting,{disc}=exterior.nearby
+    const {aa,effects,lighting}=next
+    const enhanced=optics.needed(aa,effects),output=enhanced?(aa>1?aa:0):'canvas'
+    const finest=lighting===3,fine=finest&&effects>0
+    const targetChanged=output!==(optics.active?optics.sampleCount:'canvas')
+    const resampling=targetChanged&&enhanced&&optics.active
+    const crewShadows=enhanced&&!optics.active
+    const discChanged=finest!==disc.variant.on
+    const mirrorsChanged=fine!==optics.fine.on
+    const filters=targetChanged||mirrorsChanged||!!effects!==!!this.shown.effects||aa!==this.shown.aa
+    if(enhanced&&filters)await optics.prepare(programs,aa,effects,fine,this.backend)
+    if(!current())return
+    if(discChanged&&finest)await programs.prepare(disc.part,undefined,true)
+
+    const warm=(root:Object3D,scene:Scene,target:GraphicsTarget)=>this.prepareSurface(root,scene,target,next,resampling)
+    const station=targetChanged||discChanged
+    const cabin=station||mirrorsChanged||panels.active!==(lighting>=2)
+    const displays=discChanged||this.otherView?.inside
+    const prepare=async(inside:boolean)=>{
+      if(!inside){
+        if(station)await warm(exterior.scene,exterior.scene,output)
+        return
+      }
+      if(!cabin||!this.cabinSetup)return
+      // Windows and live monitors use display shaders even with HDR on.
+      if(displays){
+        if(enhanced||discChanged)await warm(exterior.scene,exterior.scene,'canvas')
+        if(this.backend)await warm(exterior.scene,exterior.scene,'feed')
+      }
+      await warm(interior.depth.parts,interior.scene,output)
+      if(!this.preparing(next))return
+      // The first traversal is a snapshot. A rack or person can finish
+      // streaming during a link. A Set iterator visits those arrivals too.
+      const rooms=this.cabinArrivals=new Set<Object3D>([interior.scene])
+      try{
+        for(const room of rooms){
+          await warm(room,interior.scene,output)
+          // Crewmembers loaded on Low have no lamp-shadow pipelines yet.
+          if(crewShadows)for(const rig of interior.rigs){
+            if(room!==interior.scene&&room!==rig.model)continue
+            const lamps=optics.shadowScene(rig)
+            await warm(lamps,lamps,'linear')
+          }
+          // Only the dome and uncaptured visors need linear cube faces.
+          if(!enhanced&&(this.panes||[...interior.cabins.keys()].some(id=>interior.needsVisor(id))))
+            await warm(room,interior.scene,'linear')
+        }
+      }finally{if(this.cabinArrivals===rooms)this.cabinArrivals=undefined}
+    }
+    const inside=this.mode==='inside'
+    await prepare(inside)
+    if(!current()||!(inside?station:cabin&&this.cabinSetup))return
+    // During an airlock crossing or a change of view both scenes can
+    // appear together. Otherwise show the requested preset as soon as
+    // the active scene is ready, then finish the other one in the background.
+    if(this.passage||this.waiting||inside!==(this.mode==='inside'))return prepare(!inside)
+    this.otherView={
+      inside:!inside,settings:next,
+      ready:new Promise(requestAnimationFrame).then(()=>prepare(!inside))
+        .catch(error=>console.warn('View preparation deferred',error))
+        .finally(()=>{if(this.otherView?.settings===next)this.otherView=undefined}),
+    }
   }
   capture=false
   lastRoom:RoomId='destiny'
@@ -323,7 +426,7 @@ export class Simulation {
     // Starting at the top made the first seconds of every visit drop
     // frames until the resolution had come down.
     this.automaticScale=this.limited?.94:1.2
-    this.applied={...this.graphics.values}
+    this.shown={...this.graphics.values}
     this.pacing.adaptive=!this.graphics.values.resolution
     this.resize()
     window.addEventListener('resize',this.resize)
@@ -340,6 +443,10 @@ export class Simulation {
     canvas.addEventListener('webglcontextlost',e=>{
       e.preventDefault()
       this.graphicsLost=true
+      this.changingGraphics=undefined
+      this.otherView=undefined
+      this.cabinArrivals=undefined
+      this.onGraphicsBusy(false)
       this.programs.reset()
       this.pipelines.reset(this.interior.scene)
       this.cabinSetup=undefined
@@ -360,8 +467,7 @@ export class Simulation {
       this.reflection?.reset()
       this.panes?.reset()
       // A change of level may have been waiting for the lost programs.
-      const {aa,effects}=this.graphics.values
-      if(this.optics.active!==this.optics.needed(aa,effects))this.applyGraphics(true,true)
+      this.applyGraphics(true)
       if(this.mode==='inside'){
         void this.setupCabin().catch(error=>console.warn('Cabin reload deferred',error))
         if(this.graphics.values.windows||this.windowSeat||this.pilot.tracking)void this.setupWindows()
@@ -416,6 +522,7 @@ export class Simulation {
     this.last=0
     this.snap=true
     this.controls.enabled=true
+    this.graphicsReady=true
     this.renderer.setAnimationLoop(this.loop)
     this.pilot.hull.prepare(this.exterior.meshes).then(()=>{
       // A fast entry can precede the last collision tree. Recast even
@@ -498,7 +605,7 @@ export class Simulation {
     return this.optics.active?{samples:this.optics.sampleCount}:
       {samples:this.optics.canvasSamples,display:this.renderer.outputColorSpace as ColorSpace}
   }
-  private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig,prop=false){
+  private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig,prop=false):Promise<void>{
     // A large buffer or character texture can flush the GPU queue even
     // during background loading. Give a turn first use of the queue. Bound
     // the total pause for each asset, and never hold up a requested trip.
@@ -538,7 +645,8 @@ export class Simulation {
     // Small discoveries can link while turning. Their uploads still
     // wait for a quiet moment, like the room they belong to.
     if(source&&!cabin&&!prop)await yieldToTurn()
-    this.interior.lighting.panels.enable(this.shown.lighting>=2)
+    const shown=this.shown
+    this.interior.lighting.panels.enable(shown.lighting>=2)
     const visor=typeof source==='string'&&this.interior.needsVisor(source)
     const reflected=visor||!!this.windowSetup&&(source==='cupola'||source==='tranquility')
     const output=this.optics.active?this.optics.sampleCount:'canvas'
@@ -592,6 +700,10 @@ export class Simulation {
       if(this.backend&&lamps)await this.pipelines.prepare(lamps,lamps,'linear',false,yieldToTurn)
       if(this.backend&&glass)await this.pipelines.prepare(glass,scene,output,false,yieldToTurn)
       if(views.length)await this.pipelines.instruments(views,yieldToTurn)
+      // If the switch already committed, the old target is no longer
+      // usable. Finish the new pipelines before exposing the model.
+      if(!this.graphicsLost&&!samePrograms(shown,this.shown))return this.prepareCabin(root,source,prop)
+      this.cabinArrivals?.add(root)
     }
   }
   private setupCabin(){
@@ -706,7 +818,7 @@ export class Simulation {
     const gpu=this.gpuClock.read()
     const pacing=this.pacing
     pacing.adaptive=!this.graphics.values.resolution
-    if(this.snap||!this.last||this.waiting||this.capture){pacing.reset();return}
+    if(this.snap||!this.last||this.waiting||this.capture||this.changingGraphics){pacing.reset();return}
     // A quiet cabin draws only now and then. Keep what the last movement
     // showed: short bursts of motion would otherwise never fill a sample.
     if(this.resting)return
@@ -757,6 +869,7 @@ export class Simulation {
     try{
       if(mode==='inside')await this.prepareInterior(room,!!view)
       if(mode==='eva')await this.prepareEva()
+      if(this.otherView?.inside===(mode==='inside'))await this.otherView.ready
       if(this.pending!==token)return
       if((this.cameraRequest??this.avatar.enabled)&&mode!=='orbit'){
         try{await this.prepareBody(mode)}
@@ -1394,7 +1507,7 @@ export class Simulation {
     const observer=inside&&this.avatar.active?locate(camera.position):room
     const opening=inside?this.interior.visibleFrom(observer,camera):undefined
     if(this.windowSeat&&this.windowSeat.distanceToSquared(pilot.position)>.16)this.windowSeat=undefined
-    const view=this.windowsReady&&(this.graphics.values.windows||this.windowSeat||pilot.tracking)?opening:undefined
+    const view=this.windowsReady&&(this.shown.windows||this.windowSeat||pilot.tracking)?opening:undefined
     const shaded=!!opening&&!view
     if(shaded&&opening==='cupola')this.panes?.cover()
     const enhanced=this.optics.active

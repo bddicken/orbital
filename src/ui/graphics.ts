@@ -43,7 +43,12 @@ export function graphicsPanel({graphics,graphicsAPI}:Simulation){
   // Ultra is only for devices that can draw it.
   const levels=presets.filter(([id])=>id!=='max'||graphics.finest)
   return `<div class="panel-header">
-    <h2 id="panel-title">Graphics</h2><span class="graphics-api">${graphicsAPI}</span>${tool('close','X','Close (Esc)')}
+    <h2 id="panel-title">Graphics</h2>
+    <span class="graphics-status">
+      <span class="graphics-api">${graphicsAPI}</span>
+      <span class="graphics-progress" role="status">Applying…</span>
+    </span>
+    ${tool('close','X','Close (Esc)')}
   </div>
   <div class="chooser levels" role="group" aria-label="Graphics level">${levels.map(([id,name])=>
     `<button type="button" data-quality="${id}">${name}</button>`).join('')}</div>
@@ -116,7 +121,12 @@ export class GraphicsPanel {
     return document.querySelector<HTMLButtonElement>('[data-auto="'+key+'"]')!
   }
   private effective(key:Setting){
-    if(key==='resolution')return Math.round(screenRatio(this.sim.renderer)*100)
+    if(key==='resolution'){
+      // The displayed frame can still have the previous preset's scale.
+      const {graphics,renderer}=this.sim
+      const scale=graphics.values.resolution?graphics.size(innerWidth,innerHeight,devicePixelRatio,1).scale:screenRatio(renderer)
+      return Math.round(scale*100)
+    }
     return Math.min(this.sim.limited?4:8,this.sim.graphics.choices.filtering.at(-1)!)
   }
   private apply(key:keyof GraphicsSettings,value:number){

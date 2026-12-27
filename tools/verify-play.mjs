@@ -123,6 +123,44 @@ for(const target of targets){
     }
     await graphics('ultra',16)
     await graphics('auto',9)
+    if(respond&&!touch&&names.includes('Ultra')){
+      // Hold one Ultra link open even on machines with a warm shader
+      // cache. The old view must remain flyable, and a later selection
+      // must be able to finish before that link is released.
+      await wait(()=>!window.sim.changingGraphics)
+      await page.evaluate(()=>{
+        const {renderer,exterior}=window.sim,compile=renderer.compileAsync
+        renderer.compileAsync=function(root,camera,scene){
+          const ready=compile.call(this,root,camera,scene)
+          if(scene!==exterior.scene||!exterior.nearby.disc.variant.on)return ready
+          renderer.compileAsync=compile
+          return ready.then(value=>new Promise(resolve=>{window.releaseGraphics=()=>resolve(value)}))
+        }
+      })
+      await graphics('max',25)
+      await wait(()=>{
+        const progress=document.querySelector('.graphics-progress')
+        return window.releaseGraphics&&progress?.offsetWidth&&getComputedStyle(progress).opacity==='1'
+      })
+      assert.equal(await tune.getAttribute('aria-busy'),'true')
+      assert.ok(await page.evaluate(()=>!window.sim.optics.fine.on&&!window.sim.exterior.nearby.disc.variant.on))
+      await page.keyboard.press('Escape')
+      assert.equal(await tune.evaluate(button=>getComputedStyle(button,'::after').content),'""')
+      const orientation=await page.evaluate(()=>window.sim.camera.quaternion.toArray())
+      await page.mouse.move(420,360)
+      await page.mouse.down()
+      await page.mouse.move(580,360,{steps:5})
+      await page.mouse.up()
+      await wait(before=>!window.sim.overview.following&&
+        window.sim.camera.quaternion.toArray().some((value,i)=>value!==before[i]),orientation)
+      await command('graphics')
+      await graphics('auto',9)
+      await wait(()=>!document.body.classList.contains('loading-graphics'))
+      assert.equal(await tune.getAttribute('aria-busy'),'false')
+      await page.evaluate(()=>window.releaseGraphics())
+      await page.evaluate(()=>new Promise(requestAnimationFrame))
+      assert.ok(await page.evaluate(()=>window.sim.shown.lighting===2&&!window.sim.optics.fine.on))
+    }
     await graphics('fast',4)
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('orbital.preferences.1')).quality),'fast')
     await click('#panel summary')

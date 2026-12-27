@@ -48,6 +48,8 @@ export class SolarDisc {
   private ratio={value:1}
   private view=new OrthographicCamera(-1,1,1,-1,.1,2)
   private scene=new Scene()
+  /** The blocker map has its own shader in addition to the receivers. */
+  get part(){return this.scene}
   constructor(private light:DirectionalLight,closeWidth:number,walker:OrthographicCamera){
     const {camera}=light.shadow
     const depth=camera.far-camera.near

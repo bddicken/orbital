@@ -121,6 +121,63 @@ test('WebGPU batches the entry pipelines and reserves the queue fence for an exp
   assert.deepEqual(f.counts(),[2,1,true])
 })
 
+test('a graphics switch prepares hidden instances and one real mesh per layout without moving the live scene',async()=>{
+  let finish!:()=>void
+  const ready=new Promise<void>(resolve=>finish=resolve)
+  const f=fixture(undefined,{async prepare(draw,mainOnly,screen){
+    assert.deepEqual([mainOnly,screen],[false,false])
+    draw()
+    await ready
+  }})
+  const {a,geometry,root,renderer,scene,pipelines}=f
+  const big=geometry.clone()
+  big.setAttribute('position',new Float32BufferAttribute(new Float32Array(90),3))
+  const packed=geometry.clone()
+  packed.setAttribute('_irradiance',new Uint8BufferAttribute([1,2,3],3,true))
+  packed.setDrawRange(0,0)
+  const gone=geometry.clone()
+  retireGeometry(gone)
+  const item=new InstancedMesh(geometry,a.material,2)
+  item.setColorAt(0,new Color(0xffcc00))
+  item.visible=false
+  item.count=0
+  root.clear().add(new Mesh(big,a.material),a,new Mesh(packed,a.material),item,new Mesh(gone,a.material))
+  let submitted=false,disposed=false
+  renderer.render=(batch,lens)=>{
+    submitted=true
+    assert.equal(lens.reversedDepth,true)
+    assert.equal(renderer.getRenderTarget().samples,4)
+    const meshes=batch.children.filter(o=>o instanceof Mesh)
+    assert.deepEqual(meshes.map(o=>o.geometry.id),[geometry.id,packed.id,geometry.id])
+    assert.equal(packed.drawRange.count,3)
+    const instance=meshes[2]
+    assert.ok(instance instanceof InstancedMesh&&instance!==item&&instance.visible)
+    assert.equal(instance.count,1)
+    assert.notEqual(instance.instanceColor,item.instanceColor)
+    instance.addEventListener('dispose',()=>disposed=true)
+  }
+  const work=pipelines.variants(root,scene,4)
+  assert.ok(submitted&&!disposed)
+  assert.equal(packed.drawRange.count,0)
+  assert.deepEqual(f.counts(),[0,0,true])
+  assert.deepEqual(f.shadowMap,{autoUpdate:true,needsUpdate:true})
+  assert.equal(item.parent,root)
+  assert.equal(item.count,0)
+  assert.equal(item.visible,false)
+  finish()
+  await work
+  assert.ok(disposed)
+})
+
+test('a graphics switch waits for the GL draw after restoring the live framebuffer',async()=>{
+  const f=fixture()
+  const work=f.pipelines.variants(f.a,f.scene,'canvas')
+  assert.deepEqual(f.draws,[4])
+  assert.deepEqual(f.counts(),[0,0,true])
+  await work
+  assert.deepEqual(f.counts(),[2,1,true])
+})
+
 test('streamed WebGPU materials compile together without flushing unrelated frames',async()=>{
   const f=fixture(undefined,{async prepare(draw){draw()}},false)
   await f.pipelines.prepare(f.root,f.scene,4,false)
