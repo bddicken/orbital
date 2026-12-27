@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { OrbitFrame } from '../orbit'
 import {stationSun} from '../render/solar'
-import {Hardware} from '../render/hardware'
+import {Hardware,blanketDepth} from '../render/hardware'
 import {MobileMaps} from '../render/mobile-maps'
 import {TextureFiltering} from '../render/graphics'
 import {LocalShadow} from '../render/local-shadow'
@@ -234,6 +234,11 @@ export class Exterior {
       ...this.arrays.service.wings.values(),...this.radiators.pivots,
     ])
     this.nearby.follow([...this.arm.links,this.arm.plate],true)
+    // Register after follow() so the local pass restores the material
+    // with the shadow coordinates of this particular moving wing.
+    const pinDepth=blanketDepth()
+    for(const mesh of this.meshes)if(!Array.isArray(mesh.material)&&mesh.material.name==='Silicon blanket')
+      this.nearby.cast(mesh,pinDepth)
     this.armShadow.install()
     this.station.updateMatrixWorld(true)
     // World matrices are current here, including the robot arm. The first

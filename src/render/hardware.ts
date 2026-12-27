@@ -1,5 +1,5 @@
 import type {TextureFiltering} from './graphics'
-import {RepeatWrapping,SRGBColorSpace,TextureLoader,MeshStandardMaterial,Vector2,Vector4,type Texture} from 'three'
+import {RepeatWrapping,SRGBColorSpace,TextureLoader,MeshStandardMaterial,MeshDepthMaterial,DoubleSide,Vector2,Vector4,type Texture} from 'three'
 import {shields as panels} from '../station/shield-hardware'
 import {maxSigns,printLayout,printRect,printAsset,printGrid} from '../station/hull-markings'
 import {logisticsAxis,logisticsRings,pmmColumns,pmmRows} from '../station/pressure-plates'
@@ -26,6 +26,7 @@ import nodeShields from './node-shields.glsl?raw'
 import shields from './shields.glsl?raw'
 import earthReflection from './earth-reflection.glsl?raw'
 import photovoltaic from './photovoltaic.glsl?raw'
+import launchPins from './launch-pins.glsl?raw'
 import throughFilm from './through-film.glsl?raw'
 import service from './service.glsl?raw'
 import mullions from './mullions.glsl?raw'
@@ -44,6 +45,23 @@ function surfaceCoordinates(vertex:string){
       #endif
       vLocalFace=normal;
     `)
+}
+
+export function blanketDepth(){
+  const depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
+  depth.onBeforeCompile=shader=>{
+    const uv='varying vec2 vBlanket;\n'
+    shader.vertexShader=uv+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vBlanket=uv;
+    `)
+    shader.fragmentShader=uv+launchPins+shader.fragmentShader.replace('void main() {',`
+      void main() {
+        vec2 panel=panelAt(vBlanket);
+        if(pinOpen(panel,pinSeat(panel).xy,pinWidth(fwidth(panel))))discard;
+    `)
+  }
+  return depth
 }
 
 export class Hardware {
@@ -121,7 +139,7 @@ export class Hardware {
         vWing=3.+sign(position.y)*12.5+sign(normal.z)*1.3;
       `)
       shader.fragmentShader=shader.fragmentShader
-        .replace('void main() {',earthReflection+throughFilm+photovoltaic+(russian?mullions+service:'')+'\nvoid main() {')
+        .replace('void main() {',earthReflection+throughFilm+launchPins+photovoltaic+(russian?mullions+service:'')+'\nvoid main() {')
         .replace('#include <color_fragment>',`
           PVSurface sheet=${russian?'serviceSheet':'pvSheet'}();
           diffuseColor.rgb=sheet.color;

@@ -62,9 +62,8 @@ PVSurface pvSheet(){
   #else
     // Two end sections and 82 live panels. Four rows of 50 cells on
     // each panel, in five groups across the width of the blanket.
-    vec2 pitchUV=vec2(84.,5./.936);
-    vec2 panel=(uv-vec2(1./84.,.032))*pitchUV;
-    vec2 dp=width*pitchUV;
+    vec2 panel=panelAt(uv);
+    vec2 dp=width*panelRepeat;
     vec2 g=panel*vec2(.5,1.);
     vec2 dw=dp*vec2(.5,1.);
     // Fit the 80 mm wafers BETWEEN the hinge and ribbon strips. Use
@@ -74,7 +73,7 @@ PVSurface pvSheet(){
     vec2 density=count/vec2(.85,.96);
     vec2 cell=(floor(panel)+.5)*count+(fract(panel)-.5)*density;
     vec2 span=dp*density;
-    vec2 rate=(pitchUV*density).yx*vec2(1.,.5);
+    vec2 rate=(panelRepeat*density).yx*vec2(1.,.5);
     vec3 collector=textureGrad(uSolarCollectors,cell.yx*vec2(1.,.5),
       dFdx(uv).yx*rate,dFdy(uv).yx*rate).rgb;
     float band=pvLine(panel.x,.15,dp.x);
@@ -152,14 +151,13 @@ PVSurface pvSheet(){
   #else
     // At each ribbon the punched opening alternates with a closed
     // pad. The silver hinges are interrupted by those ribbons.
-    float pitch=max(dp.x*.447,dp.y);
-    float stagger=mod(floor(panel.x)+floor(panel.y+.5),2.);
-    vec2 seat=vec2((fract(panel.x)-.5)*.447,fract(panel.y+.5)-.5);
-    float offset=(stagger-.5)*.275;
-    vec2 cut=seat-vec2(offset,0.);
+    float pitch=pinWidth(dp);
+    vec3 seat=pinSeat(panel);
+    vec2 cut=seat.xy;
+    if(pinOpen(panel,cut,pitch))discard;
     float holes=pvSpot(cut,.013,pitch)*folds;
     float ring=max(0.,pvSpot(cut,.018,pitch)*folds-holes);
-    float tab=pvSpot(seat+vec2(offset,0.),.017,pitch)*folds;
+    float tab=pvSpot(cut+vec2(seat.z*2.,0.),.017,pitch)*folds;
     float bevel=1.-smoothstep(.003,.018,pitch);
     vec2 lip=cut*(23.*ring*bevel);
     float ridge=fract(panel.y+.5)-.5;
