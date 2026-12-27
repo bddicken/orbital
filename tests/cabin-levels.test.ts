@@ -32,18 +32,31 @@ const sectioned=(scene:Group)=>{
   return meshes
 }
 
-// The alternate illumination map is half a texture to the right. A
-// triangle straddling two cover IDs samples an unrelated patch as soon
-// as one of the covers moves, even if just one vertex changes.
-function checkReceiver(mesh:Mesh,index:BufferAttribute,path:string){
+// Join the vertices of each full-resolution light chart. Every reduced
+// triangle must still lie entirely in one chart or entirely outside the
+// map. Check the cover ID as well, since the alternate exposure sits
+// half a texture to the right of the closed one.
+function checkReceiver(mesh:Mesh,tiers:BufferAttribute[],path:string){
   const {_irradiance:light,color_1:alternate,uv1:uv}=mesh.geometry.attributes
   if(!uv)return
   const paired=light?.itemSize===4&&alternate?.itemSize===4
-  for(let i=0;i<index.count;i+=3){
+  const parent=new Uint32Array(uv.count)
+  for(let i=0;i<parent.length;i++)parent[i]=i
+  const chart=(v:number)=>{
+    while(parent[v]!==v){
+      parent[v]=parent[parent[v]]
+      v=parent[v]
+    }
+    return v
+  }
+  const original=mesh.geometry.index!
+  for(const index of [original,...tiers])for(let i=0;i<index.count;i+=3){
     const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2)
     const x=uv.getX(a),y=uv.getX(b),z=uv.getX(c)
     if(!x&&!y&&!z)continue
     assert.ok(x>0&&y>0&&z>0,path+' mixes vertex and texture lighting')
+    if(index===original)parent[chart(b)]=parent[chart(c)]=chart(a)
+    else assert.ok(chart(a)===chart(b)&&chart(a)===chart(c),path+' interpolates between light charts')
     if(!paired)continue
     const id=alternate.getW(a)
     if(!id&&!alternate.getW(b)&&!alternate.getW(c))continue
@@ -67,21 +80,17 @@ test('the reductions beside every cabin were baked from the build that is there 
       const keys=new Set<string>()
       scene.traverse(o=>{
         if(!(o instanceof Mesh)||!o.geometry.index)return
-        checkReceiver(o,o.geometry.index,path)
-        const key=meshKey(o.geometry)
+        const g=o.geometry,parts:number[]|undefined=g.userData.sections
+        const key=meshKey(g)
         keys.add(key)
         if(['print','screen','laminate'].includes(o.material.name))
           assert.ok(!header.meshes[key],path+' reduces its artwork. '+rebuild)
-      })
-      for(const key of Object.keys(header.meshes))assert.ok(keys.has(key),path+' has changed since its reductions were baked. '+rebuild)
-      for(const mesh of sectioned(scene)){
-        const g=mesh.geometry,parts:number[]=g.userData.sections
-        if(g.index!.count<minLevelIndices)continue
-        const found=levels.attach(g,parts.length/7)
-        if(!found)continue
+        const found=g.index!.count>=minLevelIndices?levels.attach(g,parts?parts.length/7:1):undefined
+        checkReceiver(o,found?.tiers??[],path)
+        if(!found)return
         const vertices=g.attributes.position.count
         found.sections.forEach((options,i)=>{
-          let prior=parts[7*i]
+          let prior=parts?parts[7*i]:g.index!.count
           full+=prior
           options.forEach((level,tier)=>{
             if(!level)return
@@ -94,7 +103,8 @@ test('the reductions beside every cabin were baked from the build that is there 
           })
           far+=prior
         })
-      }
+      })
+      for(const key of Object.keys(header.meshes))assert.ok(keys.has(key),path+' has changed since its reductions were baked. '+rebuild)
     }
   }
   assert.ok(files>=30)

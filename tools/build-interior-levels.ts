@@ -154,6 +154,25 @@ function address(p:BufferGeometry['attributes'][string],k:number){
   return x+65536*(y+65536*z)
 }
 
+// A zero light coordinate selects per-vertex lighting. A positive one
+// addresses a particular chart, sometimes with a second exposure on
+// the other half of the sheet. Interpolating across either boundary
+// reads unrelated texels. Protect only those seams, still allowing the
+// simplifier to move along them and to merge ordinary normal splits.
+function protectCharts(copies:Mesh[],pos:Float32Array,lock:Uint8Array){
+  let first:Uint32Array|undefined
+  for(const copy of copies){
+    const uv=copy.geometry.attributes.uv1
+    if(!uv)continue
+    first??=simplify.generatePositionRemap(pos,3)
+    for(let i=0;i<first.length;i++){
+      const j=first[i]
+      if(i!==j&&(uv.getX(i)!==uv.getX(j)||uv.getY(i)!==uv.getY(j)))lock[j]|=2
+    }
+  }
+  if(first)for(let i=0;i<first.length;i++)lock[i]|=lock[first[i]]&2
+}
+
 function build(copies:Mesh[],areas:ReturnType<typeof marks>,joints:ReturnType<typeof jointLocks>){
   const mesh=copies[0],geometry:BufferGeometry=mesh.geometry
   const p=geometry.attributes.position
@@ -198,6 +217,7 @@ function build(copies:Mesh[],areas:ReturnType<typeof marks>,joints:ReturnType<ty
     const bits=joints.get(copy.geometry)
     if(bits)for(let i=0;i<bits.length;i++)lock[i]|=bits[i]
   }
+  protectCharts(copies,pos,lock)
   const locks=levelTolerances.map(()=>lock.slice())
   for(const copy of copies)backing(copy,areas,locks)
   const out:{rows:number[][];data:Buffer[];kept:number[];reduced:boolean}=

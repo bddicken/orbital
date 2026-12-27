@@ -35,7 +35,8 @@ export interface MeshLevels {
  * missing or unreadable: the room is complete without it. */
 export async function cabinLevels(model:string){
   try{
-    const response=await fetch(model.replace(/\.glb(?=\?|$)/,'.levels.bin'))
+    const url=model.replace(/\.glb(?=\?|$)/,'.levels.bin')
+    const response=await fetch(url+(url.includes('?')?'&':'?')+'levels=2')
     if(!response.ok)return
     const [data]=await Promise.all([inflatedResponse(response),MeshoptDecoder.ready])
     const levels=new CabinLevels()
