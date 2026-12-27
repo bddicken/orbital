@@ -3,6 +3,13 @@ import {LinearFilter,LinearMipmapLinearFilter,Mesh,PlaneGeometry,ShaderMaterial,
 import type {OrbitFrame} from '../orbit'
 import filter from './earth-filter.frag?raw'
 
+export interface EarthSample {
+  when:number
+  epoch:number
+  side:number
+  pixels:Uint8Array
+}
+
 // A Lambert azimuthal map centred on nadir fits Earth, its atmosphere
 // and a little black sky into one square. Materials use its mip levels
 // to vary the blur of reflections with surface roughness.
@@ -16,6 +23,10 @@ export class Earthshine {
   private clear=false
   private revision=-1
   private detail=-1
+  private next=-Infinity
+  private sampled=-Infinity
+  private pending?:EarthSample
+  sample?:EarthSample
   constructor(limited:boolean){
     const size=limited?384:768
     this.target=new WebGLRenderTarget(size,size,{
@@ -35,7 +46,30 @@ export class Earthshine {
   }
   get texture(){return this.target.texture}
   get light(){return this.lighting.texture}
-  reset(){this.last=-Infinity;this.stamp=NaN}
+  reset(){
+    this.next=this.sampled=this.last=-Infinity
+    this.stamp=NaN
+    this.pending=this.sample=undefined
+  }
+  // The sharpest octahedral tile already contains the light of ocean,
+  // land and clouds. Read just that tile asynchronously near a window.
+  // Leave the previous sample live until all of the next one arrives.
+  async measure(renderer:WebGLRenderer,now:number){
+    if(this.pending||now<this.next||this.last===this.sampled)return
+    this.sampled=this.last
+    this.next=now+425
+    const side=this.lighting.height
+    const reading=this.pending={side,when:this.stamp,epoch:this.revision,pixels:new Uint8Array(4*side*side)}
+    try{
+      await renderer.readRenderTargetPixelsAsync(this.lighting,0,0,side,side,reading.pixels)
+      if(this.pending===reading)this.sample=reading
+    }catch{
+      // A renderer without asynchronous readback retains analytic daylight.
+      if(this.pending===reading)this.next=Infinity
+    }finally{
+      if(this.pending===reading)this.pending=undefined
+    }
+  }
   update(renderer:WebGLRenderer,screen:Mesh,camera:Camera,frame:OrbitFrame,now:number,weather:number,
          detail:number,photo:boolean){
     const shader=screen.material as ShaderMaterial

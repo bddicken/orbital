@@ -30,6 +30,9 @@ for(const target of targets){
       const {renderer,depth,exterior,orbit,space,camera,optics,sunGlare,pilot}=window.sim
       renderer.setAnimationLoop(null)
       await pilot.hull.prepare(exterior.meshes)
+      const probeBytes=exterior.nearby.bounced.map.value.image.data.byteLength
+      if(probeBytes<=4||window.sim.limited&&probeBytes>4257792)
+        throw Error('Missing or oversized station light field '+probeBytes)
       const gl=renderer.getContext(),start=Date.parse('2026-12-24T06:13:02Z')
       const {width,height}=renderer.domElement
       const w=Math.floor(width*.42),h=Math.floor(height*.25),data=new Uint8Array(w*h*4)
@@ -240,7 +243,7 @@ for(const target of targets){
         renderer.render(scene,camera)
         if(resolved)optics.end()
         const before=await readCenter()
-        sunGlare.draw(renderer,camera,frame,1,pilot.hull,resolved?optics.coverage:undefined)
+        sunGlare.draw(renderer,camera,frame,1,pilot.hull,{coverage:resolved?optics.coverage:undefined})
         glints.push({resolved,blocked,gain:await readCenter()-before})
       }
       // Look directly into each pair of reflectors, then down the beam

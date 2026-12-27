@@ -2,7 +2,7 @@ import {
   IcosahedronGeometry,Mesh,RepeatWrapping,ShaderMaterial,Sphere,Vector3,Vector4,type Texture,type Object3D,
 } from 'three'
 import type {Room} from '../station/layout'
-import {cabinTone} from './cabin-response'
+import {eyeTone} from './eye-response'
 import {cabinTexture} from './cabin-texture'
 import type {CabinLighting} from '../station/lighting'
 
@@ -34,7 +34,8 @@ const vertexShader=`
 const fragmentShader=`
   uniform sampler2D uRoom;
   uniform mat4 uLocal;
-  uniform float uLevel,uRadius,uCabinShadows;
+  uniform float uLevel,uRadius,uEyeShadows;
+  uniform vec3 uProbeWhite;
   varying vec3 vPoint,vNormalW,vCentre;
   // The HDR map is traced from the centre of the floating drop
   // when the room is built. Invert its cube root encoding after filtering.
@@ -63,8 +64,8 @@ const fragmentShader=`
     float lost=step(dot(outer,outer),.01);
     vec3 through=room(mix(outer,reflect(inner,exitN),lost));
     through*=exp(-vec3(1.9,.42,.2)*path*1.6);
-    gl_FragColor=vec4(mix(through,room(reflect(v,n)),fresnel),1.);
-    ${cabinTone}
+    gl_FragColor=vec4(uProbeWhite*mix(through,room(reflect(v,n)),fresnel),1.);
+    ${eyeTone}
     #include <colorspace_fragment>
   }
 `
@@ -82,16 +83,16 @@ export class WaterBall {
   }
   private constructor(readonly radius:number,private lamps:CabinLighting,room:Room,private map:Texture){
     this.material=new ShaderMaterial({vertexShader,fragmentShader,uniforms:{
-      uRoom:{value:map},uLevel:{value:this.level},uRadius:{value:radius},
+      uRoom:{value:map},uLevel:{value:this.level},uProbeWhite:{value:lamps.balance},uRadius:{value:radius},
       uLocal:{value:room.inverse},
-      uWave:{value:this.wave},uKick:{value:new Vector3(1,0,0)},uCabinShadows:lamps.response.shadows,
+      uWave:{value:this.wave},uKick:{value:new Vector3(1,0,0)},uEyeShadows:lamps.response.shadows,
     }})
     this.mesh=new Mesh(new IcosahedronGeometry(1,24),this.material)
     // Bound the shader's displacement, including a fully excited drop.
     this.mesh.geometry.boundingSphere=new Sphere(new Vector3(),radius*1.5)
     this.mesh.name='water'
   }
-  private get level(){return .02+.82*this.lamps.brightness}
+  private get level(){return .02+.82*this.lamps.output}
   poke(direction:Vector3,amount=1){
     this.material.uniforms.uKick.value.copy(direction).normalize()
     this.energy=Math.min(1.3,this.energy+amount)

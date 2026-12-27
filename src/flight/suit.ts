@@ -153,7 +153,8 @@ export class Suit {
     const seated=pilot.ride?.arm
     if(walker&&!body)walker.model.visible=enabled&&this.showHands&&reveal>0
     this.line.object.visible=enabled
-    lamp.intensity=enabled&&pilot.lamp?41*reveal:0
+    this.exterior.nearby.helmet.floods=walker?.floods
+    lamp.intensity=enabled&&pilot.lamp?2*reveal:0
     if(!enabled||!walker)work.shadow()
     if(!enabled)return
     if(walker){
@@ -166,6 +167,7 @@ export class Suit {
       lamp.position.copy(walker.lamp)
       lamp.up.set(0,1,0).applyQuaternion(walker.model.quaternion)
       lamp.target.position.copy(walker.lamp).addScaledVector(walker.beam,6)
+      this.exterior.nearby.helmet.range(pilot.hull,!!pilot.grip,now,dt)
       return
     }
     this.rig.position.copy(camera.position)
@@ -204,6 +206,7 @@ export class Suit {
     if(this.rig.visible)this.waking=false
     this.line.update(camera,pilot,t,undefined,this.rig.quaternion)
     this.headlamp(camera)
+    this.exterior.nearby.helmet.range(pilot.hull,!!pilot.grip,now,dt)
   }
   private headlamp(camera:PerspectiveCamera){
     const lamp=this.exterior.lamp

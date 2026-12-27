@@ -1,13 +1,13 @@
 import {Vector3,Vector4,type MeshStandardMaterial} from 'three'
 import {pitch,type OccupiedRooms,type ProbeVolume} from './probe-volume'
 import {fieldLights} from './occupant-light'
-import {cabinTone} from './cabin-response'
+import {eyeTone} from './eye-response'
 import type {CabinLighting} from '../station/lighting'
 import type {RoomId} from '../station/layout'
 
 const lobes=`
 uniform vec4 uKeepsake[7];
-uniform float uKeepsakeAmount,uCabinShadows;
+uniform float uKeepsakeAmount,uEyeShadows;
 vec3 keepsakeLight(vec3 n){
   vec3 low=uKeepsake[0].rgb+vec3(uKeepsake[0].w,uKeepsake[1].xy)*n.x
     +vec3(uKeepsake[1].zw,uKeepsake[2].x)*n.y+uKeepsake[2].yzw*n.z;
@@ -38,7 +38,7 @@ export class KeepsakeLight {
       before(shader,renderer)
       shader.uniforms.uKeepsake={value:this.terms}
       shader.uniforms.uKeepsakeAmount=this.amount
-      shader.uniforms.uCabinShadows=this.lamps.response.shadows
+      shader.uniforms.uEyeShadows=this.lamps.response.shadows
       shader.fragmentShader=lobes+shader.fragmentShader
         .replace('#include <lights_fragment_begin>',fieldLights)
         .replace('#include <lights_fragment_end>',`
@@ -48,7 +48,7 @@ export class KeepsakeLight {
           reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,
             material.diffuseContribution*keepsakeField,uKeepsakeAmount);
         `)
-        .replace('#include <tonemapping_fragment>',cabinTone)
+        .replace('#include <tonemapping_fragment>',eyeTone)
     }
     return material
   }

@@ -1,7 +1,9 @@
 import type {Color,MeshStandardMaterial} from 'three'
 
-import {cabinDirect} from './cabin-direct'
-import {cabinTone} from './cabin-response'
+import {cabinDirect,panelSource} from './cabin-direct'
+import type {PanelField} from './cabin-panels'
+import {overheadResponse} from './cabin-response'
+import {eyeTone} from './eye-response'
 import type {ScreenField} from './screen-meter'
 import type {Daylight} from '../station/daylight'
 import type {SurfaceLight} from './cabin-lightmaps'
@@ -12,11 +14,11 @@ const uvDeclaration=`
     attribute vec2 uv1;
   #endif
   varying vec2 vPatch;
-  varying float vChange;
+  varying vec3 vCorners;
 `
 const mapDeclarations=`
   varying vec2 vPatch;
-  varying float vChange;
+  varying vec3 vCorners;
   uniform sampler2D uSurfaceLight;
   uniform float uLightMip;
   uniform vec3 uIllumination;
@@ -45,10 +47,27 @@ const mapDeclarations=`
 `
 const sample=`
   {
+  float vChange=vCorners.x;
   vec2 st=vPatch*uIllumination.xy;
   vec2 dx=dFdx(st),dy=dFdy(st);
   float lod=.5*log2(max(.001,max(dot(dx,dx),dot(dy,dy))));
-  if(vPatch.x>0.&&uIllumination.z>0.){
+  float weight=uIllumination.z*(1.-smoothstep(2.78,5.7,lod));
+  vec3 chroma=(cabinLight+.029)/(cabinExposure+.029);
+  if(vPatch.x>0.&&weight<1.){
+    // A large panel can have two corners in deep shadow at a rail.
+    // The fourth power mean favours the unobstructed corner. The
+    // variance of eye-space position estimates the squared distance
+    // to the samples, independent of viewpoint or triangle winding.
+    float high=sqrt(sqrt(max(0.,vCorners.y)));
+    float spacing=vCorners.z-dot(vViewPosition,vViewPosition);
+    float wide=smoothstep(.005,.12,spacing);
+    float bias=clamp(high-cabinExposure,0.,.09);
+    float fill=.045*(1.-smoothstep(.075,.29,cabinExposure+bias));
+    float correction=mix(.68*bias,bias+fill,wide)*smoothstep(0.,.024,high);
+    cabinLight+=correction;
+    cabinExposure+=correction;
+  }
+  if(vPatch.x>0.&&weight>0.){
     float level=clamp(lod,0.,uLightMip);
     float e=textureLod(uSurfaceLight,vPatch,level).r;
     float energy=4.*e*e;
@@ -56,7 +75,6 @@ const sample=`
       float open=textureLod(uSurfaceLight,vPatch+vec2(.5,0.),level).r;
       energy=mix(energy,4.*open*open,vChange);
     }
-    float weight=uIllumination.z*(1.-smoothstep(2.78,5.7,lod));
     #ifdef SIGNAL_PITCH
       if(lod<3.4&&textureSize(uIndicators,0).x>1){
         localSpill=instrumentLight(st);
@@ -84,7 +102,6 @@ const sample=`
         workCorrection=(intensity-vWorkWeight)*weight;
       }
     #endif
-    vec3 chroma=(cabinLight+.062)/(cabinExposure+.062);
     cabinLight=mix(cabinLight,energy*clamp(chroma,vec3(.62),vec3(1.39)),weight);
     cabinExposure=dot(cabinLight,vec3(.213,.715,.072));
   }
@@ -140,9 +157,26 @@ function screenSource(screens:ScreenField,mapped:boolean){
   return {vertex,body}
 }
 
-export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{value:number},page?:SurfaceLight,powered=false,day?:Pick<Daylight,'weights'|'solar'>,screens?:ScreenField){
+interface CabinFields {
+  page?:SurfaceLight
+  powered?:boolean
+  day?:Pick<Daylight,'weights'|'solar'>
+  screens?:ScreenField
+  panels?:PanelField
+}
+
+export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{value:number},fields:CabinFields){
+  const {page,powered,day,screens,panels}=fields
   const setup=mat.onBeforeCompile.bind(mat),prior=mat.customProgramCacheKey()
-  const glossy=['metal','anodized','polymer','braid','machined','visor','leaf','fruit','laminate'].includes(mat.name)
+  const polished=['metal','anodized','machined','visor'].includes(mat.name)
+  const glossy=polished||['polymer','braid','leaf','fruit','laminate'].includes(mat.name)
+  // Sample occlusion at each polished surface on Full. Ultra also
+  // resolves the lamps on glossy plastics and lacquered rack panels.
+  // Broad highlights on cloth and rubber can share the moving light pool.
+  const paint=mat.name==='paint'
+  const area=()=>glossy||paint&&panels?.fine.on
+  const local=()=>panels&&(polished||panels.fine.on&&area())
+  if(!polished&&(glossy||paint))panels?.fine.add(mat)
   const dielectric=mat.metalness===0&&!mat.metalnessMap
   const n=day?.weights.length??0
   const sky=n?daylightSource(n):undefined
@@ -150,11 +184,12 @@ export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{val
   const work=screens?.work??-1
   const mapped=!!page&&work>=0
   const consoles=screens?screenSource(screens,mapped):undefined
-  mat.customProgramCacheKey=()=>prior+' displays '+(screens?.values.length??0)+' lamp '+work+' sky '+n+(solar?' sunlight':'')+' diffuse transport'+(page?' mapped':'')+(page?.indicators?' leds':'')+(powered?' powered':'')+(glossy?' area':'')+(dielectric?' dielectric':'')
+  mat.customProgramCacheKey=()=>prior+' displays '+(screens?.values.length??0)+' lamp '+work+' sky '+n+(solar?' sunlight':'')+' diffuse transport'+(page?' mapped':'')+(page?.indicators?' leds':'')+(powered?' powered':'')+(area()?' area':'')+(local()?' local':'')+(dielectric?' dielectric':'')
   mat.onBeforeCompile=(shader,renderer)=>{
     setup(shader,renderer)
     shader.uniforms.uCabinTint={value:tint}
-    shader.uniforms.uCabinShadows=shadows
+    shader.uniforms.uEyeShadows=shadows
+    if(panels)Object.assign(shader.uniforms,panels.uniforms)
     if(page){
       if(page.indicators)shader.uniforms.uIndicators=page.indicators
       shader.uniforms.uSurfaceLight=page.sampler
@@ -178,17 +213,24 @@ export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{val
         ${consoles?.body??''}
         ${solar?sunVertex:''}
         ${powered?'vPowered=_powered;':''}
-        ${page?'vPatch=uv1; vChange=1.-_irradiance.w;':''}
       `)
+    if(page)shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      float cornerLight=dot(vIncoming,vec3(.213,.715,.072));
+      float squared=cornerLight*cornerLight;
+      vPatch=uv1;
+      vCorners=vec3(1.-_irradiance.w,squared*squared,dot(mvPosition.xyz,mvPosition.xyz));
+    `)
     // These fixed finishes never read a metallic map. Let the compiler
     // eliminate the metallic half of the physical material calculation.
     if(dielectric)shader.fragmentShader=shader.fragmentShader.replace(
       '#include <metalnessmap_fragment>','float metalnessFactor=0.;')
     shader.fragmentShader=(page?.indicators?'#define SIGNAL_PITCH '+(page.compact?'8.':'16.')+'\n':'')+(mapped?'#define WORK_SURFACE\n#define WORK_PADDING '+(page?.compact?'4.':'8.')+'\n':'')+
-      (screens?'#define CABIN_SCREENS\nvarying vec3 vScreens;\n':'')+(solar?'varying vec3 vSolarFill;\n':'')+(sky?'#define CABIN_DAY\nvarying vec3 vDaylight;\n':'')+(glossy?'#define CABIN_LUSTRE\n':'')+
-      (powered?'varying vec3 vPowered;\n':'')+
-      (page?mapDeclarations:'')+'varying vec3 vIncoming; uniform vec3 uCabinTint; uniform float uCabinShadows;\n'+shader.fragmentShader
-      .replace('#include <tonemapping_fragment>',cabinTone)
+      (screens?'#define CABIN_SCREENS\nvarying vec3 vScreens;\n':'')+(solar?'varying vec3 vSolarFill;\n':'')+(sky?'#define CABIN_DAY\nvarying vec3 vDaylight;\n':'')+
+      (area()?'#define CABIN_LUSTRE\n':'')+(local()?'#define LOCAL_PANELS\n':'')+
+      (powered?'varying vec3 vPowered;\n':'')+panelSource+overheadResponse+
+      (page?mapDeclarations:'')+'varying vec3 vIncoming; uniform vec3 uCabinTint; uniform float uEyeShadows;\n'+shader.fragmentShader
+      .replace('#include <tonemapping_fragment>',eyeTone)
       .replace('#include <lights_fragment_begin>',`
         vec2 cabinCosines=vec2(.27);
         #ifdef WORK_SURFACE
@@ -199,7 +241,8 @@ export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{val
         float cabinExposure=dot(cabinLight,vec3(.213,.715,.072));
         ${page?sample:''}
         vec3 share=${powered?'clamp(vPowered,0.,1.)':'vec3(0.)'};
-        vec3 powerBalance=mix(uCabinTint,vec3(1.),share);
+        vec3 overhead=overheadLight(uCabinTint,cabinExposure);
+        vec3 powerBalance=mix(overhead,vec3(1.),share);
         float activePanel=max(share.r,max(share.g,share.b));
         float cabinAccess=.052+.948*smoothstep(.004,.298,cabinExposure${sky?'+vDaylight.g':''});
         ${cabinDirect}

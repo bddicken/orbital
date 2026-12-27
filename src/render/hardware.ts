@@ -183,9 +183,7 @@ export class Hardware {
           `}
           reflectedLight.indirectSpecular*=.53-.32*sheet.glass;
           totalEmissiveRadiance+=throughFilm(normal,sheet.transmitted);
-        `)
-        .replace('#include <emissivemap_fragment>',`
-          totalEmissiveRadiance+=${russian?'earthReflection(normal,sheet.glass,sheet.roughness)*sheet.specularTint':'coverEarth(normal,sheet)'};
+          totalEmissiveRadiance+=${russian?'earthReflection(normal,sheet.glass,sheet.roughness)*sheet.specularTint':'coverEarth(normal,sheet)'}*sampleLight.sky.y;
         `)
     }
   }
@@ -255,7 +253,7 @@ export class Hardware {
         .replace('void main() {',earthReflection+'\nvoid main() {')
         .replace('#include <opaque_fragment>',`
           float shallow=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
-          vec3 globe=earthReflection(normal,1.,.084)*vec3(.84,1.,1.26);
+          vec3 globe=earthReflection(normal,1.,.084)*vec3(.84,1.,1.26)*sampleLight.sky.y;
           float opacity=mix(.432,.911,shallow);
           diffuseColor.a=opacity;
           outgoingLight=globe/(.075+.925*opacity)
@@ -281,9 +279,12 @@ export class Hardware {
             float foil=smoothstep(.025,.18,diffuseColor.r-diffuseColor.b);
             roughnessFactor=mix(.239,.427,foil);
             metalnessFactor=mix(.155,.482,foil);
-            totalEmissiveRadiance+=earthReflection(normal,.82-.49*foil,roughnessFactor);
-          `:`
-            totalEmissiveRadiance+=earthReflection(normal,1.,.104)*vec3(.87,1.,1.19);
+          `:'')
+          .replace('#include <lights_fragment_maps>',`
+            #include <lights_fragment_maps>
+            totalEmissiveRadiance+=sampleLight.sky.y*${cells?
+              'earthReflection(normal,.82-.49*foil,roughnessFactor)':
+              'earthReflection(normal,1.,.104)*vec3(.87,1.,1.19)'};
           `)
         if(membrane){
           // Use one membrane for both sides, including shadow tests.
@@ -439,6 +440,25 @@ export class Hardware {
     codes.flipY=false
     codes.colorSpace=SRGBColorSpace
     filtering.add(codes,limited?2:8)
+  }
+  cabin(m:MeshStandardMaterial,power:Vector4){
+    const prepare=m.onBeforeCompile
+    const key=m.customProgramCacheKey()+' cabin light'
+    m.customProgramCacheKey=()=>key
+    m.onBeforeCompile=(shader,renderer)=>{
+      prepare.call(m,shader,renderer)
+      shader.uniforms.uCabinPower={value:power}
+      shader.vertexShader='attribute vec2 _cabin; varying vec2 vCabin;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          vCabin=vec2(2.*_cabin.x*_cabin.x,_cabin.y);
+        `)
+      shader.fragmentShader='uniform vec4 uCabinPower; varying vec2 vCabin;\n'+shader.fragmentShader
+        .replace('#include <emissivemap_fragment>',`
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance+=diffuseColor.rgb*(uCabinPower.rgb*vCabin.x+uCabinPower.w*vCabin.y);
+        `)
+    }
   }
   visibility(m:MeshStandardMaterial){
     const prepare=m.onBeforeCompile

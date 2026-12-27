@@ -11,8 +11,8 @@ type Setting=keyof typeof names
 const descriptions:Record<Setting,string>={
   resolution:'Render scale relative to the window. Auto adapts to the frame rate.',
   aa:'Smooths stair-stepped edges. FXAA filters the image. MSAA samples geometry edges.',
-  lighting:'Controls window lighting, lamp reflections and nearby exterior lighting. Ultra adds soft sun shadows, mirrored surroundings and light bounced between surfaces.',
-  effects:'Controls the resolution of contact shadows and the glow around bright surfaces.',
+  lighting:'Adjusts window light, lamp reflections and exterior lighting. Ultra adds soft sunlight shadows and more detailed reflections from cabin fixtures.',
+  effects:'Adjusts contact shadows and glow. With Ultra lighting, Medium and Full also add reflections and light bounced between visible surfaces.',
   detail:'Adjusts the distance at which cabin fittings appear. Basic also uses smaller exterior textures on phones and tablets.',
   filtering:'Sharpens station textures viewed at an angle. Auto uses each texture’s original setting.',
 }

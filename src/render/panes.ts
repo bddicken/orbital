@@ -89,11 +89,14 @@ export class Panes {
     const sun=stationSun(frame)
     this.solar.value.setRGB(sun.direction.x,sun.direction.y,sun.direction.z)
     this.light.value.copy(sun.color)
-    this.gain.value=.031+this.interior.lighting.brightness
+    this.gain.value=.031+this.interior.lighting.output
+    const direct=this.interior.lighting.paneSun
     let angle=0
     for(const i of shutterIndices){
       const aperture=1-Math.max(0,Math.cos(shutters.open[i]*openingArc))
-      this.gaps[i]=aperture
+      // The moving cover and station can keep the glass itself out of
+      // direct sunlight even when the lid is completely open.
+      this.gaps[i]=direct?direct[i]:aperture
       angle+=aperture*(1+i*.01)
     }
     const elapsed=now-this.last

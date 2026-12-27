@@ -1,4 +1,23 @@
-import {Matrix4,Plane,Vector4,type PerspectiveCamera} from 'three'
+import {Matrix4,Plane,Vector3,Vector4,type PerspectiveCamera} from 'three'
+import type {Hull} from '../flight/collision'
+import type {RoomId} from '../station/layout'
+
+// In Kibo and the deck windows the exterior model continues beyond
+// the glass. Rays and the near plane must clear the same hull skin.
+const kibo=[new Plane(new Vector3(0,0,-1),-13.48)]
+const nauka=[new Plane(new Vector3(-1,0,0),-25.389)]
+const deck=[new Plane(new Vector3(0,-1,0),-7.28)]
+export const noCut:Plane[]=[]
+export function windowCut(id:RoomId){
+  return id==='cupola'||id==='poisk'?noCut:id==='kibo'?kibo:id==='nauka'?nauka:deck
+}
+
+// Exclude the Cupola shell and the Poisk glass that the cabin replaces.
+// The Poisk pressure hull has open bores and still shades both hatches.
+export function windowBlockers(hull:Hull,id:RoomId,origin:Vector3,direction:Vector3,width:number){
+  return hull.lightBundle(origin,direction,width).filter(({mesh})=>
+    mesh.userData.windowShell!==id&&!(id==='cupola'&&mesh.userData.fixedDome))
+}
 
 // Move only the near clip plane to the outside skin of a window.
 // This preserves the horizontal and vertical projection and lets

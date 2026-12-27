@@ -1,12 +1,13 @@
 import {
-  AmbientLight, Color, Group, HemisphereLight, MathUtils, Mesh, PointLight, SpotLight, Vector3, type MeshBasicMaterial, type Scene,
+  AmbientLight, Color, Group, HemisphereLight, MathUtils, Mesh, PointLight, SpotLight, Vector3, type Camera, type MeshBasicMaterial, type Scene,
 } from 'three'
 import type {OrbitFrame} from '../orbit'
 import {CabinResponse} from '../render/cabin-response'
 import {CabinPanels,panel} from '../render/cabin-panels'
 import {fixtureRange} from '../render/cabin-irradiance'
 import {SunMask,sunDistance,sunMaskLayer} from '../render/sun-mask'
-import {incidentSun} from './window-layout'
+import type {WindowShadows} from '../render/window-shadows'
+import {incidentSun,sunWhite} from './window-layout'
 import {ScreenField,type ScreenLight} from '../render/screen-meter'
 import type {ConsoleLocation} from './workstations'
 import type {Profile} from '../flight/profile'
@@ -19,7 +20,7 @@ import {poiskGlass,type PoiskShades} from './poisk'
 import {WindowFields} from './daylight'
 import {fixtureOptics} from '../render/fixture-optics'
 import {PanelClock} from './panel-clock'
-import {cabinPrograms,LuminaireControls,type LampControls} from './ssla'
+import {cabinPrograms,LuminaireControls,screenLevel,type LampControls} from './ssla'
 export {cabinPrograms,lightLabel,programs,type Program} from './ssla'
 
 interface Source {
@@ -36,23 +37,31 @@ interface Source {
 
 const neutral=new Color(1,1,1)
 const lock={id:'crewlock' as const,origin:questMouth,normal:new Vector3(0,-1,0),bounce:1.38,cone:.064,dome:false}
-const hatches=poiskPorts.map(({center,normal},pane)=>({id:'poisk' as const,origin:center,normal,
+const poisk=poiskPorts.map(({center,normal},pane)=>({id:'poisk' as const,origin:center,normal,
   bounce:3.71*Math.PI*poiskGlass.radius**2,cone:.086,dome:false,pane}))
+// Both Kibo windows fit on one projection centred between the bores.
+const kibo={id:'kibo' as const,origin:modules.kibo.world(0,.756,modules.kibo.length/2-.04),
+  normal:modules.kibo.axis,cone:.078,dome:false}
 const portals=[
   {id:'cupola' as const,origin:modules.cupola.world(0,0,.428),normal:modules.cupola.axis,bounce:1.99,cone:.102,dome:true},
   ...[-1,1].map(s=>({id:'kibo' as const,origin:modules.kibo.world(s*modules.kibo.radius/2,.756,modules.kibo.length/2-.04),
     normal:modules.kibo.axis,bounce:.625,cone:.113,dome:false})),
-  ...hatches,
+  ...poisk,
   ...(['destiny','zvezda','nauka'] as const).map(id=>{
     const room=modules[id],deck=deckWindows[id]!
     return {id,origin:room.world(0,-(deck.height??room.radius)+.025,deck.offset),
       normal:room.up.clone().negate(),bounce:.762,cone:.073,dome:false}
   })
 ]
+type Portal=typeof portals[number]|typeof lock
+function sunPortal(id:RoomId,sun:Vector3,near:Portal){
+  if(id==='kibo')return kibo
+  if(id==='poisk')return poisk[sun.dot(poisk[0].normal)>0?0:1]
+  return id===near.id?near:portals.find(p=>p.id===id)??near
+}
 const {smoothstep}=MathUtils
 const tint=new Color()
 const ambient=new Color(0xf1f5ff),sky=new Color(0xe0eaff),ground=new Color(0xffefdc)
-const day=new Color(1,.954,.882)
 // Projected collecting area. The side panes see a smaller fraction
 // of the Earth disc, with the rest opening to black sky.
 const nadirArea=Math.PI*domeGlass.radius**2
@@ -68,14 +77,16 @@ const rim=shutterIndices.map(i=>{
 // parallel sunlight and keep the shadow texels at window scale.
 class WindowLight {
   private bounce=new PointLight(0x95cafb,1,3.75,1.55)
+  outside?:WindowShadows
   private beam=new SpotLight(0xffffff,0,0,.1,.3,0)
   private mask=new SunMask()
-  private open?:number[]
+  private covers?:Shutters
   private direction=new Vector3()
-  private selected?:typeof portals[number]|typeof lock
+  private selected?:Portal|typeof kibo
   private changed=-1
   private occupied=false
   private lids?:Group
+  private lidsChanged=false
   private revision=-1
   private throughput=1
   private centroid=portals[0].origin.clone()
@@ -94,6 +105,12 @@ class WindowLight {
   }
   lowPower(){
     this.beam.castShadow=false
+    this.beam.map=null
+    this.outside=undefined
+  }
+  project(shadow:WindowShadows){
+    this.outside=shadow
+    this.beam.map=shadow.map
   }
   shutters(shutters:Shutters){
     if(this.revision===shutters.revision)return
@@ -109,7 +126,7 @@ class WindowLight {
       })
       this.scene.add(this.lids)
     }
-    this.open=shutters.open
+    this.covers=shutters
     this.revision=shutters.revision
     this.centroid.set(0,0,0)
     let area=0
@@ -124,7 +141,8 @@ class WindowLight {
     if(area>1e-5)this.centroid.divideScalar(area)
     else this.centroid.copy(portals[0].origin)
     this.throughput=area/apertureArea
-    this.invalidate()
+    this.lidsChanged=true
+    if(this.selected?.dome)this.beam.shadow.needsUpdate=true
   }
   invalidate(){
     this.selected=undefined
@@ -136,48 +154,63 @@ class WindowLight {
       this.beam.shadow.needsUpdate=true
     }
   }
-  update(position:Vector3,frame:OrbitFrame,now:number,aperture:number){
+  update(position:Vector3,frame:OrbitFrame,now:number,aperture:number,active?:RoomId){
     // Poses can change even while orbital time stands still. Also clear
     // the previous silhouette once after switching to first person.
     if(this.occupied){
       this.beam.shadow.needsUpdate=true
       this.occupied=false
     }
-    let nearest:typeof portals[number]|typeof lock=lock,best=aperture>0?position.distanceToSquared(lock.origin):Infinity
+    let nearest:Portal=lock,best=aperture>0?position.distanceToSquared(lock.origin):Infinity
     for(const portal of portals){
       const d=portal.origin.distanceToSquared(position)
       if(d<best){nearest=portal;best=d}
     }
-    const {bounce,dome,cone}=nearest
     const strength=(1-smoothstep(best,3.7,10.56))*(nearest===lock?aperture:1)
     const earth=smoothstep(frame.sun.y,-.246,.38)
-    const bounced=dome?this.throughput:nearest.id==='poisk'?this.poisk.transmission(nearest.pane):1
-    this.bounce.position.copy(dome?this.centroid:nearest.origin)
-    if(dome)this.bounce.position.addScaledVector(nearest.normal,.165)
-    this.bounce.intensity=strength*bounce*bounced*(.012+.87*earth+(dome?.17:.07)*frame.illumination)
+    this.bounce.position.copy(nearest.dome?this.centroid:nearest.origin)
+    if(nearest.dome)this.bounce.position.addScaledVector(nearest.normal,.165)
+    const bounced=nearest.dome?this.throughput:nearest.id==='poisk'?this.poisk.transmission(nearest.pane):1
+    this.bounce.intensity=strength*nearest.bounce*bounced*(.012+.87*earth+(nearest.dome?.17:.07)*frame.illumination)
+    // The small fill follows the nearby pane. A shaft of sunlight can
+    // reach the other end of the module, independent of eye position.
+    // Poisk's windows face opposite directions, so follow the lit one.
     const light=stationSun(frame)
-    // Poisk's opposed windows share a cabin. Sunlight on the near wall
-    // comes through the far hatch, even after the observer crosses the aisle.
-    const source=nearest.id==='poisk'&&light.direction.dot(nearest.normal)<0?hatches[1-nearest.pane]:nearest
-    const {origin,normal}=source
-    const admitted=source.id==='poisk'?this.poisk.transmission(source.pane)>0:!dome||this.throughput>0
+    const source=sunPortal(active??nearest.id,light.direction,nearest)
+    const {origin,normal,dome,cone}=source
     const incidence=light.direction.dot(normal)
     const sun=smoothstep(incidence,dome?-.42:.12,dome?-.016:.44)
-    this.beam.intensity=this.beam.castShadow&&light.mean>.001&&admitted?strength*sun*incidentSun:0
+    const admitted=source.id==='poisk'?this.poisk.transmission(source.pane)>0:!dome||this.throughput>0
+    this.beam.intensity=this.beam.castShadow&&light.mean>.001&&admitted?(active?1:strength)*sun*incidentSun:0
     if(this.lids)this.lids.visible=dome&&this.beam.intensity>0
     if(!this.beam.intensity)return
-    this.beam.color.copy(day).multiply(light.color)
-    const moved=this.direction.distanceToSquared(light.direction)>.000002
-    if(source!==this.selected||source===lock||(moved&&now-this.changed>57)){
+    this.beam.color.copy(sunWhite).multiply(light.color)
+    const travel=this.direction.distanceToSquared(light.direction)
+    const recast=source!==this.selected||travel>.000025||
+      now-this.changed>57&&(travel>.0000005||this.outside?.moved===true)
+    if(recast){
       this.selected=source
       this.direction.copy(light.direction)
       this.beam.position.copy(origin).addScaledVector(light.direction,sunDistance)
       this.beam.target.position.copy(origin)
       this.beam.angle=Math.atan(25*cone/sunDistance)
-      this.mask.align(source.id,origin,light.direction,dome?this.open:undefined)
-      this.beam.shadow.needsUpdate=true
       this.changed=now
     }
+    const changed=recast||dome&&this.lidsChanged
+    if(changed){
+      this.mask.align(source.id,origin,this.direction,dome?this.covers?.open:undefined)
+      if(recast)this.outside?.update(source.id,this.mask,this.beam,light)
+      if(dome&&this.covers)this.outside?.shutters(this.covers,recast)
+      this.lidsChanged=false
+    }
+    // Keep the zero transmission for the reflected sunlight table, but
+    // skip the cabin shadow pass while solid hardware covers every bore.
+    const {apertures}=this.mask,shade=this.outside?.transmission
+    if(!apertures.length||shade&&apertures.every(({pane})=>shade[pane]===0)){
+      this.beam.intensity=0
+      if(this.lids)this.lids.visible=false
+    }else if(changed||source===lock)this.beam.shadow.needsUpdate=true
+    return this.outside
   }
 }
 
@@ -186,12 +219,15 @@ export class CabinLighting extends LuminaireControls {
   private sources:Source[]=[]
   readonly panels=new CabinPanels()
   readonly daylight=new WindowFields()
+  paneSun?:Float32Array
   readonly response=new CabinResponse()
   readonly screens=new Map<RoomId,ScreenField>()
   private ray=new Vector3()
   private pool=Array.from({length:6},()=>new PointLight(0xffffff,0,4,2))
   private glow=new AmbientLight(ambient,1.18)
   private sky=new HemisphereLight(sky,ground,1.18)
+  // Chromatic adaptation also applies to the room in a reflection.
+  readonly balance=new Color()
   readonly transport=new Color()
   private window:WindowLight
   private current=new Color()
@@ -201,6 +237,9 @@ export class CabinLighting extends LuminaireControls {
   readonly lamps=new Color(2.3,2.3,2.3)
   aperture=0
   brightness=1
+  // Leave headroom for the image of a lamp above a white rack. Only the
+  // switchable cabin circuit uses this exposure, including its reflections.
+  get output(){return this.response.exposure*this.brightness}
   screen=1
   constructor(private scene:Scene){
     super()
@@ -245,6 +284,7 @@ export class CabinLighting extends LuminaireControls {
   reduce(){
     this.window.lowPower()
   }
+  project(shadow:WindowShadows){this.window.project(shadow)}
   changed(){this.window.invalidate()}
   occupant(profile:Profile){this.window.occupant(profile)}
   invalidate(){
@@ -254,7 +294,7 @@ export class CabinLighting extends LuminaireControls {
   fixtures(material:MeshBasicMaterial){
     fixtureOptics(material,this.lamps,this.emitter,this.indicators,this.clock.masks)
   }
-  update(position:Vector3,frame:OrbitFrame,now:number){
+  update(position:Vector3,frame:OrbitFrame,now:number,luminance?:number,camera?:Camera){
     this.clock.update(frame.when)
     const {white}=cabinPrograms[this.program]
     const cd=this.cd
@@ -265,17 +305,35 @@ export class CabinLighting extends LuminaireControls {
     this.adapted+=((cd===0?1:0)-this.adapted)*(reset?1:1-Math.exp(-elapsed*(cd===0?.0012:.008)))
     this.last=now
     this.current.lerp(white,response)
-    // Adaptation compresses the steps between 90, 210 and 420 cd.
-    this.brightness+=(Math.pow(cd/210,.683)-this.brightness)*response
-    this.screen+=(Math.min(1.08,.349+.651*Math.pow(cd/210,.5))-this.screen)*response
-    const level=this.brightness
-    this.daylight.update(frame)
-    this.response.update(position,this.daylight,level,elapsed,reset)
+    // Split each doubling between increased light and eye adaptation.
+    // The dimmer remains continuous across the overlapping SSLA ranges.
+    const target=Math.sqrt(cd/cabinPrograms.general.cd)
+    this.brightness+=(target-this.brightness)*response
+    this.screen+=(screenLevel(target)-this.screen)*response
+    const shadow=this.window.update(position,frame,now,this.aperture,this.daylight.solar?.id)
+    this.paneSun=shadow?.includesLids?shadow.transmission:undefined
+    this.daylight.update(frame,shadow,now)
+    this.response.update(camera?.position??position,this.daylight,this.brightness,elapsed,reset,luminance,camera)
     for(const [id,field] of this.screens){
       field.adjust(elapsed,this.adapted,this.screen,this.daylight.brightness(id),reset,frame)
     }
-    this.panels.update(position,this.current,level)
-    this.lamps.copy(this.current).multiplyScalar(5.68*level+.012)
+    this.illuminate(position,this.current,this.output,this.adapted)
+  }
+  // The two airlocks capture the room once for their suit visors. Use
+  // a neutral overhead circuit so a first visit with the lights out
+  // can't leave a permanently dark reflection after switching them on.
+  reference<T>(eye:Vector3,render:()=>T):T{
+    const intensity=this.scene.environmentIntensity
+    this.illuminate(eye,neutral,1,0)
+    try{return render()}
+    finally{
+      this.illuminate(eye,this.current,this.output,this.adapted)
+      this.scene.environmentIntensity=intensity
+    }
+  }
+  private illuminate(position:Vector3,white:Color,level:number,adapted:number){
+    this.panels.update(position,white,level)
+    this.lamps.copy(white).multiplyScalar(8.2*level+.012)
     for(const l of this.sources){
       l.distance=l.at.distanceToSquared(position)
       if(l.display){
@@ -284,7 +342,7 @@ export class CabinLighting extends LuminaireControls {
         l.rgb.setRGB(lamp.emitted.x,lamp.emitted.y,lamp.emitted.z)
         l.rgb.multiplyScalar(smoothstep(cosine,-.26,.7))
       }
-      l.rank=l.distance+(l.screen?5.8*level:l.independent?0:3.75*this.adapted)
+      l.rank=l.distance+(l.screen?5.8*level:l.independent?0:3.75*adapted)
     }
     this.sources.sort((a,b)=>a.rank-b.rank)
     // Fade the last source to zero where two candidates exchange rank.
@@ -298,7 +356,7 @@ export class CabinLighting extends LuminaireControls {
       p.distance=source.screen?1.29:source.independent?2.25:fixtureRange
       p.position.copy(source.at)
       p.color.copy(source.rgb)
-      if(!source.independent)p.color.multiply(this.current)
+      if(!source.independent)p.color.multiply(white)
       p.intensity=source.power*.894*Math.max(0,1-source.distance/25)*weight*(source.display?1:source.screen?this.screen:source.independent?1:level)
       const lux=p.intensity*(source.display?p.color.g:1)/(.34+source.distance)
       if(this.panels.active&&source.extended)p.intensity=0
@@ -310,18 +368,17 @@ export class CabinLighting extends LuminaireControls {
     const observatory=1-smoothstep(position.distanceToSquared(modules.cupola.end),1.56,5.12)
     // Leave just enough diffuse light to navigate the unpowered bays.
     // Lit equipment, monitors and windows have their own transport.
-    tint.copy(this.current).multiplyScalar(.991*level+.009+.03*this.adapted)
+    tint.copy(white).multiplyScalar(.991*level+.009+.03*adapted)
     this.glow.color.copy(ambient).multiply(tint)
     this.glow.intensity=1.14-observatory*.679
     this.sky.color.copy(sky).multiply(tint)
     this.sky.groundColor.copy(ground).multiply(tint)
     this.sky.intensity=1.04-observatory*.36
-    this.scene.environmentIntensity=.004+.204*level+.003*this.adapted
+    this.scene.environmentIntensity=.004+.204*level+.003*adapted
     // Partial chromatic adaptation to the prevailing white point.
     // A warm bedtime lamp still looks warm, especially on the diffuser,
     // while the racks stop looking as if shot through an orange gel.
-    this.transport.copy(this.current).lerp(neutral,.376-.142*this.adapted)
-    this.transport.multiplyScalar(level+.005+.0085*this.adapted)
-    this.window.update(position,frame,now,this.aperture)
+    this.balance.copy(white).lerp(neutral,.45-.216*adapted)
+    this.transport.copy(this.balance).multiplyScalar(level+.005+.0085*adapted)
   }
 }

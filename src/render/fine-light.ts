@@ -15,6 +15,14 @@ void main(){vUV=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`
 const surfacePixels=1_500_000,bouncePixels=700_000
 const veilLevels=5
 
+// Scatter a fraction of each source in the lens, subtracting that
+// same fraction from the sharp image at the final composite.
+export const lensResponse=`
+  float scatterShare(vec3 c){
+    return .12+.88*smoothstep(.49,1.56,dot(c,vec3(.21,.72,.07)));
+  }
+`
+
 export interface SceneInputs {
   uScene:{value:Texture}
   uDepth:{value:Texture|null}
@@ -73,10 +81,10 @@ export class FineLight {
     this.capture=pass(surface,{uScene:inputs.uScene,uDepth:inputs.uDepth,uClip:inputs.uClip,uSurface:{value:null}})
     this.gather=pass('#include <common>\n'+lens+bounce,{
       uDepth:inputs.uDepth,uClip:inputs.uClip,uPixel:inputs.uPixel,uFrame:{value:new Vector2()},
-      uReach:{value:1},uThickness:{value:.1},uFarthest:{value:10},
+      uReach:{value:1},uFarthest:{value:10},uCabin:{value:false},
     },{SLICES:3,STEPS:8})
     this.soften=pass(lens+blur,{uImage:{value:null},uAlong:{value:new Vector2()}})
-    this.scatter=pass(lens+veil,{uWider:{value:null},uLevel:{value:0},uShare:{value:0}})
+    this.scatter=pass(lens+lensResponse+veil,{uWider:{value:null},uLevel:{value:0},uShare:{value:0}})
     this.quad=new Mesh(new PlaneGeometry(2,2),this.capture)
     this.quad.frustumCulled=false
     this.scene.add(this.quad)
@@ -129,9 +137,9 @@ export class FineLight {
     this.draw(renderer,this.capture,this.surface)
     const g=this.gather.uniforms
     g.uFrame.value.set(w,h)
+    g.uCabin.value=cabin
     // Racks and lockers inside. Modules and radiators outside.
     g.uReach.value=cabin?1.75:5.5
-    g.uThickness.value=cabin?.12:.4
     g.uFarthest.value=cabin?14:170
     this.draw(renderer,this.gather,this.gathered)
     const {uImage,uAlong}=this.soften.uniforms
@@ -146,7 +154,7 @@ export class FineLight {
       const target=this.veils[i],level=i+1
       target.setSize(Math.max(1,w>>level),Math.max(1,h>>level))
       s.uLevel.value=level
-      s.uShare.value=i===veilLevels-1?0:.58
+      s.uShare.value=i===veilLevels-1?0:cabin?.694:.58
       s.uWider.value=i===veilLevels-1?null:this.veils[i+1].texture
       this.draw(renderer,this.scatter,target)
     }

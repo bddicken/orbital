@@ -1,18 +1,25 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
-import {DataTexture,Mesh,Raycaster,Scene,SpotLight,Vector3} from 'three'
+import {inflateSync} from 'node:zlib'
+import {BoxGeometry,Color,DataTexture,Group,Mesh,PerspectiveCamera,Raycaster,Scene,SpotLight,Vector3} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {Orbit} from '../src/orbit'
 import {Shutters} from '../src/station/cupola'
-import {Daylight,WindowFields} from '../src/station/daylight'
+import {Daylight,sightlines,WindowFields} from '../src/station/daylight'
 import {modules,poiskPorts} from '../src/station/layout'
 import {exposedGlass,poiskGlass,poiskShade} from '../src/station/poisk'
 import {CabinLighting} from '../src/station/lighting'
 import {questMouth} from '../src/station/quest'
-import {windowsOf} from '../src/station/window-layout'
+import {stationWindows,windowsOf} from '../src/station/window-layout'
 import {CabinResponse} from '../src/render/cabin-response'
 import {CabinSun,ResponseTable} from '../src/render/cabin-sun'
 import {Profile} from '../src/flight/profile'
+import {Hull} from '../src/flight/collision'
 import {sunDistance,SunMask} from '../src/render/sun-mask'
+import {WindowShadows} from '../src/render/window-shadows'
+import {skySamples,windowTransfers} from '../src/render/window-transfer'
 import {ScreenField,ScreenLight} from '../src/render/screen-meter'
 
 const orbit=new Orbit()
@@ -92,6 +99,27 @@ test('Poisk shades dim only their own window and cover the actual fraction of th
   assert.ok(adaptation[0]>adaptation[1])
 })
 
+test('the Poisk shades also gate reflected station light and a sampled Earth on a paused orbit',()=>{
+  const transfer=windowTransfers(inflateSync(readFileSync('public/interior/light/exterior.bin')))
+  const room=new Daylight('poisk',true,transfer.get('poisk'))
+  const shades=new WindowFields().poisk
+  const map={when:day.when,epoch:day.epoch,side:64,pixels:new Uint8Array(4*64*64).fill(108)}
+  const measure=()=>{
+    room.update(day,shades,map,.86)
+    return room.weights.map(v=>v.clone())
+  }
+  const open=measure()
+  assert.ok(open.every(v=>v.y>0))
+  for(const pane of [0,1]){
+    for(const fraction of [.5,1,0]){
+      shades.move(pane,fraction)
+      const current=measure()
+      near(current[pane].distanceTo(open[pane].clone().multiplyScalar(exposedGlass(fraction))),0)
+      near(current[1-pane].distanceTo(open[1-pane]),0)
+    }
+  }
+})
+
 test('the sunlit Poisk hatch keeps casting across the aisle until its own shade is closed',()=>{
   for(const [i,port] of poiskPorts.entries()){
     const scene=new Scene(),lights=new CabinLighting(scene)
@@ -114,6 +142,121 @@ test('the sunlit Poisk hatch keeps casting across the aisle until its own shade 
     lights.update(farEye,direct,250)
     assert.equal(beam.intensity,0)
   }
+})
+
+test('fixed hardware obscures part of each sky and returns light from outside the bore',()=>{
+  const bytes=inflateSync(readFileSync('public/interior/light/exterior.bin'))
+  assert.throws(()=>windowTransfers(bytes.subarray(1)),/Invalid exterior/)
+  const fields=windowTransfers(bytes)
+  const dome=fields.get('cupola')!
+  const sums=dome.map((pane,i)=>{
+    const rays=pane.sky(sightlines(stationWindows('cupola')[i]))
+    let clear=0,bounce=0
+    for(let j=3;j<rays.length;j+=4){
+      if(j<4*skySamples)clear+=rays[j]
+      else bounce+=rays[j]
+    }
+    return {clear,bounce}
+  })
+  assert.ok(sums[0].clear>.95&&sums[3].clear<.55)
+  assert.ok(sums[6].clear>.85&&sums[6].clear<.93)
+  assert.ok(sums[3].bounce>.05&&sums[3].bounce>5*sums[0].bounce)
+  // An octahedral map has four copies of its upper pole.
+  const pole=dome[3].reflected(new Vector3(0,1,0),new Vector3())
+  for(const x of [-1,1])for(const z of [-1,1]){
+    const v=dome[3].reflected(new Vector3(x*1.e-8,1,z*1.e-8),new Vector3())
+    near(v.distanceTo(pole),0)
+  }
+})
+
+test('the Kibo platform shades the lab or warms it as the Sun moves, with a sky-only fallback',async t=>{
+  const asset=readFileSync('public/interior/light/exterior.bin')
+  t.mock.method(globalThis,'fetch',async()=>new Response(asset))
+  const fields=new WindowFields()
+  await fields.prepare()
+  const lab=fields.register('kibo')
+  const lids=fields.shutters=new Shutters()
+  const dome=fields.register('cupola')
+  const sky=new Daylight('kibo',true)
+  const lit=orbit.frame(Date.parse('2026-12-19T05:32:48Z'))
+  fields.update(lit)
+  sky.update(lit)
+  const port=lab.weights[0]
+  assert.ok(port.y>1.5*sky.weights[0].y&&port.x>port.z)
+  lids.all(0,true)
+  fields.update(lit)
+  assert.ok(dome.weights.every(v=>v.lengthSq()===0))
+  const shade=orbit.frame(Date.parse('2027-02-14T06:36:48Z'))
+  fields.update(shade)
+  sky.update(shade)
+  assert.ok(port.y>0&&port.y<.3*sky.weights[0].y)
+  fields.update(night)
+  assert.ok(lab.weights.every(v=>v.lengthSq()===0))
+  t.mock.method(globalThis,'fetch',async()=>new Response(asset.subarray(0,32)))
+  const offline=new WindowFields()
+  await offline.prepare()
+  const fallback=offline.register('kibo')
+  offline.update(shade)
+  assert.deepEqual(fallback.weights,sky.weights)
+})
+
+test('a moving lid changes which parts of a paused Earth light each Cupola pane',()=>{
+  const field=windowTransfers(inflateSync(readFileSync('public/interior/light/exterior.bin')))
+  const dome=new Daylight('cupola',true,field.get('cupola'))
+  const shutters=new Shutters()
+  const map={when:day.when,epoch:day.epoch,side:64,pixels:new Uint8Array(4*64*64).fill(98)}
+  const measure=()=>{
+    dome.update(day,shutters,map,1)
+    return dome.weights.map(c=>c.y)
+  }
+  const open=measure()
+  shutters.set(6,0,true)
+  const covered=measure()
+  assert.equal(covered[6],0)
+  // The large lid clears the view through windows 3 and 4 as it closes.
+  for(const i of [2,3])assert.ok(covered[i]>open[i]*1.06)
+  for(const i of [0,1,4,5])near(covered[i],open[i])
+  shutters.all(.2,true)
+  const early=measure()
+  assert.ok(early[0]>.4*open[0]&&early[0]<.55*open[0])
+  shutters.all(0,true)
+  assert.ok(measure().every(x=>x===0))
+  shutters.all(1,true)
+  assert.deepEqual(measure(),open)
+})
+
+test('each bore measures its own part of the reflected Earth and rejects stale readings',()=>{
+  const fields=new WindowFields(),shutters=fields.shutters=new Shutters()
+  const {weights}=fields.register('cupola')
+  fields.update(day,undefined,100)
+  const baseline=weights.map(v=>v.clone())
+  const side=64,pixels=new Uint8Array(4*side*side)
+  for(let p=0;p<side*side;p++){
+    pixels[4*p+(p<side*side/2?0:2)]=144
+    pixels[p*4+3]=255
+  }
+  fields.planet={when:day.when,epoch:day.epoch,side,pixels}
+  fields.update(day,undefined,120)
+  assert.deepEqual(weights,baseline)
+  fields.update(day,undefined,660)
+  assert.ok(weights[0].x>weights[0].z*2)
+  assert.ok(weights[3].x*2<weights[3].z)
+  const lit=weights.map(v=>v.clone())
+  shutters.set(0,0,true)
+  fields.update(day,undefined,680)
+  assert.equal(weights[0].lengthSq(),0)
+  assert.deepEqual(weights.slice(1),lit.slice(1))
+  shutters.all(1,true)
+  fields.update({...day,when:day.when+11000},undefined,700)
+  assert.ok(weights[3].x>lit[3].x&&weights[3].x<baseline[3].x)
+  fields.update({...day,when:day.when+20000},undefined,760)
+  assert.deepEqual(weights,baseline)
+  fields.update({...day,epoch:day.epoch+1},undefined,1400)
+  assert.deepEqual(weights,baseline)
+  fields.planet={...fields.planet,when:night.when}
+  fields.update(night,undefined,1900)
+  fields.update(night,undefined,2600)
+  assert.ok(weights.every(v=>v.lengthSq()===0))
 })
 
 // A ray projected from a light's center onto the actual depth-only mesh.
@@ -183,6 +326,77 @@ test('sun reaches the opposite Cupola wall but cannot bypass its barrel through 
   assert.equal(mask.layers.test(scene.layers),false)
 })
 
+test('moving a shutter changes the beam without retracing the station at a fixed sun angle',()=>{
+  const scene=new Scene(),lamps=new CabinLighting(scene)
+  const station=new WindowShadows(new Scene(),new Hull())
+  lamps.project(station)
+  const lids=new Shutters()
+  const beam=scene.children.find((o):o is SpotLight=>o instanceof SpotLight)!
+  const mask=scene.children.find((o):o is SunMask=>o instanceof SunMask)!
+  const {center}=modules.cupola
+  lamps.shutters(lids)
+  lamps.update(center,rise,100)
+  const count=station.revision,panes=mask.apertures.map(a=>a.pane)
+  assert.ok(count>0&&panes.length>0)
+  lids.all(0,true)
+  lids.set(5,1,true)
+  lamps.shutters(lids)
+  lamps.update(center,rise,200)
+  assert.deepEqual(mask.apertures.map(a=>a.pane),panes)
+  assert.equal(station.revision,count)
+  assert.ok(beam.shadow.needsUpdate)
+  lids.all(1,true)
+  lamps.shutters(lids)
+  lamps.update(center,rise,300)
+  assert.equal(station.revision,count)
+  lamps.update(center,orbit.frame(rise.when+2000),400)
+  assert.equal(station.revision,count+1)
+  lamps.reduce()
+  assert.equal(beam.map,null)
+})
+
+test('two equally open Cupola lids cast different shadows as seen from the Sun',async()=>{
+  const bytes=readFileSync('public/models/cupola.glb')
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
+  const station=new Group(),lids=new Shutters(),hull=new Hull(),meshes:Mesh[]=[]
+  lids.install(station,scene,o=>{if(o instanceof Mesh)meshes.push(o)})
+  station.updateMatrixWorld(true)
+  await hull.prepare(meshes)
+  const shade=new WindowShadows(station,hull)
+  const lamps=new CabinLighting(new Scene())
+  lamps.project(shade)
+  const bounce=new CabinSun('cupola',async()=>new ResponseTable(7,5,32))
+  bounce.update(rise)
+  await Promise.resolve()
+  const pose=(fraction:number)=>{
+    lids.all(fraction,true)
+    lamps.shutters(lids)
+    lamps.update(modules.cupola.center,rise,100)
+    bounce.update(rise,lids,shade)
+    // Racks and occupants receive the same fraction, with no second
+    // cosine attenuation after the moving geometry has been tested.
+    for(const i of [1,2])near(bounce.apertureSamples[3*i+2],shade.transmission[i])
+  }
+  pose(1)
+  const fixed=shade.revision
+  near(shade.transmission[1],1)
+  near(shade.transmission[2],1)
+  pose(.4)
+  // Independent area integration through both rims and the lid meshes.
+  near(shade.transmission[1],.745,.035)
+  near(shade.transmission[2],.453,.035)
+  assert.equal(lamps.paneSun,shade.transmission)
+  pose(.01)
+  near(shade.transmission[1],0)
+  near(shade.transmission[2],0)
+  pose(1)
+  assert.equal(shade.revision,fixed)
+  near(shade.transmission[1],1)
+  near(shade.transmission[2],1)
+  bounce.release()
+})
+
 test('clear openings stay separated through both Kibo bores, the deck barrel and the flat of the airlock',()=>{
   const mask=new SunMask(),room=modules.kibo
   const a=windowsOf('kibo').map(p=>p.center.applyMatrix4(room.transform))
@@ -200,6 +414,123 @@ test('clear openings stay separated through both Kibo bores, the deck barrel and
   const deck=windowsOf('destiny')[0].center.applyMatrix4(modules.destiny.transform)
   assert.equal(mask.align('destiny',deck,down),1)
   assert.equal(mask.align('destiny',deck,new Vector3(.91,-.41,0).normalize()),0)
+})
+
+test('an illuminated patch stays fixed across the room and follows the sunlit Poisk port',()=>{
+  const scene=new Scene(),lamps=new CabinLighting(scene)
+  const station=new WindowShadows(new Scene(),new Hull())
+  const beam=scene.children.find((o):o is SpotLight=>o instanceof SpotLight)!
+  lamps.project(station)
+  for(const id of ['kibo','poisk','nauka'] as const){
+    const room=modules[id],panes=stationWindows(id)
+    lamps.daylight.register(id)
+    lamps.daylight.select(id,true)
+    for(const {outward} of panes){
+      const sky={...day,sun:outward}
+      lamps.update(room.world(-.4,0,-room.length/2+.5),sky,100)
+      const sun=beam.position.clone(),revision=station.revision,level=beam.intensity
+      assert.equal(station.id,id)
+      assert.ok(level>1)
+      if(id==='poisk')assert.ok(beam.target.position.clone().sub(room.center).dot(outward)>1)
+      if(id==='kibo')near(room.local(beam.target.position).x,0)
+      beam.shadow.needsUpdate=false
+      lamps.update(room.world(.4,0,room.length/2-.5),sky,200)
+      assert.ok(beam.position.equals(sun))
+      near(beam.intensity,level)
+      assert.equal(station.revision,revision)
+      assert.equal(beam.shadow.needsUpdate,false)
+    }
+  }
+})
+
+test('a fully shaded window skips the direct shadow pass until the station clears it',async()=>{
+  const scene=new Scene(),lamps=new CabinLighting(scene)
+  const beam=scene.children.find((o):o is SpotLight=>o instanceof SpotLight)!
+  const [a,b]=stationWindows('kibo')
+  const sky={...day,sun:a.outward}
+  const hardware={arrays:{shadowTravel:0},radiators:{angles:{P1:0,S1:0}},arm:{feet:new Vector3(),swivel:0}}
+  const hull=new Hull(),station=new Scene(),shade=new WindowShadows(station,hull,hardware)
+  const wing=new Mesh(new BoxGeometry(4,2,.08))
+  wing.position.lerpVectors(a.center,b.center,.5).addScaledVector(a.outward,5)
+  station.add(wing)
+  await hull.prepare([wing])
+  lamps.project(shade)
+  lamps.daylight.register('kibo')
+  lamps.daylight.select('kibo',true)
+  beam.shadow.needsUpdate=false
+  lamps.update(modules.kibo.center,sky,100)
+  assert.deepEqual([...shade.transmission.slice(0,2)],[0,0])
+  assert.equal(beam.intensity,0)
+  assert.equal(beam.shadow.needsUpdate,false)
+  const blocked=shade.revision
+  wing.position.y+=10
+  // Motion accumulates independently of the exterior renderer. The
+  // same projection remains usable through small changes and fast ticks.
+  hardware.arrays.shadowTravel=.0006
+  lamps.update(modules.kibo.center,sky,160)
+  assert.equal(shade.revision,blocked)
+  hardware.arrays.shadowTravel+=.0006
+  lamps.update(modules.kibo.center,sky,200)
+  assert.deepEqual([...shade.transmission.slice(0,2)],[1,1])
+  assert.ok(beam.intensity>0&&beam.shadow.needsUpdate)
+  assert.equal(shade.revision,blocked+1)
+  hardware.radiators.angles.S1=.02
+  lamps.update(modules.kibo.center,sky,205)
+  assert.equal(shade.revision,blocked+1)
+  lamps.update(modules.kibo.center,sky,260)
+  assert.equal(shade.revision,blocked+2)
+  hardware.arm.feet.x+=.2
+  lamps.update(modules.kibo.center,sky,340)
+  assert.equal(shade.revision,blocked+3)
+  beam.shadow.needsUpdate=false
+  lamps.update(modules.kibo.center,sky,510)
+  assert.equal(shade.revision,blocked+3)
+  assert.equal(beam.shadow.needsUpdate,false)
+})
+
+test('the station casts a penumbra through one Kibo port without shading the other',async()=>{
+  const scene=new Scene(),hull=new Hull(),mask=new SunMask(),beam=new SpotLight()
+  const [a,b]=stationWindows('kibo')
+  const center=a.center.clone().lerp(b.center,.5)
+  const direction=a.outward
+  const sun={direction,color:new Color(),mean:1,radiusX:.00465,radiusY:.00465}
+  const blade=new Mesh(new BoxGeometry(.8,.8,.08))
+  scene.add(blade)
+  await hull.prepare([blade])
+  const map=new WindowShadows(scene,hull)
+  beam.angle=Math.atan(2.825/sunDistance)
+  beam.position.copy(center).addScaledVector(direction,sunDistance)
+  beam.target.position.copy(center)
+  beam.updateMatrixWorld()
+  beam.target.updateMatrixWorld()
+  mask.align('kibo',center,direction)
+  const cast=(distance:number,shift=0)=>{
+    blade.position.copy(a.center).addScaledVector(direction,distance).addScaledVector(a.up,shift)
+    map.update('kibo',mask,beam,sun)
+    beam.shadow.updateMatrices(beam)
+    near(map.transmission[1],1)
+    return map.transmission[0]
+  }
+  const sample=(height:number)=>{
+    const p=a.center.clone().addScaledVector(a.up,height).applyMatrix4(beam.shadow.matrix)
+    const {width,data}=map.map.image
+    assert.ok(data)
+    return data[4*(Math.floor(p.x*width)+Math.floor(p.y*width)*width)]/255
+  }
+  near(cast(.22),1)
+  near(cast(3),0)
+  const partial=cast(16,.4)
+  assert.ok(partial>.42&&partial<.58)
+  near(sample(.162),0)
+  near(sample(-.162),1)
+  assert.ok(sample(0)>0&&sample(0)<1)
+  blade.userData.shutterCover=true
+  near(cast(3),1) // the higher resolution shadow pass already includes the lids
+  blade.userData.shutterCover=false
+  near(cast(3),0)
+  map.update('crewlock',mask,beam,sun)
+  assert.equal(map.id,undefined)
+  near(sample(0),1)
 })
 
 test('the sunlight table decodes pane, direction and receiver axes and interpolates linear energy',()=>{
@@ -221,6 +552,30 @@ test('the sunlight table decodes pane, direction and receiver axes and interpola
   table.accumulate(result,1,1,1,1)
   for(let i=0;i<result.length;i++)near(result[i],.37+((i+80)/255)**2)
   assert.throws(()=>ResponseTable.decode(2,511,98,()=>new Uint8ClampedArray()))
+})
+
+test('the hull shades solar bounce on racks and occupants even with the orbit paused',async()=>{
+  const table=new ResponseTable(7,5,32)
+  table.values.fill(255)
+  const sun=new CabinSun('cupola',async()=>table)
+  const blockers=new WindowShadows(new Scene(),new Hull())
+  blockers.id='cupola'
+  sun.update(rise)
+  await Promise.resolve()
+  sun.update(rise,undefined,blockers)
+  const energy=()=>(sun.sampler.value as DataTexture).image.data![0]
+  const full=energy()
+  const visible=sun.apertureSamples.slice()
+  assert.ok(full>0)
+  blockers.transmission.fill(.25)
+  blockers.revision++
+  sun.update(rise,undefined,blockers)
+  near(energy(),full*.25)
+  for(let i=2;i<visible.length;i+=3)near(sun.apertureSamples[i],visible[i]*.25)
+  blockers.id='poisk'
+  sun.update(rise,undefined,blockers)
+  near(energy(),full)
+  sun.release()
 })
 
 test('leaving during download and returning never restores an old receiver map',async()=>{
@@ -290,6 +645,38 @@ test('exposure relaxes in real time with a stationary orbit and rapidly responds
   response.update(pos,fields,0,500,false)
   assert.ok(response.shadows.value<part)
   assert.ok(response.shadows.value>light)
+})
+
+test('only the open pane facing the observer drives adaptation to the bright view',()=>{
+  const fields=new WindowFields()
+  fields.portable=true
+  const shutters=fields.shutters=new Shutters()
+  fields.register('cupola')
+  const camera=new PerspectiveCamera(),response=new CabinResponse()
+  camera.position.copy(modules.cupola.center)
+  const read=(i:number,elapsed=0)=>{
+    camera.lookAt(fields.openings[i].at)
+    camera.updateMatrixWorld()
+    response.update(camera.position,fields,0,elapsed,!elapsed,.21,camera)
+    return response.shadows.value
+  }
+  shutters.all(0,true)
+  fields.update(day)
+  near(read(0),read(3))
+  for(const i of [0,3]){
+    shutters.all(0,true)
+    shutters.set(i,1,true)
+    fields.update(day)
+    const opposite=3-i
+    const facing=read(i)
+    const turning=read(opposite,80)
+    const away=read(opposite)
+    assert.ok(facing<turning&&turning<away)
+    assert.ok(away-facing>.1)
+    near(response.exposure,.78)
+    fields.update(night)
+    near(read(i),read(opposite))
+  }
 })
 
 test('the four dome consoles preserve their own light colors and larger rooms share a bounded array',()=>{

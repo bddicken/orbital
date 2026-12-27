@@ -228,6 +228,8 @@ if(glazing.length)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
   ['tools/interior/sky.py',...(rebake?['--rebake']:[]),...glazing],{stdio:'inherit'})
 if(!fast)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
   ['tools/interior/probe_volume.py',...(rebake?['--rebake']:[]),...prepared.keys()],{stdio:'inherit'})
+if(!fast)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
+  ['tools/interior/panel_light.py',...prepared.keys()],{stdio:'inherit'})
 const sunrooms=glazing.filter(receivesSun)
 if(sunrooms.length)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
   ['tools/interior/occupant_sun.py',...(rebake?['--rebake']:[]),...sunrooms],{stdio:'inherit'})
@@ -242,6 +244,8 @@ for(const [room,{base,hasDetail,doc}] of prepared){
       fs.copyFileSync(folder+room+suffix,output+'light/'+room+suffix)
     }
     fs.copyFileSync(folder+room+'.volume',output+'light/'+room+'.volume')
+    if(fs.existsSync(folder+room+'.lamps.webp'))
+      fs.copyFileSync(folder+room+'.lamps.webp',output+'light/'+room+'.lamps.webp')
     if(receivesSun(room))fs.copyFileSync(folder+room+'.fill',output+'light/'+room+'.fill')
     pages=illumination(folder,room,height)
     const bytes=fs.readFileSync(folder+room+'.ao')

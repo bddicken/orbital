@@ -8,7 +8,8 @@ import type { OrbitFrame } from '../orbit'
 import {Aurora} from './aurora'
 import {Earthshine} from './earthshine'
 import {SkyCache} from './sky-cache'
-import {stationSun} from './solar'
+import {limbCorrection,stationSun} from './solar'
+import {solarHalo} from './sun-glare'
 import {aerosolAlbedo,boundaryScale,loadAir,loftedFraction,loftedScale,rayleigh,ozone,pathScale,
   sulfateDepth,sulfatePeak,sulfateWidth} from './air'
 import {raster} from '../raster'
@@ -132,9 +133,9 @@ export class Space {
     this.aurora=new Aurora(renderer,limited)
     this.field=new CloudField(renderer,limited)
     this.material=new ShaderMaterial({
-      vertexShader:vertex,fragmentShader:fragment.replace('// ATMOSPHERE',atmosphere).replace('// CLOUDS',cloudSource).replace('// SEA',seaSource).replace('// AIRGLOW',airglowSource).replace('// RELIEF',reliefSource),
+      vertexShader:vertex,fragmentShader:fragment.replace('// ATMOSPHERE',atmosphere+solarHalo).replace('// CLOUDS',cloudSource).replace('// SEA',seaSource).replace('// AIRGLOW',airglowSource).replace('// RELIEF',reliefSource),
       depthWrite:false,depthTest:false,
-      defines:limited?{LOW:1}:{},
+      defines:limited?{...limbCorrection,LOW:1}:limbCorrection,
       uniforms:Object.fromEntries(('uCurtain uAurora uAir uCamera uAngle uPosition uSun uMoon uSunRadius uAppSun uBeam uWorldToEarth uWorldToStars uLunarAxes uMap uNight uSky uWind uNoise uLunar uRegion uScenePlace uPages uAtlas uRelief uHeights uSize uMoonRadius uClock uExposure uStarGain uDetailed uMonitor uClear uReflection').split(' ').map(k=>[k,{value:null}])),
     })
     this.field.bind(this.material)
@@ -198,8 +199,8 @@ export class Space {
     const night=lighting.night
     u.uSunRadius.value=frame.sunRadius
     u.uAppSun.value=lighting.direction
-    // The exterior composites glare after the opaque station and suit.
-    u.uBeam.value=view==='live'||view==='photo'?this.noGlare:lighting.color
+    // Only the remote video feeds lack a foreground glare pass.
+    u.uBeam.value=monitor?lighting.color:this.noGlare
     u.uExposure.value=(.94+night*1.65)*this.exposure
     u.uStarGain.value=(.27+night*2.32)*this.gain
     this.celestial.update(frame,(.41+night*.82)*this.gain,screenRatio(this.renderer))
@@ -213,7 +214,6 @@ export class Space {
       this.renderer.render(this.screen,lens)
     }
     if((view==='live'||view==='window')&&!monitor){
-      // Window samples include glare. Never reuse them for a spacewalk.
       const key=[view,this.detail,this.clear,this.gain,this.exposure,this.weather,this.cloudTime,
         this.aurora.forecast.observation,this.regional.texture?.id].join('/')
       const fade=[this.terrain.table.version,this.regional.placement.z,blend].join('/')

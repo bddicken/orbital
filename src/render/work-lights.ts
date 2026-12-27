@@ -15,7 +15,7 @@ export function restoreDepths(bytes:Uint8Array<ArrayBuffer>){
   return depths
 }
 
-function lamp(center:Vector3,forward:Vector3,axis:Vector3,radius:number){
+function lamp(center:Vector3,forward:Vector3,axis:Vector3,radius:number,reach:number){
   forward.normalize()
   const x=new Vector3(0,1,0).cross(forward).normalize()
   const y=new Vector3().crossVectors(forward,x)
@@ -28,16 +28,22 @@ function lamp(center:Vector3,forward:Vector3,axis:Vector3,radius:number){
     const side=k%2?.5:-.5
     return new Vector2(side*separation.x+r*Math.cos(phi),side*separation.y+r*Math.sin(phi))
   })
-  return {center,forward,basis,axis,radius,samples,origin:center.clone().addScaledVector(forward,.015)}
+  const origin=center.clone().addScaledVector(forward,.015)
+  // The Unity light shines across a gap. Most of Destiny's reflected
+  // light comes from hardware right around its stanchion. Only the
+  // centre of the bounce volume moves. The beam starts at the lenses.
+  const focus=origin.clone().addScaledVector(forward,reach)
+  const bounds=new Vector4(focus.x,focus.y,focus.z,13.6)
+  return {center,forward,basis,axis,radius,samples,origin,bounds}
 }
 
 // Planes of the circular lens on Unity (IGOAL 298) and the twin
 // reflector behind the grille on Destiny's camera stanchion (536).
 export const workLamps=[
   lamp(new Vector3(-7.11153,-2.83958,-2.78246),new Vector3(-.81154,-.37061,.45172),
-    new Vector3(-.00183,.10097,.07956),.05),
+    new Vector3(-.00183,.10097,.07956),.05,3.2),
   lamp(new Vector3(5.81568,-3.32985,3.69915),new Vector3(.00059,-.32622,-.94529),
-    new Vector3(-.03761,.13277,-.04569),.068),
+    new Vector3(-.03761,.13277,-.04569),.068,0),
 ]
 
 const delta=new Vector3(),world=new Matrix4()
@@ -47,6 +53,7 @@ export class WorkLights {
   readonly parts={value:new Float32Array(24*8)}
   readonly count={value:0}
   readonly origins={value:workLamps.map(light=>light.origin)}
+  readonly bounds={value:workLamps.map(light=>light.bounds)}
   readonly bases={value:workLamps.map(light=>light.basis)}
   readonly discs={value:workLamps[0].samples.map(({x,y},k)=>{
     const b=workLamps[1].samples[k]

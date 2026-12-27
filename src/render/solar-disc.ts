@@ -1,8 +1,9 @@
 import {
-  FloatType,Mesh,NearestFilter,OrthographicCamera,PlaneGeometry,RedFormat,Scene,ShaderChunk,ShaderMaterial,Vector2,WebGLRenderTarget,
+  FloatType,Mesh,NearestFilter,OrthographicCamera,PlaneGeometry,RedFormat,Scene,ShaderChunk,ShaderMaterial,Vector3,WebGLRenderTarget,
   type DirectionalLight,type Texture,type WebGLRenderer,
 } from 'three'
 import {ShaderVariant} from './shader-variant'
+import type {ApparentDisc} from './solar'
 
 // Mean angular radius of the Sun from Earth orbit, in radians.
 export const solarRadius=.004654
@@ -34,22 +35,38 @@ export class SolarDisc {
     format:RedFormat,type:FloatType,depthBuffer:false,minFilter:NearestFilter,magFilter:NearestFilter,
   })
   readonly blockers={value:this.target.texture as Texture}
-  // Widths in map units for each unit of depth: the whole station's map,
-  // then the close-up map around the observer.
-  readonly spread={value:new Vector2()}
+  // Radius in map units per unit of depth. The first two maps both
+  // measure blocker distance with the station-wide camera.
+  private scale=new Vector3()
+  readonly spread={value:new Vector3()}
+  readonly shape={value:new Vector3(1,0,1)}
+  private right=new Vector3()
+  private up=new Vector3()
+  private previous=new Vector3()
   private stale=true
   private source={value:null as Texture|null}
   private ratio={value:1}
   private view=new OrthographicCamera(-1,1,1,-1,.1,2)
   private scene=new Scene()
-  constructor(private light:DirectionalLight,closeWidth:number){
+  constructor(private light:DirectionalLight,closeWidth:number,walker:OrthographicCamera){
     const {camera}=light.shadow
     const depth=camera.far-camera.near
-    this.spread.value.set(solarRadius*depth/(camera.right-camera.left),solarRadius*depth/closeWidth)
+    this.scale.set(depth/(camera.right-camera.left),depth/closeWidth,(walker.far-walker.near)/(walker.right-walker.left))
+    this.spread.value.copy(this.scale).multiplyScalar(solarRadius)
     const quad=new Mesh(new PlaneGeometry(2,2),new ShaderMaterial({
       vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader:`uniform highp sampler2D uDepth; uniform int uRatio;
-        void main(){gl_FragColor=vec4(texelFetch(uDepth,ivec2(gl_FragCoord.xy)*uRatio,0).r);}`,
+        void main(){
+          ivec2 p=ivec2(gl_FragCoord.xy)*uRatio;
+          float z=texelFetch(uDepth,p,0).r;
+          // A handrail may cover only one texel of the full map.
+          if(uRatio==2){
+            z=min(z,texelFetch(uDepth,p+ivec2(1,0),0).r);
+            z=min(z,texelFetch(uDepth,p+ivec2(0,1),0).r);
+            z=min(z,texelFetch(uDepth,p+ivec2(1,1),0).r);
+          }
+          gl_FragColor=vec4(z);
+        }`,
       uniforms:{uDepth:this.source,uRatio:this.ratio},depthTest:false,depthWrite:false,toneMapped:false,
     }))
     quad.frustumCulled=false
@@ -67,14 +84,32 @@ export class SolarDisc {
     this.target.dispose()
     this.stale=true
   }
-  // Call between renders. The copy is one frame behind a moving Sun,
-  // which shifts a blocker by less than its own texel.
-  update(renderer:WebGLRenderer){
-    const {map}=this.light.shadow,depth=map?.depthTexture
-    if(!this.variant.on||!this.stale||!map||!depth)return
+  // Project local vertical onto the shadow map. The ellipse compresses
+  // along that axis, regardless of how the map turns to track the Sun.
+  orient({direction,radiusX,radiusY}:ApparentDisc){
+    this.spread.value.copy(this.scale).multiplyScalar(radiusX)
+    this.right.crossVectors(this.light.shadow.camera.up,direction).normalize()
+    this.up.crossVectors(direction,this.right)
+    const x=this.right.y,y=this.up.y
+    const k=(radiusY/radiusX-1)/Math.max(1.e-8,x*x+y*y)
+    this.shape.value.set(1+k*x*x,k*x*y,1+k*y*y)
+  }
+  // The depth texture belongs to the last actual shadow draw. During a
+  // time jump, a change of map orientation or a handoff to the Moon it
+  // no longer describes the blockers in front of the current source.
+  // Use the ordinary shadow filter until the matching map is available.
+  update(renderer:WebGLRenderer,source:ApparentDisc){
+    if(!this.variant.on)return
+    this.orient(source)
+    const {map,camera}=this.light.shadow,depth=map?.depthTexture
+    const aligned=depth&&this.light.intensity>0&&
+      this.previous.setFromMatrixColumn(camera.matrixWorld,2).dot(source.direction)>.999998&&
+      this.previous.setFromMatrixColumn(camera.matrixWorld,0).dot(this.right)>.999998
+    if(!aligned){this.spread.value.x=0;return}
+    if(!this.stale)return
     const gl=renderer.getContext() as WebGL2RenderingContext
     const handle=(renderer.properties.get(depth) as {__webglTexture?:WebGLTexture}).__webglTexture
-    if(!handle||gl.isContextLost())return
+    if(!handle||gl.isContextLost()){this.spread.value.x=0;return}
     const set=(mode:number,filter:number)=>{
       renderer.state.bindTexture(gl.TEXTURE_2D,handle)
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,mode)

@@ -21,7 +21,7 @@ void main(){
   float m=-n.x*n.z*k;
   vec3 s=vec3(1.-n.x*n.x*k,n.x,m);
   vec3 t=vec3(m,n.z,1.-n.z*n.z*k);
-  float scale=float(textureSize(uDisc,0).x)*.75/sqrt(float(TAPS));
+  float scale=float(textureSize(uDisc,0).x)*.45/sqrt(float(TAPS));
   vec3 color=vec3(0.);
   float total=0.;
   // Stratify by GGX half-vector elevation truncated at N.L = 0.
@@ -36,8 +36,13 @@ void main(){
     if(l.y>-.15)continue;
     vec2 p=.5+l.xz/(1.292*sqrt(2.-2.*l.y));
     float lod=log2(scale*((a2-1.)*cos2+1.)/alpha);
-    vec3 sampleColor=textureLod(uDisc,p,max(0.,lod)).rgb;
-    color+=w*sampleColor*sampleColor*(1.-smoothstep(-.35,-.15,l.y));
+    vec4 disc=textureLod(uDisc,p,max(0.,lod));
+    vec3 energy=disc.rgb*disc.rgb;
+    // Squaring an average undercounts bright clouds over dark water.
+    // Restore the missing light, allowing half an RGBA8 quantization
+    // step. Let a footprint straddle the limb before fading to space.
+    energy+=max(0.,disc.a-dot(energy,vec3(.2126,.7152,.0722))-.002);
+    color+=w*energy*(1.-smoothstep(-.24,-.15,l.y));
   }
   gl_FragColor=vec4(sqrt(color/total),1.);
 }

@@ -1,6 +1,6 @@
 import type {WebGPUContext} from './render/webgpu/context'
 import {DisplaySize,screenHeight} from './render/display-size'
-import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Plane,Vector3,Vector4,WebGLRenderer,type ColorSpace,type Material,type Mesh,type Object3D,type Scene} from 'three'
+import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Vector3,Vector4,WebGLRenderer,type ColorSpace,type Material,type Mesh,type Object3D,type Scene} from 'three'
 import {Orbit,FlightTime,type OrbitFrame} from './orbit'
 import {startUpdates} from './data'
 import {Space} from './render/space'
@@ -13,7 +13,8 @@ import {recallPlaces,storePlaces,type Places} from './render/pacing-memory'
 import {GpuClock} from './render/gpu-clock'
 import {cacheUniformArrays} from './render/uniform-cache'
 import {hurryUploads,installUploads,pendingMaps,stageTexture} from './render/staged-upload'
-import {WindowClip} from './render/window-clip'
+import {noCut,windowCut,WindowClip} from './render/window-clip'
+import {WindowShadows} from './render/window-shadows'
 import {CabinRefresh} from './render/cabin-refresh'
 import {CabinRegion} from './render/cabin-region'
 import {CabinPrograms} from './render/cabin-programs'
@@ -54,10 +55,6 @@ export type Destination='orbit'|'aurora'|RoomId|'eva'|`eva/${Sortie|'arm'}`|`win
 export type {Quality} from './render/graphics'
 type Stop={pilot:ReturnType<Pilot['park']>,camera?:ReturnType<Avatar['camera']['framing']>}
 const direction=new Vector3(),point=new Vector3()
-const cutKibo=[new Plane(new Vector3(0,0,-1),-13.48)]
-const cutNauka=[new Plane(new Vector3(-1,0,0),-25.389)]
-const cutDeck=[new Plane(new Vector3(0,-1,0),-7.28)]
-const clear:Plane[]=[]
 const {clamp}=MathUtils
 export class Simulation {
   readonly renderer:WebGLRenderer
@@ -124,6 +121,7 @@ export class Simulation {
       return
     }
     this.applied={...this.graphics.values}
+    if(lighting<2)this.interior.lighting.panels.releaseMaps()
     if(windows){
       this.windowSeat=undefined
       if(this.cabinSetup)void this.setupWindows()
@@ -134,6 +132,9 @@ export class Simulation {
     const link=finest&&effects>0&&!fine&&this.last>0&&!this.graphicsLost
     this.optics.configure(aa,effects,finest&&!link)
     this.exterior.nearby.disc.enable(finest&&!link)
+    // Direct illumination works even with the separate glow and
+    // screen-space effects switched off.
+    const lampsChanged=this.interior.lighting.panels.fine.enable(finest&&!link)
     if(link)void this.linkFinest()
     this.interior.filtering.apply(filtering,this.renderer)
     this.exterior.filtering.apply(filtering,this.renderer)
@@ -143,7 +144,7 @@ export class Simulation {
       this.keepPacing()
       this.pacing.restart()
     }
-    if(this.interior.fittings&&(enhanced!==this.optics.active||fine!==this.optics.fine.on||this.interior.lighting.panels.active!==(lighting>=2)))
+    if(this.interior.fittings&&(lampsChanged||enhanced!==this.optics.active||fine!==this.optics.fine.on||this.interior.lighting.panels.active!==(lighting>=2)))
       void this.prepareCabin()
   }
   private leaving?:Promise<void>
@@ -158,14 +159,16 @@ export class Simulation {
       const link=async(root:Object3D,scene:Scene|undefined,offscreen:boolean)=>{
         for(const batch of programs.batches(root)){
           if(this.graphicsLost)return
-          const extended=panels.active,finest=fine.mirror.on,disc=variant.on
+          const extended=panels.active,finest=fine.mirror.on,disc=variant.on,lamps=panels.fine.on
           fine.mirror.enable(false)
-          variant.enable(false)
+          variant.enable(this.graphics.values.lighting===3)
+          panels.fine.enable(this.graphics.values.lighting===3)
           if(this.cabinSetup)panels.enable(this.graphics.values.lighting>=2)
           let ready:Promise<void>
           try{ready=programs.prepare(batch,scene,offscreen)}
           finally{
             if(this.cabinSetup)panels.enable(extended)
+            panels.fine.enable(lamps)
             fine.mirror.enable(finest)
             variant.enable(disc)
           }
@@ -190,6 +193,7 @@ export class Simulation {
   private linkFinest(){
     return this.linking??=(async()=>{
       const {optics,exterior,interior,programs}=this,{fine}=optics,{variant}=exterior.nearby.disc
+      const {panels}=interior.lighting,extended=panels.active
       const tasks:Promise<void>[]=[]
       fine.mirror.enable(true)
       variant.enable(true)
@@ -198,11 +202,15 @@ export class Simulation {
         tasks.push(programs.prepare(outside,undefined,true),
           ...fine.parts.map(part=>programs.prepare(part,undefined,true)))
         if(this.cabinSetup){
+          panels.enable(true)
+          panels.fine.enable(true)
           tasks.push(programs.prepare(interior.scene,undefined,true))
           // The view through a window goes straight to the canvas.
           tasks.push(programs.prepare(outside,undefined,false))
         }
       }finally{
+        panels.enable(extended)
+        panels.fine.enable(false)
         fine.mirror.enable(false)
         variant.enable(false)
       }
@@ -213,6 +221,7 @@ export class Simulation {
       if(lighting!==3||this.graphicsLost)return
       this.optics.configure(aa,effects,true)
       this.exterior.nearby.disc.enable(true)
+      this.interior.lighting.panels.fine.enable(true)
       this.refresh.wake()
       this.pacing.restart()
       if(this.interior.fittings)void this.prepareCabin()
@@ -293,6 +302,8 @@ export class Simulation {
     this.exterior=new Exterior(renderer,this.limited,this.space.earthshine)
     this.armRide=new ArmRide(this.exterior.arm)
     this.interior=new Interior(this.exterior.scene.environment!)
+    this.exterior.cabin=this.interior.lighting
+    if(!this.limited)this.interior.lighting.project(new WindowShadows(this.exterior.station,this.pilot.hull,this.exterior))
     if(this.graphics.finest)this.interior.fine=this.optics.fine
     this.programs=new CabinPrograms(renderer,this.camera)
     this.pipelines=new CabinPipelines(renderer,this.camera,()=>this.waiting,this.optics,backend)
@@ -406,7 +417,12 @@ export class Simulation {
     this.snap=true
     this.controls.enabled=true
     this.renderer.setAnimationLoop(this.loop)
-    this.pilot.hull.prepare(this.exterior.meshes).catch(()=>{})
+    this.pilot.hull.prepare(this.exterior.meshes).then(()=>{
+      // A fast entry can precede the last collision tree. Recast even
+      // when time was already paused at the window.
+      this.interior.lighting.changed()
+      if(this.mode==='inside')this.refresh.invalidate()
+    }).catch(()=>{})
     void this.warmExterior()
   }
   // Handrail fittings, close-up hardware, the gloves and the suit are only
@@ -643,7 +659,7 @@ export class Simulation {
     // for: the room is complete enough to fly through, has been waited
     // for long enough already, and opens at once as it always did.
     const {detail,lighting}=this.graphics.values
-    const furnished=this.interior.furnish(id,cabinDetail[detail],lighting>0,performance.now())
+    const furnished=this.interior.furnish(id,cabinDetail[detail],lighting,performance.now())
       .catch(error=>console.warn('Cabin detail deferred',error))
     if(swiftLink())await Promise.race([furnished,new Promise(resolve=>setTimeout(resolve,3000))])
   }
@@ -965,11 +981,15 @@ export class Simulation {
     renderer.info.reset()
     this.depth.clear(()=>renderer.clear())
     this.space.render(frame,camera,now)
-    if(enhanced)this.optics.begin(camera,pose.field<.5,this.interior.lighting.response.shadows.value)
+    if(enhanced){
+      const cabin=interior.lighting.response.shadows.value
+      this.optics.begin(camera,pose.field<.5,cabin+(exterior.nearby.shadows.value-cabin)*pose.field)
+    }
     renderer.render(exterior.scene,camera)
-    interior.update(pilot.position,frame,now)
+    interior.update(pilot.position,frame,now,camera)
     renderer.render(interior.scene,camera)
     if(enhanced)this.optics.end()
+    this.glare(frame)
     if(pose.finished)this.endPassage()
   }
   async showEquipment(key:Equipment){
@@ -1222,6 +1242,15 @@ export class Simulation {
     renderer.setClearColor(this.priorClear,alpha)
   }
   private windowClip=new WindowClip()
+  private glare(frame:OrbitFrame,view?:RoomId){
+    const {camera,renderer,pilot,optics}=this
+    this.sunGlare.draw(renderer,camera,frame,this.space.exposure,pilot.hull,{
+      coverage:optics.active?optics.coverage:undefined,
+      actor:this.mode==='eva'?this.suit.outline:undefined,
+      port:view?{id:view,shutters:view==='cupola'?this.exterior.shutters.open:undefined}:undefined,
+      cabin:view?pilot.fixtures.get(view):this.passage?pilot.fixtures.get('crewlock'):undefined,
+    })
+  }
   private throughWindow(view:RoomId,frame:OrbitFrame,now:number){
     const {renderer,camera,exterior,interior}=this
     const {z:w,w:h}=renderer.getViewport(this.windowSize)
@@ -1244,10 +1273,12 @@ export class Simulation {
       const moving=!!this.pilot.traveling||this.pilot.velocity.lengthSq()>.01
       const stream=this.capture||!!this.pilot.tracking||nearby&&this.refresh.stream(now,camera,moving)
       this.space.render(frame,camera,now,false,!this.capture&&area>.2?'window':undefined,stream)
+      // At high playback speeds the ground changes faster than the meter.
+      if(!this.limited&&this.shown.lighting>=2&&this.time.rate<=5)void this.space.earthshine.measure(renderer,now)
       exterior.light(frame,now,view==='cupola',view==='poisk')
-      const cuts=view==='cupola'||view==='poisk'?clear:view==='kibo'?cutKibo:view==='nauka'?cutNauka:cutDeck
+      const cuts=windowCut(view)
       oblique=!!cuts.length&&this.windowClip.clip(camera,cuts[0])
-      renderer.clippingPlanes=oblique?clear:cuts
+      renderer.clippingPlanes=oblique?noCut:cuts
       const port=!this.capture&&!this.pilot.tracking&&area<.08?interior.sightlines.singlePort:undefined
       exterior.window(renderer,camera,stream&&!this.pilot.traveling&&interior.ready(view),port)
     }finally{
@@ -1404,6 +1435,7 @@ export class Simulation {
         this.depth.clear(()=>renderer.clear())
         this.throughWindow(view,frame,now)
         this.optics.composite(reuse)
+        this.glare(frame,view)
         this.updated(now,true)
         return
       }
@@ -1428,16 +1460,16 @@ export class Simulation {
         this.reflection.match(renderer,this.mainView)
         this.reflection.update(renderer,camera,now,lighting===0,this.capture)
       }
-      if(enhanced)this.optics.begin(camera,false)
+      if(enhanced)this.optics.begin(camera,false,exterior.nearby.shadows.value)
       renderer.render(exterior.scene,camera)
       if(enhanced)this.optics.end()
-      this.sunGlare.draw(renderer,camera,frame,this.space.exposure,pilot.hull,
-        enhanced?this.optics.coverage:undefined,eva?this.suit.outline:undefined)
+      this.glare(frame)
     }else{
       if(view&&!enhanced)this.throughWindow(view,frame,now)
       if(!region){
         this.interior.reflect(renderer,frame,observer,lighting>0,lighting>=2)
-        this.interior.update(pilot.position,frame,now)
+        this.interior.lighting.daylight.planet=lighting>=2?this.space.earthshine.sample:undefined
+        this.interior.update(pilot.position,frame,now,camera)
       }
       const occupant=this.avatar.active?this.avatar.cabin?.rig:undefined
       const fine=detail>0&&this.optics.available&&!this.limited
@@ -1465,6 +1497,7 @@ export class Simulation {
         this.clearCabin(shaded)
         if(view)this.throughWindow(view,frame,now)
       },reuse)
+      if(view)this.glare(frame,view)
     }
     if(this.capture)this.savePhoto()
     this.updated(now,true)

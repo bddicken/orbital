@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {openingArc,shutterIndices,Shutters} from '../src/station/cupola'
+import {Vector4} from 'three'
+import {domePower,openingArc,shutterIndices,Shutters} from '../src/station/cupola'
+import {LuminaireControls} from '../src/station/ssla'
+
+test('the Cupola seen from outside follows the dimmer even before a cabin visit',()=>{
+  const lamps=new LuminaireControls(),power=new Vector4()
+  domePower(power,undefined,1,1)
+  const reference=power.clone()
+  domePower(power,lamps,1,1)
+  assert.ok(power.equals(reference))
+  lamps.press('dimmer')
+  domePower(power,lamps,1,1)
+  assert.ok(Math.abs(power.x/reference.x-lamps.cd/210)<1e-6)
+  lamps.program='sleep'
+  domePower(power,lamps,1,1)
+  assert.ok(power.x>power.z&&power.y<reference.y)
+  lamps.program='alert'
+  domePower(power,lamps,1,1)
+  assert.ok(power.z>power.x&&power.y>reference.y)
+  domePower(power,lamps,0,1)
+  assert.ok(power.y<reference.y*.1)
+  lamps.program='dark'
+  domePower(power,lamps,1,1)
+  assert.equal(power.x+power.y+power.z,0)
+  assert.ok(power.w>0&&power.w<reference.w)
+})
 
 function step(s:Shutters,dt:number){
   const start=s.open.slice()

@@ -12,7 +12,8 @@ import {effector,footPlate} from './exterior/lee'
 import {boom} from './exterior/boom'
 import {knuckle} from './exterior/joints'
 import {armature} from '../src/station/canadarm'
-import {cupolaExterior} from './exterior/cupola'
+import {cupolaExterior,Observatory} from './exterior/cupola'
+import {domeLight} from './exterior/dome-light'
 import {serviceWings} from './exterior/russian-arrays'
 import {powerRadiators} from './exterior/power-radiator'
 import {cooling} from './exterior/cooling'
@@ -60,6 +61,7 @@ fs.mkdirSync('public/models',{recursive:true})
 const stream=fs.openSync(prefix+'.bin','w')
 for(const [name,b] of objects){
   const mesh=doc.createMesh(name)
+  const cabin=b instanceof Observatory?domeLight(b):undefined
   const fittings=b instanceof Fixture&&b.seats.length?b.seats:undefined
   scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({part:name,spans:rails.get(name),fittings}))
   let count=0
@@ -76,8 +78,9 @@ for(const [name,b] of objects){
       .setAttribute('NORMAL',attr('VEC3',data.normals))
       .setAttribute('COLOR_0',attr('VEC3',data.colors))
       .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(new Uint32Array(data.indices)))
-    if(['print','ceramic','core','peeled','pvr','service','laminate','shield'].includes(key))
-      prim.setAttribute('TEXCOORD_0',attr('VEC2',data.uv))
+    if(['print','ceramic','core','peeled','pvr','service','laminate','shield'].includes(key))prim.setAttribute('TEXCOORD_0',attr('VEC2',data.uv))
+    const light=cabin?.(data)
+    if(light)prim.setAttribute('_CABIN',doc.createAccessor().setBuffer(buffer).setType('VEC2').setArray(light).setNormalized(true))
     weldPrimitive(prim,{overwrite:true})
     mesh.addPrimitive(prim)
     const pos=prim.getAttribute('POSITION')!,normal=prim.getAttribute('NORMAL')!,index=prim.getIndices()!

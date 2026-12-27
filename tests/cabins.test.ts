@@ -3,7 +3,8 @@ import { before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import sharp from 'sharp'
-import {Box2,Box3,Matrix3,Matrix4,Mesh,PerspectiveCamera,Raycaster,Texture,Triangle,Vector2,Vector3,Quaternion} from 'three'
+import {Box2,Box3,Color,Matrix3,Matrix4,Mesh,PerspectiveCamera,Raycaster,Texture,Triangle,Vector2,Vector3,Quaternion} from 'three'
+import {panelPixels} from '../src/render/cabin-panels'
 import {CrewAisle} from '../src/flight/crew-aisle'
 import type {Mechanism} from '../src/station/mechanisms'
 import {Interior} from '../src/station/interior'
@@ -90,6 +91,30 @@ test('the loaded 3D cabin model has a clear spawn in every room',()=>{
     const models=pilot.fixtures.get(room.id)!
     assert.ok(models.surfaces.length>2)
     assert.equal(models.near(pilot.position,bodyRadius),undefined,room.name)
+  }
+})
+
+test('each extended lamp and live display has its own unobstructed depth tile',async()=>{
+  for(const room of cabins){
+    const field=interior.lighting.panels.field(room)
+    field.update(new Color(),1)
+    const count=Math.max(...field.uniforms.uPanelBands.value)
+    if(!count)continue
+    const file=new URL('../public/interior/light/'+room.id+'.lamps.webp',import.meta.url)
+    const {data,info}=await sharp(fileURLToPath(file)).extractChannel(0).raw().toBuffer({resolveWithObject:true})
+    assert.deepEqual([info.width,info.height],[4*panelPixels,Math.ceil(count/4)*panelPixels],room.id)
+    // A fluorescent tube can enclose its own source. There should be
+    // rays to the cabin as well as short rays to the housing or rack.
+    for(let i=0;i<count;i++){
+      const offset=(Math.floor(i/4)*info.width+i%4)*panelPixels
+      let min=255,max=0
+      for(let y=0;y<panelPixels;y++)for(let x=0;x<panelPixels;x++){
+        const depth=data[offset+info.width*y+x]
+        min=Math.min(min,depth)
+        max=Math.max(max,depth)
+      }
+      assert.ok(min<180&&max>70,room.id+' light '+i+' depths '+min+' to '+max)
+    }
   }
 })
 

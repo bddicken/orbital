@@ -73,6 +73,32 @@ for(const path of ['station','worksites','visitors','hardware']){
 const shutters=new Shutters()
 shutters.install(assembly,await load('cupola'),o=>{if(o instanceof Mesh)meshes.push(o)})
 assembly.updateMatrixWorld(true)
+await t.test('only the equipment behind the glazing receives cabin light',()=>{
+  let monitors=0,near=0,far=0,inside=0,deep=0
+  const p=new Vector3(),local=shutters.base.matrixWorld.clone().invert()
+  shutters.lids.traverse(o=>{if(o instanceof Mesh)assert.ok(!o.geometry.attributes._cabin)})
+  shutters.base.traverse(o=>{
+    if(!(o instanceof Mesh))return
+    const {position,_cabin:light}=o.geometry.attributes
+    if(o.material.name==='exterior-glazing')assert.ok(!light)
+    if(!light)return
+    assert.equal(light.itemSize,2)
+    assert.ok(light.normalized)
+    for(let i=0;i<light.count;i++){
+      p.fromBufferAttribute(position,i).applyMatrix4(o.matrixWorld).applyMatrix4(local)
+      const value=2*light.getX(i)**2
+      if(p.x*p.x+p.y*p.y>1.045**2&&p.z>-.45)assert.equal(value+light.getY(i),0)
+      if(light.getY(i)){
+        assert.ok(Math.abs(p.x)<.39&&p.y<-.44&&Math.abs(p.z+.247)<.14)
+        monitors++
+      }
+      if(p.z< -3.2){far+=value;deep++}
+      else if(p.z>0&&value>0){near+=value;inside++}
+    }
+  })
+  assert.ok(monitors>0&&inside>0&&deep>0)
+  assert.ok(far/deep>4*near/inside)
+})
 await t.test('the rings at the end of the Poisk boom survive the orbital view',async()=>{
   const boom=meshes.find(m=>!Array.isArray(m.material)&&m.material.name==='Node.MRM2'&&
     m.geometry.attributes._element.array.includes(270))

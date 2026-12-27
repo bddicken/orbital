@@ -42,7 +42,18 @@ vec2 shell(float along,float perp2,float altitude){
 
 // ATMOSPHERE
 
-vec3 heavens(vec3 local,vec3 sun,float pixel){
+// Adjust the direct spectrum before the ordinary atmosphere and clouds
+// attenuate it. Only pixels covering a rising or setting disc need this.
+vec3 limbTransmission(float h){
+  if(h>74.)return vec3(1.);
+  if(h<0.)return vec3(0.);
+  vec3 ramp=max(vec3(0.),vec3(40.,25.,10.)-h);
+  float ozone=(4./45.)*sqrt(2.*(R+h))*dot(ramp*sqrt(ramp),vec3(1.,-2.,1.));
+  float air=sqrt(2.*PI*(R+h)*8.)*exp(-.125*h);
+  return exp(-LIMB_RAY*air-LIMB_OZONE*ozone);
+}
+
+vec3 heavens(vec3 local,vec3 sun,float pixel,float height){
   vec3 inertial=uWorldToStars*local;
   float gain=uStarGain;
   vec3 tex=textureLod(uSky,celestial(inertial),max(.0,log2(pixel*672.))).rgb;
@@ -51,7 +62,7 @@ vec3 heavens(vec3 local,vec3 sun,float pixel){
   float theta=length(local-sun);
   float disc=1.-smoothstep(uSunRadius-aa,uSunRadius+aa,theta);
   float limb=.483+.517*sqrt(max(0.,1.-sq(theta/uSunRadius)));
-  sky+=vec3(1.,.954,.872)*disc*limb*24.;
+  if(disc>0.)sky+=vec3(1.,.954,.872)*disc*limb*92.*limbTransmission(height);
   float radius=length(local-uMoon);
   float phase=sat1(.5-.5*dot(uMoon,uSun));
   float size=uMoonRadius/pixel;
@@ -72,7 +83,7 @@ vec3 heavens(vec3 local,vec3 sun,float pixel){
     float earthshine=.004+.049*sq(.5+.5*dot(uSun,uMoon));
     float white=mix(3.41,1.464,smoothstep(6.,50.,size));
     vec3 face=pow(rock,vec3(2.36))*(earthshine+white*incidence/(incidence+depth+.044));
-    sky=mix(sky,face,1.-smoothstep(uMoonRadius-aa,uMoonRadius+aa,radius));
+    sky=mix(sky,face*limbTransmission(height),1.-smoothstep(uMoonRadius-aa,uMoonRadius+aa,radius));
   }
   return sky;
 }
@@ -260,6 +271,7 @@ void main(){
   bool ground=along<0. && perp2<R*R;
   float width=length(dFdx(ray));
   vec3 beyond=local;
+  float tangentHeight=112.;
   if(!ground&&along<0.&&perp2<sq(R+75.)){
     // Invert the tangent ray to evaluate the apparent compression of
     // the Sun and Moon as they rise through dense air.
@@ -267,11 +279,12 @@ void main(){
     float h=b-R;
     h=b/(1.+.000277*exp(-.125*h))-R;
     h=b/(1.+.000277*exp(-.125*h))-R;
+    tangentHeight=h;
     float bend=.019605*exp(-.125*max(0.,h));
     vec3 up=normalize(vec3(0.,1.,0.)-local.y*local);
     beyond=normalize(local-bend*up);
   }
-  vec3 color=ground?vec3(0.):heavens(beyond,uSun,width);
+  vec3 color=ground?vec3(0.):heavens(beyond,uSun,width,tangentHeight);
   vec3 backdrop=ground?vec3(0.):vec3(1.);
   if(along<0. && perp2<sq(R+112.)){
     vec2 air=shell(along,perp2,112.);
@@ -294,9 +307,10 @@ void main(){
     color+=airglow(ro,ray,sun,along,perp2,backdrop);
   }
   if(uReflection){
-    // Square-root encoding preserves dim sea and city lights in RGBA8.
-    // Direct solar glints and eye glare are handled in separate passes.
-    gl_FragColor=vec4(sqrt(clamp(color*.48,0.,1.)),1.);
+    // Keep dim sea and city lights in RGB. The unused alpha channel
+    // carries linear luminance through the reflection map's mip chain.
+    vec3 power=clamp(color*.48,0.,1.);
+    gl_FragColor=vec4(sqrt(power),dot(power,vec3(.2126,.7152,.0722)));
     return;
   }
   if(uAurora>.0001){
@@ -306,9 +320,7 @@ void main(){
     color+=uAurora*(.31*emission+.35*halo+.375*wash);
   }
   // Optical spread occurs at the eye, after atmospheric attenuation.
-  float theta=length(local-uAppSun);
-  float glare=.000256/(.000038+theta*theta)+.0092*exp(-theta*6.);
-  color+=vec3(1.,.952,.876)*uBeam*glare;
+  color+=solarHalo(local,uAppSun,uBeam);
   vec3 display=srgb(expose(color));
   display+=(hash(gl_FragCoord.xy)-.5)/255.;
   gl_FragColor=vec4(uMonitor?pow(max(display,vec3(0.)),vec3(2.2)):display,1.);

@@ -129,15 +129,33 @@ export class Hull {
   raycast(origin:Vector3,direction:Vector3,range=Infinity,minDistance=.02){
     return this.contact(origin,direction,range,minDistance)?.point
   }
+  // Nearby rays from one window share a broad phase. Expand each box
+  // by the width of the beam at its widest point on the station.
+  lightBundle(origin:Vector3,direction:Vector3,radius:number){
+    ray.set(origin,direction)
+    return this.surfaces.filter(s=>ray.intersectsBox(bounds.copy(s.bounds).expandByScalar(radius)))
+  }
   // Test the broad phase in world space. For the Sun any opaque hit
   // suffices, so skip the contact normal and nearest-hit bookkeeping.
-  blocksLight(origin:Vector3,direction:Vector3){
+  blocksLight(origin:Vector3,direction:Vector3,candidates=this.surfaces){
     ray.set(origin,direction)
-    for(const s of this.surfaces){
+    for(let i=0;i<candidates.length;i++){
+      const s=candidates[i]
       if(!ray.intersectsBox(s.bounds))continue
+      // A cabin window blocks the pilot, but transmits the solar image.
+      const material=s.mesh.material
+      if(!Array.isArray(material)&&material.transparent)continue
       ray.origin.applyMatrix4(s.inverse)
       ray.direction.transformDirection(s.inverse)
-      if(s.tree.raycastFirst(ray,DoubleSide,.02/s.scale))return true
+      if(s.tree.raycastFirst(ray,DoubleSide,.02/s.scale)){
+        // Adjacent rays tend to hit the same panel. Reorder only the
+        // local bundle, preserving the hull's collision traversal order.
+        if(i!==0&&candidates!==this.surfaces){
+          candidates[i]=candidates[0]
+          candidates[0]=s
+        }
+        return true
+      }
       ray.set(origin,direction)
     }
     return false
