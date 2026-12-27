@@ -116,6 +116,22 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.ok(await page.evaluate(()=>!sim.passage&&sim.mode==='eva'&&!sim.pilot.openPoisk))
     assert.deepEqual(await cues(),[],'reduced motion bypasses the latch sequence')
     await page.emulateMedia({reducedMotion:'no-preference'})
+    // Skip after the hook is seated, during the turn back to the hatch.
+    // Check the first pose before the normal body damping can hide a jump.
+    await page.evaluate(()=>sim.go('poisk'))
+    await page.evaluate(side=>sim.go('eva/poisk',side,true),side)
+    await wait(()=>sim.passage?.hands>.5)
+    const skipped=await page.evaluate(async()=>{
+      const start=sim.suit.elapsed
+      sim.skipPassage()
+      for(let i=0;i<30&&sim.passage;i++)await new Promise(requestAnimationFrame)
+      if(sim.passage)throw Error('The exit did not finish on skip')
+      return {angle:sim.suit.astronaut.model.quaternion.angleTo(sim.pilot.attitude),
+        elapsed:sim.suit.elapsed-start,hook:sim.pilot.tether.onRail,open:sim.pilot.openPoisk}
+    })
+    assert.ok(skipped.angle<.24,'suit follows the helmet on a late skip')
+    assert.ok(skipped.hook&&skipped.open===side&&skipped.elapsed>0&&skipped.elapsed<.25)
+    assert.deepEqual(await cues(),[24,8,27,28,9,25,29,26,10],'no extra contact when skipping the turn')
     await page.evaluate(()=>sim.go('eva/rail'))
     await wait(()=>!sim.waiting&&sim.audio.left===false&&sim.pilot.handrailAt(sim.pilot.forward))
     await page.evaluate(()=>sim.pilot.grab())

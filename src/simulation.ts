@@ -1133,7 +1133,15 @@ export class Simulation {
     document.body.classList.remove('crossing')
   }
   skipPassage(){
-    if(this.passage)this.passage.elapsed=this.passage.duration
+    if(!this.passage)return
+    // The last part of an exit turns the eye back toward the station.
+    // A skip jumps straight there. Start the body and line at that pose
+    // so the old shoulder doesn't swing through the helmet camera.
+    if(this.passage.outbound){
+      this.pilot.evaMotion.reset()
+      this.suit.resetPose()
+    }
+    this.passage.elapsed=this.passage.duration
   }
   private crossLock(frame:OrbitFrame,now:number,dt:number){
     this.space.clear=false
