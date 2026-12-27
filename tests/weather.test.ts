@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {DataTexture} from 'three'
-import {bundledTime,clearDepth,hazeByte,interval,nx,ny,observationTime,pack,packHaze,runFor,thermalUrl} from '../src/weather/source'
+import {bundledTime,clearDepth,hazeByte,interval,nx,ny,observationTime,pack,packConvection,packHaze,
+  pressureAltitude,runFor,thermalUrl} from '../src/weather/source'
 import {hazeData,hazeRange,ranges} from '../src/weather/forecast'
 import {longitudeDelta,origin} from '../src/weather/projection'
 import {Weather,opticalDepth,surfaceData,unpackForecast} from '../src/weather/weather'
@@ -148,6 +149,44 @@ test('the bundled aerosol map retains clean ocean, continental haze and dense pl
   assert.equal(modelHeight(field,90,-180),0)
 })
 
+test('storm profiles preserve pressure altitude where clear cells border a tower',()=>{
+  for(const [pa,km] of [[101325,0],[89875,1],[54020,5],[22632,11],[12045,15],[7504,18]])
+    assert.ok(Math.abs(pressureAltitude(pa)-km)<.002)
+  const size=nx*(ny+1)
+  const cover=new Float64Array(size).fill(40)
+  const top=new Float64Array(size).fill(9999),base=new Float64Array(size).fill(9999)
+  const tropopause=new Float64Array(size).fill(15000)
+  top[0]=12045
+  base[0]=89875
+  const fields=[cover,top,base,tropopause]
+  const data=packConvection(fields)
+  assert.deepEqual([...data.subarray(0,4)],[0,0,0,191])
+  for(const x of [nx/2-1,nx/2]){
+    const [r,g,b,a]=data.subarray(4*x,4*x+4)
+    assert.ok(Math.abs((r/255)**2-.1)<.002)
+    assert.ok(Math.abs(20*g/r-15)<.13)
+    assert.ok(Math.abs(8*b/r-1)<.06)
+    assert.equal(a,191)
+  }
+  top[0]=100000
+  assert.throws(()=>packConvection(fields))
+  top[0]=NaN
+  assert.throws(()=>packConvection(fields))
+  assert.throws(()=>packConvection(fields.slice(0,3)))
+})
+
+test('the saved convection field distinguishes a deep tropical cell and a lower southern storm',()=>{
+  const data=unpackForecast(inflateSync(readFileSync('public/earth/convection.bin')),4)
+  for(const [lat,lon,cloudTop,limit] of [[10.125,-126.375,14,17.7],[-52.125,-75.375,7.5,8.9]]){
+    const i=4*((4*(90-lat)-.5)*nx+4*(180+lon)-.5)
+    const [r,g,b,a]=data.subarray(i,i+4)
+    assert.ok((r/255)**2>.52)
+    assert.ok(Math.abs(20*g/r-cloudTop)<.12)
+    assert.ok(Math.abs(8*b/r-.5)<.06)
+    assert.ok(Math.abs(20*a/255-limit)<.1)
+  }
+})
+
 test('packed grids are north up, centred on Greenwich and continuous across both meridians',()=>{
   const a=new Float64Array(nx*(ny+1)),b=new Float64Array(a.length)
   const c=new Float64Array(a.length).fill(100)
@@ -230,6 +269,8 @@ test('a stale, incomplete or cancelled weather pair never replaces the last comp
     weather.active=true
     assert.ok(weather.current.wind instanceof DataTexture)
     assert.equal(weather.current.aerosol,false)
+    assert.equal(weather.current.convection.image.width,1)
+    assert.deepEqual([...weather.current.convection.image.data!],[0,0,0,0])
     assert.ok(weather.current.layers instanceof DataTexture)
     assert.ok(weather.current.ir instanceof DataTexture)
     assert.equal(weather.current.wind.image.width,nx)

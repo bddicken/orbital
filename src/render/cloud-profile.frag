@@ -1,7 +1,7 @@
 varying vec2 coords;
 uniform vec4 uOrigin;
 uniform vec2 uSampling;
-uniform sampler2D uCloud,uLayers,uBillows,uNoise,uRelief;
+uniform sampler2D uCloud,uLayers,uConvection,uBillows,uNoise,uRelief;
 float sat(float x){return clamp(x,0.,1.);}
 
 void main(){
@@ -61,6 +61,28 @@ void main(){
   float mountain=smoothstep(.53,2.21,base);
   h+=base*.82;
   h=mix(h,base+2.,mountain*low*(1.-density));
+  // The infrared image locates active cells. The coincident forecast
+  // constrains the pressure altitude and depth of a rising column.
+  // Decode the heights after filtering so clear neighbours fade cover.
+  vec4 cellData=textureLod(uConvection,uv,.0);
+  float cover=cellData.r*cellData.r;
+  float top=20.*cellData.g/max(.004,cellData.r);
+  float bottom=max(base,8.*cellData.b/max(.004,cellData.r));
+  float tropopause=20.*cellData.a;
+  float tower=smoothstep(.048,.438,cover)*smoothstep(2.8,8.6,top-bottom);
+  tower*=smoothstep(9.,63.,diff)*valid;
+  float lid=tower*smoothstep(.52,.87,top/max(6.,tropopause));
+  // Outflow spreads near the stable layer. The coldest parts of the
+  // cloud keep a narrow opaque updraft and can rise above the anvil.
+  float core=smoothstep(-.015,.365,.72*puffs+.334*edges+.41*micro+.123*model.g);
+  float dome=smoothstep(.11,.37,puffs*.77+edges*.283+micro*.27);
+  float sheet=min(tropopause,max(top,h-.426)+.58)+.68*rolls+.39*micro;
+  h=mix(h,top+.67+2.87*puffs+.69*micro,.712*tower);
+  h=mix(h,sheet+1.81*dome,lid);
+  float coreMass=sat((.861-(bottom+.72)/max(2.,h))/.61);
+  float column=mix(.291+.086*body+.156*rolls,coreMass,core);
+  density=mix(density,column,lid);
+  low=max(low,core*tower*(1.-smoothstep(1.2,3.,bottom))*.844);
   h=clamp(h,2.58,16.32);
   density=max(density,.83*low*mountain);
   low*=1.-mountain;
@@ -70,6 +92,7 @@ void main(){
   float veil=sat(.733*model.b+.217*body+.304*cold-.066);
   veil*=sat(.428+ice+.346*edges+.288*body);
   veil*=smoothstep(.048,.349,model.b+.514*body+.333*ice);
+  veil=max(veil,lid*(.63+.24*ice));
   gl_FragColor=vec4(low,h/17.,density,veil);
 }
 

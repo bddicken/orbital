@@ -1,19 +1,19 @@
-import {downloadForecast,downloadHaze} from './forecast'
+import {downloadHaze,forecastRun} from './forecast'
 import {nx,ny,observationTime,service,thermalUrl} from './source'
 
-async function analysis(time:number,haze=false){
+async function analysis(time:number,field:string,bands:number,load:()=>Promise<Uint8Array<ArrayBuffer>>){
   // One entry per field. HTTP ranges have no portable browser cache.
   let storage:Cache|undefined
-  const key=new URL(haze?'./orbital-haze.bin':'./orbital-weather.bin',self.location.href).href
+  const key=new URL('./orbital-'+field+'.bin',self.location.href).href
   try{
     storage=await caches.open('orbital-gfs-v3')
     const saved=await storage.match(key)
     if(saved&&Number(saved.headers.get('X-Valid-Time'))===time){
       const data=new Uint8Array(await saved.arrayBuffer())
-      if(data.length===nx*ny*(haze?1:8))return data
+      if(data.length===nx*ny*bands)return data
     }
   }catch{/* Storage is optional in private windows. */}
-  const data=await (haze?downloadHaze(time):downloadForecast(time))
+  const data=await load()
   try{
     await storage?.put(key,new Response(data.slice().buffer,{headers:{'X-Valid-Time':String(time)}}))
   }catch{/* Foreground memory is sufficient. */}
@@ -53,14 +53,19 @@ self.onmessage=async({data}:{data:{after:number;side:number}})=>{
     if(!capabilities.ok)throw Error('No weather catalogue')
     const time=observationTime(await capabilities.text())
     if(time<=data.after){self.postMessage({time});return}
-    // GEFS can be late even when both main weather sources are ready.
-    // Give it a short grace period and never mix in an older forecast.
-    const pending=analysis(time,true).catch(()=>undefined)
-    const [layers,ir]=await Promise.all([analysis(time),mosaic(time,data.side)])
-    const haze=await Promise.race([pending,new Promise<undefined>(resolve=>setTimeout(resolve,1200))])
+    // Optional fields get the same short grace period. They can fail
+    // independently, and never mix in data from an older forecast.
+    const forecast=forecastRun(time)
+    const primary=analysis(time,'weather',8,forecast.layers)
+    const aerosol=analysis(time,'haze',1,()=>downloadHaze(time)).catch(()=>undefined)
+    const towers=analysis(time,'convection',4,forecast.convection).catch(()=>undefined)
+    const [layers,ir]=await Promise.all([primary,mosaic(time,data.side)])
+    const timeout=new Promise<undefined>(resolve=>setTimeout(resolve,1200))
+    const [haze,convection]=await Promise.all([Promise.race([aerosol,timeout]),Promise.race([towers,timeout])])
     const transfer=[layers.buffer,ir.buffer]
     if(haze)transfer.push(haze.buffer)
-    self.postMessage({time,layers,ir,haze},{transfer})
+    if(convection)transfer.push(convection.buffer)
+    self.postMessage({time,layers,ir,haze,convection},{transfer})
   }catch{self.postMessage({time:0})}
 }
 

@@ -1,22 +1,29 @@
 import {decodeFieldValues,parseFields,parseGrid,parseIdx,parseProduct,splitMessages,
   type IdxRecord} from '@azohra/meteo.grib'
-import {nx,ny,pack,packHaze,runFor} from './source'
+import {nx,ny,pack,packConvection,packHaze,runFor} from './source'
 
-const products=[
-  ['LCDC','low cloud layer',3,214],
-  ['MCDC','middle cloud layer',4,224],
-  ['HCDC','high cloud layer',5,234],
-  ['TMP','surface',0,1],
-  ['UGRD','10 m above ground',2,103],
-  ['VGRD','10 m above ground',3,103],
-  ['SNOD','surface',11,1],
-  ['ICEC','surface',0,1],
-] as const
+type Product=[variable:string,level:string,category:number,parameter:number,surface:number,discipline?:number]
+const products:Product[]=[
+  ['LCDC','low cloud layer',6,3,214],
+  ['MCDC','middle cloud layer',6,4,224],
+  ['HCDC','high cloud layer',6,5,234],
+  ['TMP','surface',0,0,1],
+  ['UGRD','10 m above ground',2,2,103],
+  ['VGRD','10 m above ground',2,3,103],
+  ['SNOD','surface',1,11,1],
+  ['ICEC','surface',2,0,1,10],
+]
+const convective:Product[]=[
+  ['TCDC','convective cloud layer',6,1,244],
+  ['PRES','convective cloud top level',3,0,243],
+  ['PRES','convective cloud bottom level',3,0,242],
+  ['HGT','tropopause',3,5,7],
+]
 
-export function ranges(index:string,t:number){
+export function ranges(index:string,t:number,fields=products){
   const records=parseIdx(index)
   const forecast=runFor(t).lead+' hour fcst'
-  return products.map(([variable,level])=>{
+  return fields.map(([variable,level])=>{
     const row=records.find(f=>f.variable===variable&&f.level===level&&f.forecast===forecast)
     if(!row||!row.length||row.length>2_400_000)throw Error('Missing weather range')
     return row
@@ -35,24 +42,18 @@ function forecastField(bytes:Uint8Array,t:number){
      info.centre!==7||start!==cycle)throw Error('Unexpected forecast grid or cycle')
   return {field,product,lead}
 }
-function read(bytes:Uint8Array,t:number,band:number){
+function read(bytes:Uint8Array,t:number,[variable,,category,parameter,surface,discipline=0]:Product){
   const {field,product,lead}=forecastField(bytes,t)
-  const wind=band===4||band===5
-  const category=band<=2?6:band===3?0:band===6?1:2
   if(product.forecastTime!==lead||product.indicatorOfUnitOfTimeRange!==1||
-     field.discipline!==(band===7?10:0)||product.productDefinitionTemplateNumber!==0||product.parameterCategory!==category||
-     (wind&&product.scaledValueOfFirstFixedSurface!==10)||
-     product.parameterNumber!==products[band][2]||product.typeOfFirstFixedSurface!==products[band][3])
+     field.discipline!==discipline||product.productDefinitionTemplateNumber!==0||product.parameterCategory!==category||
+     (surface===103&&product.scaledValueOfFirstFixedSurface!==10)||
+     product.parameterNumber!==parameter||product.typeOfFirstFixedSurface!==surface)
     throw Error('Unexpected GFS product')
   const values=decodeFieldValues(field).values
   // Ocean points without a snow-depth estimate carry the 9999 m sentinel.
   // Remove it before computing any averages along the coastline.
-  if(band===6)for(let j=0;j<values.length;j++)if(values[j]===9999)values[j]=0
+  if(variable==='SNOD')for(let j=0;j<values.length;j++)if(values[j]===9999)values[j]=0
   return values
-}
-
-export function fieldData(t:number,messages:Uint8Array[]){
-  return pack(messages.map((message,i)=>read(message,t,i)))
 }
 
 async function inventory(url:string){
@@ -73,10 +74,19 @@ async function record(url:string,row:IdxRecord){
   return new Uint8Array(await res.arrayBuffer())
 }
 
-export async function downloadForecast(t:number){
+// A single inventory serves both groups. Keep their decoding and
+// cache entries independent so a missing auxiliary field is harmless.
+export function forecastRun(t:number){
   const {url}=runFor(t)
-  const rows=ranges(await inventory(url),t)
-  return fieldData(t,await Promise.all(rows.map(row=>record(url,row))))
+  let index:Promise<string>|undefined
+  const group=async(fields:Product[])=>{
+    const rows=ranges(await (index??=inventory(url)),t,fields)
+    return Promise.all(rows.map(async(row,i)=>read(await record(url,row),t,fields[i])))
+  }
+  return {
+    layers:async()=>pack(await group(products)),
+    convection:async()=>packConvection(await group(convective)),
+  }
 }
 
 export function hazeRange(index:string,t:number){

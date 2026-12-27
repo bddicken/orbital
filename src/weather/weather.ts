@@ -8,6 +8,7 @@ interface Observation {
   time:number
   ir:Texture
   layers:Texture
+  convection:DataTexture
   wind:DataTexture
   aerosol:boolean
 }
@@ -16,6 +17,7 @@ interface Result{
   ir?:Uint8Array<ArrayBuffer>
   layers?:Uint8Array<ArrayBuffer>
   haze?:Uint8Array<ArrayBuffer>
+  convection?:Uint8Array<ArrayBuffer>
 }
 
 function prepare<T extends Texture>(map:T){
@@ -28,10 +30,10 @@ function prepare<T extends Texture>(map:T){
   return map
 }
 
-export function unpackForecast(data:Uint8Array){
-  restoreRows(data,nx,ny*8)
-  const pixels=new Uint8Array(nx*ny*8)
-  for(let c=0;c<8;c++){
+export function unpackForecast(data:Uint8Array,bands:4|8=8){
+  restoreRows(data,nx,ny*bands)
+  const pixels=new Uint8Array(nx*ny*bands)
+  for(let c=0;c<bands;c++){
     const start=c*nx*ny
     let p=(c>=4?nx*ny*4:0)+(c%4)
     for(let i=0;i<nx*ny;i++,p+=4)pixels[p]=data[start+i]
@@ -70,9 +72,11 @@ export function opticalDepth(surface:ArrayLike<number>,lat:number,lon:number){
   const value=horizontal(j)*(1-row%1)+horizontal(j+1)*(row%1)
   return (2**(value*(8/255))-1)/32
 }
-function observation(time:number,ir:Texture,levels:Uint8Array<ArrayBuffer>,haze?:Uint8Array):Observation{
+function observation(time:number,ir:Texture,levels:Uint8Array<ArrayBuffer>,haze?:Uint8Array,storm?:Uint8Array<ArrayBuffer>):Observation{
   const surface=surfaceData(levels.subarray(nx*ny*4),haze)
+  const convection=storm?.length===nx*ny*4?new DataTexture(storm,nx,ny):new DataTexture(new Uint8Array(4),1,1)
   return {time,ir:prepare(ir),aerosol:haze?.length===nx*ny,
+    convection:prepare(convection),
     layers:prepare(new DataTexture(levels.slice(0,nx*ny*4),nx,ny)),
     wind:prepare(new DataTexture(surface,nx,ny+strip+2))}
 }
@@ -109,13 +113,14 @@ export class Weather {
   }
   async init(){
     const loader=new TextureLoader()
-    const [ir,levels,haze]=await Promise.all([
+    const [ir,levels,haze,convection]=await Promise.all([
       loader.loadAsync('./earth/'+(this.limited?'small/':'')+'thermal.jpg'),
       raster('forecast').then(unpackForecast),
       raster('aerosol').then(bytes=>restoreRows(bytes,nx,ny)).catch(()=>undefined),
+      raster('convection').then(bytes=>unpackForecast(bytes,4)).catch(()=>undefined),
     ])
     ir.format=RedFormat
-    this.local=observation(bundledTime,ir,levels,haze)
+    this.local=observation(bundledTime,ir,levels,haze,convection)
   }
   refresh(){
     const now=Date.now()
@@ -133,7 +138,7 @@ export class Weather {
       worker.onmessage=({data}:{data:Result})=>{
         if(worker!==this.worker)return
         stop()
-        const {time,ir,layers,haze}=data
+        const {time,ir,layers,haze,convection}=data
         if(time<this.time||!time)return
         if(time===this.time){
           this.verified=time
@@ -142,11 +147,12 @@ export class Weather {
         }
         if(!ir||!layers||ir.length!==side*side*2||layers.length!==nx*ny*8)return
         const old=this.online
-        this.online=observation(time,new DataTexture(ir,side*2,side,RedFormat),layers,haze)
+        this.online=observation(time,new DataTexture(ir,side*2,side,RedFormat),layers,haze,convection)
         this.verified=time
         this.nextCheck=Math.max(this.nextCheck,time+interval+25*60_000)
         old?.ir.dispose()
         old?.layers.dispose()
+        old?.convection.dispose()
         old?.wind.dispose()
       }
       worker.postMessage({after:this.time,side})

@@ -48,6 +48,7 @@ export class CloudField {
   private uniforms={
     uRelief:{value:null as Texture|null},
     uCloud:{value:null as Texture|null},uLayers:{value:null as Texture|null},
+    uConvection:{value:null as Texture|null},
     uBillows:{value:null as Texture|null},uNoise:{value:null as Texture|null},
     uOrigin:{value:new Vector4()},uSampling:{value:new Vector2()},
   }
@@ -88,6 +89,7 @@ export class CloudField {
       for(const band of this.bands)band.valid=false
       uniforms.uCloud.value=weather.current.ir
       uniforms.uLayers.value=weather.current.layers
+      uniforms.uConvection.value=weather.current.convection
     }
     const old=renderer.getRenderTarget()
     let moved=false

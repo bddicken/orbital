@@ -113,12 +113,14 @@ void clouds(vec3 ro,vec3 ray,vec3 sun,float along,float perp2,
   // when a pixel spans less than a kilometre across the viewing plane.
   float view=max(.0,-dot(n,ray));
   float slant=1.-smoothstep(.15,.52,view);
-  float detail=1.-smoothstep(.43,1.73,footprint*sqrt(max(.04,view)));
+  float pixel=footprint*sqrt(max(.04,view));
+  float detail=1.-smoothstep(.43,1.73,pixel);
+  float zoom=(1.-smoothstep(.12,.39,pixel))*(1.-slant);
   float scale=uReflection?0.:.25+.75*smoothstep(-.148,-.041,mu);
   #ifdef LOW
-    float count=10.+scale*(4.*detail+slant*mix(6.,30.,detail));
+    float count=10.+scale*(4.*detail+slant*mix(6.,30.,detail)+10.*zoom);
   #else
-    float count=18.+scale*(4.*detail+slant*mix(11.,58.,detail));
+    float count=18.+scale*(4.*detail+slant*mix(11.,58.,detail)+24.*zoom);
   #endif
   // Subtract successive chord distances. dz / cos(view) overestimates
   // the path at a tangent and clips off the rising side of the shell.

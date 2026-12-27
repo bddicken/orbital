@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import {deflateSync} from 'node:zlib'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {bundledTime,nx,ny,thermalUrl} from '../src/weather/source'
-import {downloadForecast,downloadHaze} from '../src/weather/forecast'
+import {forecastRun,downloadHaze} from '../src/weather/forecast'
 
 const root='.work/weather/'
 const dest='public/earth/'
@@ -25,22 +25,27 @@ const thermal=(east:boolean)=>source(stamp+'-'+(east?'east':'west')+'.jpg',async
   if(width!==size||height!==size)throw Error('Wrong thermal grid size')
   return bytes
 })
-const [west,east,levels,haze]=await Promise.all([
-  thermal(false),thermal(true),source(stamp+'-gfs-v3.bin',()=>downloadForecast(bundledTime)),
+const run=forecastRun(bundledTime)
+const [west,east,levels,haze,convection]=await Promise.all([
+  thermal(false),thermal(true),source(stamp+'-gfs-v3.bin',run.layers),
   source(stamp+'-gefs.bin',()=>downloadHaze(bundledTime)),
+  source(stamp+'-convection.bin',run.convection),
 ])
-if(levels.length!==nx*ny*8)throw Error('Incomplete GFS image')
-if(haze.length!==nx*ny)throw Error('Incomplete GEFS image')
-// Store the same eight bytes per point as the worker. Planar rows of
-// differences compress well and keep each channel independent of alpha.
-const rows=Buffer.alloc(levels.length)
-for(let c=0;c<8;c++)for(let i=0;i<nx*ny;i++){
-  const at=(c>=4?nx*ny*4:0)+4*i+(c%4)
-  rows[c*nx*ny+i]=levels[at]-(i%nx?levels[at-4]:0)
+// Store the same bytes per point as the worker. Planar rows of differences
+// compress well and keep each channel independent of alpha.
+async function store(name:string,pixels:Buffer,bands:number){
+  if(pixels.length!==nx*ny*bands)throw Error('Incomplete '+name+' image')
+  const rows=Buffer.alloc(pixels.length)
+  const stride=Math.min(bands,4)
+  for(let c=0;c<bands;c++)for(let i=0;i<nx*ny;i++){
+    const at=(c>=4?nx*ny*4:0)+stride*i+(c%4)
+    rows[c*nx*ny+i]=pixels[at]-(i%nx?pixels[at-stride]:0)
+  }
+  await writeFile(dest+name+'.bin',deflateSync(rows,{level:9}))
 }
-await writeFile(dest+'forecast.bin',deflateSync(rows,{level:9}))
-for(let i=haze.length-1;i>=0;i--)if(i%nx)haze[i]-=haze[i-1]
-await writeFile(dest+'aerosol.bin',deflateSync(haze,{level:9}))
+await store('forecast',levels,8)
+await store('convection',convection,4)
+await store('aerosol',haze,1)
 const img=await sharp({create:{width:2*size,height:size,channels:3,background:'black'}})
   .composite([{input:west,left:0,top:0},{input:east,left:size,top:0}]).removeAlpha().png().toBuffer()
 await sharp(img).greyscale().jpeg({quality:95}).toFile(dest+'thermal.jpg')

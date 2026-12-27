@@ -47,6 +47,48 @@ export function packHaze(values:Float64Array){
   return data
 }
 
+// Invert the lower two layers of the US Standard Atmosphere. This is
+// pressure altitude in km, not a local sounding or a height above land.
+export function pressureAltitude(pa:number){
+  return pa>=22632?44.3308*(1-(pa/101325)**.190263):11-6.34162*Math.log(pa/22632)
+}
+
+// Store convective cover and the two pressure altitudes premultiplied
+// by its square root. Interpolation at the edge of a storm should fade
+// coverage without dragging the top down to the surface. The fourth
+// channel is independent, including over completely clear columns.
+export function packConvection(fields:Float64Array[]){
+  if(fields.length!==4||fields.some(f=>f.length!==nx*(ny+1)))throw Error('Incomplete convection grid')
+  const [cover,top,base,limit]=fields
+  const data=new Uint8Array(nx*ny*4)
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+    const i=(x+nx/2)%nx,j=y*nx+i,k=y*nx+(i+1)%nx
+    let weight=0,high=0,low=0,tropopause=0
+    for(const p of [j,k,j+nx,k+nx]){
+      const c=cover[p],t=top[p],b=base[p],h=limit[p]
+      if(!(c>=-.01&&c<=100.01&&h>=2000&&h<=25000))throw Error('Invalid convection field')
+      tropopause+=h
+      // GFS marks absent pressure levels with 9999 Pa. An isolated
+      // fraction of cloud can be reported even when both are absent.
+      if(t===9999||b===9999)continue
+      if(!(t>=2500&&t<=b&&b<=112000))throw Error('Invalid cloud pressure')
+      if(c<=0)continue
+      weight+=c
+      high+=c*pressureAltitude(t)
+      low+=c*pressureAltitude(b)
+    }
+    const at=4*(y*nx+x)
+    const confidence=Math.min(255,Math.round(255*Math.sqrt(weight/400)))
+    data[at]=confidence
+    if(weight){
+      data[at+1]=Math.round(confidence*Math.min(1,Math.max(0,high/(weight*20))))
+      data[at+2]=Math.round(confidence*Math.min(1,Math.max(0,low/(weight*8))))
+    }
+    data[at+3]=Math.min(255,Math.round(tropopause*255/80000))
+  }
+  return data
+}
+
 // Paired meteorological data are either both available or neither is used.
 // Longitude 0 is column 0 in GFS, -180 is the left edge of the texture.
 // Average the four surrounding grid points at each quarter-degree texel centre.
