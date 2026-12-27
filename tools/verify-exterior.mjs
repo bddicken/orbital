@@ -49,7 +49,7 @@ for(const target of targets){
       camera.near=.085
       camera.updateProjectionMatrix()
       const {arrays,scene,station,sun,nearby}=exterior
-      const rows=[],shadows=[],wide=[],reflections=[]
+      const rows=[],shadows=[],wide=[],reflections=[],strips=[]
       const a=new Uint8Array(width*height*4),b=new Uint8Array(a.length)
       const changedFraction=()=>{
         let changed=0
@@ -63,14 +63,19 @@ for(const target of targets){
         const sign=Math.sign(group.position.x)
         const point=group.position.clone()
         const eye=point.clone()
-        const draw=async(ms,front,close,x=26,y=2.84,normalRange=0)=>{
+        const draw=async(ms,front,close,x=26,y=2.84,normalRange=0,roll=false)=>{
           const frame=orbit.frame(start+ms)
           exterior.point(frame)
           exterior.light(frame,ms)
           station.updateMatrixWorld(true)
           point.set(sign*x,y,0)
           const z=-Math.sign(group.position.z)*(front?1:-1)
-          if(normalRange)eye.set(0,0,z*normalRange).add(point)
+          if(roll){
+            // Reflect the Sun across the ten-degree installation angle.
+            point.z=z*2.8
+            const tilt=Math.PI/9
+            eye.set(-sign*Math.sin(tilt),0,z*Math.cos(tilt)).multiplyScalar(normalRange).add(point)
+          }else if(normalRange)eye.set(0,0,z*normalRange).add(point)
           else eye.set(3.8,1,z*9).multiplyScalar(close?.267:1).add(point)
           camera.position.copy(eye).applyMatrix4(group.matrixWorld)
           camera.up.set(0,1,0).transformDirection(group.matrixWorld)
@@ -124,6 +129,30 @@ for(const target of targets){
           return total/(2*r+1)**2
         }
         reflections.push({wing,left:patch(-offset),center:patch(0),right:patch(offset)})
+        // The roll-out covers bow across the wing. Even when only a
+        // few pixels wide, each column has its own long reflection.
+        // Keep at least four samples across each 739 mm module.
+        const range=Math.min(92,f*.739/4),scale=f/range
+        await draw(0,true,false,10.42,0,range,true)
+        const reach=Math.round(.4*scale)
+        for(const side of [-1,1]){
+          const peaks=[],gaps=[]
+          for(let column=0;column<5;column++){
+            const samples=[]
+            const y=.514+.3694*column
+            for(let j=Math.ceil((y-.27)*scale);j<=(y+.27)*scale;j++){
+              let total=0
+              for(let i=-reach;i<=reach;i++){
+                const k=4*(((h>>1)+j*side)*w+(w>>1)+i)
+                total+=.299*data[k]+.587*data[k+1]+.114*data[k+2]
+              }
+              samples.push(total/(2*reach+1))
+            }
+            if(column%2)gaps.push(Math.min(...samples))
+            else peaks.push(Math.max(...samples))
+          }
+          strips.push({wing,side,peaks,gaps})
+        }
         // Stress the moving receiver transform independently of the
         // refresh policy. Hold a map long enough for the original bug
         // to darken a whole wing, then compare with a fresh projection.
@@ -304,7 +333,7 @@ for(const target of targets){
         const dark=await illuminate(0),lit=await illuminate(strength)
         if(!(lit>dark+5))throw Error('No lamp after graphics reset '+JSON.stringify({dark,lit,strength}))
       }
-      return {rows,shadows,wide,arm,glints,lamps,mismatch,alignment,reflections,error:gl.getError()}
+      return {rows,shadows,wide,arm,glints,lamps,mismatch,alignment,reflections,strips,error:gl.getError()}
     })
     console.log(target,report.rows.length,'wing views, peak luminance range',
       Math.max(...report.rows.map(r=>r.high-r.low)).toFixed(3),
@@ -319,6 +348,10 @@ for(const target of targets){
     for(const row of report.reflections)
       assert.ok(row.center>25&&Math.min(row.left,row.right)>row.center+55,
         'Lost the paired reflections from opposite folds '+JSON.stringify(row))
+    assert.equal(report.strips.length,16)
+    for(const row of report.strips)
+      assert.ok(Math.min(...row.peaks)>Math.max(...row.gaps)+60,
+        'Merged or missing roll-out reflections '+JSON.stringify(row))
     for(const row of report.arm)
       assert.ok(row.area>0&&row.area<.05&&row.motion>.001&&row.fraction<.001,
         'Arm shadow differs from a full redraw '+JSON.stringify(row))

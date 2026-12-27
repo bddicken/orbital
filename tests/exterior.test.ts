@@ -32,7 +32,7 @@ import {Passage} from '../src/flight/airlock'
 import {blanketPivot,questOrigin} from '../src/station/quest'
 import {spacewalk} from './astronaut'
 import {checkCrewLock} from './quest-exterior'
-import {checkAccordion,checkBlanketBox,checkRepairView} from './solar-blankets'
+import {checkAccordion,checkBlanketBox,checkRepairView,checkRollout} from './solar-blankets'
 import {Pilot,sorties,type Sortie} from '../src/flight/pilot'
 
 test('EVA routes wrap and unwind on the actual station and vehicle meshes',async t=>{
@@ -645,7 +645,7 @@ function checkArrayDrive(station:Group,truss:Group) {
   }
   assert.deepEqual(drive.betas.map(b=>b.group.name.slice(-2)).sort(),
     ['1A','1B','2A','2B','3A','3B','4A','4B'])
-  const surfaces:{mesh:Mesh;rolled:boolean;sample:number}[]=[]
+  const surfaces:{mesh:Mesh;rolled:boolean;axis:Vector3}[]=[]
   const sheets=new Set<number>()
   for(const {group} of drive.betas){
     checkBlanketBox(group)
@@ -654,10 +654,9 @@ function checkArrayDrive(station:Group,truss:Group) {
       if(!(o instanceof Mesh)||!/blanket$/.test(o.material.name))return
       const rolled=o.material.name==='Roll-out blanket'
       names.push(o.material.name)
-      if(rolled)assert.equal(o.geometry.index.count/3,2*2*32*6)
+      if(rolled)checkRollout(o,group)
       else checkAccordion(o,group)
-      // Read a cell normal, clear of the curled edges.
-      const {uv,position,_sheet}=o.geometry.attributes
+      const {uv,position,normal,_sheet}=o.geometry.attributes
       // Every vertex in a strip must sample the same coating, including
       // at a turned-over binding or at one of the cuts in 4B.
       const halves=new Map<number,number>()
@@ -670,10 +669,13 @@ function checkArrayDrive(station:Group,truss:Group) {
         sheets.add(id)
       }
       assert.equal(halves.size,2)
-      let sample=0
-      while(sample<uv.count&&Math.abs(uv.getY(sample)-.5)>.0001)sample++
-      assert.ok(sample<uv.count)
-      surfaces.push({mesh:o,rolled,sample})
+      // Average along the centreline, clear of the curled edges.
+      // Local slopes cancel between the two clamped ends.
+      const axis=new Vector3()
+      for(let i=0;i<uv.count;i++)if(Math.abs(uv.getY(i)-.5)<.0001)
+        axis.add(point.fromBufferAttribute(normal,i))
+      assert.ok(axis.length()>1)
+      surfaces.push({mesh:o,rolled,axis:axis.normalize()})
     })
     assert.deepEqual(names.sort(),['Roll-out blanket','Silicon blanket'])
   }
@@ -684,9 +686,9 @@ function checkArrayDrive(station:Group,truss:Group) {
     const sun=new Vector3(...xyz).normalize()
     drive.point(sun)
     station.updateMatrixWorld(true)
-    for(const {mesh,rolled,sample} of surfaces){
-      const {normal,position}=mesh.geometry.attributes
-      const n=new Vector3().fromBufferAttribute(normal,sample).transformDirection(mesh.matrixWorld)
+    for(const {mesh,rolled,axis} of surfaces){
+      const {position}=mesh.geometry.attributes
+      const n=axis.clone().transformDirection(mesh.matrixWorld)
       assert.ok(Math.abs(n.angleTo(sun)-(rolled?Math.PI/18:0))<.003)
       for(let i=0;i<position.count;i+=9){
         const p=new Vector3().fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld)

@@ -133,27 +133,36 @@ function lidPosition(lid){
   return [Math.round((center(0)+.110)*1000),Math.round(center(1)*1000)]
 }
 
-function flexible(pivot,sheet){
+const rollColumns=3*4
+function flexible(pivot,sheet,id){
   const {lo,hi}=sheet
-  const rows=32,columns=6
+  const rows=32,columns=rollColumns
   const along=sign(pivot[0]),sunward=-sign(pivot[2])
   const points=[],normals=[],uv=[],faces=[]
   const tilt=Math.atan2(hi[2]-lo[2]-.003,hi[0]-lo[0])
   const midZ=(hi[2]+lo[2])*.5
-  const seed=lo[1]*34+lo[0]*152
-  const normal=[-along*sin(tilt),0,sunward*cos(tilt)]
+  const seed=(11*id*.2171%1)*6
+  const width=hi[1]-lo[1],step=(hi[0]-lo[0])/(rows*cos(tilt))
+  // Leave the two clamped ends flat. The long wave carries the
+  // normal of the backing, including its change along the boom.
+  const backing=(i,v)=>sin(Math.PI*i/rows)*(-.011+(.009*cos(.21*i+seed)-.011)*sin(v*Math.PI)
+    +.0018*sin(i*1.57+v*7+seed))
   for(let i=0;i<=rows;i++){
     const u=i/rows
+    // Four chords per column. The shader resolves the continuous
+    // transverse slope and the bends of the individual cover slides.
+    const curl=(.1+.019*sin(i*.502+seed))*Math.min(i,rows-i,1)
     for(let j=0;j<=columns;j++){
-      const v=j/columns
-      const slack=sin(Math.PI*u)*(.008+.014*sin(v*Math.PI))
-      const bulge=.019*sin(v*Math.PI)*cos(i*.23)
-      const ripple=.0021*sin(i*3.38+seed+v)
-      const z=midZ+(u-.5)*(hi[0]-lo[0])*Math.tan(tilt)-slack+bulge+ripple
-      const x=lo[0]+(hi[0]-lo[0])*u
-      const y=lo[1]+(hi[1]-lo[1])*v
+      const v=j/columns,t=j%4/4
+      const h=backing(i,v)+curl*width/6*t*(1-t)
+      const x=lo[0]+(hi[0]-lo[0])*u-h*sin(tilt)
+      const y=lo[1]+width*v
+      const z=midZ+(u-.5)*(hi[0]-lo[0])*Math.tan(tilt)+h*cos(tilt)
       points.push(pivot[0]+along*x,pivot[1]+y,pivot[2]+sunward*z)
-      normals.push(...normal)
+      const a=(backing(i+.5,v)-backing(i-.5,v))/step
+      const b=(backing(i,v+.005)-backing(i,v-.005))/(.01*width)
+      const n=Math.hypot(1,a,b)
+      normals.push(-along*(sin(tilt)+a*cos(tilt))/n,-b/n,sunward*(cos(tilt)-a*sin(tilt))/n)
       uv.push(u,v)
       if(i&&j){
         const d=points.length/3-1,c=d-1,b=d-columns-1,a=b-1
@@ -210,7 +219,7 @@ export function solarWings(doc,parts,pivots){
           return mesh(doc,mat,surface).setAttribute('_SHEET',doc.createAccessor().setBuffer(doc.getRoot().listBuffers()[0])
             .setType(Accessor.Type.SCALAR).setArray(new Uint8Array(count).fill(id)))
         }
-        if(rolled)return membrane(flexible(pivot,sheet))
+        if(rolled)return membrane(flexible(pivot,sheet,id))
         const repair=joint==='PORT_BETA_ROT_4B'&&sheet.hi[1]<0
         const surface=accordion(sheet,pivot,tabs,lidPosition(lid),repair?repairColumns:undefined)
         if(repair){
@@ -225,7 +234,7 @@ export function solarWings(doc,parts,pivots){
         }
         return membrane(surface)
       }))
-      if(rolled)attachments.set(joint,{rollout:hardware.build(panels,6),lid:lidPosition(lid)})
+    if(rolled)attachments.set(joint,{rollout:hardware.build(panels,rollColumns),lid:lidPosition(lid)})
     }
   }
   if(count!==8||repairs!==1)throw Error('Expected eight articulated wings with one repaired blanket')

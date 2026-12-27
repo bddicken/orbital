@@ -43,6 +43,38 @@ export function checkBlanketBox(group:Group){
   }
 }
 
+// Each strip has three shallow channels across its width. Check their
+// crests against the local chord rather than the mean plane of a wing.
+export function checkRollout(mesh:Mesh,group:Group){
+  const {position,uv,normal}=mesh.geometry.attributes
+  const frame=new Matrix4().copy(group.matrixWorld).invert().multiply(mesh.matrixWorld)
+  const along=Math.sign(group.position.x),front=-Math.sign(group.position.z)
+  const n=new Vector3(-along*Math.sin(Math.PI/18),0,front*Math.cos(Math.PI/18))
+  assert.equal(mesh.geometry.index!.count/3,2*2*32*12)
+  const sides=[new Map<number,Vector3>(),new Map<number,Vector3>()]
+  for(let k=0;k<position.count;k++){
+    const p=new Vector3().fromBufferAttribute(position,k).applyMatrix4(frame)
+    const axis=new Vector3().fromBufferAttribute(normal,k).transformDirection(frame)
+    assert.ok(axis.angleTo(n)<2.5*Math.PI/180)
+    const i=Math.round(32*uv.getX(k)),j=Math.round(12*uv.getY(k))
+    sides[Number(p.y>0)].set(i*13+j,p)
+  }
+  for(const rows of sides){
+    assert.equal(rows.size,33*13)
+    const point=(i:number,j:number)=>rows.get(i*13+j)!
+    assert.ok(Math.abs(point(32,0).distanceTo(point(0,0))-18.677)<.003)
+    for(let i=0;i<=32;i++){
+      assert.ok(Math.abs(point(i,12).y-point(i,0).y-2.2165)<.003)
+      for(const j of [0,4,8]){
+        const chord=point(i,j).clone().lerp(point(i,j+4),.5)
+        const h=point(i,j+2).clone().sub(chord).dot(n)
+        if(i===0||i===32)assert.ok(Math.abs(h)<.001)
+        else assert.ok(h>.003&&h<.013,group.name+' channel rise '+h)
+      }
+    }
+  }
+}
+
 // Use the packed vertices for these checks. A retainer that straddles
 // a fold or turns over during compression will also be wrong in EVA.
 export function checkAccordion(mesh:Mesh,group:Group){

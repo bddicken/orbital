@@ -2,6 +2,35 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 
+test('the six nested XTJ cells retain their active area and paired tabs in each roll-out row',async()=>{
+  const {data,info:{width,height,channels}}=await sharp('public/models/xtj.webp').raw().toBuffer({resolveWithObject:true})
+  assert.equal(channels,3)
+  const at=(mm:number,v:number,c:number)=>data[3*(Math.floor(v*height)*width+Math.floor(mm*width/738.8))+c]
+  let active=0
+  for(let i=0;i<data.length;i+=3)active+=data[i]
+  const area=active/(width*height*255)*738.8*70.9/6
+  assert.ok(Math.abs(area-7381)<2)
+  for(let i=0;i<6;i++){
+    const y=369.4+(i-2.5)*117.85
+    const read=(mm:number,t:number,c=0)=>at(y+mm,i%2?1-t:t,c)
+    // The wide bus ends alternate. Both diagonal corners are clipped.
+    for(const dx of [-49,49]){
+      assert.equal(read(dx,.08),255)
+      assert.equal(read(dx,.944),0)
+    }
+    for(const weld of [-32.4,0,32.4]){
+      assert.equal(read(weld,.007),0)
+      assert.ok(read(weld,.007,1)<10)
+      for(const dx of [-1,1]){
+        assert.ok(read(weld+dx,.007,1)>220)
+        assert.ok(read(weld+dx,.86,2)>220)
+      }
+    }
+    assert.equal(read(0,.5),255)
+    assert.equal(read(0,.985),0)
+  }
+})
+
 test('the silicon coating table keeps separate cover and wafer reflections across the limb',async()=>{
   const {data,info}=await sharp('public/models/glass.webp').raw().toBuffer({resolveWithObject:true})
   assert.deepEqual([info.width,info.height,info.channels],[128,130,3])

@@ -245,7 +245,7 @@ export function rollout(doc,pivot){
         quad(a[k],b[k],b[k+1],a[k+1],tint,element)
     }
     for(let j=0;j<18;j++){
-      const y=lo+.017+(hi-lo-.034)*j/17
+      const y=lo+.019+(hi-lo-.038)*j/17
       const web=side=>{
         const p=alongEdge(32,y+.018*side)
         return [fold(p,-.013,-.006),fold(p,.003,.007),at(x-.023,y+.012*side,z-.11)]

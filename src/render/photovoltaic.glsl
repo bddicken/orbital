@@ -12,7 +12,7 @@ struct PVSurface {
   vec2 tilt;
   vec3 specularTint;
   vec3 cover;
-  vec3 folds; // coverage of even folds, unsigned slope, slope variance
+  vec3 glint; // footprint, surface slope, unresolved variance
 };
 
 // Convolve both neighbouring strips with a tent. Unlike box coverage,
@@ -53,17 +53,26 @@ PVSurface pvSheet(){
   vec2 width=max(fwidth(uv),vec2(.000002));
   float front=gl_FrontFacing?1.:0.;
   #ifdef ROLL_OUT
-    // Two flexible strips between the composite booms. Preserve the
-    // trapezoidal cell pattern and the backing of the rollable laminate.
+    // Each solar power module has eight rows of six nested cells.
+    // The row texture already includes the space between columns.
+    // Keep the sampling footprint continuous over the end tapes.
     vec2 g=uv*vec2(32.,3.);
     vec2 dw=width*vec2(32.,3.);
-    vec2 cell=g*vec2(8.,6.);
-    vec2 span=dw*vec2(8.,6.);
-    float band=pvLine(g.x,.032,dw.x);
-    float ribbon=pvLine(g.y,.028,dw.y);
-    float binding=pvBorder(uv.x,.0023,width.x);
-    float edge=max(binding,pvBorder(uv.y,.015,width.y));
-    float crease=sin(g.x*6.28318);
+    vec2 density=vec2(8./.972,738.8/117.85);
+    vec2 local=(fract(g)-.5)*density+vec2(4.,3.);
+    vec2 rate=vec2(3.,32.*density.x);
+    vec3 collector=textureGrad(uSolarCollectors,vec2(g.y,local.x),
+      dFdx(uv).yx*rate,dFdy(uv).yx*rate).rgb;
+    // Assign reflections to the same interlocking outlines. The
+    // midpoint of a shared edge moves 31 mm across a 71 mm row.
+    float side=2.*mod(floor(local.y+.5),2.)-1.;
+    local.y+=.268*side*(fract(local.x)-.5);
+    vec2 cell=floor(g)*vec2(8.,6.)+clamp(local,vec2(0.),vec2(7.999,5.999));
+    vec2 span=dw*density;
+    float band=pvLine(g.x,.028,dw.x);
+    float ribbon=pvLine(g.y,.009,dw.y);
+    float binding=pvBorder(uv.x,.00063,width.x);
+    float edge=max(binding,pvBorder(uv.y,.0024,width.y));
   #else
     // Two end sections and 82 live panels. Four rows of 50 cells on
     // each panel, in five groups across the width of the blanket.
@@ -91,7 +100,6 @@ PVSurface pvSheet(){
   vec3 patina=texture2D(uSolarWear,g.yx*vec2(.704,.538)-offset.yx).rgb-.5;
   float wx=max(span.x,span.y);
   float close=1.-smoothstep(.091,.553,wx);
-  float pads=1.-smoothstep(.047,.334,wx);
   float folds=1.-smoothstep(.217,.754,max(dw.x,dw.y));
   vec2 id=floor(cell);
   vec2 p=fract(cell)-.5;
@@ -110,17 +118,20 @@ PVSurface pvSheet(){
   // Cover glass has clipped corners, small contacts and current
   // collecting traces. The white bars have recessed attachment holes.
   #ifdef ROLL_OUT
-    // Adjacent cells nest. Their diagonal edges are shared.
-    float odd=mod(floor(cell.y+.5),2.)*2.-1.;
-    float warp=cell.y+.172*odd*p.x;
-    float gap=max(pvLine(cell.x,.045,span.x),pvLine(warp,.03,span.y+.172*span.x));
-    vec2 pad=abs(p)-vec2(.458,.27);
-    float contact=mix(.0137,pvSpot(pad,.033,wx),pads);
-    float filmPath=sqrt(.55+.45*incidence*incidence);
-    float path=filmPath*(1040.+262.*detail+103.*delta+94.*wear.r+37.*patina.y);
-    vec3 coating=vec3(.936,.992,1.106)+.267*close*cos(vec3(.01013,.01164,.01372)*path);
-    vec3 cover=coating*(.023+.72*pow(1.-min(1.,incidence),5.));
+    float gap=1.-collector.r;
+    float contact=collector.g;
+    // The flexible assembly has its own cell coating beneath the
+    // clear cover. Use the same outer slide response as the silicon.
+    vec3 slide=textureLod(uCellGlass,vec2((.5+127.*incidence)/128.,.5/130.),0.).rgb;
+    float path=sqrt(.55+.45*incidence*incidence)*(1.+.12*detail+.053*delta+.07*wear.r);
+    vec3 coating=vec3(.91,.946,1.13)+.184*close*cos(vec3(10.5,11.8,14.1)*path);
+    vec3 cover=slide*slide;
+    cover+=coating*(.0068*(1.-cover));
+    vec2 tile=cell*vec2(.23,.383)+vec2(phase,weather)+offset;
+    vec2 repeat=vec2(32.,3.)*density*vec2(.23,.383);
+    vec2 ripple=2.*textureGrad(uFoil,tile,dFdx(uv)*repeat,dFdy(uv)*repeat).rg-1.;
   #else
+    float pads=1.-smoothstep(.047,.334,wx);
     float corners=pvPatch(1.-abs(p.x)-abs(p.y),.119,wx*1.151);
     float gap=max(pvLine(cell.x,.019,span.x),pvLine(cell.y,.017,span.y));
     gap=mix(.057,max(gap,corners),close);
@@ -148,37 +159,41 @@ PVSurface pvSheet(){
   float stain=1.+wear.r*.42+wear.g*.28+wear.b*.22;
   vec3 tape=vec3(.18,.043,.008)*stain;
   vec3 silver=vec3(.479,.508,.541)*(stain+.54*patina.y);
-  float aged=smoothstep(.22,.79,weather+.91*wear.r+.272*patina.z);
   #ifdef ROLL_OUT
-    vec3 cellTint=vec3(.0084,.0114,.0246)*(1.+detail*.34+delta*.24);
-    cellTint+=vec3(.016,.024,.031)*(aged-.32)*close;
-    cellTint.b+=.007*detail;
-    cellTint*=coating;
+    vec3 cellTint=vec3(.0032,.0038,.0057)*(1.+.41*detail+.27*delta)*coating;
+    float flash=smoothstep(.59,.89,phase+.21*ripple.y+.43*wear.g);
+    cellTint+=vec3(.004,.007,.013)*flash*close;
   #else
     vec3 cellTint=wafer*(.27+.114*detail+.084*delta)+vec3(.0017,.0023,.0043);
     vec3 flash=vec3(.016,.028,.032)+vec3(.008,-.007,.011)*ripple.x;
     cellTint+=mix(.27*flash,flash*island,close);
+    float resolved=1.-smoothstep(.013,.062,wx);
+    float solder=pvSpot(pad,.021,wx)*resolved;
+    cellTint+=(contact-.48*solder)*vec3(.109,.112,.12);
   #endif
-  float resolved=1.-smoothstep(.013,.062,wx);
-  float solder=pvSpot(pad,.021,wx)*resolved;
-  cellTint+=(contact-.48*solder)*vec3(.109,.112,.12);
   cellTint*=1.+wear.b*.48+patina.r*.18;
   #ifdef ROLL_OUT
-    float stripe=pvLine(cell.y*7.,.058,span.y*7.)*(1.-smoothstep(.09,.35,span.y));
-    cellTint+=stripe*.005;
-    cellTint*=vec3(.69,.8,.84);
-    vec3 rear=vec3(.285,.182,.157);
-    float traces=pvLine(uv.y*54.,.061,width.y*54.);
-    rear+=.12*traces+.067*band;
-    float bus=pvLine(cell.x,.019,span.x);
-    float wire=pvLine(cell.y*9.,.04,span.y*9.);
-    cellTint+=wire*vec3(.046,.042,.052);
-    vec3 color=mix(cellTint,tape*.83,gap);
-    color=mix(color,silver*.61,bus);
-    color=mix(color,tape*1.28,max(edge,line));
+    // Narrow interconnects cross the exposed red substrate and turn
+    // under the next cell. The backing also carries separate leads
+    // to the diode boards. A pair of modules feeds each string.
+    vec3 resin=vec3(.173,.026,.011)*stain;
+    vec3 color=mix(cellTint,resin*.64,gap)+contact*silver*.33;
+    color=mix(color,resin*1.14,line);
+    float seam=max(pvLine(g.x,.004,dw.x),pvLine(g.y,.003,dw.y));
+    color=mix(color,silver*.56,seam);
+    float harness=pvLine(g.y*6.,.21,dw.y*6.);
+    float lead=pvLine(g.y*6.,.078,dw.y*6.);
+    float weld=collector.b;
+    vec3 rear=vec3(.118,.071,.056)*stain*(1.+.19*detail+.17*delta);
+    rear+=weld*vec3(.18,.136,.078)+.041*gap;
+    rear=mix(rear,vec3(.238,.126,.098)*stain,.63*harness);
+    rear=mix(rear,vec3(.27,.153,.082)*stain,.74*lead);
+    rear=mix(rear,vec3(.366,.234,.153)*stain,.58*line);
     color=mix(rear,color,front);
+    color=mix(color,tape*1.29,edge);
     color=mix(color,silver*1.36,binding);
-    vec3 through=vec3(.014,.004,.002)*(.28+.49*gap+.23*line);
+    vec3 through=vec3(.008,.00146,.0008)*(.095+.57*gap+.47*line);
+    through*=stain*(1.-.62*weld-.24*harness);
   #else
     // At each ribbon the punched opening alternates with a closed
     // pad. The silver hinges are interrupted by those ribbons.
@@ -255,8 +270,14 @@ PVSurface pvSheet(){
     through=mix(through,mix(vec3(.156,.046,.004)*stain*(1.-.61*straps-.23*seam),light,border),edge);
   #endif
   #ifdef ROLL_OUT
-    vec2 tilt=vec2(.007*crease+.009*delta,.049*sin(g.y*6.28318)+.013*crease);
-    float even=1.,slope=0.;
+    // Tension runs along the boom. A shallow transverse bow in
+    // each column produces a single long highlight that travels
+    // across it as the view moves. The cover slides have smaller
+    // independent bends which break up that reflection up close.
+    float flex=clamp(min(g.x,32.-g.x),0.,1.);
+    float curl=flex*(.1+.019*sin(g.x*.502+offset.x*6.)+.011*delta);
+    vec2 tilt=vec2(.003*sin(g.x*6.28318)+.007*delta,.002*delta);
+    tilt+=ripple*vec2(.009,.014)*close*onGlass*front;
   #else
     // Adjacent panels lean in opposite directions. Integrate how much
     // of each one falls inside this pixel, even when both disappear.
@@ -265,22 +286,28 @@ PVSurface pvSheet(){
     float slope=.041+(.006*abs(crease)-.003+.009*delta)*resolvedFold;
     vec2 tilt=vec2(.008*delta*resolvedFold,.012*cos(31.5*uv.y)+.006*detail)+lip;
     tilt+=ripple*(.002+.007*island)*close*onGlass*front;
+    tilt+=sign(p)*pad*(7.4*resolved*contact*front*onGlass);
   #endif
   tilt+=vec2(.028,.016)*detail+(wear.rg+patina.gb)*.014;
-  tilt+=sign(p)*pad*(7.4*resolved*contact*front*onGlass);
   tilt*=1.-.91*smoothstep(.064,.347,patchWidth);
-  tilt.x+=slope*(2.*even-1.);
-  float gloss=front*onGlass*(1.-.63*contact*resolved);
+  float gloss=front*onGlass;
   float rough=.521+.094*delta;
   float widthGlass=.008+.0028*detail+.0021*delta*close+.004*wear.r;
   float variance=widthGlass*widthGlass+.000073*(1.-close)+.000056*(1.-folds);
   vec3 specular=vec3(1.);
-  #ifndef ROLL_OUT
+  #ifdef ROLL_OUT
+    float spanY=min(1.,dw.y);
+    tilt.y+=curl*(fract(g.y)-.5)*(1.-smoothstep(.36,.86,spanY));
+    vec3 glint=vec3(spanY,curl,variance);
+  #else
+    tilt.x+=slope*(2.*even-1.);
+    vec3 glint=vec3(even,slope,variance);
+    gloss*=1.-.63*contact*resolved;
     tilt=mix(tilt,(wear.rg+patina.gb)*.081,border);
     rough=mix(rough,.309+.064*delta+.091*patina.r-.091*retainer,border);
     specular=mix(specular,vec3(1.32,.888,.67),border);
   #endif
-  return PVSurface(max(color,vec3(.001)),through*(1.-front),gloss,rough,tilt,specular,cover,vec3(even,slope,variance));
+  return PVSurface(max(color,vec3(.001)),through*(1.-front),gloss,rough,tilt,specular,cover,glint);
 }
 
 vec3 glassNormal(vec3 n,vec2 tilt,out vec3 axis){
@@ -291,13 +318,17 @@ vec3 glassNormal(vec3 n,vec2 tilt,out vec3 axis){
   vec3 bitangent=b*u.x-a*v.x;
   tangent*=inversesqrt(max(1e-25,dot(tangent,tangent)));
   bitangent*=inversesqrt(max(1e-25,dot(bitangent,bitangent)));
-  axis=flip*tangent;
+  #ifdef ROLL_OUT
+    axis=flip*bitangent;
+  #else
+    axis=flip*tangent;
+  #endif
+  if(!gl_FrontFacing)tilt=-tilt;
   return normalize(n+flip*(tangent*tilt.x+bitangent*tilt.y));
 }
 
-// Reflect the Sun from the two populations of cover slides. Mixing
-// roughness with the surrounding tape instead makes a broad false
-// highlight that grows with distance and flares along every bus bar.
+// Reflect the Sun from the glass independently of the surrounding
+// tape, even at distances where both appear in the same pixel.
 vec3 coverGlint(vec3 n,vec3 axis,PVSurface sheet){
   #if NUM_DIR_LIGHTS > 0
     if(sheet.glass<=0.)return vec3(0.);
@@ -305,13 +336,32 @@ vec3 coverGlint(vec3 n,vec3 axis,PVSurface sheet){
     vec3 eye=normalize(vViewPosition);
     vec3 offset=normalize(light+eye)-n;
     float x=dot(offset,axis);
-    float even=sheet.folds.x;
-    vec2 u=x-2.*sheet.folds.y*vec2(1.-even,-even);
-    vec2 d=(u*u+max(dot(offset,offset)-x*x,0.))/sheet.folds.z;
+    float across=max(dot(offset,offset)-x*x,0.);
+    float variance=sheet.glint.z;
+    #ifdef ROLL_OUT
+      // A pixel may straddle two columns with opposite slopes. Split
+      // its footprint at the join. For each piece keep the central
+      // angle and the variance of a uniform ramp *across* the sheet.
+      // An isotropic filter would also spread light along the boom.
+      float width=max(sheet.glint.x,.00001),curl=sheet.glint.y;
+      float t=(fract(3.*vBlanket.y)-.5)*(1.-smoothstep(.36,.86,width));
+      float lo=fract(t+.5-.5*width);
+      float a=min(width,1.-lo);
+      vec2 size=vec2(a,width-a);
+      vec2 u=x+curl*(t+.5-vec2(lo,0.)-.5*size);
+      vec2 spread=variance+(curl*curl/6.)*size*size;
+      vec2 d=u*u/spread+across/variance;
+      vec2 weight=(size/width)*sqrt(variance/spread);
+    #else
+      float even=sheet.glint.x;
+      vec2 u=x-2.*sheet.glint.y*vec2(1.-even,-even);
+      vec2 d=(u*u+across)/variance;
+      vec2 weight=vec2(even,1.-even);
+    #endif
     // A narrow Gaussian core and a weaker, longer GGX tail.
     vec2 tail=1./(1.+d);
     vec2 lobe=.87*exp(-d)+.13*tail*tail;
-    float density=mix(lobe.y,lobe.x,even)/(4.*PI*sheet.folds.z);
+    float density=dot(lobe,weight)/(4.*PI*variance);
     vec3 reflection=sheet.cover*(density*sheet.glass);
     return throughFilm(-n,reflection);
   #else
