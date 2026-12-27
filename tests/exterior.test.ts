@@ -32,7 +32,7 @@ import {Passage} from '../src/flight/airlock'
 import {blanketPivot,questOrigin} from '../src/station/quest'
 import {spacewalk} from './astronaut'
 import {checkCrewLock} from './quest-exterior'
-import {checkAccordion,checkBlanketBox,checkRepairView,checkRollout} from './solar-blankets'
+import {checkAccordion,checkBlanketBox,checkRepairView,checkRollout,checkRolloutHolds} from './solar-blankets'
 import {Pilot,sorties,type Sortie} from '../src/flight/pilot'
 
 test('EVA routes wrap and unwind on the actual station and vehicle meshes',async t=>{
@@ -151,7 +151,7 @@ for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
     }
   }
 }
-assert.equal(pilot.handrails.count,2072)
+assert.equal(pilot.handrails.count,2184)
 function checkGrip(span:number[],normal:Vector3,cover:Mesh){
   const inward=normal.clone().negate()
   const mid=new Vector3().fromArray(span).add(new Vector3().fromArray(span,3)).multiplyScalar(.0005)
@@ -386,6 +386,9 @@ for(const id of Object.keys(paths) as (keyof typeof paths)[]){
 await t.test('suit, grips, restraint and follow camera stay aligned in flight',()=>spacewalk(load,pilot,arm))
 checkArm(arm,pilot)
 checkLandings(pilot,meshes,assembly,drive!)
+await t.test('every roll-out beam and support grip accepts a glove and tether after tracking',()=>{
+  for(const {group} of drive!.betas)checkRolloutHolds(group,pilot)
+})
 checkInspections(pilot,assembly,drive!,radiators!)
 })
 

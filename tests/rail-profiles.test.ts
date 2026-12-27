@@ -128,7 +128,7 @@ test('rail feet have complete pairs, and change detail without moving the grip o
     }
   })
   assert.equal(compact,295)
-  assert.equal(mounts,1131)
+  assert.equal(mounts,1243)
   assert.equal(eyes,259)
   assert.equal(angles,249)
   const habitat=scene.children.find(o=>o.userData.joint==='habitat')!

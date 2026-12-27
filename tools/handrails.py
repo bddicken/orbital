@@ -11,7 +11,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 
-def spans(xyz, triangles, russian):
+def spans(xyz, triangles, russian, rollout):
     near = cKDTree(xyz).query_pairs(.00068, output_type="ndarray")
     start = np.r_[triangles.ravel(), near[:, 0]]
     end = np.r_[np.roll(triangles, 1, axis=1).ravel(), near[:, 1]]
@@ -22,6 +22,10 @@ def spans(xyz, triangles, russian):
     points, short = [], []
     faces = np.bincount(labels[triangles[:, 0]], minlength=count)
     for i, indices in enumerate(np.split(np.argsort(labels), np.cumsum(lengths)[:-1])):
+        # The iROSA root and support struts use the full 32-face US
+        # extrusion. The two drum crank arms also fit the bounding box.
+        if rollout and faces[i] != 32:
+            continue
         if len(indices) < 8:
             continue
         p = xyz[indices]
@@ -61,12 +65,13 @@ def spans(xyz, triangles, russian):
 
 with open(".work/rails.bin", "rb") as source, open(".work/rail-groups.bin", "wb") as masks:
     rails, handles = {}, {}
-    for group, russian in json.load(open(".work/rail-parts.json")):
+    for group, russian, rollout in json.load(open(".work/rail-parts.json")):
         vertices, indices = np.fromfile(source, np.int32, 2)
         xyz = np.fromfile(source, np.float32, 3 * vertices).reshape((-1, 3))
         faces = np.fromfile(source, np.uint32, indices).reshape((-1, 3))
-        segments, short, mask = spans(xyz, faces, russian)
-        rails.setdefault(group, []).extend(segments)
+        segments, short, mask = spans(xyz, faces, russian, rollout)
+        # Keep the existing span indices, including compact lid grips.
+        (handles if rollout else rails).setdefault(group, []).extend(segments)
         handles.setdefault(group, []).extend(short)
         mask.tofile(masks)
     for group, extra in handles.items():

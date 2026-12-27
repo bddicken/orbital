@@ -12,7 +12,7 @@ import {separateRails} from './handrails.mjs'
 import {components} from './islands.mjs'
 import {cleanSurfaces} from './surface-indices.ts'
 import {drumWrap} from './rollout.mjs'
-import {solarWings} from './solar-wings.mjs'
+import {rolloutFrames,solarWings} from './solar-wings.mjs'
 import {packStationUVs} from './station-texcoords.mjs'
 import {cablePath,keepCables} from './worksites/loom.mjs'
 import {grappleLayout} from './worksites/grapple-mounts.mjs'
@@ -239,7 +239,8 @@ for (const [nodeId,node] of rawNodes.entries()){
 }
 fs.writeFileSync('.work/grapple-mounts.json',JSON.stringify(grappleLayout()))
 fs.writeFileSync('.work/node-ports.json',JSON.stringify(portLayout()))
-const {spans,mounts}=separateRails(doc,parts,[...candidates,...cartRails])
+const kitRails=rolloutFrames(parts,pivot)
+const {spans,mounts}=separateRails(doc,parts,[...candidates,...cartRails,...kitRails])
 const attachments=solarWings(doc,parts,pivot)
 const prepared=[]
 for(const [name,groups] of parts){

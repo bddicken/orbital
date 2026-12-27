@@ -232,15 +232,17 @@ export function rollout(doc,pivot){
       return point(j).lerp(point(j+1),t-j)
     }
     const fold=(p,s,h)=>p.clone().addScaledVector(span,s).addScaledVector(front,h)
-    for(let j=0;j<3;j++){
-      // The centre of the root channel is 19 m inboard of the drum.
-      const root=y=>{
-        const p=alongEdge(0,y)
-        return [at(x-19,y,z+.044),at(x-18.990,y,z-.063),
-          at(x-18.919,y,z-.089),at(x-18.888,y,z-.135),
-          fold(p,-.006,.008),fold(p,.012,-.006)]
-      }
-      const a=root(lo+(hi-lo)*j/3+.015),b=root(lo+(hi-lo)*(j+1)/3-.015)
+    // Each inboard bracket carries three trays. The middle tray is
+    // wider. Follow their outside faces around the lip of the beam,
+    // leaving the full depth behind the four underside handholds.
+    const root=y=>{
+      const p=alongEdge(0,y)
+      return [at(x-18.962,y,z+.021),at(x-18.933,y,z-.002),
+        at(x-18.928,y,z-.082),at(x-18.888,y,z-.135),
+        fold(p,-.006,.008),fold(p,.012,-.006)]
+    }
+    for(const [start,end] of [[.015,.662],[.695,1.488],[1.518,2.197]]){
+      const a=root(lo>0?lo+start:hi-end),b=root(lo>0?lo+end:hi-start)
       for(const [k,tint] of [steel,alloy,dark,gold,white].entries())
         quad(a[k],b[k],b[k+1],a[k+1],tint,element)
     }

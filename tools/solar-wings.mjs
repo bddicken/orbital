@@ -12,7 +12,7 @@ const {sign,cos,sin}=Math
 // November 2026 additions, use a kit on the same side of the truss with
 // the same boom direction. Carry the hardware into the receiving BGA
 // frame (including its small Y offset), then rebuild the membranes.
-function completeManifest(parts,pivots){
+export function rolloutFrames(parts,pivots){
   for(const [original,newJoint] of [
     ['PORT_BETA_ROT_4B','PORT_BETA_ROT_2A'],
     ['STBD_BETA_ROT_1A','STBD_BETA_ROT_3B'],
@@ -36,6 +36,14 @@ function completeManifest(parts,pivots){
       target.set(key,copies)
     }
   }
+  // Do this before rail extraction so the last two wings carry the
+  // same moving grips and support profiles as their donor assemblies.
+  const rails=[]
+  for(const [group,batches] of parts)for(const [key,primitives] of batches){
+    if(!key.startsWith('IROSA/'))continue
+    for(const prim of primitives)rails.push({group,node:'IROSA',prim})
+  }
+  return rails
 }
 
 // Replace both skirts, the folded-box mechanisms and the slotted
@@ -188,7 +196,6 @@ function mesh(doc,material,{points,normals,uv,faces}){
 }
 
 export function solarWings(doc,parts,pivots){
-  completeManifest(parts,pivots)
   const original=doc.createMaterial('Silicon blanket').setDoubleSided(true)
     .setBaseColorFactor([.028,.036,.079,1]).setRoughnessFactor(.47).setMetallicFactor(.17)
   const rollout=doc.createMaterial('Roll-out blanket').setDoubleSided(true)

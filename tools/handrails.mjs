@@ -12,7 +12,7 @@ export function separateRails(doc, parts, slices) {
     for(const data of [new Int32Array([pos.getCount(),idx.getCount()]),new Float32Array(pos.getArray()),new Uint32Array(idx.getArray())]){
       fs.writeSync(stream,data)
     }
-    jobs.push([group,/^(FGB|MRM|SM_|MLM|Russian)/.test(node)])
+    jobs.push([group,/^(FGB|MRM|SM_|MLM|Russian)/.test(node),node==='IROSA'])
   }
   fs.closeSync(stream)
   fs.writeFileSync('.work/rail-parts.json',JSON.stringify(jobs))

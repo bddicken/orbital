@@ -52,6 +52,9 @@ const groups:[number,string,RoomId?][]=[
 const ships=visiting.map(ship=>({
   ship,at:new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),shipCenter(ship)),
 }))
+// Grips on the deployment beams and modification kits still carry
+// their source node numbers after extraction into the shared rail mesh.
+const rolloutGrips=new Set([353,354,370,371,377,378,462,463,469,470,483,484])
 export function vehicle(ship:Ship):Component{return {name:ship.name,ship}}
 
 export function identify({mesh,point,element}:Contact):Component {
@@ -84,7 +87,9 @@ export function identify({mesh,point,element}:Contact):Component {
     }
     if(/BETA_ROT_[1-4][AB]$/.test(id)){
       const wing=id.slice(-2)
-      const kind=part==='FAST mast'?'array mast':material==='Roll-out blanket'||material==='IROSA'?'roll-out array':'solar wing'
+      const rollout=material==='Roll-out blanket'||material==='IROSA'||
+        material==='EVA handrail'&&element!==undefined&&rolloutGrips.has(element)
+      const kind=part==='FAST mast'?'array mast':rollout?'roll-out array':'solar wing'
       return {name:wing+' '+kind}
     }
     if(node.userData.part)part=node.userData.part

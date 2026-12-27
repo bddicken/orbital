@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import {DoubleSide,Group,Matrix4,Mesh,PerspectiveCamera,Raycaster,Vector2,Vector3,type Intersection,type Object3D} from 'three'
 import {bay,bays,faceHalf,guideOutlet,tensionEdge} from '../src/station/mast-layout'
-import {requiresSupport} from '../src/flight/collision'
+import {evaClearance,requiresSupport} from '../src/flight/collision'
+import type {Pilot} from '../src/flight/pilot'
+import {Tether} from '../src/flight/tether'
+import {sections} from '../src/station/rail-section'
 import {identify} from '../src/station/components'
 import {Overview} from '../src/flight/overview'
 import type {Controls} from '../src/flight/controls'
@@ -73,6 +76,46 @@ export function checkRollout(mesh:Mesh,group:Group){
       }
     }
   }
+}
+
+// Approach each bar in the plane normal to its shaft. Several are
+// inside the triangle between the mast canister and the two struts.
+export function checkRolloutHolds(group:Group,pilot:Pilot){
+  const source=group.children.find(o=>o.userData.joint===group.name)!
+  const spans=(source.userData.spans as number[][]).slice(-14)
+  const {hull,handrails}=pilot,line=new Tether(hull,handrails)
+  let pairs=0
+  for(const mm of spans){
+    const point=(i:number)=>new Vector3().fromArray(mm,i).multiplyScalar(.001)
+      .sub(group.position).applyMatrix4(group.matrixWorld)
+    const a=point(0),b=point(3),axis=b.clone().sub(a).normalize()
+    const mid=a.clone().lerp(b,.5),wide=sections.get(mm)!.wide.clone().transformDirection(group.matrixWorld)
+    let reached=false
+    for(let i=0;i<36&&!reached;i++){
+      const look=wide.clone().applyAxisAngle(axis,i*Math.PI/18)
+      const eye=mid.clone().addScaledVector(look,-.66)
+      if(hull.near(eye,evaClearance+.006))continue
+      const up=look.clone().cross(axis)
+      const attitude=pilot.attitude.clone().setFromRotationMatrix(new Matrix4().lookAt(eye,mid,up))
+      const grip=handrails.pick(eye,look,attitude,hull)
+      if(!grip?.fit||grip.point.distanceTo(mid)>.001)continue
+      const palms=(grip.twoHands?[-1,1]:[grip.side]).map(s=>grip.hand(s,new Vector3()))
+      if(palms.some(p=>hull.obstruction(p.clone().addScaledVector(look,.026),p.clone().addScaledVector(look,.06),.006)))continue
+      const hit=hull.contact(eye,look,.67)
+      if(!hit||Array.isArray(hit.mesh.material)||hit.mesh.material.name!=='EVA handrail')continue
+      assert.equal(identify(hit).name,group.name.slice(-2)+' roll-out array')
+      line.attach(eye,hit.point,hit)
+      assert.ok(line.onRail&&line.anchor.distanceTo(mid)<.0016&&Math.abs(line.bar.dot(axis))>.999)
+      assert.equal(grip.twoHands,a.distanceTo(b)>.4)
+      if(grip.twoHands){
+        assert.ok(grip.clearForHook(line.anchor))
+        pairs++
+      }
+      reached=true
+    }
+    assert.ok(reached,group.name+' blocked handhold '+mm)
+  }
+  assert.equal(pairs,2)
 }
 
 // Use the packed vertices for these checks. A retainer that straddles
