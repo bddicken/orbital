@@ -15,7 +15,8 @@ import {frameModel} from '../src/flight/framing'
 import {offsetForShip,shipCenter,visiting} from '../src/station/visitors'
 import {Site} from '../src/flight/site'
 import {Tether} from '../src/flight/tether'
-import {flexible,requiresSupport} from '../src/flight/collision'
+import {Rail} from '../src/flight/rail'
+import {evaClearance,flexible,requiresSupport} from '../src/flight/collision'
 import {accessible,modules,poiskPorts} from '../src/station/layout'
 import {poiskGlass} from '../src/station/poisk'
 import {installCoolers} from '../src/station/pvr'
@@ -149,7 +150,7 @@ for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
     }
   }
 }
-assert.equal(pilot.handrails.count,2042)
+assert.equal(pilot.handrails.count,2072)
 function checkGrip(span:number[],normal:Vector3,cover:Mesh){
   const inward=normal.clone().negate()
   const mid=new Vector3().fromArray(span).add(new Vector3().fromArray(span,3)).multiplyScalar(.0005)
@@ -197,6 +198,47 @@ await t.test('one or both palms seat on the curved rails and the hook turns with
       assert.ok(line.onRail&&line.anchor.distanceTo(mid)<.0016)
       assert.ok(Math.abs(line.bar.dot(point(i+1).sub(point(i-1)).normalize()))>.999)
     }
+  }
+})
+await t.test('the Poisk collar, shoulder, waist and skirt hold a glove clear of brackets and cables',()=>{
+  const frame=meshes.find(m=>m.userData.worksite==='Poisk rails')!
+  const curves:number[][]=frame.userData.gripPaths
+  assert.equal(curves.length,30)
+  const line=new Tether(hull,pilot.handrails)
+  for(const path of curves){
+    const rail=new Rail(path),centre=new Vector3(),axis=new Vector3()
+    assert.ok(rail.length>.15)
+    for(const distance of [.074,.5*rail.length,rail.length-.074]){
+      rail.at(distance,centre,axis)
+      const normal=centre.clone().sub(modules.poisk.center).projectOnPlane(modules.poisk.axis)
+        .projectOnPlane(axis).normalize()
+      const eye=centre.clone().addScaledVector(normal,.55),look=normal.negate()
+      const attitude=pilot.attitude.clone().setFromRotationMatrix(new Matrix4().lookAt(eye,centre,modules.poisk.axis))
+      const grip=pilot.handrails.pick(eye,look,attitude,hull)
+      assert.ok(grip&&grip.point.distanceTo(centre)<.001)
+      const hit=hull.contact(eye,look,.56)
+      assert.ok(hit?.mesh===frame&&hit.element===265)
+      assert.ok(Math.abs(hit.point.distanceTo(centre)-.0127)<.0016)
+      assert.ok(!hull.obstruction(centre.clone().addScaledVector(look,.025),centre.clone().addScaledVector(look,.062),.006))
+      line.attach(eye,hit.point,hit)
+      assert.ok(line.onRail&&line.anchor.distanceTo(centre)<.0016)
+      assert.ok(Math.abs(line.bar.dot(axis))>.999)
+    }
+    // A clear ray alone doesn't mean the astronaut fits there. At the
+    // collar the target arm forces a slanted approach from above.
+    rail.at(rail.length*.5,centre,axis)
+    const radial=centre.clone().sub(modules.poisk.center).projectOnPlane(modules.poisk.axis)
+      .projectOnPlane(axis).normalize()
+    assert.ok([0,.4,-.4,.8,-.8].some(angle=>{
+      const normal=radial.clone().applyAxisAngle(axis,angle)
+      return [.55,.73,.42,.65].some(d=>{
+        const eye=centre.clone().addScaledVector(normal,d)
+        if(hull.near(eye,evaClearance+.009))return false
+        const attitude=pilot.attitude.clone().setFromRotationMatrix(new Matrix4().lookAt(eye,centre,modules.poisk.axis))
+        const grip=pilot.handrails.pick(eye,normal.clone().negate(),attitude,hull)
+        return grip&&grip.point.distanceTo(centre)<.001
+      })
+    }),'no room to approach '+centre.toArray())
   }
 })
 await t.test('Poisk has two complete pressure doors with clear windows and reachable grips',()=>{

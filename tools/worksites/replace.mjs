@@ -52,14 +52,18 @@ const swaps=new Map([
   // Both EVA hatches and the handholds carried by their frames. Keep
   // the pressure shell, with the two openings cut into its insulation.
   ['272/Node.MRM2',[23,range(18,21)]],
-  ['265/Node.MRM2',[133,[...range(68,91),...range(103,125),127]]],
+  // Keep all 21 straight EVA spans and their order in the rail bank.
+  // The hoop rails, four curved legs and their mounts form a separate
+  // set of holds, including the arcs around the two pressure doors.
+  ['265/Node.MRM2',[133,[29,34,38,39,40,42,...range(44,96),
+    98,99,100,...range(102,132)]]],
   // Target plates and masts above the two EVA hatches. The three
   // lower pieces at the service module end belong to another fixture.
   ['264/Node.MRM2',[18,[...range(0,3),...range(7,17)]]],
   ['264/Truss',[2,[0,1]]],
-  // Hatch paddles, open hoop, four equipment mounts and the hardware
-  // carried on the upper forward mount.
-  ['266/Node.MRM2',[237,[...range(69,72),...range(158,236)]]],
+  // Both carriers on the lower rail, hatch paddles, open hoop, four
+  // equipment mounts and the hardware on the upper forward mount.
+  ['266/Node.MRM2',[237,[...range(13,62),...range(69,72),...range(158,236)]]],
   ['270/Node.MRM2',[15,range(0,14)]],
   // Alignment cards, two antennas and the valve covers on Zarya.
   ['559/MLI.Generic',[15,[1,2]]],
