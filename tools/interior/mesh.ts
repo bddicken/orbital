@@ -344,7 +344,7 @@ export class Build {
   // A shared grid keeps the normals continuous across the seam and
   // across coloured bands on a curved textile. Split the indices after
   // computing normals so each colour still enters the same material batch.
-  loft(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish|((color:Paint)=>Finish)='soft',uv?:number[]){
+  loft(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish|((color:Paint)=>Finish)='soft',uv?:number[],end?:Paint){
     const n=rows[0].length
     const mesh=new BufferGeometry()
     mesh.setAttribute('position',new Float32BufferAttribute(rows.flat(2),3))
@@ -358,6 +358,15 @@ export class Build {
       const paint=typeof shade==='function'?shade(i,j):shade
       if(!colors.has(paint))colors.set(paint,[])
       colors.get(paint)!.push(...quad)
+    }
+    // Close the last convex ring with the same normals as the side.
+    if(end!==undefined){
+      if(!colors.has(end))colors.set(end,[])
+      const base=n*(rows.length-1)
+      for(let j=1;j<n-1;j++){
+        faces.push(base,base+j,base+j+1)
+        colors.get(end)!.push(base,base+j,base+j+1)
+      }
     }
     mesh.setIndex(faces)
     mesh.computeVertexNormals()

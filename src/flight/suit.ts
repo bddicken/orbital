@@ -7,7 +7,7 @@ import {fabricSurface,sleeveDepth} from '../render/surfaces'
 import {model,type Exterior} from '../station/exterior'
 import {Pilot} from './pilot'
 import {Spacewalker} from '../crew/emu'
-import {Gauntlet,gloveAperture} from '../crew/gauntlet'
+import {Gauntlet,gloveProfile} from '../crew/gauntlet'
 import {Gesture} from './gesture'
 
 const next=new Vector3()
@@ -17,29 +17,28 @@ const pressureSuit=()=>model('crew/emu',2)
 
 function wristTag(side:number) {
   const canvas=document.createElement('canvas')
-  canvas.width=512
-  canvas.height=128
+  canvas.width=144
+  canvas.height=240
   const c=canvas.getContext('2d')!
-  c.fillStyle='#e7e3d8'
-  c.fillRect(0,0,512,128)
-  c.strokeStyle='#676c70'
-  c.setLineDash([6,6])
-  c.lineWidth=3
-  c.strokeRect(4,4,504,120)
-  c.fillStyle='#302e2b'
-  c.font='bold 34px monospace'
-  c.fillText('EV1  •  LOCK',17,47)
-  for(let x=21;x<303;x+=7)c.fillRect(x,65,2+Math.sin(x/2)*2,44)
-  c.fillStyle='#992a23'
-  c.fillRect(347,48,135,22)
-  c.beginPath()
-  c.moveTo(338,59);c.lineTo(394,21);c.lineTo(394,97);c.fill()
+  c.fillStyle='#dfd7bf'
+  c.fillRect(0,0,144,240)
+  c.lineWidth=2
+  for(let i=1;i<144;i+=4){
+    c.fillStyle=i%12===1?'#cdc6b3':'#d5ceb8'
+    c.fillRect(i,0,1.7,240)
+  }
+  c.strokeStyle='#958975'
+  c.setLineDash([5,4])
+  c.strokeRect(9,8,126,214)
+  c.fillStyle='#242224'
+  c.textAlign='center'
+  c.font='bold 59px sans-serif'
+  c.fillText('OFF',72,95,120)
   const tex=new CanvasTexture(canvas)
-  tex.flipY=false
   if(side<0){tex.repeat.x=-1;tex.offset.x=1}
   tex.colorSpace=SRGBColorSpace
   tex.anisotropy=4
-  return new MeshStandardMaterial({map:tex,roughness:.85})
+  return new MeshStandardMaterial({map:tex,roughness:.88,vertexColors:true})
 }
 
 function glove(grip:Group,side:number) {
@@ -78,7 +77,7 @@ export class Suit {
   }
   async init(){
     const [gloveModel,texture,hardware,body]=await Promise.all([
-      model('eva-glove',3),new TextureLoader().loadAsync('./interior/fabrics.png'),model('tether'),
+      model('eva-glove',4),new TextureLoader().loadAsync('./interior/fabrics.png'),model('tether'),
       pressureSuit().catch(()=>undefined),
     ])
     this.cloth=texture
@@ -101,7 +100,7 @@ export class Suit {
     }
     // Partial downloads and clients with an older cached EMU can still
     // fly with the lightweight independent glove rig.
-    this.aperture=gloveAperture(hand)
+    this.aperture=gloveProfile(hand).aperture
     this.flex=this.hands.map((arm,i)=>{
       const meshes:Mesh[]=[]
       arm.updateMatrixWorld(true)

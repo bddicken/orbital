@@ -16,12 +16,6 @@ const originWorld=new Vector3(),middleWorld=new Vector3(),endWorld=new Vector3()
 const around=new Vector3(),suggestion=new Vector3()
 const swivels=[0,-.41,.383,-.782,.817,-1.148,1.166,-1.544,1.522,-2.051,2.168]
 const rolls=[0,.236,-.236,.465,-.465,.7,-.7,.966,-.966]
-// Cross-section of the curled glove and cuff relative to the bar,
-// projected along the handrail. Coordinates are in metres.
-const outline=[
- [-.053,.03],[-.052,.027],[-.019,-.054],[-.015,-.058],[-.004,-.063],[.016,-.064],[.032,-.063],
- [.046,-.056],[.048,-.054],[.058,-.04],[.112,.119],[.116,.147],[-.033,.159],
-]
 const panelPoint=new Vector3()
 
 function orient(result:Quaternion){
@@ -127,7 +121,7 @@ export class PressureArm {
         const n=this.panel
         const c=Math.cos(angle),s=Math.sin(angle)
         const y=c*n.y+s*n.z,z=c*n.z-s*n.y
-        for(const [h,d] of outline)cost=Math.max(cost,h*y+d*z+.001-this.panelDistance)
+        for(const [h,d] of this.glove.outline)cost=Math.max(cost,h*y+d*z+.001-this.panelDistance)
       }
       // Strongly discourage rolling past the rail lip. This keeps the
       // thumb free to open while the shoulder is still under tension.

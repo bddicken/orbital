@@ -16,12 +16,23 @@ const seat=new Vector3(0,.003,-seam)
 export {palmToBar}
 export const wristToBar=palmToBar.clone().sub(seat)
 
-export function gloveAperture(model:Object3D){
-  let aperture:number[]=[]
+// Cross-section of the curled glove and cuff relative to the bar,
+// projected along the handrail. Coordinates are in metres.
+const legacyOutline=[
+ [-.053,.03],[-.052,.027],[-.019,-.054],[-.015,-.058],[-.004,-.063],[.016,-.064],[.032,-.063],
+ [.046,-.056],[.048,-.054],[.058,-.04],[.112,.119],[.116,.147],[-.033,.159],
+]
+
+export function gloveProfile(model:Object3D){
+  let aperture:number[]=[],outline=legacyOutline
   model.traverse(o=>{
-    if(Array.isArray(o.userData.aperture))aperture=o.userData.aperture
+    const data=o.userData
+    if(Array.isArray(data.aperture)){
+      aperture=data.aperture
+      if(Array.isArray(data.outline))outline=data.outline
+    }
   })
-  return aperture
+  return {aperture,outline}
 }
 
 function cut(mesh:Mesh){
@@ -48,9 +59,12 @@ function cut(mesh:Mesh){
 export class Gauntlet {
   readonly root=new Group()
   readonly aperture:number[]
+  readonly outline:number[][]
   private morphs:number[][]=[]
   constructor(model:Object3D,cloth:Texture,finish:(m:MeshStandardMaterial)=>void){
-    this.aperture=gloveAperture(model)
+    const profile=gloveProfile(model)
+    this.aperture=profile.aperture
+    this.outline=profile.outline
     const hand=model.clone()
     hand.position.set(0,0,0)
     hand.quaternion.identity()

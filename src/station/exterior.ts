@@ -127,7 +127,7 @@ export class Exterior {
   suitSurface=(m:MeshStandardMaterial)=>{
     if(this.suitMaterials.has(m))return
     this.suitMaterials.add(m)
-    if(!this.limited&&/^(emu|glove|exterior)-(paint|metal)$/.test(m.name))this.hardware.rigid(m)
+    if(!this.limited&&(/^(emu|glove|exterior)-(paint|metal)$/.test(m.name)||m.name==='glove-rubber'))this.hardware.rigid(m)
     this.nearby.receive(m,'suit')
   }
   async load(){
