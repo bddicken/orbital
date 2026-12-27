@@ -17,6 +17,7 @@ const deck=(room:'destiny'|'zvezda',name:string,y:number,zoom:number):Viewpoint=
 }
 export const windows={
   dome:{room:'cupola',name:'Cupola · Panorama',eye:[0,0,-.602],aim:[0,0,.51],up:'ceiling',zoom:.81},
+  cargo:{room:'cupola',name:'Cupola · Cygnus',eye:[-.386,.028,.018],aim:[-1.386,.012,.897],up:'back',zoom:1.212},
   limb:{room:'cupola',name:'Cupola · Horizon',eye:[.13,0,.141],aim:[1,0,.424],up:'back',zoom:1.84},
   nadir:{room:'cupola',name:'Cupola · Nadir',eye:[0,0,.192],aim:[0,0,.86],up:'ceiling',zoom:1.24},
   worf:deck('destiny','Destiny · WORF',-.844,2.63),
@@ -28,4 +29,4 @@ export const windows={
 } satisfies Record<string,Viewpoint>
 
 export type WindowId=keyof typeof windows
-export const windowIds:WindowId[]=['dome','limb','nadir','aft','worf','lab','service','orbital','hatch']
+export const windowIds:WindowId[]=['dome','limb','nadir','aft','cargo','worf','lab','service','orbital','hatch']

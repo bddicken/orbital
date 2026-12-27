@@ -5,10 +5,13 @@ import {joinPrimitives,meshopt,prune,weldPrimitive} from '@gltf-transform/functi
 import {MeshoptEncoder} from 'meshoptimizer'
 import {execFileSync} from 'node:child_process'
 import fs from 'node:fs'
-import {Build,V} from './interior/mesh'
-import {dragon,cygnus} from './vehicles/us'
+import {V} from './interior/mesh'
+import {Fixture,steel} from './worksites/machine'
+import {cygnus} from './vehicles/cygnus'
+import {ultraflex} from './vehicles/ultraflex'
+import {dragon} from './vehicles/us'
 import {russian} from './vehicles/russian'
-import {ultraflex,trunkCells,wingSheet,nasaBadge,flag,saveHardware} from './vehicles/shell'
+import {trunkCells,wingSheet,nasaBadge,flag,saveHardware} from './vehicles/shell'
 import {visiting} from '../src/station/visitors'
 
 const output=process.argv.includes('--stage')?'.work/':'public/models/'
@@ -25,12 +28,20 @@ const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'
 const doc=new Document(),scene=doc.createScene('Visiting vehicles')
 const buffer=doc.createBuffer()
 const stream=fs.openSync('.work/visitors.bin','w')
-const finishes=new Map([['metal',1],['paint',.5],['rubber',0]])
+// The same grapple head fits the truss and the aft end of Cygnus.
+// On a vehicle its small parts travel with the rest of the hull.
+class Vehicle extends Fixture {
+  override detail(draw:()=>void){draw()}
+  override bolt(x:number,y:number,z:number,r=.006){
+    this.disc([x,y,z+.14*r],r,.42*r,steel,'metal',8)
+  }
+}
+const finishes=new Map([['metal',1],['anodized',1],['machined',1],['paint',.5],['rubber',0]])
 const attr=(type:'VEC2'|'VEC3',values:number[])=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(new Float32Array(values))
 // Keep per-vehicle bounds. A close view of one capsule should not have
 // to draw the windows and propulsion system of every docked vehicle.
 for(const ship of visiting){
-  const b=new Build()
+  const b=new Vehicle(0)
   b.face(ship.origin,V(ship.axis),V(ship.vertical),()=>{
     if(ship.id==='dragon')dragon(b,agency)
     else if(ship.id==='cygnus')cygnus(b)
@@ -56,7 +67,7 @@ for(const ship of visiting){
       .setAttribute('NORMAL',attr('VEC3',data.normals))
       .setAttribute('COLOR_0',attr('VEC3',data.colors))
       .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(new Uint32Array(data.indices)))
-    if(key==='print'||key==='hardware')prim.setAttribute('TEXCOORD_0',attr('VEC2',data.uv))
+    if(key==='print'||key==='hardware'||key==='shield')prim.setAttribute('TEXCOORD_0',attr('VEC2',data.uv))
     if(finish!==undefined){
       const color=prim.getAttribute('COLOR_0')!,rgb=color.getArray()!,rgba=new Float32Array(color.getCount()*4)
       for(let i=0,j=0;i<rgb.length;i+=3,j+=4){

@@ -8,6 +8,8 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {identify} from '../src/station/components'
 import {Hull,requiresSupport} from '../src/flight/collision'
 import {visiting} from '../src/station/visitors'
+import {modules} from '../src/station/layout'
+import {windows} from '../src/station/viewpoints'
 
 const vehicles=readFile('public/models/visitors.glb').then(async file=>{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -28,7 +30,7 @@ test('each docked ship retains its own bounds, pick target and complete surface 
       if(!(mesh instanceof Mesh))return
       const {position,normal,uv}=mesh.geometry.attributes
       assert.equal(normal.count,position.count)
-      if(/^craft-(cells|fan|wing|print)$/.test(mesh.material.name))assert.equal(uv.count,position.count)
+      if(/^craft-(cells|fan|wing|print|shield)$/.test(mesh.material.name))assert.equal(uv.count,position.count)
       for(let i=0;i<position.count;i++){
         point.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld)
         const z=offset.subVectors(point,origin).dot(axis)
@@ -116,10 +118,67 @@ test('Cygnus wing faces share a single shadow surface with separate front and re
   // One interior ray per gore. Avoid the hub and the radial frame.
   for(const s of [-1,1])for(let j=0;j<10;j++){
     const angle=(j+.3)*Math.PI/5
-    const eye=new Vector3(-4.447+s*3.16+Math.cos(angle),-19,-Math.sin(angle))
+    const eye=new Vector3(-4.447+Math.cos(angle),-19,s*3.43+Math.sin(angle))
     const hits=new Raycaster(eye,new Vector3(0,1,0)).intersectObject(mesh,false)
     assert.equal(hits.length,1)
   }
+})
+
+test('both UltraFlex wings have open vents through every half-gore, surrounded by film',async()=>{
+  const model=(await vehicles).getObjectByName('cygnus')!
+  const mesh=model.children.find(m=>m instanceof Mesh&&m.material.name==='craft-fan') as Mesh
+  const ray=new Raycaster(undefined,new Vector3(0,1,0))
+  for(const s of [-1,1])for(let i=0;i<10;i++){
+    const a=(i+.5)*Math.PI/5
+    const sample=(r:number,t:number)=>{
+      const x=3.43+r*Math.cos(a)-t*Math.sin(a)
+      const y=(i<5?.034:-.034)+r*Math.sin(a)+t*Math.cos(a)
+      ray.ray.origin.set(-4.447+s*y,-19,-s*x)
+      return ray.intersectObject(mesh,false).length
+    }
+    for(const sign of [-1,1])for(const [r,t] of [[.432,.075],[1.432,.1325]]){
+      assert.equal(sample(r,sign*t),0)
+      for(const d of [-.042,.042])assert.equal(sample(r+d,sign*t),1)
+    }
+  }
+})
+
+test('Cygnus XL has four shield courses, flush markings, a recessed bell and an aft grapple',async()=>{
+  const model=(await vehicles).getObjectByName('cygnus')!
+  const ship=visiting.find(s=>s.id==='cygnus')!
+  const axis=new Vector3(...ship.axis),up=new Vector3(...ship.vertical),right=up.clone().cross(axis)
+  const point=(z:number)=>new Vector3(...ship.origin).addScaledVector(axis,z)
+  for(let k=0;k<4;k++)for(let i=0;i<6;i++)for(const panel of [.34,1.01]){
+    const a=(i+.5)*Math.PI/3+.117
+    const dir=up.clone().multiplyScalar(Math.sin(a)).addScaledVector(right,Math.cos(a))
+    const eye=point(.51+k*1.41+panel).addScaledVector(dir,2)
+    const hits=new Raycaster(eye,dir.negate(),0,2).intersectObject(model,true)
+    const finish=k===1&&i%3===1?'print':k===1&&i===0?'film':'shield'
+    assert.equal(hits.length,1,'gap or overlapping faces on '+finish+' in course '+k)
+    assert.equal(((hits[0].object as Mesh).material as Material).name,'craft-'+finish)
+  }
+  const fromAft=(x:number,y:number)=>{
+    const eye=point(9).addScaledVector(right,x).addScaledVector(up,y)
+    return 9-new Raycaster(eye,axis.clone().negate()).intersectObject(model,true)[0].distance
+  }
+  assert.ok(Math.abs(fromAft(.003,.798)-8)<.002)
+  assert.ok(fromAft(.139,.015)-fromAft(.011,.017)>.35)
+})
+
+test('the Cupola sees the berthed cargo module and a gold UltraFlex backing through the nadir pane',async()=>{
+  const scene=await vehicles
+  const {eye,aim}=windows.cargo,room=modules.cupola
+  const observer=room.world(...eye)
+  const sight=new Raycaster(observer,room.world(...aim).sub(observer).normalize())
+  const barrel=sight.intersectObject(scene,true)[0]
+  assert.equal(barrel.object.parent?.userData.craft,'cygnus')
+  assert.ok(barrel.distance>4&&barrel.distance<8)
+  const center=room.world(...windows.nadir.eye)
+  const wing=new Vector3(-4.15,-14.6,-3.58)
+  const ray=new Raycaster(center,wing.sub(center).normalize())
+  const fan=ray.intersectObject(scene,true)[0]
+  assert.ok(fan.object instanceof Mesh&&fan.object.material.name==='craft-fan')
+  assert.ok(fan.face!.normal.clone().transformDirection(fan.object.matrixWorld).dot(ray.ray.direction)>0)
 })
 
 test('Russian wings have one cell sheet per leaf, two faces and gaps between the frames',async()=>{
@@ -154,7 +213,7 @@ test('a pick on a visiting solar array clips to the frame of the same spacecraft
   scene.traverse(m=>{if(m instanceof Mesh)meshes.push(m)})
   await hull.prepare(meshes)
   for(const s of [-1,1])for(const side of [-1,1]){
-    const eye=new Vector3(-4.447+s*3.58,-15.392+side*3,.827)
+    const eye=new Vector3(-4.447+.827,-14.602+side*3,s*3.58)
     const hit=hull.contact(eye,new Vector3(0,-side,0))!
     assert.ok(requiresSupport(hit.mesh))
     const anchor=hull.support(eye,hit)
@@ -188,10 +247,9 @@ test('Soyuz and Progress markings replace the blanket on both sides of the vesse
   }
 })
 
-test('Dragon, Soyuz and Progress fittings connect to their hulls after compression',async()=>{
+test('all visiting spacecraft fittings connect to their hulls after compression',async()=>{
   const scene=await vehicles
   for(const ship of visiting){
-    if(ship.id!=='dragon'&&ship.id!=='soyuz'&&!ship.id.startsWith('progress'))continue
     const model=scene.getObjectByName(ship.id)!
     const positions:number[]=[],indices:number[]=[]
     const point=new Vector3()

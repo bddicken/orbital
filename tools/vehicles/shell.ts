@@ -1,16 +1,17 @@
-import {BufferGeometry,Float32BufferAttribute,LatheGeometry,Matrix4,Vector2,Vector3,CylinderGeometry} from 'three'
+import {LatheGeometry,Matrix4,Vector2,Vector3} from 'three'
 import {createCanvas,loadImage,type SKRSContext2D} from '@napi-rs/canvas'
 import sharp from 'sharp'
 import {roscosmos,rkk} from '../exterior/printing/insignia'
-import {type Build,type Paint,type Finish,type Rect,type XYZ,Random,TAU,palette as p} from '../interior/mesh'
+import {type Build,type Paint,type Finish,type Rect,type XYZ,Random,TAU} from '../interior/mesh'
 
 const size=2048,gutter=32
 const atlas=createCanvas(size,size),ctx=atlas.getContext('2d')
 const texels=new Map<string,Rect>()
-const random=new Random(7315)
+// Keep Dragon paint and the Russian cloth independent of the fan pattern.
+const random=new Random(2665504573)
 const packed:{left:number;right:number;bottom:number}[]=[]
 
-function tile(id:string,w:number,h:number,fn:(c:SKRSContext2D)=>void){
+export function tile(id:string,w:number,h:number,fn:(c:SKRSContext2D)=>void){
   if(texels.has(id))return texels.get(id)!
   const width=w+2*gutter,height=h+2*gutter
   // Pack small insignia under the agency badge and flag. The large
@@ -153,85 +154,17 @@ export function agency(brand:'roscosmos'|'rkk'){
   })
 }
 
-export const gores=10
-export function ultraflex(gold:boolean) {
-  const width=948,half=width*.5
-  return tile('array'+gold,width,width,c=>{
-    c.translate(half,half)
-    c.fillStyle=gold?'#74411e':'#b9bbc1'
-    c.fillRect(-half,-half,width,width)
-    const angle=TAU/gores
-    c.rotate(angle*.5)
-    for(let k=0;k<gores;k++){
-      c.rotate(angle)
-      c.beginPath()
-      c.moveTo(0,0)
-      c.lineTo(half*Math.cos(angle*.5),-half*Math.sin(angle*.5))
-      c.lineTo(half*Math.cos(angle*.5),half*Math.sin(angle*.5))
-      c.closePath()
-      c.fillStyle=gold?random.pick(['#dda440','#d7a351','#dda152','#d29b4b']):'#494f69'
-      c.fill()
-      for(let j=0;j<23;j++){
-        const x=58+j*16.8,h=x*Math.tan(angle*.5)-5,columns=Math.floor(2*h/19)
-        for(let i=0;i<columns;i++){
-          const y=(i-.5*columns)*19
-          const pad=(j===19||j===5)&&i===Math.floor(columns*.5)
-          c.fillStyle=pad?'#ced6dc':gold?random.pick(['#ad7026','#b1772e','#a96823','#976227']):random.pick(['#16192e','#1c1f3a','#191628','#242236'])
-          c.fillRect(x,y,15.3,17.5)
-          c.fillStyle=gold?'#ffe8ac5c':'#999fcaaa'
-          c.fillRect(x,y,15.3,.9)
-          c.fillRect(x+7.4,y,.8,17.5)
-        }
-      }
-      c.rotate(angle*.5)
-      c.fillStyle=gold?'#d5a757':'#ad8964'
-      c.fillRect(37,-3,half-41,6)
-      c.rotate(-angle*.5)
-    }
-  })
-}
 export async function saveHardware(file:string){
   await sharp(atlas.toBuffer('image/png')).webp({quality:94,effort:5}).toFile(file)
 }
 export const polar=(r:number,theta:number,z:number):XYZ=>[Math.cos(theta)*r,Math.sin(theta)*r,z]
 export type Profile=[number,number][]
-// Fit a decal, strip, or raised cover to the lathed hull. The z stations
-// in the section are shared with the shell so nothing cuts the corner of
-// a shoulder. Width is measured at the centre of the patch.
 export function radiusAt(profile:Profile,z:number){
   for(let i=1;i<profile.length;i++){
     const [end,r]=profile[i],[start,s]=profile[i-1]
     if(z<=end)return s+(r-s)*Math.max(0,(z-start)/(end-start))
   }
   return profile[profile.length-1][1]
-}
-export function skin(b:Build,profile:Profile,a:number,z:number,width:number,length:number,
-    lift:number,color:Paint,finish:Finish='paint',rect?:Rect,bevel=0){
-  const from=z-length*.5,to=z+length*.5,r=radiusAt(profile,z)
-  const columns=Math.max(1,Math.ceil(width/(r*.052)))
-  const x=Array.from({length:columns+1},(_,i)=>(i/columns-.5)*(width-2*bevel))
-  const y=[from+bevel,...profile.map(p=>p[0]).filter(k=>k>from+bevel&&k<to-bevel),to-bevel]
-  if(bevel){
-    x.unshift(-width*.5);x.push(width*.5)
-    y.unshift(from);y.push(to)
-  }
-  const positions:number[]=[],uv:number[]=[],index:number[]=[]
-  for(const [j,t] of y.entries())for(const [i,s] of x.entries()){
-    const edge=!i||!j||i===x.length-1||j===y.length-1
-    const height=lift-(edge?bevel:0)
-    positions.push(...polar(radiusAt(profile,t)+height,a-s/r,t))
-    uv.push(.5+s/width,(to-t)/length)
-    if(i&&j){
-      const k=j*x.length+i,n=k-x.length
-      index.push(k-1,k,n,n,n-1,k-1)
-    }
-  }
-  const g=new BufferGeometry()
-  g.setAttribute('position',new Float32BufferAttribute(positions,3))
-  g.setAttribute('uv',new Float32BufferAttribute(uv,2))
-  g.setIndex(index)
-  g.computeVertexNormals()
-  b.piece(g,new Matrix4(),color,finish,rect)
 }
 // Positive Z runs out of the station's docking ring toward the engine.
 export function radial(b:Build,r:number,a:number,z:number,fn:()=>void,lean=0){
@@ -264,30 +197,4 @@ export function shell(b:Build,profile:Profile,color:Paint,finish:Finish='paint',
     }
   }
   b.piece(g,new Matrix4(),color,finish)
-}
-export function discSolar(b:Build,r:number,rect:Rect) {
-  // Both sides share ten fold lines and shallow valleys. Give each
-  // triangular facet its own normal so highlights follow the folds.
-  const pos:number[]=[],uv:number[]=[]
-  for(let k=0;k<gores;k++){
-    const angle=TAU/gores
-    const mid=polar(r*Math.cos(angle*.5),angle*(k+.5),-.017)
-    const edge=[polar(r,angle*k,0),mid,polar(r,angle*(k+1),0)]
-    for(let j=0;j<2;j++)for(const p of [[0,0,0],edge[j],edge[j+1]]){
-      pos.push(...p)
-      uv.push(.5+.5*p[0]/r,.5-.5*p[1]/r)
-    }
-  }
-  const g=new BufferGeometry()
-  g.setAttribute('position',new Float32BufferAttribute(pos,3))
-  g.setAttribute('uv',new Float32BufferAttribute(uv,2))
-  g.computeVertexNormals()
-  b.piece(g,new Matrix4(),0xffffff,'hardware',rect)
-}
-export function thruster(b:Build,scale=1) {
-  b.disc([0,0,.026*scale],.125*scale,.061*scale,p.gray,'metal',14)
-  const g=new CylinderGeometry(.105,.068,.15,22,1,true).rotateX(Math.PI/2)
-  b.piece(g,new Matrix4().makeScale(scale,scale,scale).setPosition(0,0,.114*scale),0x595759,'metal')
-  b.disc([0,0,.13*scale],.091*scale,.007*scale,0x0a0a0a,'rubber')
-  b.hoop([0,0,.185*scale],.105*scale,.007*scale,p.silver,'metal',20)
 }

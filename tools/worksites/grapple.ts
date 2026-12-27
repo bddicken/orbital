@@ -282,8 +282,15 @@ function powerData(b:Fixture){
     if(i%2===0)b.bolt(.204,0,-.006,.004)
   },[0,0,i*tau/36])
   // Bracket and centreline of the stand-off alignment target.
-  b.panel([.256,0,-.007],[.073,.077,.013],steel,.007,.001,'anodized')
+  b.panel([.256,0,-.0065],[.073,.077,.015],steel,.007,.001,'anodized')
   target(b,.285)
+}
+
+export function grappleHead(b:Fixture,powered:boolean){
+  if(powered)powerData(b)
+  else platform(b)
+  shaft(b)
+  for(let i=0;i<3;i++)b.at([0,0,0],()=>cam(b),[0,0,i*tau/3])
 }
 
 export interface Mount {id:number;joint?:string;powered:boolean;matrix:number[]}
@@ -291,12 +298,7 @@ export function grappleFixtures(){
   const mounts:Mount[]=JSON.parse(readFileSync('.work/grapple-mounts.json','utf8'))
   return [false,true].map(powered=>{
     const site=new Worksite(powered?'Power and data grapple':'Flight grapple')
-    site.add(0,b=>{
-      if(powered)powerData(b)
-      else platform(b)
-      shaft(b)
-      for(let i=0;i<3;i++)b.at([0,0,0],()=>cam(b),[0,0,i*tau/3])
-    })
+    site.add(0,b=>grappleHead(b,powered))
     return {site,placements:mounts.filter(m=>m.powered===powered)}
   })
 }

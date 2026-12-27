@@ -1,7 +1,7 @@
 import {Vector3,type Object3D} from 'three'
 import type {Contact} from '../flight/collision'
 import {modules,type RoomId} from './layout'
-import {visiting,type Ship} from './visitors'
+import {visiting,shipCenter,type Ship} from './visitors'
 
 export interface Component {
   name:string
@@ -50,7 +50,7 @@ const groups:[number,string,RoomId?][]=[
 ]
 
 const ships=visiting.map(ship=>({
-  ship,at:new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),ship.id==='cygnus'?4.75:3.6),
+  ship,at:new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),shipCenter(ship)),
 }))
 export function vehicle(ship:Ship):Component{return {name:ship.name,ship}}
 

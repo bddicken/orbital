@@ -44,7 +44,7 @@ import {ArmRide} from './flight/robotics'
 import {Observation,type Pass} from './flight/observation'
 import {Panes} from './render/panes'
 import {Ambience} from './audio'
-import {offsetForShip,type Ship} from './station/visitors'
+import {offsetForShip,shipCenter,type Ship} from './station/visitors'
 import {Geography} from './ui/geography'
 import {Track} from './ui/track'
 import {Workstations} from './station/workstations'
@@ -985,8 +985,7 @@ export class Simulation {
   async inspect(ship:Ship){
     await this.go('orbit')
     this.inspected=ship
-    const z=ship.id==='cygnus'?4.78:3.56
-    const at=new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),z)
+    const at=new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),shipCenter(ship))
     this.overview.inspect(at,new Vector3(...offsetForShip(ship,this.frame.sun.x)))
     this.snap=true
   }

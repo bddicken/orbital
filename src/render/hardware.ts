@@ -11,6 +11,8 @@ import relief from './relief-normal.glsl?raw'
 import fittings from './fittings.glsl?raw'
 import wear from './wear.glsl?raw'
 import vehicle from './vehicle.glsl?raw'
+import carrier from './carrier.glsl?raw'
+import film from './film.glsl?raw'
 import cooling from './cooling.glsl?raw'
 import {collar,keeper,nodeRows,unityRows,panelTable,stud} from '../station/node-panels'
 import {adapterMarks} from '../station/adapter-panels'
@@ -41,6 +43,7 @@ function surfaceCoordinates(vertex:string){
 export class Hardware {
   private grain!:Texture
   private plates!:Texture
+  private foil!:Texture
   private codes!:Texture
   private node?:Texture
   private printed=false
@@ -168,12 +171,12 @@ export class Hardware {
     }
   }
   private craft(material:MeshStandardMaterial){
-    const membrane=material.name==='craft-fan'||material.name==='craft-wing'
+    const fan=material.name==='craft-fan',membrane=fan||material.name==='craft-wing'
     const cells=membrane||material.name==='craft-cells',glass=material.name==='craft-visor'
     if(cells||glass){
       // The dark windows have sealed interiors. Reflect the current
       // planet on their front surface and on the cell cover glass.
-      material.customProgramCacheKey=()=>membrane?'craft-fan':material.name
+      material.customProgramCacheKey=()=>material.name
       material.onBeforeCompile=shader=>{
         shader.uniforms.uEarthshine={value:this.earthshine}
         shader.fragmentShader=shader.fragmentShader
@@ -197,7 +200,14 @@ export class Hardware {
               vec3 cells=texture2D(map,vMapUv+sideUV).rgb;
               diffuseColor.rgb*=cells;
             `)
-            .replace('#include <lights_fragment_end>',`
+            .replace('#include <lights_fragment_end>',fan?`
+              #include <lights_fragment_end>
+              // The translucent film between the strings transmits
+              // direct sunlight even when seen from the active face.
+              float amber=gl_FrontFacing?smoothstep(.015,.355,cells.r-cells.b):smoothstep(.175,.376,cells.g);
+              amber*=1.-smoothstep(.17,.43,cells.b);
+              totalEmissiveRadiance+=throughFilm(normal,vec3(.245,.082,.009)*amber);
+            `:`
               #include <lights_fragment_end>
               if(!gl_FrontFacing){
                 float gap=smoothstep(.06,.42,cells.g)*(1.-smoothstep(.08,.34,cells.b));
@@ -205,6 +215,21 @@ export class Hardware {
               }
             `)
         }
+      }
+    }else if(material.name==='craft-shield'||material.name==='craft-film'){
+      const shield=material.name==='craft-shield'
+      material.customProgramCacheKey=()=>material.name
+      material.onBeforeCompile=shader=>{
+        shader.uniforms.uMetalGrain={value:this.grain}
+        shader.uniforms.uFoil={value:this.foil}
+        shader.vertexShader=surfaceCoordinates(shader.vertexShader)
+        if(shield)shader.vertexShader='varying vec2 vCarrier;\n'+shader.vertexShader
+          .replace('#include <begin_vertex>','#include <begin_vertex>\n vCarrier=uv;')
+        shader.fragmentShader=shader.fragmentShader
+          .replace('void main() {',relief+wear+(shield?carrier:film)+'\nvoid main() {')
+          .replace('#include <normal_fragment_maps>',shield?
+            'carrierSurface(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);':
+            'filmSurface(normal,roughnessFactor,metalnessFactor);')
       }
     }else if(['craft-hull','craft-soft','craft-print'].includes(material.name)){
       material.customProgramCacheKey=()=>'vehicle skin'
@@ -272,7 +297,7 @@ export class Hardware {
     // sheets keeps the highest detail node material at 16 samplers.
     const asset=printAsset(limited)
     const [maps,node,codes]=await Promise.all([
-      Promise.all(['grain','plates'].map(key=>loader.loadAsync('./models/'+key+'.webp'))),
+      Promise.all(['grain','plates','foil'].map(key=>loader.loadAsync('./models/'+key+'.webp'))),
       loader.loadAsync('./models/node-shield.webp').catch(()=>undefined),
       loader.loadAsync(asset.url).then(map=>{
         if(map.image.width!==asset.width||map.image.height!==asset.height){
@@ -295,6 +320,8 @@ export class Hardware {
     this.grain=maps[0]
     this.grain.wrapS=this.grain.wrapT=RepeatWrapping
     this.plates=maps[1]
+    this.foil=maps[2]
+    this.foil.wrapS=this.foil.wrapT=RepeatWrapping
     this.codes=codes
     codes.flipY=false
     codes.colorSpace=SRGBColorSpace

@@ -274,6 +274,28 @@ test('Dragon windows, insulation and markings stay joined across independent mat
   }
 })
 
+test('Cygnus shields, markings, thermal cover and nozzle stay joined across independent levels',async()=>{
+  const {scene,levels}=await materialEdges('visitors')
+  const model=scene.getObjectByName('cygnus')!
+  const edges=(name:string)=>{
+    const mesh=model.children.find(o=>o instanceof Mesh&&o.material.name==='craft-'+name)
+    assert.ok(mesh instanceof Mesh)
+    return levels(mesh)
+  }
+  const shield=edges('shield'),film=edges('film'),hull=edges('hull'),ink=edges('print')
+  function joined(a:ReturnType<typeof edges>,b:ReturnType<typeof edges>){
+    const shared=[...a[0].keys()].filter(edge=>b[0].has(edge))
+    for(const level of [...a.slice(1),...b.slice(1)])
+      assert.ok(shared.every(edge=>level.has(edge)),'an edge of the material joint disappeared')
+    return shared.length
+  }
+  assert.ok(shield.length>1&&film.length>1&&hull.length>1)
+  assert.equal(joined(ink,shield),ink[0].size)
+  assert.equal(joined(shield,film)+joined(shield,hull)+ink[0].size,shield[0].size)
+  // Two flange rims and the smaller opening around the engine throat.
+  assert.equal(joined(film,hull),2*120+60)
+})
+
 test('the perimeter of every flag and name patch stays sewn to the Russian thermal covers',async()=>{
   const {scene,levels}=await materialEdges('visitors')
   for(const name of ['soyuz','progress95','progress96','progress97']){

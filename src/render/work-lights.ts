@@ -66,7 +66,7 @@ export class WorkLights {
   }
   async load(){
     try{
-      const response=await fetch('./models/work-lights.bin?rev=7')
+      const response=await fetch('./models/work-lights.bin?rev=8')
       if(!response.ok)return
       const data=restoreDepths(await inflatedResponse(response))
       const map=this.depth.value
