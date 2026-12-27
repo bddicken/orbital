@@ -344,7 +344,9 @@ export class Build {
   // A shared grid keeps the normals continuous across the seam and
   // across coloured bands on a curved textile. Split the indices after
   // computing normals so each colour still enters the same material batch.
-  loft(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish|((color:Paint)=>Finish)='soft',uv?:number[],end?:Paint){
+  // A cell without paint contributes to the normals but leaves its
+  // place for a separately stitched panel sharing the same edges.
+  loft(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint|undefined),f:Finish|((color:Paint)=>Finish)='soft',uv?:number[],end?:Paint){
     const n=rows[0].length
     const mesh=new BufferGeometry()
     mesh.setAttribute('position',new Float32BufferAttribute(rows.flat(2),3))
@@ -356,6 +358,7 @@ export class Build {
       const quad=[first,next,next+n,first,next+n,first+n]
       faces.push(...quad)
       const paint=typeof shade==='function'?shade(i,j):shade
+      if(paint===undefined)continue
       if(!colors.has(paint))colors.set(paint,[])
       colors.get(paint)!.push(...quad)
     }
@@ -384,8 +387,10 @@ export class Build {
   // An open lining is a single sheet between its first and last column.
   // Feed is the position of the lathe tool at each row of a turned part.
   private sheets=0
-  lining(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish='soft',{cuts=[0],stitched=false,open=false,feed}:{cuts?:number[];stitched?:boolean;open?:boolean;feed?:number[]}={}){
-    if(this.singlePiece||this.extra)throw Error('A lining belongs to the fixed cabin structure')
+  // Narrow strips on fittings keep the same weave without taking
+  // space in the wall light map. Their vertices already carry light.
+  lining(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint),f:Finish='soft',{cuts=[0],stitched=false,open=false,vertexLit=false,feed}:{cuts?:number[];stitched?:boolean;open?:boolean;vertexLit?:boolean;feed?:number[]}={}){
+    if(!vertexLit&&(this.singlePiece||this.extra))throw Error('A lining belongs to the fixed cabin structure')
     const n=rows[0].length
     if(open&&cuts.length>1)throw Error('An open lining has no seams')
     const shape=new BufferGeometry()
@@ -437,7 +442,7 @@ export class Build {
       sheet.setAttribute('uv',new Float32BufferAttribute(tex,2))
       if(feed)sheet.setAttribute('feed',new Float32BufferAttribute(tool,2))
       if(stitched)stitching(sheet,width,rows.length-1)
-      sheet.userData.chart=++this.sheets
+      if(!vertexLit)sheet.userData.chart=++this.sheets
       for(const [paint,indices] of colors){
         sheet.setIndex(indices)
         this.piece(sheet,identity,paint,f)

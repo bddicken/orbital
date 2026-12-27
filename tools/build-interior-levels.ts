@@ -159,23 +159,25 @@ function address(p:BufferGeometry['attributes'][string],k:number){
 // the other half of the sheet. Interpolating across either boundary
 // reads unrelated texels. Two pieces can share a coordinate at a seam
 // and then diverge, as on the narrow hem around Poisk's hatches. Keep
-// those splits too. The simplifier can still slide along the seam and
-// merge ordinary normal splits on vertex-lit equipment.
+// those splits too. A sewn panel similarly switches between a measured
+// sheet and room-space cloth. The simplifier can still slide along the
+// seam and merge ordinary normal splits on vertex-lit equipment.
 function protectCharts(copies:Mesh[],pos:Float32Array,lock:Uint8Array){
   let first:Uint32Array|undefined
   for(const copy of copies){
-    const uv=copy.geometry.attributes.uv1
-    if(!uv)continue
+    const {uv1:uv,_sewn:sewn}=copy.geometry.attributes
+    if(!uv&&!sewn)continue
     first??=simplify.generatePositionRemap(pos,3)
     for(let i=0;i<first.length;i++){
       const j=first[i]
-      if(i!==j&&(uv.getX(i)>0||uv.getX(j)>0))lock[j]|=2
+      if(i===j)continue
+      if((uv&&(uv.getX(i)>0||uv.getX(j)>0))||(sewn&&(sewn.getZ(i)>0||sewn.getZ(j)>0)))lock[j]|=2
     }
   }
   if(first)for(let i=0;i<first.length;i++)lock[i]|=lock[first[i]]&2
 }
 
-function build(copies:Mesh[],areas:ReturnType<typeof marks>,joints:ReturnType<typeof jointLocks>){
+function build(copies:Mesh[],areas:ReturnType<typeof marks>,joints:ReturnType<typeof jointLocks>,rounded:Set<number>){
   const mesh=copies[0],geometry:BufferGeometry=mesh.geometry
   const p=geometry.attributes.position
   const index=new Uint32Array(geometry.index!.array)
@@ -219,6 +221,14 @@ function build(copies:Mesh[],areas:ReturnType<typeof marks>,joints:ReturnType<ty
     const bits=joints.get(copy.geometry)
     if(bits)for(let i=0;i<bits.length;i++)lock[i]|=bits[i]
   }
+  // Bound the displacement of both surfaces (source and reduction)
+  // relative to the first copy. Keep the incident faces too, since a
+  // locked vertex can disappear if the opposite edge collapses.
+  if(rounded.size)for(let i=0;i<index.length;i+=3){
+    const a=index[i],b=index[i+1],c=index[i+2]
+    if(rounded.has(a)||rounded.has(b)||rounded.has(c))lock[a]=lock[b]=lock[c]=1
+  }
+  const allowance=rounded.size?2*scale/32767:0
   protectCharts(copies,pos,lock)
   const locks=levelTolerances.map(()=>lock.slice())
   for(const copy of copies)backing(copy,areas,locks)
@@ -232,13 +242,13 @@ function build(copies:Mesh[],areas:ReturnType<typeof marks>,joints:ReturnType<ty
     // little, the list is a copy of the finer one before it.
     let list:Uint32Array=source,deviation=0
     levelTolerances.forEach((tolerance,tier)=>{
-      if(count>=minLevelIndices){
-        const [reduced,error]=simplify.simplifyWithAttributes(source,pos,3,attrs,stride,weight,locks[tier],3,tolerance,flags)
+      if(count>=minLevelIndices&&tolerance>allowance){
+        const [reduced,error]=simplify.simplifyWithAttributes(source,pos,3,attrs,stride,weight,locks[tier],3,tolerance-allowance,flags)
         if(reduced.length&&reduced.length<=list.length*0.91){
           for(const k of reduced)assert.ok(k<p.count)
           assert.equal(reduced.length%3,0)
           list=reduced
-          deviation=Math.max(1,Math.ceil(error*1e6))
+          deviation=Math.max(1,Math.ceil((error+allowance)*1e6))
           out.reduced=true
         }
       }
@@ -252,13 +262,32 @@ function build(copies:Mesh[],areas:ReturnType<typeof marks>,joints:ReturnType<ty
   return out
 }
 
-function same(a:BufferGeometry,b:BufferGeometry){
-  const equal=(x:ArrayLike<number>,y:ArrayLike<number>)=>{
-    if(x.length!==y.length)return false
-    for(let i=0;i<x.length;i++)if(x[i]!==y[i])return false
-    return true
+function equal(x:ArrayLike<number>,y:ArrayLike<number>){
+  if(x.length!==y.length)return false
+  for(let i=0;i<x.length;i++)if(x[i]!==y[i])return false
+  return true
+}
+
+// Translation before packing can round a few vertices of identical
+// drawers to the next grid point. Only accept a single step along one
+// axis, with identical topology. Read through the attribute because the
+// packed positions have a fourth padding word in each stride.
+function compatible(a:BufferGeometry,b:BufferGeometry,rounded:Set<number>){
+  if(a===b)return true
+  if(!equal(a.index!.array,b.index!.array))return false
+  const first=a.userData.sections,second=b.userData.sections
+  if(first?.length!==second?.length)return false
+  if(first)for(let i=0;i<first.length;i+=7)if(first[i]!==second[i])return false
+  const p=a.attributes.position,q=b.attributes.position
+  if(p.count!==q.count||p.itemSize!==3||q.itemSize!==3||p.normalized!==q.normalized)return false
+  const quantized=p.normalized&&p.array instanceof Int16Array&&q.array instanceof Int16Array
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i)-q.getX(i),y=p.getY(i)-q.getY(i),z=p.getZ(i)-q.getZ(i)
+    if(x===0&&y===0&&z===0)continue
+    if(!quantized||Math.round((x*x+y*y+z*z)*32767**2)!==1)return false
+    rounded.add(i)
   }
-  return equal(a.index!.array,b.index!.array)&&equal(a.attributes.position.array,b.attributes.position.array)
+  return true
 }
 const only=process.argv.slice(2).filter(s=>s!=='--stage')
 const root=process.argv.includes('--stage')?'.work/interior/stage/':'public/interior/'
@@ -304,7 +333,8 @@ for(const [name,folders] of files){
       // One set of lists serves every copy, with support locks from
       // every placement. Keep films and printed artwork whole. A key
       // shared by different meshes must never pick up the wrong list.
-      const collision=copies.some((o,i)=>i>0&&!same(first,o.geometry))
+      const rounded=new Set<number>()
+      const collision=copies.some(o=>!compatible(first,o.geometry,rounded))
       if(collision)console.warn('Two meshes share the key '+key+' in '+name+'. Both stay whole.')
       if(collision||copies.some(o=>Array.isArray(o.material)||printed(o)||
         ['window','optical','film','instrumentGlass','oil'].includes(o.material.name))){
@@ -312,7 +342,7 @@ for(const [name,folders] of files){
         kept.forEach((_,i)=>kept[i]+=count)
         continue
       }
-      const result=build(copies,areas,joints)
+      const result=build(copies,areas,joints,rounded)
       result.kept.forEach((n,i)=>kept[i]+=n*copies.length)
       if(!result.reduced)continue
       manifest.meshes[key]=result.rows

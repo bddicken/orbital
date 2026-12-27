@@ -51,6 +51,42 @@ test('both Orlan suits have seated gloves, controls and outward-facing gold viso
   }
 })
 
+test('the folded Orlan sleeves and legs do not pass through themselves at bent joints',()=>{
+  let checked=0
+  for(const side of [-1,1]){
+    const suit=new Build(true),loft=suit.loft.bind(suit)
+    // Inspect the continuous fabric before it is cut into panels. The
+    // seam vertices are still shared here, including the sewn stripes.
+    suit.loft=(rows,...args)=>{
+      const n=rows[0].length
+      if(rows.length>32&&n>=20){
+        const indices:number[]=[]
+        for(let i=0;i<rows.length-1;i++)for(let j=0;j<n;j++){
+          const a=n*i+j,b=n*i+(j+1)%n
+          indices.push(a,b,b+n,a,b+n,a+n)
+        }
+        const geometry=new BufferGeometry()
+        geometry.setAttribute('position',new Float32BufferAttribute(rows.flat(2),3))
+        geometry.setIndex(indices)
+        const tree=new MeshBVH(geometry,{indirect:true})
+        const crossed=tree.bvhcast(tree,new Matrix4(),{
+          intersectsTriangles(a,b,i,j){
+            if(i>=j)return false
+            for(let p=0;p<3;p++)for(let q=0;q<3;q++)if(indices[3*i+p]===indices[3*j+q])return false
+            return a.intersectsTriangle(b,undefined,true)
+          },
+        })
+        assert.ok(!crossed,'crossed cloth on suit '+side+' near '+rows[0][0])
+        geometry.dispose()
+        checked++
+      }
+      loft(rows,...args)
+    }
+    orlan(suit,new Random(8207+side),side)
+  }
+  assert.equal(checked,8)
+})
+
 test('the overhead carrier stays connected and takes up the slide travel without stretching',()=>{
   const fixed=new Vector3(.141,.198,-.139),moving=new Vector3(-.021,.198,-.404)
   const delta=new Vector3(0,0,.456)

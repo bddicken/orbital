@@ -1,4 +1,4 @@
-import {CatmullRomCurve3,Matrix4,SphereGeometry,type Vector3} from 'three'
+import {CatmullRomCurve3,CubicBezierCurve3,Matrix4,SphereGeometry,type Vector3} from 'three'
 import {Build,type XYZ,Random,palette as p,V,TAU,Z,Y} from './mesh'
 import {label} from './atlas'
 import {terminal} from './harness'
@@ -11,37 +11,51 @@ import {carrier} from './orlan-rig'
 const ivory=0xe0d7c1,cream=0xcdc3ab,silver=0xb2b2a8
 const rubber=0x292823
 const blue=0x204b90,red=0xae3433
+const sewn={stitched:true,vertexLit:true}
 
-// Restraint fabric gathers at the elbows, knees and ankles. The tape
-// and the flag share the garment vertices, even inside a tight fold.
-function limb(b:Build,r:Random,at:XYZ[],radii:number[],stripe:number,sleeve=false){
-  const curve=new CatmullRomCurve3(at.map(V)),length=curve.getLength()
-  const n=Math.round(length/.0122),side=Math.sign(at[0][0])
-  const frame=curve.computeFrenetFrames(n,false),phase=r.range(0,TAU)
+// The pressure garment gathers under the tape at elbows, knees and
+// ankles. The tape and flag are sewn into the same continuous surface.
+function limb(b:Build,r:Random,at:[XYZ,XYZ,XYZ,XYZ,XYZ],radii:number[],stripe:number,sleeve=false){
+  const points=at.map(V),curve=new CatmullRomCurve3(points),length=curve.getLength()
+  // The centre follows the bent joint. Distribute the turn of the
+  // fabric over both sides of it, preserving the two end tangents.
+  // Turning as sharply as the elbow folds the inside rings through one another.
+  const guide=new CubicBezierCurve3(points[0],points[1],points[3],points[4])
+  const side=Math.sign(at[0][0]),phase=r.range(0,TAU)
+  // Place the rows at the actual borders of the badge and upper arm
+  // band. The tangent and roll must be sampled at those distances too.
+  const distances=sleeve?[0,.012,.024,.036,.04,.059,.075,.091,.107,.111,.13,.134,.154,.158]:[0]
+  const start=distances.at(-1)!,rest=length-start,count=Math.round(rest/.0106)
+  for(let i=1;i<=count;i++)distances.push(start+rest*i/count)
+  const n=distances.length-1,frame=guide.computeFrenetFrames(n,false)
   const front=V(sleeve?[0,0,1]:[side*.795,0,.607])
   const heading=Math.atan2(frame.binormals[0].dot(front),frame.normals[0].dot(front))
-  // Add a binding on either side of the flag. Keep one column on the
-  // centre of the identification tape down the rest of the arm or leg.
-  const patch=9-side*3
   const angles=Array.from({length:21},(_,i)=>i)
-  if(sleeve)angles.splice(patch+1,2,patch+.14,patch+1,patch+2,patch+2.86)
-  const band=angles.indexOf(10)
-  const edges=[.036,.04,.059,.075,.091,.107,.111]
+  const badge=9-side*3
+  if(sleeve)angles.splice(badge+1,2,badge+.14,badge+1,badge+2,badge+2.86)
+  // Give the long tape its own two turned edges, of constant width
+  // even where the fabric narrows towards the glove.
+  angles.splice(angles.indexOf(10),2,9.9,10,10.11,10.89,11,11.1)
+  const patch=angles.indexOf(badge)
   const creases=sleeve?[.21,.331,.408,.493,.58,.647,.752,.864,.928]:
     [.098,.18,.271,.363,.41,.487,.573,.641,.815,.913,.963]
-  const rows:XYZ[][]=[],centers:Vector3[]=[]
-  for(let k=0;k<=n;k++){
-    const t=sleeve&&k>=3&&k<=9?edges[k-3]/length:k/n
-    const distance=t*length,pt=curve.getPointAt(t)
+  const centers:Vector3[]=[]
+  const rows=distances.map((distance,k)=>{
+    const t=Math.min(1,distance/length),pt=curve.getPointAt(t)
     centers.push(pt)
     const q=t*(radii.length-1),i=Math.min(radii.length-2,Math.floor(q))
     const size=radii[i]+(radii[i+1]-radii[i])*(q-i)
-    const bend=frame.tangents[Math.min(n,k+1)].clone().sub(frame.tangents[Math.max(0,k-1)])
-    rows.push(angles.map((u,j)=>{
-      const a=heading+(u-10.5)*TAU/21
-      const normal=frame.normals[k].clone().multiplyScalar(Math.cos(a)).addScaledVector(frame.binormals[k],Math.sin(a))
-      const inside=Math.max(0,normal.dot(bend))
-      let fold=.0038*Math.sin(phase+5*a+.19*k)+.0028*Math.sin(3*a-.345*k)
+    const p=t*n,h=Math.min(n-1,Math.floor(p))
+    const tangent=guide.getTangentAt(t)
+    const normal=frame.normals[h].clone().lerp(frame.normals[h+1],p-h).projectOnPlane(tangent).normalize()
+    const cross=tangent.clone().cross(normal)
+    const bend=guide.getTangentAt(Math.min(1,t+.012/length)).sub(guide.getTangentAt(Math.max(0,t-.012/length)))
+    return angles.map((u,j)=>{
+      const across=Math.abs(u-10.5)
+      const a=heading+(u-10.5)*(across<1?.026/size:TAU/21)
+      const ray=normal.clone().multiplyScalar(Math.cos(a)).addScaledVector(cross,Math.sin(a))
+      const inside=Math.max(0,ray.dot(bend))
+      let fold=.0038*Math.sin(phase+5*a+15.6*distance)+.0028*Math.sin(3*a-28.3*distance)
       for(const [index,at] of creases.entries()){
         const turn=phase+index*2.113
         const offset=.017*Math.sin(2*a+turn)+.007*Math.cos(a-turn*2)
@@ -51,18 +65,29 @@ function limb(b:Build,r:Random,at:XYZ[],radii:number[],stripe:number,sleeve=fals
         fold+=(.004+.009*weight)*(1.65*x*x-1)*Math.exp(-x*x)
       }
       const flag=sleeve&&k>=3&&k<=9&&j>=patch&&j<=patch+5
-      const d=size+(flag?.003+.22*fold:fold)-.021*inside
-      return pt.clone().addScaledVector(normal,d).toArray()
-    }))
-  }
+      const long=!sleeve||k>=13,band=sleeve&&k>=10&&k<=13
+      if(flag)fold=.003+.22*fold
+      else if(band)fold=.24*fold+(k===11||k===12?.0019:.0003)
+      else if(long){
+        fold*=1-.65*Math.exp(-((across/1.22)**4))
+        if(across<=.5)fold+=across<.5?.0018:.0006
+      }
+      let d=size+fold-.021*inside
+      if(!sleeve)d+=(.082-d)*Math.max(0,1-(length-distance)/.021)
+      return pt.clone().addScaledVector(ray,d).toArray()
+    })
+  })
+  const begin=sleeve?13:0,left=angles.indexOf(10),right=angles.indexOf(11)
   b.loft(rows,(k,j)=>{
     if(sleeve&&k>=3&&k<9&&j>=patch&&j<patch+5){
       if(k<5||k===8||j===patch||j===patch+4)return 0xe0ad43
       return [0xf2eee6,0x2a4f9b,0xc53531][k-5]
     }
-    if(sleeve?k===10||k===11||k>11&&j===band:j===band)return stripe
-    return k/n>.75?0xddd3bf:ivory
+    if((sleeve&&k>=10&&k<13)||(k>=begin&&j>=left&&j<right))return
+    return distances[k]>.75*length?0xddd3bf:ivory
   })
+  if(sleeve)b.lining(rows.slice(10,14),stripe,'soft',sewn)
+  b.lining(rows.slice(begin).map(row=>row.slice(left,right+1)),stripe,'soft',{...sewn,open:true})
   if(sleeve)b.detail(()=>{
     const [x,y,w,h]=label('РОССИЯ','#e3c069','#2b2a2c',84,18)
     const top=(k:number,j:number):XYZ=>V(rows[k][j]).lerp(centers[k],-.005).toArray()
@@ -200,20 +225,48 @@ function controller(b:Build,stripe:number,id:number){
   carrier(b,id,stripe)
 }
 
+// The stowed boots wear soft draw-on covers. Leave the ribbed ankle
+// visible between the elastic mouth and the end of the trouser tape.
 function boot(b:Build,stripe:number){
-  b.disc([0,0,.006],.089,.032,stripe,'paint',24)
-  const spec:[number,number,number,number][]=[[.012,.09,.09,0],[.05,.086,.098,.008],[.085,.084,.118,.026],[.12,.085,.143,.046],[.15,.083,.15,.052],[.166,.079,.146,.052]]
-  b.loft(spec.map(([z,x,y,c])=>Array.from({length:22},(_,j):XYZ=>{
-    const a=TAU*j/22,fold=.0022*Math.sin(5*a+z*90)
-    return [(x+fold)*Math.cos(a),c+(y+fold)*Math.sin(a),z]
-  })),0x687480,'soft')
-  const sole=(z:number,k:number)=>Array.from({length:22},(_,j):XYZ=>{const a=TAU*j/22;return [.0815*k*Math.cos(a),.052+.149*k*Math.sin(a),z]})
-  b.loft([sole(.148,1),sole(.153,1.05),sole(.188,1.06),sole(.192,1),sole(.1925,.03)],0x34373a,'rubber')
-  b.detail(()=>{for(let k=-4;k<=4;k++)b.box([0,.052+k*.029,.193],[.13*Math.sqrt(1-(k/5.2)**2),.013,.005],0x47494b,'rubber')})
-  // Instep strap with its buckle, laced round behind the heel
-  const band=(z:number,k:number)=>Array.from({length:22},(_,j):XYZ=>{const a=TAU*j/22,s=Math.sin(a);return [.0872*k*Math.cos(a),.03+.1235*k*s,z-.016*s]})
-  b.loft([band(.082,.99),band(.084,1.025),band(.102,1.03),band(.104,.995)],0x4f5963,'soft')
-  b.detail(()=>b.box([0,.158,.077],[.032,.006,.026],m.nickel,'metal',.002))
+  const bluePair=stripe===blue
+  const shell=bluePair?0x496885:0x878493
+  const hem=bluePair?0x324e68:0x696679
+  const thread=bluePair?0x68839b:0x9996a2
+  const phase=bluePair?1.72:.41
+  const cuff=(z:number,r:number)=>Array.from({length:84},(_,j):XYZ=>{
+    const a=TAU*j/84,d=r+(j%2?.00085:0)+.0012*Math.cos(3*a)
+    return [d*Math.cos(a),d*Math.sin(a),z-.005*Math.sin(a)]
+  })
+  b.loft([cuff(-.018,.073),cuff(-.006,.088),cuff(.001,.089),cuff(.028,.088),cuff(.034,.079)],0xe7e0ce)
+  // Height along the shin, half width, and distances from the ankle
+  // to the toe and heel. Open the toe box gradually over the instep.
+  const pattern=[
+    [.012,.084,.086,.084],[.014,.094,.096,.094],[.018,.095,.097,.094],
+    [.024,.093,.096,.093],[.026,.095,.099,.094],[.03,.093,.1,.092],
+    [.043,.09,.106,.093],[.064,.088,.129,.094],[.077,.088,.152,.094],
+    [.087,.088,.171,.094],[.095,.088,.181,.095],[.103,.088,.19,.095],
+    [.113,.087,.198,.097],[.122,.086,.203,.098],[.132,.085,.207,.099],
+    [.143,.085,.209,.099],[.153,.084,.209,.1],[.163,.084,.207,.1],
+    [.171,.083,.205,.099],[.178,.083,.201,.098],[.185,.08,.196,.093],
+    [.187,.078,.193,.091],[.19,.071,.186,.084],[.191,.051,.16,.07],
+  ]
+  const rows=pattern.map(([z,rx,front,back],i)=>Array.from({length:32},(_,j):XYZ=>{
+    const a=TAU*j/32,c=Math.cos(a),s=Math.sin(a)
+    const t=Math.min(1,(z-.012)/.11)
+    const power=2+.62*t
+    const scale=(Math.abs(c)**power+Math.abs(s)**power)**(-1/power)
+    const toe=Math.pow(Math.max(s,0),9)
+    const bunch=.0017*Math.sin(9*a+phase+z*26)+.0013*Math.cos(13*a-41*z)
+    const pleat=.0042*Math.cos(238*z+4*c+phase)*toe
+    const crease=.003*Math.sin(a*6-z*57)*Math.sin(Math.PI*t)
+    const fold=bunch*(i<6?.56:1)+pleat+crease
+    const radius=(front+back)/2,center=(front-back)/2
+    return [c*(rx*scale*(1-.056*t*s)+fold),center+s*(radius*scale+fold),
+      z-.005*s*(1-t)-t*(.005*toe+.0015*Math.cos(4*a))]
+  }))
+  b.loft(rows.slice(0,6),k=>k===2?thread:hem)
+  b.lining(rows.slice(5,-3),shell,'soft',{...sewn,cuts:[8,24]})
+  b.loft(rows.slice(-4),k=>k===0?thread:hem,'soft',undefined,hem)
 }
 
 // Returns the point where the station umbilical enters the suit.

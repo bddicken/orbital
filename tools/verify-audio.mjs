@@ -32,7 +32,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>window.ready)
     assert.equal(audio.length,0,'sound requires opt-in')
     await page.keyboard.press('v')
-    await wait(()=>sim.audio.contacts&&sim.audio.cabin&&sim.audio.suit)
+    await wait(()=>sim.audio.contacts&&sim.audio.cabin&&sim.audio.suit&&sim.audio.breathing)
     assert.ok(await page.evaluate(()=>{
       const buffer=sim.audio.contacts
       const samples=buffer.getChannelData(0),rate=buffer.sampleRate
@@ -41,6 +41,21 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       }
       return true
     }),'all 32 cues decode')
+    const hits=await page.evaluate(()=>{
+      const {contacts,breathing}=sim.audio
+      const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
+      const times=[2,9,10,26,27,29].map(slot=>{
+        let peak=0,at=0
+        for(let i=0;i<rate;i++){
+          const amplitude=Math.abs(pcm[rate*slot+i])
+          if(amplitude>peak){peak=amplitude;at=i}
+        }
+        return at/rate
+      })
+      return {times,breath:breathing.source.buffer.duration,pace:breathing.source.playbackRate.value}
+    })
+    assert.ok(hits.times.every(t=>t>.018&&t<.16)&&hits.times[2]<.085,'timely contact with the hardware')
+    assert.ok(hits.breath>22&&hits.pace===1,'quiet breathing at rest')
     await page.evaluate(()=>sim.go('cupola'))
     await wait(()=>!sim.waiting&&sim.mode==='inside'&&sim.interior.ready('cupola'))
     await page.evaluate(()=>sim.exterior.shutters.all(1,true))
@@ -60,7 +75,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.interior.quarters.doors.every(d=>!d.moving)&&!sim.audio.playing.size)
     assert.deepEqual(await cues(),[17,18,23],'quarter door opens')
     await page.evaluate(()=>sim.go('crewlock'))
-    for(const [dest,expected] of [['eva/quest',[24,8,0,11,1,9,25,2,26,3,13,4,5,10]],['crewlock',[4,5,3,24,25,6,26,8,12,7,9]]]){
+    for(const [dest,expected] of [['eva/quest',[24,8,0,11,1,9,25,2,3,26,13,4,5,10]],['crewlock',[4,5,24,25,3,6,26,8,12,7,9]]]){
       const {begin,duration}=await page.evaluate(async dest=>{
         await sim.go(dest,1,true)
         return {begin:sim.suit.elapsed,duration:sim.passage.duration}
@@ -70,6 +85,8 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       assert.ok(elapsed>=begin+duration,'the suit clock covers the whole passage')
       assert.ok(await page.evaluate(()=>sim.suit.astronaut.display.last===Math.floor(sim.suit.elapsed)))
       assert.deepEqual(await cues(),expected,dest)
+      const pace=await page.evaluate(()=>sim.audio.breathing.source.playbackRate.value)
+      assert.ok(pace>1&&pace<1.1,'moderate breathing response after working the latch')
       assert.ok(await page.evaluate(()=>sim.mode===sim.audio.mode&&!sim.audio.playing.size))
     }
     await page.evaluate(async()=>{await sim.go('eva/quest',1,true);sim.skipPassage()})

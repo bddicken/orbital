@@ -33,14 +33,30 @@ const sectioned=(scene:Group)=>{
   return meshes
 }
 
-// Join the vertices of each full-resolution light chart. Every reduced
-// triangle must still lie entirely in one chart or entirely outside the
-// map. Check the cover ID as well, since the alternate exposure sits
-// half a texture to the right of the closed one.
+// Join each full-resolution chart. No reduced face may span two
+// patches, including cloth panels cut to exactly the same dimensions.
 function checkReceiver(mesh:Mesh,tiers:BufferAttribute[],path:string){
-  const {_irradiance:light,color_1:alternate,uv1:uv}=mesh.geometry.attributes
+  const {_irradiance:light,color_1:alternate,uv1:uv,_sewn:sewn}=mesh.geometry.attributes
+  if(sewn)checkCharts(mesh,tiers,path,true)
   if(!uv)return
+  checkCharts(mesh,tiers,path,false)
+  // The alternate exposure sits half a texture to the right of the
+  // closed one. All three vertices need the same cover ID.
   const paired=light?.itemSize===4&&alternate?.itemSize===4
+  if(!paired)return
+  for(const index of [mesh.geometry.index!,...tiers])for(let i=0;i<index.count;i+=3){
+    const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2)
+    if(!uv.getX(a))continue
+    const id=alternate.getW(a)
+    if(!id&&!alternate.getW(b)&&!alternate.getW(c))continue
+    assert.ok(id===alternate.getW(b)&&id===alternate.getW(c),path+' mixes cover IDs')
+    assert.ok(Math.max(uv.getX(a),uv.getX(b),uv.getX(c))<.5,path+' has no space for a second light sample')
+  }
+}
+
+function checkCharts(mesh:Mesh,tiers:BufferAttribute[],path:string,cloth:boolean){
+  const uv=mesh.geometry.attributes[cloth?'_sewn':'uv1']
+  const size=cloth?(i:number)=>uv.getZ(i):(i:number)=>uv.getX(i)
   const parent=new Uint32Array(uv.count)
   for(let i=0;i<parent.length;i++)parent[i]=i
   const chart=(v:number)=>{
@@ -53,16 +69,12 @@ function checkReceiver(mesh:Mesh,tiers:BufferAttribute[],path:string){
   const original=mesh.geometry.index!
   for(const index of [original,...tiers])for(let i=0;i<index.count;i+=3){
     const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2)
-    const x=uv.getX(a),y=uv.getX(b),z=uv.getX(c)
+    const x=size(a),y=size(b),z=size(c)
     if(!x&&!y&&!z)continue
-    assert.ok(x>0&&y>0&&z>0,path+' mixes vertex and texture lighting')
+    assert.ok(x>0&&y>0&&z>0,path+' crosses a '+(cloth?'sewn edge':'light map boundary'))
+    if(cloth)assert.ok(x===y&&y===z&&uv.getW(a)===uv.getW(b)&&uv.getW(b)===uv.getW(c),path+' mixes cloth sizes')
     if(index===original)parent[chart(b)]=parent[chart(c)]=chart(a)
-    else assert.ok(chart(a)===chart(b)&&chart(a)===chart(c),path+' interpolates between light charts')
-    if(!paired)continue
-    const id=alternate.getW(a)
-    if(!id&&!alternate.getW(b)&&!alternate.getW(c))continue
-    assert.ok(id===alternate.getW(b)&&id===alternate.getW(c),path+' mixes cover IDs')
-    assert.ok(Math.max(x,y,z)<.5,path+' has no space for a second light sample')
+    else assert.ok(chart(a)===chart(b)&&chart(a)===chart(c),path+' interpolates across '+(cloth?'cloth panels':'light charts'))
   }
 }
 
@@ -111,6 +123,44 @@ test('the reductions beside every cabin were baked from the build that is there 
   assert.ok(files>=30)
   // From far enough away, well under half of the triangles are left.
   assert.ok(full>18_000_000&&far<.4*full,far+' of '+full)
+})
+
+test('repeated laboratory fittings keep their own rounded vertices at every distance',async()=>{
+  let copies=0,saved=0
+  for(const path of ['rooms/kibo','rooms/destiny','detail/zarya']){
+    const scene=await model(path),{levels}=await baked(path)
+    const groups=new Map<string,Mesh[]>()
+    scene.traverse(o=>{
+      if(!(o instanceof Mesh)||!o.geometry.index||o.geometry.index.count<minLevelIndices)return
+      const key=meshKey(o.geometry)
+      if(!groups.has(key))groups.set(key,[])
+      groups.get(key)!.push(o)
+    })
+    for(const group of groups.values()){
+      if(group.length<2)continue
+      const g=group[0].geometry,p=g.attributes.position,rounded=new Set<number>()
+      for(const mesh of group.slice(1)){
+        const other=mesh.geometry,q=other.attributes.position
+        assert.deepEqual(other.index!.array,g.index!.array)
+        for(let i=0;i<p.count;i++){
+          const delta=Math.hypot(p.getX(i)-q.getX(i),p.getY(i)-q.getY(i),p.getZ(i)-q.getZ(i))
+          if(!delta)continue
+          assert.ok(Math.abs(delta*32767-1)<1e-6,mesh.name+' differs by more than rounding')
+          rounded.add(i)
+        }
+      }
+      if(!rounded.size)continue
+      const result=levels.attach(g,1)
+      assert.ok(result,group[0].name+' is always at full detail. '+rebuild)
+      for(const tier of result.tiers){
+        const used=new Set(tier.array)
+        for(const i of rounded)assert.ok(used.has(i),group[0].name+' lost vertex '+i)
+      }
+      saved+=group.length*(g.index!.count-result.tiers.at(-1)!.count)/3
+      copies+=group.length
+    }
+  }
+  assert.ok(copies>=40&&saved>65_000,`${copies} fittings save ${saved} triangles`)
 })
 
 function* surfaces(room:Group,levels:CabinLevels,finishes:string[]){

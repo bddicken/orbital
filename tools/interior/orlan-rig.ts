@@ -9,13 +9,17 @@ import {annulus} from './fittings/rings'
 // Elastic cover gathered over a tether or hose. The ruffles are in the
 // silhouette, so they stay visible when the light is flat.
 export function gathered(b:Build,path:XYZ[],radius:number,tint:Paint,pitch=.0165,sides=8){
-  const curve=new CatmullRomCurve3(path.map(V)),n=Math.round(curve.getLength()/pitch)*2
+  // Resolve the rise and fall of each fold separately. With only a
+  // peak and a trough the smooth normals point straight out at both.
+  const curve=new CatmullRomCurve3(path.map(V)),n=Math.round(curve.getLength()/pitch)*3
   const frame=curve.computeFrenetFrames(n,false)
   const rows:XYZ[][]=[]
   for(let k=0;k<=n;k++){
     const at=curve.getPointAt(k/n)
     rows.push(Array.from({length:sides},(_,j)=>{
-      const a=TAU*j/sides,r=radius*(k%2?1.1:.9)*(1+.09*Math.sin(a*2+k*.7)+.05*Math.sin(k*1.9+j))
+      const a=TAU*j/sides
+      const wrinkle=TAU*k/3+.7*Math.sin(a*2+k*.32)+.42*Math.sin(k*.59-a)
+      const r=radius*(1+.108*Math.cos(wrinkle)+.064*Math.sin(a*2+k*.46)+.031*Math.sin(k*1.25+j))
       return at.clone().addScaledVector(frame.normals[k],r*Math.cos(a)).addScaledVector(frame.binormals[k],r*Math.sin(a)).toArray()
     }))
   }

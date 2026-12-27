@@ -14,7 +14,41 @@ const clips={
   catch:27,rollers:28,unseat:29,gasket:30,secure:31,
 }
 type Clip=keyof typeof clips
+const effort:Partial<Record<Clip,number>>={
+  grip:.16,unhook:.08,wind:.29,rewind:.29,rollers:.22,secure:.21,pull:.2,peel:.12,
+}
 type HatchMotion=Pick<Passage,'lever'|'pressure'|'cover'|'grip'|'pull'>
+
+// Let a run of grips or a heavy crank turn build up effort. Coasting,
+// moving the camera and the fan in the suit all have independent clocks.
+class Breathing {
+  private source:AudioBufferSourceNode
+  private mix:GainNode
+  private effort=0
+  private last=0
+  constructor(ctx:AudioContext,buffer:AudioBuffer,suit:GainNode){
+    this.source=ctx.createBufferSource()
+    this.source.buffer=buffer
+    this.source.loop=true
+    this.mix=ctx.createGain()
+    this.source.connect(this.mix).connect(suit)
+    this.source.start()
+  }
+  work(amount:number){
+    const now=this.source.context.currentTime
+    this.effort=Math.min(1,this.effort*Math.exp((this.last-now)/8)+amount)
+    this.last=now
+    // Approach the new pace over a breath, then recover on the audio
+    // clock even when the picture is still. Never restart a breath.
+    const adjust=(param:AudioParam,delta:number)=>{
+      param.cancelScheduledValues(now)
+      param.setTargetAtTime(1+delta*this.effort,now,1.2)
+      param.setTargetAtTime(1,now+3,7)
+    }
+    adjust(this.source.playbackRate,.094)
+    adjust(this.mix.gain,.46)
+  }
+}
 
 export class Ambience {
   private context?:AudioContext
@@ -23,6 +57,7 @@ export class Ambience {
   private contacts?:AudioBuffer
   private effects?:GainNode
   private acoustics?:CabinAcoustics
+  private breathing?:Breathing
   private foley:CabinFoley
   private playing=new Map<AudioBufferSourceNode,GainNode>()
   private pending?:Promise<void>
@@ -44,8 +79,8 @@ export class Ambience {
   }
   private async create() {
     const ctx=this.context!
-    const load=async(file:string)=>{
-      const response=await fetch('./audio/'+file+'.m4a?rev='+(file==='contact'?3:2))
+    const load=async(file:string,revision:number)=>{
+      const response=await fetch('./audio/'+file+'.m4a?rev='+revision)
       if(!response.ok)throw Error('Missing audio')
       return ctx.decodeAudioData(await response.arrayBuffer())
     }
@@ -61,13 +96,17 @@ export class Ambience {
       source.start()
       return mix
     }
-    // A slow or missing effects file must not hold up the two loops.
-    void load('contact').then(buffer=>{this.contacts=buffer}).catch(()=>{})
-    const [cabin,suit]=await Promise.all([load('ambient'),load('helmet')])
+    // The mechanical sounds and breaths can arrive independently.
+    void load('contact',4).then(buffer=>{this.contacts=buffer}).catch(()=>{})
+    const breaths=load('breath',1).catch(()=>undefined)
+    const [cabin,suit]=await Promise.all([load('ambient',2),load('helmet',3)])
     this.effects=ctx.createGain()
     this.effects.connect(ctx.destination)
     this.cabin=loop(cabin,true)
-    this.suit=loop(suit)
+    const helmet=this.suit=loop(suit)
+    void breaths.then(buffer=>{
+      if(buffer)this.breathing=new Breathing(ctx,buffer,helmet)
+    })
   }
   async toggle() {
     this.enabled=!this.enabled
@@ -108,7 +147,10 @@ export class Ambience {
     this.suit?.gain.setTargetAtTime(this.mode==='eva'?volume:0,at,fade)
   }
   private play(clip:Clip,level=1,pan=0,rate=1){
-    if(this.mode==='eva')this.sound(clips[clip],level,pan,rate)
+    if(this.mode!=='eva')return
+    const work=effort[clip]
+    if(work&&this.enabled&&!document.hidden)this.breathing?.work(work)
+    this.sound(clips[clip],level,pan,rate)
   }
   private sound(offset:number,level:number,pan:number,rate:number,cycle=false){
     const ctx=this.context
@@ -161,15 +203,15 @@ export class Ambience {
       // The release and seating clips include the short take-up ahead
       // of the impact. Their strongest transients land at the stops.
       if(lever<.895&&pose.lever>=.895)this.play('release')
-      if(pressure<.01&&pose.pressure>=.01)this.play('seal',.83)
-      if(pressure<.48&&pose.pressure>=.48)this.play('hinge',.65)
+      if(pressure<.001&&pose.pressure>=.001)this.play('seal',.83)
+      if(pressure<.03&&pose.pressure>=.03)this.play('hinge',.51)
       if(cover<.015&&pose.cover>=.015)this.play('peel',.93,-.07,.83)
       if(cover<.156&&pose.cover>=.156)this.play('fabric',1.12,.08,.88)
       if(cover<.984&&pose.cover>=.984)this.play('stop',.57)
     }else{
       if(cover>.984&&pose.cover<=.984)this.play('fabric',.95,.08,1.04)
       if(cover>.025&&pose.cover<=.025)this.play('stop',.53)
-      if(pressure>.9&&pose.pressure<=.9)this.play('hinge',.38,0,.87)
+      if(pressure>.17&&pose.pressure<=.17)this.play('hinge',.32,0,.87)
       if(pressure>.015&&pose.pressure<=.015)this.play('seat')
       if(lever>.962&&pose.lever<=.962)this.play('rewind',.88,0,.81)
       if(lever>.173&&pose.lever<=.173)this.play('lock')
