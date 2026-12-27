@@ -11,7 +11,7 @@ export {bay,faceHalf,hingesPerBlock} from './mast-layout'
 export class ArrayDrive {
   readonly service:ServiceArrays
   readonly banks = new Map<string, Group>()
-  readonly betas: {group:Group; side:number; wing:Wing}[] = []
+  readonly betas: {group:Group; side:number; wing:Wing; lid:[number,number]}[] = []
   coolers=new Map<PVR,Group>()
   private measured=false
   private pointedAt=NaN
@@ -42,7 +42,7 @@ export class ArrayDrive {
       child.position.sub(pivot.position)
       pivot.add(child)
       bank.add(pivot)
-      this.betas.push({group:pivot,side:side==='PORT'?1:-1,wing:joint.slice(-2) as Wing})
+      this.betas.push({group:pivot,side:side==='PORT'?1:-1,wing:joint.slice(-2) as Wing,lid:child.userData.lid})
     } else return false
     return true
   }
@@ -50,15 +50,33 @@ export class ArrayDrive {
   fitMasts(source:Group,prepare:(mesh:Mesh,solid?:boolean)=>void,
            display?:(base:Group,lattice:Object3D)=>void){
     const part=(name:string)=>source.children.find(o=>o.userData.part===name)!
-    const fittings=part('FAST fittings'),mast=part('FAST mast')
-    for(const {group,side} of this.betas){
+    const fittings=part('FAST fittings'),mast=part('FAST mast'),cap=part('Blanket lid')
+    const fasteners=part('Blanket lid fittings')
+    for(const {group,side,lid:[x,y]} of this.betas){
+      // The two plate centres in the source are up to 21 mm off the
+      // nominal beta axis. Carry this small angle through the lattice,
+      // so the end ferrules meet the sockets on all eight wings.
       const along=Math.sign(group.position.x)
+      const axis=new Group()
+      axis.rotation.z=Math.atan2(y,along*x)
+      if(side<0)axis.rotateX(Math.PI)
+      group.add(axis)
+      const end=Math.hypot(x,y)*.001
+      const lid=cap.clone()
+      lid.position.x+=end
+      axis.add(lid)
+      lid.traverse(o=>{if(o instanceof Mesh)prepare(o)})
+      const trim=new LOD()
+      const locks=fasteners.clone()
+      locks.traverse(o=>{if(o instanceof Mesh)prepare(o,false)})
+      trim.position.x=end
+      trim.addLevel(locks,0)
+      trim.addLevel(new Group(),14,.08)
+      axis.add(trim)
       const base=new Group()
-      const tip=side>0?33.592:33.581
-      base.position.set(along*(tip-bays*bay),0,-.139*side)
-      if(along<0)base.rotation.y=Math.PI
+      base.position.set(end-.303-bays*bay,0,-.139)
       base.rotateX(.164)
-      group.add(base)
+      axis.add(base)
       const lattice=mast.clone()
       base.add(lattice)
       lattice.traverse(o=>{if(o instanceof Mesh)prepare(o)})

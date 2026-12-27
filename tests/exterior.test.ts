@@ -32,7 +32,7 @@ import {Passage} from '../src/flight/airlock'
 import {blanketPivot,questOrigin} from '../src/station/quest'
 import {spacewalk} from './astronaut'
 import {checkCrewLock} from './quest-exterior'
-import {checkAccordion,checkRepairView} from './solar-blankets'
+import {checkAccordion,checkBlanketBox,checkRepairView} from './solar-blankets'
 import {Pilot,sorties,type Sortie} from '../src/flight/pilot'
 
 test('EVA routes wrap and unwind on the actual station and vehicle meshes',async t=>{
@@ -623,14 +623,16 @@ function checkArrayDrive(station:Group,truss:Group) {
   const drive=new ArrayDrive(station)
   for(const o of [...station.children])if(o.userData.joint)drive.attach(o)
   assert.equal(drive.betas.length,8)
-  const members:Mesh[]=[]
+  const members:Mesh[]=[],lids:Mesh[]=[]
   drive.fitMasts(truss,(mesh,solid=true)=>{
-    if(solid)members.push(mesh)
+    if(solid)(mesh.parent?.userData.part==='Blanket lid'?lids:members).push(mesh)
     else mesh.userData.detail=true
   })
   station.updateMatrixWorld(true)
   assert.equal(members.length,16)
   assert.equal(new Set(members.map(m=>m.geometry)).size,2)
+  assert.equal(lids.length,24)
+  assert.equal(new Set(lids.map(m=>m.geometry)).size,3)
   for(const member of members){
     const bounds=new Box3().setFromObject(member,true).getSize(new Vector3())
     const count=!Array.isArray(member.material)&&member.material.name==='exterior-paint'?31:32
@@ -641,6 +643,7 @@ function checkArrayDrive(station:Group,truss:Group) {
     ['1A','1B','2A','2B','3A','3B','4A','4B'])
   const surfaces:{mesh:Mesh;rolled:boolean;sample:number}[]=[]
   for(const {group} of drive.betas){
+    checkBlanketBox(group)
     const names:string[]=[]
     group.traverse(o=>{
       if(!(o instanceof Mesh)||!/blanket$/.test(o.material.name))return

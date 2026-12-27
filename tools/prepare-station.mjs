@@ -244,7 +244,9 @@ const attachments=solarWings(doc,parts,pivot)
 const prepared=[]
 for(const [name,groups] of parts){
   const mesh=doc.createMesh(name)
-  scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({joint:name,pivot:pivot.get(name),spans:spans[name]||[],mounts:mounts[name]}))
+  scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({
+    joint:name,pivot:pivot.get(name),spans:spans[name]||[],mounts:mounts[name],lid:attachments.get(name)?.lid,
+  }))
   for (const [key,list] of groups){
     const used=list.filter(p=>p.getIndices().getCount()>0)
     if(!used.length)continue
@@ -280,7 +282,7 @@ for(const [name,groups] of parts){
     if(mat==='IROSA'){
       // Retain the spring edges and the folds that attach the tension
       // straps to the film, buried by a general 6.5 mm simplification.
-      p=joinPrimitives([p,attachments.get(name)],{skipValidation:true})
+      p=joinPrimitives([p,attachments.get(name).rollout],{skipValidation:true})
       weldPrimitive(p)
     }
     mesh.addPrimitive(p)

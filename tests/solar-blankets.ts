@@ -1,11 +1,47 @@
 import assert from 'node:assert/strict'
-import {DoubleSide,Group,Matrix4,Mesh,PerspectiveCamera,Raycaster,Vector2,Vector3,type Intersection} from 'three'
+import {DoubleSide,Group,Matrix4,Mesh,PerspectiveCamera,Raycaster,Vector2,Vector3,type Intersection,type Object3D} from 'three'
+import {bay,bays,faceHalf} from '../src/station/mast-layout'
 import {requiresSupport} from '../src/flight/collision'
 import {identify} from '../src/station/components'
 import {Overview} from '../src/flight/overview'
 import type {Controls} from '../src/flight/controls'
 import type {Inspection} from '../src/flight/inspection'
 import {Orbit} from '../src/orbit'
+
+// The travelling plate is shared by eight wings. Test its alignment
+// against two independent sets of measurements in the reference pose.
+export function checkBlanketBox(group:Group){
+  let mast:Object3D|undefined,lid:Object3D|undefined
+  group.traverse(o=>{
+    if(o.userData.part==='FAST mast')mast=o.parent!
+    if(o.userData.part==='Blanket lid')lid=o
+  })
+  assert.ok(mast&&lid)
+  const ray=new Raycaster()
+  const axis=new Vector3(1,0,0).transformDirection(mast.matrixWorld)
+  for(const y of [-faceHalf,faceHalf])for(const z of [-faceHalf,faceHalf]){
+    const p=new Vector3(bay*bays-.1,y,z).applyMatrix4(mast.matrixWorld)
+    ray.set(p,axis)
+    const hit:Intersection|undefined=ray.intersectObject(lid,true)[0]
+    assert.ok(hit&&Math.abs(hit.distance-.079)<.001,group.name+' mast socket')
+  }
+  const source=group.children.find(o=>o.userData.joint===group.name)!
+  const spans=(source.userData.spans as number[][]).filter(s=>Math.abs(s[0])>33000)
+  assert.equal(spans.length,9)
+  axis.negate()
+  for(const mm of spans){
+    const a=new Vector3().fromArray(mm).multiplyScalar(.001)
+    const b=new Vector3().fromArray(mm,3).multiplyScalar(.001)
+    const extra=.02/a.distanceTo(b)
+    for(const t of [-extra,0,.5,1,1+extra]){
+      ray.set(a.clone().lerp(b,t),axis)
+      const hit:Intersection|undefined=ray.intersectObject(lid,true)[0]
+      assert.ok(hit&&hit.distance>.048&&hit.distance<.091,group.name+' rail backing')
+      assert.equal(identify({mesh:hit.object as Mesh,point:hit.point,normal:axis}).name,
+        group.name.slice(-2)+' solar wing')
+    }
+  }
+}
 
 // Use the packed vertices for these checks. A retainer that straddles
 // a fold or turns over during compression will also be wrong in EVA.

@@ -38,7 +38,7 @@ function completeManifest(parts,pivots){
   }
 }
 
-function strip(p,pivot,rolled,panels,hardware,tabs){
+function strip(p,pivot,rolled,panels,hardware,tabs,lid){
   let lattice=0
   const keep=[]
   let changed=false
@@ -52,7 +52,19 @@ function strip(p,pivot,rolled,panels,hardware,tabs){
     // truss replaces those spars, including the fragments at its ends.
     const mast=!rolled&&lo[0]>.88&&hi[0]<33.68&&hi[0]>1.4&&
       lo[1]>-.52&&hi[1]<.52&&lo[2]>-.651&&hi[2]<.36
-    if(mast){
+    if(!rolled&&lo[0]>33.52){
+      // The lid of the blanket box travels with the tip of the mast.
+      // Keep the independent handrail assemblies. Replace the faceted
+      // cap, wedges, solid beams, stiffeners and crossbar as a unit.
+      changed=true
+      // The 1A miscellaneous fittings (node 466) also include a second
+      // copy of the two centre saddles and four bars, offset by 2 cm.
+      // The selectable rails come from the separate handrail node.
+      if(p.getAttribute('_ELEMENT').getScalar(vertices[0])===467&&
+          Math.abs(Math.abs((hi[1]+lo[1])*.5)-3.39)<.15&&width<.31)continue
+      if(hi[0]>33.93||height>1.31||width>5.03)throw Error('Unexpected mast tip hardware')
+      lid.push(piece)
+    }else if(mast){
       changed=true
       lattice+=vertices.length/3
     }else if(!rolled&&span>.21&&span<.25&&width>.04&&width<.055&&height<.015&&
@@ -71,6 +83,15 @@ function strip(p,pivot,rolled,panels,hardware,tabs){
     p.setIndices(p.getIndices().clone().setArray(new Uint32Array(keep)))
     compactPrimitive(p)
   }
+}
+
+function lidPosition(lid){
+  const beams=lid.filter(({lo,hi})=>hi[1]-lo[1]>5&&hi[0]-lo[0]>.21)
+  if(beams.length!==2||lid.length<9||lid.length>10)throw Error('Unexpected blanket box geometry')
+  // Keep the slight cant in each 34 m deployment. Measure at the
+  // outer surface of the paired beams, midway between the handrails.
+  const center=d=>beams.reduce((a,b)=>a+(b.lo[d]+b.hi[d])*.25,0)
+  return [Math.round((center(0)+.110)*1000),Math.round(center(1)*1000)]
 }
 
 function flexible(pivot,sheet){
@@ -129,12 +150,13 @@ export function solarWings(doc,parts,pivots){
   for(const [joint,batches] of parts){
     if(!joint.includes('BETA_ROT'))continue
     const pivot=pivots.get(joint),hardware=solarHardware(doc,pivot)
+    const lid=[]
     count++
     for(const [match,mat,rolled] of [['Truss/',original,false],['IROSA/',rollout,true]]){
       const panels=[],tabs=[]
       for(const [key,list] of batches){
         if(!key.startsWith(match))continue
-        for(const p of list)strip(p,pivot,rolled,panels,hardware,tabs)
+        for(const p of list)strip(p,pivot,rolled,panels,hardware,tabs,lid)
       }
       if(panels.length!==2)throw Error('Unexpected blanket count at '+joint+' '+match+' '+panels.length)
       batches.set(mat.getName(),panels.map(sheet=>{
@@ -153,7 +175,7 @@ export function solarWings(doc,parts,pivots){
         }
         return mesh(doc,mat,surface)
       }))
-      if(rolled)attachments.set(joint,hardware.build(panels,6))
+      if(rolled)attachments.set(joint,{rollout:hardware.build(panels,6),lid:lidPosition(lid)})
     }
   }
   if(count!==8||repairs!==1)throw Error('Expected eight articulated wings with one repaired blanket')

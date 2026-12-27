@@ -17,6 +17,7 @@ import {serviceWings} from './exterior/russian-arrays'
 import {powerRadiators} from './exterior/power-radiator'
 import {cooling} from './exterior/cooling'
 import {mast,fittings} from './exterior/mast'
+import {blanketLid,lidFittings} from './exterior/blanket-box'
 import {tetherParts} from './exterior/tether'
 import {rider} from './exterior/rider'
 
@@ -69,7 +70,7 @@ for(const [name,b] of objects){
       .setAttribute('NORMAL',attr('VEC3',data.normals))
       .setAttribute('COLOR_0',attr('VEC3',data.colors))
       .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(new Uint32Array(data.indices)))
-    if(['print','ceramic','core','peeled','pvr','service'].includes(key))prim.setAttribute('TEXCOORD_0',attr('VEC2',data.uv))
+    if(['print','ceramic','core','peeled','pvr','service','laminate'].includes(key))prim.setAttribute('TEXCOORD_0',attr('VEC2',data.uv))
     weldPrimitive(prim,{overwrite:true})
     mesh.addPrimitive(prim)
     const pos=prim.getAttribute('POSITION')!,normal=prim.getAttribute('NORMAL')!,index=prim.getIndices()!
@@ -81,7 +82,8 @@ for(const [name,b] of objects){
     const shift=name==='Waist hook'?-600:name==='Station hook'?600:name==='Ring'?900:alt?600:name==='Zarya'||name==='Nadir lid'?-600:name==='Nauka'||name==='Trapezoidal lid'?600:name.startsWith('Lid ')?900+Number(name.slice(-1))*40:0
     // Transparent glazing does not occlude the camera wells.
     const transparent=key==='glazing'
-    const enlarged=new Float32Array(pos.getArray()!).map((x,k)=>x*6+(k%3===0?(transparent?1800:shift):0))
+    const placement=transparent?1800:name.startsWith('Blanket lid')?-600:shift
+    const enlarged=new Float32Array(pos.getArray()!).map((x,k)=>x*6+(k%3===0?placement:0))
     for(const blob of [new Int32Array([pos.getCount(),index.getCount()]),enlarged,normal.getArray()!,new Uint32Array(index.getArray()!)])fs.writeSync(stream,blob)
   }
   console.log(name,count,'triangles')
@@ -136,7 +138,10 @@ if(!process.argv.includes('--suit-only')){
   const lattice=new Build(),joints=new Build()
   mast(lattice)
   fittings(joints)
-  await exportModel(new Map([['FAST mast',lattice],['FAST fittings',joints]]),'truss')
+  await exportModel(new Map([
+    ['FAST mast',lattice],['FAST fittings',joints],['Blanket lid',blanketLid()],
+    ['Blanket lid fittings',lidFittings()],
+  ]),'truss')
 }
 if(process.argv.includes('--truss-only'))process.exit(0)
 await exportModel(tetherParts(),'tether')

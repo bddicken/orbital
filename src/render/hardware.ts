@@ -26,6 +26,7 @@ import nodeShields from './node-shields.glsl?raw'
 import shields from './shields.glsl?raw'
 import earthReflection from './earth-reflection.glsl?raw'
 import photovoltaic from './photovoltaic.glsl?raw'
+import blanketBox from './blanket-box.glsl?raw'
 import launchPins from './launch-pins.glsl?raw'
 import throughFilm from './through-film.glsl?raw'
 import service from './service.glsl?raw'
@@ -160,6 +161,32 @@ export class Hardware {
         `)
         .replace('#include <emissivemap_fragment>',`
           totalEmissiveRadiance+=earthReflection(normal,sheet.glass,sheet.roughness)*sheet.specularTint;
+        `)
+    }
+  }
+  private blanketBox(material:MeshStandardMaterial){
+    material.customProgramCacheKey=()=>material.name
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.uEarthshine={value:this.earthshine}
+      shader.uniforms.uMetalGrain={value:this.grain}
+      shader.uniforms.uFoil={value:this.foil}
+      shader.vertexShader=`varying vec2 vBox;
+        varying vec3 vWidth;
+        varying vec3 vSunward;
+      `+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vBox=uv;
+        vWidth=normalize(modelViewMatrix[1].xyz);
+        vSunward=normalize(modelViewMatrix[2].xyz);
+      `)
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',relief+earthReflection+blanketBox+'\nvoid main() {')
+        .replace('#include <normal_fragment_maps>',`
+          boxSurface(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);
+        `)
+        .replace('#include <lights_fragment_end>',`
+          #include <lights_fragment_end>
+          if(vBox.x<1.5)totalEmissiveRadiance+=linerImage(normal,roughnessFactor);
         `)
     }
   }
@@ -398,6 +425,7 @@ export class Hardware {
     if(name.startsWith('craft-'))return this.craft(m)
     if(name==='exterior-glazing')return this.window(m)
     if(name==='exterior-mullion')return this.mullion(m)
+    if(name==='exterior-laminate')return this.blanketBox(m)
     if(name==='Hinge stabilizers'){
       // White tape covers the wire pairs and most of each toggle.
       m.metalness=.024
