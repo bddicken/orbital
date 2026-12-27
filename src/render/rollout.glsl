@@ -7,7 +7,29 @@ void rolloutSurface(inout vec3 base,inout vec3 n,inout float rough,inout float m
   vec3 grain=vec3(0.);
   if(detail>0.)grain=wear()*detail;
   float bump=dot(grain,vec3(.000091,.000049,.000064));
-  if(uv.x<.618&&uv.y>.54){
+  if(uv.y<.34){
+    // The alpha channel encodes distance at the punched edges. Give
+    // the thin aluminum a shallow return without filling in the holes.
+    #ifdef USE_MAP
+      vec2 pixel=fwidth(uv)*1024.;
+      float resolve=1.-smoothstep(1.1,4.,max(pixel.x,pixel.y));
+      float rim=resolve*(1.-smoothstep(.41,.963,texture2D(map,uv).a));
+      bump-=.00117*rim;
+      base*=1.-.27*rim;
+      rough=.423-.103*rim;
+      metal=.556+.158*rim;
+    #endif
+  }else if(uv.x>.62&&uv.y>.36&&uv.y<.5){
+    // The brown web has a raised woven border on either side. Suppress
+    // the relief before the hem is narrower than a pixel.
+    float u=(uv.x*1024.-648.)/336.;
+    float edge=min(u,1.-u);
+    float border=1.-smoothstep(.054,.073,edge);
+    float seam=exp(-abs(edge-.084)*167.);
+    bump+=(.00042*border-.00023*seam)*(1.-smoothstep(.012,.045,fwidth(u)));
+    rough=.766;
+    metal=.026;
+  }else if(uv.x<.618&&uv.y>.54){
     // The bare slit in a boom faces the back of the wing. The short
     // sleeve outboard of the last band carries a ring of fasteners.
     bool tube=uv.y<.745;

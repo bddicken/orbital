@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import {bays,trayChart,trayMasks} from './rollout-trays.mjs'
 import {Accessor} from '@gltf-transform/core'
 import {Vector3} from 'three'
 
@@ -13,6 +14,17 @@ export async function drumWrap(image){
   for(let y=554;y<height;y++){
     const color=y<764?[231,228,218,255]:[239,236,228,255]
     for(let x=0;x<630;x++)data.set(color,(y*width+x)*channels)
+  }
+  trayMasks(data,width)
+  // Wrapped straps. Keep the sewn border in a continuous chart to
+  // avoid losing its narrow bands in the distant version of the mesh.
+  for(let y=376;y<512;y++)for(let x=632;x<1000;x++){
+    const u=(x+.5-648)/336
+    const edge=Math.min(u,1-u)
+    const color=edge<.063?[147,112,84]:[77,53,51]
+    const thread=1+.076*cos(x*.59)-.24*Math.exp(-Math.abs(edge-.084)*314)
+    for(let k=0;k<3;k++)data[4*(y*width+x)+k]=Math.round(color[k]*thread)
+    data[4*(y*width+x)+3]=255
   }
   const base=[233,180,83]
   for(let x=16;x<528;x++)for(let y=357;y<528;y++){
@@ -37,8 +49,8 @@ const axis=new Vector3(0,1,0)
 
 export function rollout(doc,pivot){
   const points=[],normals=[],uv=[],elements=[],faces=[]
-  const tubes=[],tabs=[],drums=[],endStraps=[]
-  let material,hems=0,cranks=0,hinges=0,terminals=0
+  const tubes=[],tabs=[],drums=[],endStraps=[],trays=[]
+  let material,hems=0,cranks=0,hinges=0,terminals=0,locks=0,ribs=0
   let beam,legY
   const along=sign(pivot[0]),sunward=-sign(pivot[2])
   const angle=PI/18
@@ -222,6 +234,35 @@ export function rollout(doc,pivot){
       terminals++
       return true
     }
+    // The four lifting ears and root hinge leaves use the common
+    // beam frame. Keep the handholds on their original rail paths.
+    const across=Math.abs(y),depth=z*cos(angle)-x*sin(angle)
+    const ear=station>1.08&&station<1.23&&across>2.22&&across<2.28&&width<.14&&depth>.95&&depth<1.45
+    const leaf=station>1.285&&station<1.465&&(across<.1||Math.abs(across-2.43)<.06)&&
+      (vertices.length===50*3&&width>.04&&width<.065||vertices.length===12*3&&width>.01&&width<.02)
+    if(ear||leaf){
+      locks++
+      return true
+    }
+    // Four formed transverse ribs, two short stays and the two
+    // parts of the lower socket on either side of the fold.
+    if(station>1.0&&station<1.485&&depth>.723&&depth<1.2){
+      const count=vertices.length/3
+      const socket=count===122&&across>.69&&across<.75||count===10&&across>.68&&across<.79&&width>.08&&width<.116
+      const rib=(count===110||count===76)&&width>.014&&width<.026&&spanX>.35&&spanX<.38
+      const stay=(count===12||count===18)&&width>.016&&width<.032&&spanX>.055&&spanX<.08
+      if(socket||rib||stay){
+        ribs++
+        return true
+      }
+    }
+    // The six curved screens originally had holes on just one leg.
+    // Retain their measured centre lines and the picking identifier.
+    if(station>1.3&&station<1.42&&width>.69&&width<.82&&spanX<.38&&
+        vertices.length>=68*3&&vertices.length<=72*3){
+      trays.push({y,element})
+      return true
+    }
     // The arm, axle, strap and guide wheels are one linkage in the
     // shared truss asset. Leave the end flange with the drum itself.
     if(lo[0]>18&&Math.min(Math.abs(lo[1]),Math.abs(hi[1]))>2.53){
@@ -286,19 +327,62 @@ export function rollout(doc,pivot){
       return point(j).lerp(point(j+1),t-j)
     }
     const fold=(p,s,h)=>p.clone().addScaledVector(span,s).addScaledVector(front,h)
-    // Each inboard bracket carries three trays. The middle tray is
-    // wider. Follow their outside faces around the lip of the beam,
-    // leaving the full depth behind the four underside handholds.
-    const root=y=>{
-      const p=alongEdge(0,y)
-      return [at(x-18.962,y,z+.021),at(x-18.933,y,z-.002),
-        at(x-18.928,y,z-.082),at(x-18.888,y,z-.135),
-        fold(p,-.006,.008),fold(p,.012,-.006)]
-    }
-    for(const [start,end] of [[.015,.662],[.695,1.488],[1.518,2.197]]){
-      const a=root(lo>0?lo+start:hi-end),b=root(lo>0?lo+end:hi-start)
-      for(const [k,tint] of [steel,alloy,dark,gold,white].entries())
-        quad(a[k],b[k],b[k+1],a[k+1],tint,element)
+    // ISS065-E-145092 shows daylight through the three support
+    // channels between folds. Two separate dark straps span each gap.
+    const side=sign(lo+hi)
+    const center=drums.reduce((sum,d)=>sum+.25*(d.lo+d.hi),0)
+    const channels=trays.filter(t=>t.y*side>0).sort((a,b)=>(a.y-b.y)*side)
+    for(const [i,[start,end,offset]] of bays.entries()){
+      const tray=channels[i],mid=(start+end)*.5
+      if(Math.abs(tray.y-center-mid*side)>.0015)throw Error('Tray offset at '+pivot)
+      const across=v=>tray.y+side*(v-mid)
+      const point=(a,h,v)=>at(x-19+a,across(v),z+h)
+      // Bent, perforated aluminum with a taped return along the lip.
+      const panel=(a,h,b,k,paint,tex)=>{
+        quad(point(a,h,start),point(a,h,end),point(b,k,end),point(b,k,start),paint,tray.element)
+        if(!tex)return
+        const [u,v,w,d]=tex.map(n=>n/1024)
+        uv.splice(-8,8,u,v,u+w,v,u+w,v+d,u,v+d)
+      }
+      panel(.036,.012,.058,-.006,silver)
+      panel(.058,-.006,.058,-.188,alloy,trayChart(i===1,false))
+      let a=.058,h=-.188
+      for(let j=1;j<=5;j++){
+        const angle=j*PI/10,b=.075-.017*cos(angle),k=-.188-.017*sin(angle)
+        panel(a,h,b,k,gold)
+        a=b;h=k
+      }
+      panel(a,h,.334,-.205,alloy,trayChart(i===1,true))
+      panel(.334,-.205,.34,-.198,gold)
+      panel(.34,-.198,.34,-.188,silver)
+      panel(.34,-.188,.335,-.188,steel)
+
+      // Wrap the inner edge of each panel independently. The springs
+      // and brackets attach to the loaded side of this narrow channel.
+      const hem=v=>{
+        const p=alongEdge(0,across(v))
+        return [fold(p,-.032,-.003),fold(p,-.031,.009),
+          fold(p,-.012,.012),fold(p,.005,.005),fold(p,.012,-.004)]
+      }
+      const a0=hem(Math.max(start+.005,.153)),b0=hem(end-.005)
+      for(const [k,tint] of [steel,silver,gold,white].entries())
+        quad(a0[k],b0[k],b0[k+1],a0[k+1],tint,tray.element)
+      const link=v=>{
+        const p=alongEdge(0,across(v))
+        return [point(.042,.011,v),point(.081,-.008,v),point(.088,-.044,v),
+          point(.081,-.077,v),point(.105,-.1,v),point(.149,-.103,v),
+          fold(p,-.028,.015),fold(p,-.008,.012),fold(p,.008,-.004)]
+      }
+      for(const d of [-1,1]){
+        const y=mid+d*offset
+        const l=link(y-.027),r=link(y+.027)
+        const u=648/1024,v=984/1024
+        for(let n=0;n<8;n++){
+          const t=.383+n*.012,h=t+.012
+          quad(l[n],r[n],r[n+1],l[n+1],dark,tray.element)
+          uv.splice(-8,8,u,t,v,t,v,h,u,h)
+        }
+      }
     }
     for(const y of straps){
       const seat=Math.max(lo+.019,Math.min(y,hi-.019))
@@ -353,7 +437,8 @@ export function rollout(doc,pivot){
   }
   function build(film,columns){
     if(tubes.length!==2||drums.length!==2||tabs.length!==96||endStraps.length!==72||hems!==2||
-        cranks!==30||hinges!==8||terminals!==18)throw Error('Unexpected roll-out hardware on '+pivot)
+        cranks!==30||hinges!==8||terminals!==18||locks!==18||ribs!==16||trays.length!==6)
+      throw Error('Unexpected roll-out hardware on '+pivot)
     for(const part of tubes){tube(part);saddle(part)}
     for(const part of drums){
       const side=sign(part.lo+part.hi)

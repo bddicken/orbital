@@ -1,6 +1,7 @@
 import {Build,X,Y,Z,type XYZ} from '../interior/mesh'
 import {Fixture} from '../worksites/machine'
 import {jumper,junction} from '../../src/station/mast-layout'
+import {anchors} from './rollout-anchors'
 import {conduit} from './mast-canister'
 import {releaseMark,beamLabels} from './graphics'
 
@@ -183,6 +184,7 @@ function beam(detail:boolean){
     terminals(b,s,detail)
     posts(b,s,detail)
     feed(b,s,detail)
+    anchors(b,s,detail)
     if(detail)labels(b,s)
   }
   return b

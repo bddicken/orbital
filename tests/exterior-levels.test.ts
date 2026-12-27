@@ -223,7 +223,7 @@ test('all five 4B wire pairs keep their projected area when the cross section be
     assert.ok(a>=full[j]*(i===0?.93:.7)&&a<=full[j]*1.1,'tier '+i+' stiffener '+(6-j))
 })
 
-test('both roll-out sheets, booms and drum ends reach the mount at every detail level',async()=>{
+test('roll-out sheets, folded tabs, root straps, trays and drums reach the mount at every detail level',async()=>{
   const {scene,indices}=await materialEdges('station')
   const wings=scene.children.filter(o=>o.userData.joint?.includes('BETA_ROT'))
   assert.equal(wings.length,8)
@@ -247,6 +247,21 @@ test('both roll-out sheets, booms and drum ends reach the mount at every detail 
     const count=sheet.geometry.attributes.position.count
     const film=Array.from(sheet.geometry.index!.array as Uint32Array)
     const tiers=indices(hardware)
+    // The punched channels and webbing occupy their own atlas regions.
+    // Separate the white and gold legs of each outer fold from the
+    // larger spans using those same swatches on the rest of the wing.
+    const uv=hardware.geometry.attributes.uv
+    const [bx,by,bz]=wing.userData.rollout.base.map((n:number)=>n*.0001)
+    const height=bz*up*Math.cos(angle)-bx*along*Math.sin(angle)
+    const part=Uint8Array.from({length:uv.count},(_,j)=>{
+      const u=uv.getX(j),v=uv.getY(j)
+      if(v<.34)return 1
+      if(u>.62&&v>.36&&v<.5)return 2
+      const i=3*(count+j),y=Math.abs(pos[i+1]-by)
+      if(y>2.341&&y<2.43&&Math.abs(pos[i+2]-height+.141)<.026&&Math.abs(v-.564)<.001)
+        return u>.75?3:4
+      return 0
+    })
     assert.ok(tiers.length>=4)
     for(const [tier,list] of tiers.entries()){
       const all=film.concat(list.map(i=>count+i))
@@ -261,6 +276,14 @@ test('both roll-out sheets, booms and drum ends reach the mount at every detail 
         else if(x>1.34&&x<20&&Math.abs(y)>2.54&&z<1.02)joined.add('boom'+side)
       }
       assert.equal(joined.size,7,wing.name+' tier '+tier+' connected '+[...joined])
+      const faces=[0,0,0,0,0]
+      for(let k=0;k<list.length;k+=3){
+        const a=list[k],id=part[a]
+        if(id&&part[list[k+1]]===id&&part[list[k+2]]===id&&root(count+a)===assembly)faces[id]++
+      }
+      // Two perforated sides per tray, eight spans per strap and
+      // one folded tab per row on the outer edge of each sheet.
+      assert.deepEqual(faces.slice(1),[6*4,12*16,2*96*2,2*96*2],wing.name+' tier '+tier)
     }
   }
 })

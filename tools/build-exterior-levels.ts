@@ -71,17 +71,22 @@ function clusters(pos:Float32Array,idx:Uint32Array,fixture:boolean,dense:boolean
   // Three quads form each of the narrow straps between a roll-out
   // sheet and its drum. Keep both turns in the strap even at distance.
   if(protect){
-    let straps=0
+    let straps=0,tabs=0
     for(const piece of islands.values()){
       const {x,y}=piece.box.getSize(p)
       const count=piece.indices.length
       // The first web on either side also turns around the inner hem.
       const strap=count===6&&x>.08&&x<.13&&y>.032&&y<.06
       const bearing=count===12&&y>.032&&Math.abs(piece.box.getCenter(p).y)>2.5
+      // On the outer edge the gold tab folds under the film. Losing
+      // only the short leg leaves a visible sliver above the blanket.
+      const tab=count===4&&x>.023&&x<.029&&Math.abs(y-.053)<.002
+      if(tab)tabs++
       if(strap)straps++
-      if(strap||bearing)for(const i of piece.indices)for(let j=i;j<i+3;j++)protect[idx[j]]=1
+      if(strap||bearing||tab)for(const i of piece.indices)for(let j=i;j<i+3;j++)protect[idx[j]]=1
     }
     assert.equal(straps,36,'Roll-out suspension straps')
+    assert.equal(tabs,192,'Folded roll-out tabs')
   }
   type Island=NonNullable<ReturnType<typeof islands.get>>
   for(const s of islands.values())s.box.getCenter(s.center)
@@ -308,6 +313,8 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     // Keep a triangular section on the tension springs. Dropping the
     // entire bank opens a 4 m slit between the clamp and the blanket.
     if(laminate&&lock&&uv.getX(j)>5.5&&uv.getX(j)<7.5&&Math.round(uv.getY(j)*6)%2===0)lock[j]=1
+    // Keep every bend along the twelve straps at the tray end.
+    if(roll&&lock&&uv.getX(j)>.62&&uv.getY(j)>.36&&uv.getY(j)<.5)lock[j]=1
     if(fixture){
       // Worksite fittings carry albedo plus visibility in vertex alpha.
       attrs[i+(shared?5:6)]=.24*color.getX(j)+.67*color.getY(j)+.09*color.getZ(j)
