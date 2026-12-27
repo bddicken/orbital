@@ -80,7 +80,7 @@ function slidingLamp(position:Vector3,shift:Vector3){
   const base=position.clone()
   return (fraction:number)=>position.copy(base).addScaledVector(shift,fraction)
 }
-const roomFile=(id:RoomId,returning:boolean)=>cabinModel('./interior/rooms/'+id+'.glb',returning)
+const roomFile=(id:RoomId,returning:boolean)=>cabinModel('./interior/rooms/'+id+'.glb'+(id==='poisk'?'?rev=2':''),returning)
 const roomLevels=(id:RoomId)=>cabinLevels('./interior/rooms/'+id+'.glb')
 interface PreparingCabin {hull?:Hull;model?:Group}
 export class Interior {
@@ -207,8 +207,8 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb'),
-      cabinTexture('./interior/equipment'+suffix),
+      cabinModel('./interior/cabins.glb?rev=2'),
+      cabinTexture('./interior/equipment'+suffix+'?rev=2'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
     ])

@@ -11,7 +11,7 @@ import {annulus} from './fittings/rings'
 import {label} from './atlas'
 import {tapeRoll} from './fittings/rassvet-lab'
 import {plaque} from './fittings/lettering'
-import {poiskHatchZ,type Room} from '../../src/station/layout'
+import {poiskHatchNumber,poiskHatchZ,type Room} from '../../src/station/layout'
 
 const pair=[-1,1]
 const lining=0xddd4b4
@@ -64,7 +64,7 @@ function evaPanel(b:Build,side:number){
     b.box([x,0,.093],[.094,.279,.062],0x526467,'paint',.013)
     handle(b,x,-.006,.135,.245,0x9aa3a5,true,.013)
     b.box([k*.112,-.296,.086],[.158,.06,.013],0x6e826d)
-    plaque(b,[k*.112,-.296,.0932],.15,.05,k===1?'ЗАКРЫТО':'ЛЮК  ВЛ-'+(side===1?1:2),0xeeeadd)
+    plaque(b,[k*.112,-.296,.0932],.15,.05,k===1?'ЗАКРЫТО':'ЛЮК  ВЛ-'+poiskHatchNumber(side),0xeeeadd)
   }
   b.box([0,.364,.091],[.331,.032,.034],0xa2946d,'metal',.006)
   b.box([0,.297,.087],[.341,.08,.016],0x4e6161,'paint',.009)
@@ -79,7 +79,7 @@ function evaPanel(b:Build,side:number){
   // Green tape names the hatch from across the module.
   stand(-.27,.268,.156,.052,.75,()=>{
     b.box([0,0,.0006],[.15,.046,.001],0x2e8a45,'soft')
-    b.detail(()=>tag(b,[0,0,.0014],.14,.04,'ВЛ-'+(side===1?1:2),'#2e8a45','#10150f'))
+    b.detail(()=>tag(b,[0,0,.0014],.14,.04,'ВЛ-'+poiskHatchNumber(side),'#2e8a45','#10150f'))
   })
   // Pressure relief valve with its own small gauge
   stand(.27,.262,.12,.12,-Math.PI/4,()=>{
