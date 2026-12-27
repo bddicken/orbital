@@ -4,11 +4,14 @@ import {Rail} from './rail'
 import {evaClearance,requiresSupport,type Hull} from './collision'
 
 const delta=new Vector3(),near=new Vector3(),onAxis=new Vector3()
-const test=new Vector3(),inHand=new Vector3(),corner=new Vector3()
+const test=new Vector3(),inHand=new Vector3(),corner=new Vector3(),reserved=new Vector3()
 const world=new Matrix4(),local=new Matrix4(),ray=new Ray()
 const rotation=new Quaternion()
 const reach=.815
 const gripWidth=.074
+// Half the insulated glove, the gate and a little room for the thumb.
+const hookClearance=.092,handSpacing=.112
+const centred=[0],eitherSide=[0,handSpacing,-handSpacing]
 const cellSize=2.4
 const empty:Rail[]=[]
 
@@ -76,7 +79,7 @@ export class RailGrip {
   private bank:Bank
   readonly side:number
   readonly twoHands:boolean
-  constructor(bank:Bank,rail:Rail,distance:number,eye:Vector3,attitude:Quaternion){
+  constructor(bank:Bank,private rail:Rail,private distance:number,eye:Vector3,attitude:Quaternion,hook?:Vector3){
     this.bank=bank
     const section=sections.get(rail.mm)
     if(section)this.fit=new GripFit(section)
@@ -96,6 +99,14 @@ export class RailGrip {
     const projected=this.along.clone().transformDirection(matrix).applyQuaternion(orientation)
     const room=Math.min(distance,rail.length-distance)
     this.twoHands=room>.201&&Math.abs(screen.x)<.143&&Math.abs(projected.x)>.724
+    // A clip between two palms is fine. A clip directly under one of
+    // them leaves a one-handed hold at the aim point instead.
+    if(this.twoHands&&hook){
+      for(const side of [-1,1]){
+        rail.at(distance+side*handSpacing,corner)
+        if(corner.applyMatrix4(matrix).distanceToSquared(hook)<hookClearance**2)this.twoHands=false
+      }
+    }
     // Once the grip is set, rolling the helmet must not flip the hand.
     const sign=Math.abs(projected.x)>.6?Math.sign(projected.x):Math.sign(projected.y)*this.side
     this.along.multiplyScalar(sign||1)
@@ -104,7 +115,7 @@ export class RailGrip {
     if(this.twoHands&&rail.curved){
       this.hands=[-1,1].map(side=>{
         const at=new Vector3(),along=new Vector3()
-        rail.at(distance+.112*side*(sign||1),at,along)
+        rail.at(distance+handSpacing*side*(sign||1),at,along)
         return {at,along:along.multiplyScalar(sign||1),point:new Vector3(),axis:new Vector3()}
       })
     }
@@ -195,8 +206,35 @@ export class RailGrip {
   hand(side:number,target:Vector3){
     if(this.hands)return target.copy(this.hands[side<0?0:1].point)
     target.copy(this.point)
-    if(this.twoHands)target.addScaledVector(this.axis,side*.112)
+    if(this.twoHands)target.addScaledVector(this.axis,side*handSpacing)
     return target
+  }
+  clearForHook(point:Vector3){
+    if(!this.twoHands)return this.point.distanceToSquared(point)>=hookClearance**2
+    return this.hand(-1,corner).distanceToSquared(point)>=hookClearance**2&&
+      this.hand(1,corner).distanceToSquared(point)>=hookClearance**2
+  }
+  // Clip after grabbing. Probe the actual shaft on either side of the
+  // palm, or the gap between the palms. Stay on the same moving span.
+  besideHands(eye:Vector3,hull:Hull,rails:Handrails){
+    const spot=new Vector3(),direction=new Vector3()
+    // Put the reel on the inboard side of a horizontal grip, or below
+    // a vertical one, so the line toward the waist clears the cuff.
+    this.rail.at(this.distance,spot,direction)
+    direction.transformDirection(this.bank.transform())
+    const towardWaist=new Vector3(-this.side,-1,0).applyQuaternion(this.facing)
+    const side=direction.dot(towardWaist)>0?1:-1
+    for(const step of this.twoHands?[0,side*2,-side*2]:[side,-side]){
+      const d=MathUtils.clamp(this.distance+step*handSpacing,.043,this.rail.length-.043)
+      this.rail.at(d,spot)
+      spot.applyMatrix4(this.bank.transform())
+      if(!this.clearForHook(spot))continue
+      const range=direction.subVectors(spot,eye).length()
+      const hit=hull.contact(eye,direction.normalize(),range+.012)
+      if(!hit||requiresSupport(hit.mesh))continue
+      const shaft=rails.shaft(hit.point)
+      if(shaft&&shaft.point.distanceToSquared(spot)<.022**2&&this.clearForHook(shaft.point))return hit
+    }
   }
 }
 
@@ -267,35 +305,45 @@ export class Handrails {
     }
   }
 
-  pick(eye:Vector3,look:Vector3,attitude:Quaternion,hull:Hull){
-    let chosen:Rail|undefined,handle:Bank|undefined
-    let score=Infinity,distance=0
+  pick(eye:Vector3,look:Vector3,attitude:Quaternion,hull:Hull,hook?:Vector3){
+    let chosen:RailGrip|undefined,score=Infinity
+    if(hook&&eye.distanceToSquared(hook)>(reach+handSpacing+hookClearance)**2)hook=undefined
     for(const bank of this.banks){
       const matrix=bank.transform()
       local.copy(matrix).invert()
       ray.origin.copy(eye).applyMatrix4(local)
       if(bank.bounds.distanceToPoint(ray.origin)>reach)continue
       ray.direction.copy(look).transformDirection(local)
+      if(hook)reserved.copy(hook).applyMatrix4(local)
       for(const rail of bank.nearby(ray.origin,reach)){
         if(ray.origin.distanceToSquared(rail.a)>(rail.length+reach)**2)continue
         const distanceAlong=rail.aim(ray,.118)
         if(distanceAlong===undefined)continue
-        const s=MathUtils.clamp(distanceAlong,gripWidth,rail.length-gripWidth)
-        rail.at(s,test)
-        const range=delta.subVectors(test,ray.origin).length()
-        if(range>reach||delta.dot(ray.direction)<.185)continue
-        const miss=ray.distanceToPoint(test)
-        const cost=miss+.028*range
-        if(miss>Math.min(.118,range*.207)||cost>=score)continue
-        inHand.copy(test).applyMatrix4(matrix)
-        corner.copy(eye).sub(inHand).setLength(.048).add(inHand)
-        if(hull.obstruction(eye,corner,.024))continue
-        chosen=rail
-        handle=bank
-        distance=s
-        score=cost
+        const aim=MathUtils.clamp(distanceAlong,gripWidth,rail.length-gripWidth)
+        rail.at(aim,test)
+        const close=hook&&test.distanceToSquared(reserved)<hookClearance**2
+        // When the aim coincides with an attached hook, retain a wide
+        // two-handed hold if it fits. Otherwise try both sides of it.
+        const clip=close?rail.project(reserved):0
+        for(const shift of close?eitherSide:centred){
+          const s=shift?MathUtils.clamp(clip+shift,gripWidth,rail.length-gripWidth):aim
+          if(shift)rail.at(s,test)
+          const range=delta.subVectors(test,ray.origin).length()
+          if(range>reach||delta.dot(ray.direction)<.185)continue
+          const miss=ray.distanceToPoint(test)
+          const cost=miss+.028*range
+          if(miss>.118||!shift&&miss>range*.207||cost>=score)continue
+          inHand.copy(test).applyMatrix4(matrix)
+          corner.copy(eye).sub(inHand).setLength(.048).add(inHand)
+          if(hull.obstruction(eye,corner,.024))continue
+          const grip=new RailGrip(bank,rail,s,eye,attitude,hook)
+          if(hook&&!grip.clearForHook(hook))continue
+          chosen=grip
+          score=cost
+          if(!shift)break
+        }
       }
     }
-    if(chosen&&handle)return new RailGrip(handle,chosen,distance,eye,attitude)
+    return chosen
   }
 }

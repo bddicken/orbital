@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {BoxGeometry,Group,Mesh,PerspectiveCamera,Vector2,Vector3} from 'three'
+import {BoxGeometry,CatmullRomCurve3,Group,Mesh,PerspectiveCamera,TubeGeometry,Vector2,Vector3} from 'three'
 import {Pilot} from '../src/flight/pilot'
 import {Gesture} from '../src/flight/gesture'
 import type {Controls} from '../src/flight/controls'
@@ -36,6 +36,80 @@ test('grips need a clear line of reach and enough length for both hands',async()
  assert.equal(short.handrailAt(forward)?.twoHands,false)
  const {pilot:covered}=await setup(.72,true)
  assert.equal(covered.grab(),false)
+})
+
+test('the safety hook and one planted palm sit beside each other in either order, even during articulation',async()=>{
+ for(const clipFirst of [true,false]){
+   const {pilot,group}=await setup(.38)
+   if(clipFirst)assert.ok(pilot.clip())
+   assert.ok(pilot.grab())
+   const grip=pilot.grip!
+   assert.ok(!grip.twoHands)
+   if(!clipFirst)assert.ok(pilot.clip())
+   assert.ok(pilot.tether.onRail)
+   // The first placement stays put. Reversing the order swaps the
+   // hand and hook rather than sliding a loaded attachment.
+   assert.ok((clipFirst?pilot.anchor:grip.point).distanceTo(new Vector3(0,0,-.62))<.001)
+   for(let i=0;i<40;i++){
+     group.rotation.y=.004*i
+     group.updateMatrixWorld(true)
+     pilot.hull.update()
+     pilot.tick(idle,1/60)
+     assert.equal(pilot.grip,grip)
+     const d=grip.point.distanceTo(pilot.anchor)
+     assert.ok(d>.092&&d<.118)
+     assert.ok(Math.abs(grip.axis.dot(pilot.tether.bar))>.999)
+   }
+ }
+})
+
+test('the hook fits between two palms and never replaces a loaded clip with an occupied spot',async()=>{
+ const {pilot}=await setup()
+ assert.ok(pilot.grab()&&pilot.grip?.twoHands)
+ const palm=pilot.grip.hand(1,new Vector3())
+ assert.ok(pilot.clip(palm.clone().normalize()))
+ assert.ok(pilot.tether.onRail&&pilot.anchor.distanceTo(pilot.grip.point)<.001)
+ assert.ok(pilot.grip.clearForHook(pilot.anchor))
+ const {pilot:other}=await setup()
+ assert.ok(other.clip(palm.normalize()))
+ assert.ok(other.grab()&&!other.grip?.twoHands)
+ assert.ok(other.grip?.clearForHook(other.anchor))
+ const {pilot:short}=await setup(.18)
+ const previous=short.anchor.clone()
+ assert.ok(short.grab())
+ assert.equal(short.clip(),false)
+ assert.ok(short.anchor.equals(previous))
+ short.stop()
+ assert.ok(short.clip())
+ assert.equal(short.grab(),false)
+})
+
+test('a clip beside a glove follows the bend and clears the shield on the near side',async()=>{
+ const points=Array.from({length:21},(_,i)=>{
+   const a=(i-10)*.065
+   return new Vector3(0,.52*Math.sin(a),-.62-.52*(1-Math.cos(a)))
+ })
+ for(const covered of [false,true]){
+   const pilot=new Pilot(),group=new Group()
+   pilot.inside=false
+   const arc=new Mesh(new TubeGeometry(new CatmullRomCurve3(points),64,.013,12))
+   arc.userData.gripPaths=[points.flatMap(p=>p.toArray().map(v=>Math.round(v*1000)))]
+   group.add(arc)
+   if(covered){
+     const plate=new Mesh(new BoxGeometry(.14,.046,.027))
+     plate.position.set(0,-.09,-.495)
+     group.add(plate)
+   }
+   pilot.handrails.load(group)
+   await pilot.hull.prepare(group.children as Mesh[])
+   assert.ok(pilot.grab()&&!pilot.grip?.twoHands)
+   assert.ok(pilot.clip()&&pilot.tether.onRail)
+   assert.ok(pilot.grip?.clearForHook(pilot.anchor))
+   assert.ok((covered?1:-1)*pilot.anchor.y>.095)
+   assert.ok(pilot.anchor.z<-.628)
+   const localAxis=new Vector3(0,-.1-pilot.anchor.z,-pilot.anchor.y).normalize()
+   assert.ok(pilot.tether.bar.dot(localAxis)>.999)
+ }
 })
 
 test('a glove sees the ends of rotating bars across cell boundaries while a hook needs room',()=>{

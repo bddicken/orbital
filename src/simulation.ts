@@ -1187,7 +1187,7 @@ export class Simulation {
       const point=pilot.hull.raycast(camera.position,aim,25+camera.position.distanceTo(pilot.position))
       if(point)clipped=pilot.clip(aim.subVectors(point,pilot.position).normalize(),point)
     }else clipped=pilot.clip()
-    this.announcements(clipped?'Tether secured':'No surface within 25 m')
+    this.announcements(clipped?'Tether secured':pilot.grip?'No clear spot for the hook':'No surface within 25 m')
   }
   pause(){
     if(this.time.rate>0){this.oldClockRate=this.time.rate;this.time.setRate(0)}

@@ -458,7 +458,7 @@ export class Pilot {
   }
   handrailAt(look:Vector3){
     if(this.inside)return
-    return this.handrails.pick(this.position,look,this.attitude,this.hull)
+    return this.handrails.pick(this.position,look,this.attitude,this.hull,this.tether.onRail?this.anchor:undefined)
   }
   grab(look:Vector3=this.forward){
     const grip=this.handrailAt(look)
@@ -499,9 +499,13 @@ export class Pilot {
     const contact=this.hull.contact(this.position,look,25)
     if(!contact||selected&&selected.distanceToSquared(contact.point)>.11**2)return false
     const dome=contact.mesh.userData.fixedDome||contact.mesh.userData.shutterCover
-    const target=!requiresSupport(contact.mesh)?contact:dome?
+    let target=!requiresSupport(contact.mesh)?contact:dome?
       this.handrails.anchor(this.position,this.hull,24)??this.hull.support(this.position,contact):
       this.hull.support(this.position,contact)
+    if(target&&this.grip){
+      const at=this.handrails.shaft(target.point)?.point??target.point
+      if(!this.grip.clearForHook(at))target=this.grip.besideHands(this.position,this.hull,this.handrails)
+    }
     if(!target)return false
     this.tether.attach(this.position,target.point,target)
     return true
