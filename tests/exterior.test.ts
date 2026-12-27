@@ -15,7 +15,7 @@ import {frameModel} from '../src/flight/framing'
 import {offsetForShip,shipCenter,visiting} from '../src/station/visitors'
 import {Site} from '../src/flight/site'
 import {flexible,requiresSupport} from '../src/flight/collision'
-import {accessible,modules} from '../src/station/layout'
+import {accessible,modules,poiskPorts} from '../src/station/layout'
 import {installCoolers} from '../src/station/pvr'
 import {Shutters,shutterIndices,domeStep,paneNormal,paneVertical,domeGlass} from '../src/station/cupola'
 import {Radiators} from '../src/station/thermal'
@@ -147,7 +147,47 @@ for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
     }
   }
 }
-assert.equal(pilot.handrails.count,2024)
+assert.equal(pilot.handrails.count,2032)
+await t.test('Poisk has two complete pressure doors with clear windows and reachable grips',()=>{
+  const cover=meshes.find(m=>m.userData.worksite==='Poisk hatches')!
+  const panes=meshes.find(m=>m.userData.worksite==='Poisk viewports')!
+  const grips:number[][]=cover.userData.spans
+  assert.equal(grips.length,8)
+  for(const {outside,normal} of poiskPorts){
+    const along=modules.poisk.axis,across=along.clone().cross(normal)
+    const inward=normal.clone().negate()
+    const at=(r:number,a:number)=>outside.clone().addScaledVector(normal,.287)
+      .addScaledVector(across,r*Math.cos(a)).addScaledVector(along,r*Math.sin(a))
+    // Look right up to the seal and around the radial join to the original
+    // insulation. A missing triangle here lets a ray through to the cabin.
+    for(let i=0;i<64;i++){
+      const a=i*Math.PI/32
+      for(const r of [.031,.151]){
+        const hit=hull.contact(at(r,a),inward,.42)
+        assert.ok(hit?.mesh===panes,'blocked viewport')
+        assert.ok(Math.abs(hit.point.sub(outside).dot(normal)+.02)<.0002)
+      }
+      for(const r of [.16,.205,.273,.371,.486,.501,.529,.556,.588]){
+        const hit=hull.contact(at(r,a),inward,.47)
+        assert.ok(hit,'open hatch seam at '+r+' m, angle '+a)
+      }
+    }
+    const facing=grips.filter(span=>new Vector3().fromArray(span).multiplyScalar(.001).distanceTo(outside)<.78)
+    assert.equal(facing.length,4)
+    for(const span of facing){
+      const mid=new Vector3().fromArray(span).add(new Vector3().fromArray(span,3)).multiplyScalar(.0005)
+      const eye=mid.clone().addScaledVector(normal,.56)
+      const grip=pilot.handrails.pick(eye,inward,pilot.attitude,hull)
+      assert.ok(grip&&grip.point.distanceTo(mid)<.001,'missed Poisk grip')
+      const hit=hull.contact(eye,inward,.58)
+      assert.ok(hit?.mesh===cover,'blocked grip')
+      assert.ok(pilot.handrails.shaft(hit.point))
+      const anchor=pilot.handrails.anchor(eye,hull,.58)
+      assert.ok(anchor&&anchor.point.distanceTo(mid)<.015,'tether missed the grip')
+      assert.ok(!hull.obstruction(mid.clone().addScaledVector(inward,.024),mid.clone().addScaledVector(inward,.062),.006))
+    }
+  }
+})
 // S0 rail over a narrow well, the elbow beside a cradle and two
 // previously covered by MLI. Check space behind the grip in the actual
 // collision mesh, including the two banks of replacement fittings.

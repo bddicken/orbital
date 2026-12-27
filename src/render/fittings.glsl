@@ -4,6 +4,8 @@ varying vec2 vFinish;
 void fitSurface(inout vec3 tint,inout vec3 n,inout float roughness,inout float metalness){
   roughness=vFinish.x;
   metalness=vFinish.y;
+  // The smooth optical surfaces use their own reflected Earth radiance.
+  if(roughness<.15)return;
   float strength=1.-smoothstep(3.,14.,length(vViewPosition));
   if(strength>0.){
     vec3 grain=wear();

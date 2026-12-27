@@ -2,7 +2,7 @@ import {createCanvas} from '@napi-rs/canvas'
 import sharp from 'sharp'
 import type {Rect} from '../interior/mesh'
 
-export type Mark='stencil'|'letter'|'engraved'|'warning'|'serial'|'port'|'stripe'|'hull'
+export type Mark='stencil'|'letter'|'engraved'|'warning'|'serial'|'port'|'stripe'|'hull'|'hatch'
 const size=2048,depth=3072,step=128,pad=12
 const texture=createCanvas(size,depth)
 const pen=texture.getContext('2d')
@@ -34,7 +34,7 @@ export function marking(value:string,kind:Mark):Rect{
   pen.save()
   pen.translate(x+pad,y+pad)
   const dark=kind==='engraved',light=kind==='port'
-  const paper=dark?'#29292b':kind==='warning'?'#d38539':light?'#d2c7a9':kind==='hull'?'#dfdcd2':'#e3decb'
+  const paper=dark?'#29292b':kind==='warning'?'#d38539':light?'#d2c7a9':kind==='hull'||kind==='hatch'?'#dfdcd2':'#e3decb'
   const ink=dark?'#ebeadf':'#222121'
   pen.fillStyle=paper
   pen.fillRect(-pad,-pad,w+2*pad,step)
@@ -64,6 +64,8 @@ export function marking(value:string,kind:Mark):Rect{
       pen.fillRect(i,53,band,38)
       i+=band+2+(code%4)
     }
+  }else if(kind==='hatch'){
+    text(value,14,15,w-28,h-30,'#7b392d')
   }else if(kind==='hull'){
     // Red stencil on cloth, below the arrow that gives its direction.
     const red='#6a2a22'

@@ -249,14 +249,19 @@ export class Hardware {
     material.onBeforeCompile=shader=>{
       shader.uniforms.uMetalGrain={value:this.grain}
       shader.uniforms.uShields={value:this.plates}
+      shader.uniforms.uEarthshine={value:this.earthshine}
       shader.vertexShader='varying vec2 vFinish;\n'+surfaceCoordinates(shader.vertexShader)
         .replace('#include <begin_vertex>','#include <begin_vertex>\n vFinish=uv;')
       shader.fragmentShader=shader.fragmentShader
-        .replace('void main() {',relief+wear+fittings+'\nvoid main() {')
+        .replace('void main() {',relief+wear+fittings+earthReflection+'\nvoid main() {')
         .replace('#include <normal_fragment_maps>',`
           fitSurface(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);
           float occlusion=diffuseColor.a;
           diffuseColor.a=1.;
+        `)
+        .replace('#include <emissivemap_fragment>',`
+          #include <emissivemap_fragment>
+          if(vFinish.x<.15)totalEmissiveRadiance+=earthReflection(normal,1.,vFinish.x)*vec3(.87,1.,1.19);
         `)
         .replace('#include <aomap_fragment>',`
           reflectedLight.indirectDiffuse*=occlusion;

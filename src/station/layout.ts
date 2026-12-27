@@ -124,6 +124,8 @@ export const modules=Object.fromEntries(rooms.map(r=>[r.id,r])) as Record<RoomId
 export const cabins:readonly Room[]=rooms
 export const passages:Passage[]=[]
 export const poiskHatchZ=-1.131-modules.poisk.center.y
+// ISS021-E-030653 shows EV HATCH 2 on the forward/starboard side.
+export const poiskHatchNumber=(side:number)=>side>0?2:1
 export const poiskPorts=[-1,1].map(side=>({
   side,
   center:modules.poisk.world(side*1.123,0,poiskHatchZ),

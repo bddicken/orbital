@@ -14,6 +14,7 @@ export const tau=Math.PI*2
 // module shields. Bake placements, then draw one instanced mesh at runtime.
 export class Fixture extends Build {
   readonly seats:number[][]=[]
+  readonly spans:number[][]=[]
   readonly trim=new Build()
   private extraPass=false
   constructor(readonly element:number){
@@ -36,6 +37,11 @@ export class Fixture extends Build {
   }
   corners(center:XYZ,w:number,h:number,r=.006){
     for(const i of [-1,1])for(const j of [-1,1])this.bolt(center[0]+i*w/2,center[1]+j*h/2,center[2],r)
+  }
+  // Expose only the straight, unobstructed part of a handle to the
+  // glove and tether. Use the same millimetre coordinates as handrails.py.
+  grip(a:XYZ,b:XYZ){
+    this.spans.push([...this.point(a),...this.point(b)].map(x=>Math.round(x*1000)))
   }
   tag(p:XYZ,w:number,h:number,text:string,style:Mark='stencil',angle=0){
     // One atlas draw spans several metres. Allow for rounding each

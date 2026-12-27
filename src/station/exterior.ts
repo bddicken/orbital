@@ -123,9 +123,9 @@ export class Exterior {
     const finish=new Hardware(this.earthshine)
     const payloads=new PayloadDetail(this.limited)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      model('station',14),model('visitors',4),new TextureLoader().loadAsync('./models/hardware.webp?rev=4'),
+      model('station',15),model('visitors',4),new TextureLoader().loadAsync('./models/hardware.webp?rev=4'),
       model('hardware',3),new TextureLoader().loadAsync('./models/markings.webp'),
-      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling',2),model('pvr'),model('service',2),model('cupola'),model('worksites',10),
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling',2),model('pvr'),model('service',2),model('cupola'),model('worksites',11),
       finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(),this.nearby.work.load(),
     ])
     hardware.flipY=false
@@ -150,7 +150,9 @@ export class Exterior {
         o.castShadow=false
         this.nearby.cast(o,transparent)
       }
-      if(mat.name==='Node.MRM2')this.poisk.push(o)
+      // The interior supplies its own glazing. The real hatch bores let
+      // us keep Poisk's exterior equipment in view through both panes.
+      if(o.userData.worksite==='Poisk viewports')this.poisk.push(o)
       if(!mat.userData.prepared){
         mat.userData.prepared=true
         if(['craft-print','craft-cells','craft-fan','craft-wing'].includes(mat.name))mat.map=hardware

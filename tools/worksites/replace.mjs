@@ -49,6 +49,12 @@ const swaps=new Map([
   ['581/Zvezda.SM',[475,range(428,449)]],
   // Plates of Nauka's deployed radiator.
   ['251/Node.MLM1',[4,range(0,2)]],
+  // Both EVA hatches and the handholds carried by their frames. Keep
+  // the pressure shell, with the two openings cut into its insulation.
+  ['272/Node.MRM2',[23,range(18,21)]],
+  ['265/Node.MRM2',[133,[...range(68,91),...range(103,125),127]]],
+  ['266/Node.MRM2',[237,range(69,72)]],
+  ['270/Node.MRM2',[15,range(0,14)]],
   // Alignment cards, two antennas and the valve covers on Zarya.
   ['559/MLI.Generic',[15,[1,2]]],
   ['562/MLI.Generic',[9,[0,3,5,7,8]]],

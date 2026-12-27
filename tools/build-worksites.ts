@@ -27,9 +27,10 @@ import {zarya} from './worksites/zarya'
 import {bays} from './worksites/bays'
 import {porch} from './worksites/porch'
 import {zenith} from './worksites/zenith'
+import {poisk} from './worksites/poisk'
 
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
@@ -46,6 +47,7 @@ const surfaces=new Map<string,[number,number]>([
   ['metal',[.354,.76]],['machined',[.261,.84]],['paint',[.538,.25]],
   ['anodized',[.459,.59]],['soft',[.779,.025]],['rubber',[.605,.046]],
   ['braid',[.593,.26]],['print',[.59,.08]],['tape',[.779,.028]],
+  ['window',[.104,.061]],
 ])
 
 const occluders:Primitive[]=[]
@@ -103,7 +105,8 @@ function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mou
         .setExtras({worksite:site.name,layer,fittings:seats,sourceElement:id,joint}))
     }
   }else{
-    scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({worksite:site.name,layer,fittings}))
+    const runs=layer==='solid'?site.fixtures.flatMap(b=>b.spans):[]
+    scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({worksite:site.name,layer,fittings,spans:runs.length?runs:undefined}))
   }
   const pos=prim.getAttribute('POSITION')!,normal=prim.getAttribute('NORMAL')!,idx=prim.getIndices()!
   console.log(name,idx.getCount()/3,'triangles',fittings?.length??0,'sockets')
