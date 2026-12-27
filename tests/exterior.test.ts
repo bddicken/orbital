@@ -616,6 +616,39 @@ function checkObservations(pilot:Pilot){
   }
 }
 
+// Use the packed vertices for these checks. A retainer that straddles
+// a fold or turns over during compression will also be wrong in EVA.
+function checkAccordion(mesh:Mesh,group:Group){
+  const {position,uv}=mesh.geometry.attributes
+  const frame=new Matrix4().copy(group.matrixWorld).invert().multiply(mesh.matrixWorld)
+  const points=Array.from({length:position.count},(_,i)=>
+    new Vector3().fromBufferAttribute(position,i).applyMatrix4(frame))
+  const front=-Math.sign(group.position.z)
+  const indices=mesh.geometry.index!
+  for(let i=0;i<indices.count;i+=3){
+    const a=points[indices.getX(i)],b=points[indices.getX(i+1)],c=points[indices.getX(i+2)]
+    assert.ok(((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))*front>.0007)
+  }
+  for(const side of [-1,1]){
+    const tabs=new Set<number>(),folds=new Map<number,Vector3>()
+    for(const [i,p] of points.entries()){
+      if(Math.sign(p.y)!==side)continue
+      const u=uv.getX(i)*84,v=uv.getY(i)
+      if(Math.abs(v-.5)<.0001)folds.set(Math.round(u),p)
+      if(v>.004&&v<.996)continue
+      assert.ok(side*p.y>5.5&&Math.abs(u%1-.5)<.31)
+      tabs.add(Math.floor(u))
+    }
+    assert.equal(folds.size,85)
+    assert.equal(tabs.size,82)
+    for(let i=1;i<=82;i++){
+      assert.ok(tabs.has(i))
+      const pitch=folds.get(i)!.distanceTo(folds.get(i+1)!)
+      assert.ok(Math.abs(pitch-.385)<.003)
+    }
+  }
+}
+
 function checkArrayDrive(station:Group,truss:Group) {
   const drive=new ArrayDrive(station)
   for(const o of [...station.children])if(o.userData.joint)drive.attach(o)
@@ -636,15 +669,21 @@ function checkArrayDrive(station:Group,truss:Group) {
   }
   assert.deepEqual(drive.betas.map(b=>b.group.name.slice(-2)).sort(),
     ['1A','1B','2A','2B','3A','3B','4A','4B'])
-  const surfaces:{mesh:Mesh;rolled:boolean}[]=[]
+  const surfaces:{mesh:Mesh;rolled:boolean;sample:number}[]=[]
   for(const {group} of drive.betas){
     const names:string[]=[]
     group.traverse(o=>{
       if(!(o instanceof Mesh)||!/blanket$/.test(o.material.name))return
       const rolled=o.material.name==='Roll-out blanket'
       names.push(o.material.name)
-      assert.equal(o.geometry.index.count/3,2*2*(rolled?32*6:84*10))
-      surfaces.push({mesh:o,rolled})
+      if(rolled)assert.equal(o.geometry.index.count/3,2*2*32*6)
+      else checkAccordion(o,group)
+      // Read a cell normal, clear of the curled edges.
+      const {uv}=o.geometry.attributes
+      let sample=0
+      while(sample<uv.count&&Math.abs(uv.getY(sample)-.5)>.0001)sample++
+      assert.ok(sample<uv.count)
+      surfaces.push({mesh:o,rolled,sample})
     })
     assert.deepEqual(names.sort(),['Roll-out blanket','Silicon blanket'])
   }
@@ -654,9 +693,9 @@ function checkArrayDrive(station:Group,truss:Group) {
     const sun=new Vector3(...xyz).normalize()
     drive.point(sun)
     station.updateMatrixWorld(true)
-    for(const {mesh,rolled} of surfaces){
+    for(const {mesh,rolled,sample} of surfaces){
       const {normal,position}=mesh.geometry.attributes
-      const n=new Vector3().fromBufferAttribute(normal,0).transformDirection(mesh.matrixWorld)
+      const n=new Vector3().fromBufferAttribute(normal,sample).transformDirection(mesh.matrixWorld)
       assert.ok(Math.abs(n.angleTo(sun)-(rolled?Math.PI/18:0))<.003)
       for(let i=0;i<position.count;i+=9){
         const p=new Vector3().fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld)

@@ -3,6 +3,7 @@ import {Accessor} from '@gltf-transform/core'
 import {compactPrimitive} from '@gltf-transform/functions'
 
 import {components} from './islands.mjs'
+import {accordion} from './accordion.mjs'
 
 const {sign,cos,sin}=Math
 
@@ -36,7 +37,7 @@ function completeManifest(parts,pivots){
   }
 }
 
-function strip(p,pivot,rolled,panels,hardware){
+function strip(p,pivot,rolled,panels,hardware,tabs){
   let lattice=0
   const keep=[]
   let changed=false
@@ -53,6 +54,10 @@ function strip(p,pivot,rolled,panels,hardware){
     if(mast){
       changed=true
       lattice+=vertices.length/3
+    }else if(!rolled&&span>.21&&span<.25&&width>.04&&width<.055&&height<.015&&
+      Math.abs(lo[1])>5.4&&Math.abs(hi[1])>5.4){
+      changed=true
+      tabs.push(piece)
     }else if(rolled&&hardware.replace(p,piece)){
       changed=true
     }else if(cloth){
@@ -67,31 +72,25 @@ function strip(p,pivot,rolled,panels,hardware){
   }
 }
 
-function mesh(doc,material,pivot,sheet,rolled){
+function flexible(pivot,sheet){
   const {lo,hi}=sheet
-  // The source uses pairs of coincident sheets separated by only a
-  // few mm. Give them one physical double-sided surface instead. Small
-  // folds run across the 82 active accordion panels and their two ends.
-  const rows=rolled?32:84,columns=rolled?6:10
+  const rows=32,columns=6
   const along=sign(pivot[0]),sunward=-sign(pivot[2])
   const points=[],normals=[],uv=[],faces=[]
-  const tilt=rolled?Math.atan2(hi[2]-lo[2]-.003,hi[0]-lo[0]):0
+  const tilt=Math.atan2(hi[2]-lo[2]-.003,hi[0]-lo[0])
   const midZ=(hi[2]+lo[2])*.5
   const seed=lo[1]*34+lo[0]*152
   const normal=[-along*sin(tilt),0,sunward*cos(tilt)]
   for(let i=0;i<=rows;i++){
     const u=i/rows
-    const alongPanel=rolled?u:i===0?0:i===84?1:.0206+.9588*(i-1)/82
     for(let j=0;j<=columns;j++){
       const v=j/columns
       const slack=sin(Math.PI*u)*(.008+.014*sin(v*Math.PI))
-      const bulge=rolled?.019*sin(v*Math.PI)*cos(i*.23):.009*(i%2?1:-1)
-      const ripple=rolled?.0021*sin(i*3.38+seed+v):.0042*sin(i*.85+seed+v*4)
-      const z=midZ+(alongPanel-.5)*(hi[0]-lo[0])*Math.tan(tilt)-slack+bulge+ripple
-      const edge=j===0||j===columns
-      const tuck=!rolled&&edge?.016*(i%2?1:-1):0
-      const x=lo[0]+(hi[0]-lo[0])*alongPanel
-      const y=lo[1]+(hi[1]-lo[1])*v+tuck
+      const bulge=.019*sin(v*Math.PI)*cos(i*.23)
+      const ripple=.0021*sin(i*3.38+seed+v)
+      const z=midZ+(u-.5)*(hi[0]-lo[0])*Math.tan(tilt)-slack+bulge+ripple
+      const x=lo[0]+(hi[0]-lo[0])*u
+      const y=lo[1]+(hi[1]-lo[1])*v
       points.push(pivot[0]+along*x,pivot[1]+y,pivot[2]+sunward*z)
       normals.push(...normal)
       uv.push(u,v)
@@ -102,7 +101,13 @@ function mesh(doc,material,pivot,sheet,rolled){
       }
     }
   }
-  if(rolled)sheet.points=points
+  sheet.points=points
+  return {points,normals,uv,faces}
+}
+
+// One double-sided membrane replaces the coincident faces of the
+// source model. Small folds on both sides share the same silhouette.
+function mesh(doc,material,{points,normals,uv,faces}){
   const buffer=doc.getRoot().listBuffers()[0]
   const attr=(type,array)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(array)
   return doc.createPrimitive().setMaterial(material)
@@ -125,13 +130,14 @@ export function solarWings(doc,parts,pivots){
     const pivot=pivots.get(joint),hardware=solarHardware(doc,pivot)
     count++
     for(const [match,mat,rolled] of [['Truss/',original,false],['IROSA/',rollout,true]]){
-      const panels=[]
+      const panels=[],tabs=[]
       for(const [key,list] of batches){
         if(!key.startsWith(match))continue
-        for(const p of list)strip(p,pivot,rolled,panels,hardware)
+        for(const p of list)strip(p,pivot,rolled,panels,hardware,tabs)
       }
       if(panels.length!==2)throw Error('Unexpected blanket count at '+joint+' '+match+' '+panels.length)
-      batches.set(mat.getName(),panels.map(sheet=>mesh(doc,mat,pivot,sheet,rolled)))
+      batches.set(mat.getName(),panels.map(sheet=>mesh(doc,mat,
+        rolled?flexible(pivot,sheet):accordion(sheet,pivot,tabs))))
       if(rolled)attachments.set(joint,hardware.build(panels,6))
     }
   }

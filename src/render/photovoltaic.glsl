@@ -71,14 +71,14 @@ PVSurface pvSheet(){
     // the derivative of one field even where the coordinates jump
     // behind the metal. A pair of rows shares each rear return.
     vec2 count=vec2(4.,10.);
-    vec2 density=count/vec2(.868,.946);
+    vec2 density=count/vec2(.85,.96);
     vec2 cell=(floor(panel)+.5)*count+(fract(panel)-.5)*density;
     vec2 span=dp*density;
     vec2 rate=(pitchUV*density).yx*vec2(1.,.5);
     vec3 collector=textureGrad(uSolarCollectors,cell.yx*vec2(1.,.5),
       dFdx(uv).yx*rate,dFdy(uv).yx*rate).rgb;
-    float band=pvLine(panel.x,.132,dp.x);
-    float ribbon=pvLine(panel.y,.054,dp.y);
+    float band=pvLine(panel.x,.15,dp.x);
+    float ribbon=pvLine(panel.y,.04,dp.y);
     float edge=max(pvBorder(uv.y,.028,width.y),pvBorder(uv.x,1./84.,width.x));
     float crease=sin(g.x*6.28318);
   #endif
@@ -163,7 +163,7 @@ PVSurface pvSheet(){
     float bevel=1.-smoothstep(.003,.018,pitch);
     vec2 lip=cut*(23.*ring*bevel);
     float ridge=fract(panel.y+.5)-.5;
-    float edgeFold=pvLine(panel.y,.057,dp.y)-pvLine(panel.y,.049,dp.y);
+    float edgeFold=pvLine(panel.y,.043,dp.y)-pvLine(panel.y,.035,dp.y);
     lip.y+=edgeFold*sign(ridge)*.24*bevel;
     float hinge=pvLine(panel.x,.073,dp.x);
     float stepSide=pvLine(panel.y*24.,.5,dp.y*24.)-.5;
@@ -201,12 +201,28 @@ PVSurface pvSheet(){
     through=mix(through,vec3(.122,.032,.002)*stain,ribbon);
     through=mix(through,vec3(.059,.056,.052),tab+ring);
     through*=1.-.99*holes;
-    // Flat ribbon harnesses extend outboard of the last group.
-    float lanes=pvLine(uv.y*1040.,.127,width.y*1040.);
+    // Narrow copper tracks run around every crest of the edge harness.
+    // At the outer edge a notched flap turns up past the last trace.
     float border=pvBorder(uv.y,.028,width.y);
-    float trunk=1.-.64*lanes*border;
-    vec3 color=mix(mix(rear,frontFace,front),tape*trunk*(1.05+.39*delta),edge);
-    through=mix(through,vec3(.145,.039,.004)*stain*trunk,edge);
+    float retainer=pvBorder(uv.y,.008,width.y);
+    float across=min(uv.y,1.-uv.y);
+    float pathY=(across-.009)*816.;
+    float stripes=pvLine(pathY,.152,width.y*816.);
+    float bus=pvLine(pathY*.25,.066,width.y*204.);
+    float clear=pvBorder(uv.y,.009,width.y)+1.-pvBorder(uv.y,.025,width.y);
+    float tracks=1.-(.51*stripes+.28*bus)*(1.-clear);
+    float crimp=pvLine(panel.x,.036,dp.x);
+    float curl=sin((.008-across)*607.)*(1.-smoothstep(.001,.006,width.y));
+    float copper=stain*(1.+.47*delta+.29*patina.z)*(1.-.32*crimp);
+    float foldLight=1.+.54*delta+.26*curl;
+    vec3 jacket=mix(vec3(.287,.082,.029)*tracks,vec3(.485,.185,.024)*foldLight,retainer)*copper;
+    vec3 light=mix(vec3(.168,.044,.009)*tracks,vec3(.245,.087,.003)*foldLight,retainer)*copper;
+    // Reinforcing strips cross the two inactive panels at the ends.
+    float straps=pvLine(panel.y,.048,dp.y);
+    float seam=pvLine(panel.x,.05,dp.x);
+    vec3 margin=mix(tape*(1.+.39*delta),silver*.65,front*straps)*(1.-.32*seam);
+    vec3 color=mix(mix(rear,frontFace,front),mix(margin,jacket,border),edge);
+    through=mix(through,mix(vec3(.156,.046,.004)*stain*(1.-.61*straps-.23*seam),light,border),edge);
   #endif
   #ifdef ROLL_OUT
     vec2 tilt=vec2(.007*crease+.009*delta,.049*sin(g.y*6.28318)+.013*crease);
@@ -219,7 +235,13 @@ PVSurface pvSheet(){
   float gloss=front*onGlass*(1.-.63*contact*resolved);
   float rough=mix(.521+.094*delta,.116+.021*detail+.019*delta+.033*wear.r,
                   mix(gloss,sqrt(max(0.,gloss)),close));
-  return PVSurface(max(color,vec3(.001)),through*(1.-front),gloss,rough,tilt,mix(vec3(1.),coating,gloss));
+  vec3 specular=mix(vec3(1.),coating,gloss);
+  #ifndef ROLL_OUT
+    tilt=mix(tilt,(wear.rg+patina.gb)*.081,border);
+    rough=mix(rough,.309+.064*delta+.091*patina.r-.091*retainer,border);
+    specular=mix(specular,vec3(1.32,.888,.67),border);
+  #endif
+  return PVSurface(max(color,vec3(.001)),through*(1.-front),gloss,rough,tilt,specular);
 }
 
 vec3 glassNormal(vec3 n,vec2 tilt){

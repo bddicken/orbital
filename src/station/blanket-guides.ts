@@ -50,24 +50,26 @@ const reach=6.5
 // compressed positions and UVs, independent of meshopt vertex order.
 // Both ends of every wire segment share the same deformed contact.
 function spans(group:Group,mesh:Mesh){
-  const {uv,position,normal}=mesh.geometry.attributes
-  if(!uv||!normal)return []
+  const {uv,position}=mesh.geometry.attributes
+  if(!uv)return []
   const local=new Matrix4().copy(group.matrixWorld).invert().multiply(mesh.matrixWorld)
-  const back=new Vector3().fromBufferAttribute(normal,0).transformDirection(local).negate()
+  // The normal at vertex zero can belong to a curved edge ribbon.
+  // In the unrotated beta frame the rear always faces outboard.
+  const back=new Vector3(0,0,Math.sign(group.position.z))
   const rows=Array.from({length:86},()=>new Map<number,Vector3>())
   for(let i=0;i<position.count;i++){
-    const u=Math.round(uv.getX(i)*84),v=Math.round(uv.getY(i)*10)
-    if(u%2||v>1&&v<9&&v!==5)continue
+    const u=Math.round(uv.getX(i)*84),v=Math.round(uv.getY(i)*1000)
+    if(u%2||v!==45&&v!==500&&v!==955)continue
     p.fromBufferAttribute(position,i).applyMatrix4(local)
     rows[(p.y<0?0:43)+u/2].set(v,p.clone())
   }
   const pieces:Section[]=[]
-  for(const side of [0,43])for(const col of [0,5,10]){
+  for(const side of [0,43])for(const col of [45,500,955]){
     let previous:Vector3|undefined
     for(let i=0;i<=42;i++){
-      const row=rows[side+i],start=row.get(col),next=row.get(col===5?5:col===0?1:9)
-      if(!start||!next)return []
-      const point=start.clone().lerp(next,.45).addScaledVector(back,height)
+      const start=rows[side+i].get(col)
+      if(!start)return []
+      const point=start.addScaledVector(back,height)
       if(previous){
         x.subVectors(point,previous)
         y.crossVectors(back,x).normalize()
