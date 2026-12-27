@@ -233,6 +233,15 @@ class MovingCharts(unittest.TestCase):
                 expected=transform(self.part,expected,True)
             np.testing.assert_allclose(points,expected,atol=2.e-6)
 
+    def test_rotary_shade_includes_the_receiver_on_the_far_side_of_its_pivot(self):
+        p=np.array([[1.,0,0],[1.,.2,0],[1.,.2,.4],[1.,0,.4],
+                    [1.1,-.17,-.32],[1.11,-.12,.25],[1.1,.55,0],[-1.1,0,0]],np.float32)
+        rotor=dict(self.part,axis=[1,0,0],shift=[0,0,0])
+        plate=Motion(State(p,None,None,None),[rotor])
+        np.testing.assert_equal(plate.owner,[0,0,0,0,1,1,0,0])
+        lid=Motion(State(p,None,None,None),[self.part])
+        np.testing.assert_equal(lid.owner,[0,0,0,0,0,0,0,0])
+
     def test_filtering_does_not_bleed_across_islands(self):
         w,h,frame,rect,uv,pad=layout(self.charts,width=512,max_height=512)
         result=np.zeros((h,w,3),np.float32)

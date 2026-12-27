@@ -125,7 +125,7 @@ export class Exterior {
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
       model('station',15),model('visitors',4),new TextureLoader().loadAsync('./models/hardware.webp?rev=4'),
       model('hardware',3),new TextureLoader().loadAsync('./models/markings.webp'),
-      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling',2),model('pvr'),model('service',2),model('cupola'),model('worksites',11),
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss'),model('cooling',2),model('pvr'),model('service',2),model('cupola'),model('worksites',12),
       finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(),this.nearby.work.load(),
     ])
     hardware.flipY=false

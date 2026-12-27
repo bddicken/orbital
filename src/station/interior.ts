@@ -3,6 +3,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Scene,
   SRGBColorSpace, Texture, Vector3, type Camera, type Object3D, type WebGLCubeRenderTarget, type WebGLRenderer,
 } from 'three'
+import {cabinFile} from './cabin-assets'
 import {cabinModel} from '../render/cabin-model'
 import {geometryBuffers,releaseBuffers,retireGeometry} from '../render/cabin-buffers'
 import {modules, type Room, type RoomId, type XYZ} from './layout'
@@ -80,8 +81,8 @@ function slidingLamp(position:Vector3,shift:Vector3){
   const base=position.clone()
   return (fraction:number)=>position.copy(base).addScaledVector(shift,fraction)
 }
-const roomFile=(id:RoomId,returning:boolean)=>cabinModel('./interior/rooms/'+id+'.glb'+(id==='poisk'?'?rev=2':''),returning)
-const roomLevels=(id:RoomId)=>cabinLevels('./interior/rooms/'+id+'.glb')
+const roomFile=(id:RoomId,returning:boolean)=>cabinModel(cabinFile(id,'rooms'),returning)
+const roomLevels=(id:RoomId)=>cabinLevels(cabinFile(id,'rooms'))
 interface PreparingCabin {hull?:Hull;model?:Group}
 export class Interior {
   scene=new Scene()
@@ -207,8 +208,8 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=2'),
-      cabinTexture('./interior/equipment'+suffix+'?rev=2'),
+      cabinModel('./interior/cabins.glb?rev=3'),
+      cabinTexture('./interior/equipment'+suffix+'?rev=3'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
     ])
@@ -325,7 +326,11 @@ export class Interior {
         this.resting.delete(room.id)
       }
       if(!previous)for(const part of moving)if(part.userData.owner===room.id){
-        this.mechanisms.mount(room.id,group,part,part.userData.motion)
+        const mechanism=this.mechanisms.mount(room.id,group,part,part.userData.motion)
+        const pane=mechanism.motion.shade
+        if(room.id==='poisk'&&pane!==undefined){
+          mechanism.onLight(progress=>this.lighting.daylight.poisk.move(pane,progress))
+        }
         yield
       }
       if(room.id==='cupola'&&knob)this.shutterControls.mount(group,knob)

@@ -2,6 +2,7 @@ import {
   DataTexture,HalfFloatType,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping,RGBAFormat,
   Vector3,type Texture,
 } from 'three'
+import {lightFile} from '../station/cabin-assets'
 import type {RoomId} from '../station/layout'
 import {readPixels} from './pixels'
 
@@ -80,7 +81,7 @@ export class SkyReflectionMap {
 }
 
 async function load(id:RoomId,n:number){
-  const {width,height,pixels}=await readPixels('./interior/light/'+id+'-return.webp')
+  const {width,height,pixels}=await readPixels(lightFile(id,'-return.webp'))
   if(width!==128||height!==n*86)throw Error('Incorrect panorama dimensions')
   return new SkyReflectionMap(pixels,n)
 }

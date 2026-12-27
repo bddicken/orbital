@@ -10,6 +10,7 @@ import {Interior} from '../src/station/interior'
 import {feed} from '../src/station/lab-feed'
 import {alignViewfinder,verticalAngle} from '../src/station/viewfinder'
 import {windowsOf} from '../src/station/window-layout'
+import {poiskGlass,poiskShade} from '../src/station/poisk'
 import {keyPitch,keys as lightKeys} from '../src/station/ssla'
 import {Shutters,shutterIndices} from '../src/station/cupola'
 import {spindles} from '../src/station/shutter-controls'
@@ -340,6 +341,46 @@ test('both Poisk hatches look outside and start a spacewalk on the selected side
     assert.ok(port.normal.dot(pilot.position.clone().sub(port.outside))>1)
     assert.equal(pilot.returnRoom,'poisk')
     assert.ok(pilot.distance<7)
+  }
+})
+
+test('both Poisk shades can be reached, reverse mid-stroke and park clear of the glass',()=>{
+  const room=modules.poisk,hull=pilot.fixtures.get('poisk')!
+  const {mechanisms,lighting}=interior
+  const sky=lighting.daylight.poisk
+  for(const [i,port] of poiskPorts.entries()){
+    const shade=mechanisms.rooms.get('poisk')!.find(m=>m.motion.shade===i)!
+    assert.equal(shade.label,'Close shade '+(i+1))
+    const eye=room.world(.37*port.side,0,poiskHatchZ)
+    const {pivotX:x,pivotY:y,angle}=poiskShade,c=Math.cos(angle),s=Math.sin(angle)
+    const parked=room.world(.99*port.side,y*(1-c)+x*s,poiskHatchZ+port.side*(x*(1-c)-y*s))
+    const select=(point:Vector3)=>mechanisms.resolve(room.id,eye,point.clone().sub(eye).normalize(),hull)
+    assert.equal(select(port.center),undefined)
+    assert.equal(select(parked)?.motion.name,shade.motion.name)
+    const tick=(n:number)=>{
+      for(let j=0;j<n;j++)mechanisms.update(room.id,.05,eye,hull)
+      assert.equal(sky.transmission(1-i),1)
+    }
+    assert.ok(shade.toggle(eye))
+    tick(9)
+    assert.ok(sky.transmission(i)>0&&sky.transmission(i)<1)
+    assert.ok(shade.toggle(eye))
+    tick(10)
+    assert.equal(sky.transmission(i),1)
+    assert.ok(shade.toggle(eye))
+    tick(18)
+    assert.equal(select(port.center)?.label,'Open shade '+(i+1))
+    assert.equal(sky.transmission(i),0)
+    // The truss preset restores just the selected shade, even if moving.
+    assert.ok(shade.toggle(eye))
+    tick(4)
+    assert.ok(shade.parkShade())
+    hull.update()
+    assert.equal(sky.transmission(i),1)
+    assert.equal(shade.moving,false)
+    assert.equal(shade.parkShade(),false)
+    const point=hull.raycast(eye,port.normal,1)!
+    assert.ok(Math.abs(point.sub(room.center).dot(port.normal)-poiskGlass.front)<.005)
   }
 })
 

@@ -15,7 +15,9 @@ export class CabinResponse {
     for(const window of daylight.openings){
       const r2=this.offset.subVectors(position,window.at).lengthSq()
       if(r2>12.25)continue
-      sky+=daylight.brightness(window.id)*window.area/(1+1.3*r2)
+      // A closed pane should not borrow the light from an open one
+      // across the cabin when the observer leans up against its shade.
+      sky+=window.sky.y*window.area/(1+1.3*r2)
     }
     const ambient=.77*level*(1-.81*dome)+sky*1.53
     const target=.36+1.91/(1+5.7*ambient)

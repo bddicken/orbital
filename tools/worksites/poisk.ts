@@ -2,6 +2,7 @@
 // and Z measures distance from the module axis. Dimensions at the pressure
 // shell, handholds and standoffs follow IGOAL elements 265 and 272.
 import {poiskHatchNumber,poiskHatchZ,modules,poiskPorts} from '../../src/station/layout'
+import {poiskGlass} from '../../src/station/poisk'
 import {Fixture,Worksite,Y,aluminum,brass,champagne,charcoal,seal,silver,steel,tau,type XYZ} from './machine'
 
 const cloth=0xdedbd0,twill=0xcfcbbd,blackened=0x434341,strip=0xefece0
@@ -53,8 +54,8 @@ function lid(b:Fixture,side:number){
     [.488,1.16,0],[.488,1.169,.1],[.484,1.177,.56],[.477,1.181,1],
     [.472,1.18,.7],[.469,1.176,.4],[.465,1.18,.58],[.451,1.188,1],
     [.421,1.201,.9],[.394,1.207,.46],[.374,1.209,0],[.345,1.209,0],
-    [.303,1.209,0],[.268,1.209,0],[.225,1.209,0],[.211,1.211,.24],
-    [.202,1.215,.56],[.195,1.216,.08],[.192,1.213,0],[.19,1.196,0],
+    [.303,1.209,0],[.268,1.209,0],[.192,1.209,0],[.178,1.211,.24],
+    [.169,1.215,.56],[.162,1.216,.08],[.159,1.213,0],[.157,1.196,0],
   ]
   const section=profile.map(([r,h,w])=>Array.from({length:96},(_,i):XYZ=>{
     const a=i*tau/96
@@ -91,21 +92,22 @@ function lid(b:Fixture,side:number){
   b.disc([0,y,1.22],.007,.006,silver,'metal',8)
 }
 
-// The 306 mm clear aperture coincides with the interior window. The
+// The 228 mm clear aperture coincides with the interior window. The
 // exterior optical disc and the deep gasket disappear from inside. The
 // remaining metal and fabric have a real opening through their centres.
 function window(b:Fixture){
-  b.turn([0,0,0],[[.205,1.196],[.201,1.216],[.194,1.221],[.186,1.221],
-    [.184,1.219],[.181,1.219],[.181,1.224],[.176,1.229],[.162,1.229],
-    [.16,1.226],[.156,1.226],[.156,1.193],[.202,1.193]],0xc8c5b6,80,'machined')
-  b.turn([0,0,0],[[.16,1.222],[.16,1.228],[.157,1.231],[.153,1.231],
-    [.153,1.213],[.157,1.213]],0x3e352d,80,'rubber')
-  b.hoop([0,0,1.221],.183,.0022,0x80725f,'metal',80)
-  b.disc([0,0,1.219],.155,.01,0x131922,'window',80)
+  const {radius:r,front}=poiskGlass
+  b.turn([0,0,0],[[.172,1.196],[.168,1.216],[.161,1.221],[.153,1.221],
+    [.151,1.219],[.148,1.219],[.148,1.226],[.143,1.231],[.123,1.231],
+    [.121,1.228],[.117,1.228],[.117,1.193],[.169,1.193]],0xc8c5b6,96,'machined')
+  b.turn([0,0,0],[[.121,1.223],[.121,1.23],[.118,1.233],[r,1.233],
+    [r,1.213],[.118,1.213]],0x3e352d,96,'rubber')
+  b.hoop([0,0,1.221],.15,.0022,0x80725f,'metal',96)
+  b.disc([0,0,front-.005],r+.002,.01,0x131922,'window',96)
   spokes(20,a=>{
-    const x=.169*Math.cos(a),y=.169*Math.sin(a)
-    b.disc([x,y,1.23],.0048,.0024,0x514b44,'metal',10)
-    b.disc([x,y,1.2318],.0035,.0019,aluminum,'metal',6)
+    const x=.133*Math.cos(a),y=.133*Math.sin(a)
+    b.disc([x,y,1.232],.0048,.0024,0x514b44,'metal',10)
+    b.disc([x,y,1.2338],.0035,.0019,aluminum,'metal',6)
   })
 }
 

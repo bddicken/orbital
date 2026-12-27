@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {lightFile} from '../station/cabin-assets'
 import {modules,type RoomId,type XYZ} from '../station/layout'
 import type {CabinLighting} from '../station/lighting'
 
@@ -155,7 +156,7 @@ interface Entry {
   failed:number
 }
 async function readVolume(id:RoomId){
-  const response=await fetch('./interior/light/'+id+'.volume')
+  const response=await fetch(lightFile(id,'.volume'))
   if(!response.ok||!response.body)throw Error('Missing lighting for '+id)
   const data=response.body.pipeThrough(new DecompressionStream('deflate'))
   return new ProbeVolume(new Uint8Array(await new Response(data).arrayBuffer()))

@@ -1,12 +1,13 @@
 import {MathUtils,Vector3} from 'three'
 import type {OrbitFrame} from '../orbit'
-import {openingArc,type Shutters} from './cupola'
+import type {Shutters} from './cupola'
+import {PoiskShades} from './poisk'
 import {modules,type RoomId} from './layout'
 import {WindowGlints} from '../render/window-glints'
 import {SkyReflections} from '../render/sky-reflections'
 import {CabinSun} from '../render/cabin-sun'
 import {OccupiedSun} from '../render/occupied-sun'
-import {windowsOf,receivesSun,type Aperture} from './window-layout'
+import {windowsOf,receivesSun,type Aperture,type WindowCovers} from './window-layout'
 
 // Sample the portion of the sky admitted by a recessed aperture. The
 // solver already accounts for the geometric loss inside the barrel.
@@ -74,7 +75,7 @@ export class Daylight {
     this.weights=this.samples.map(()=>new Vector3())
     if(!portable&&this.weights.length)this.glints=new WindowGlints(this)
   }
-  update(frame:OrbitFrame,shutters?:Shutters){
+  update(frame:OrbitFrame,shutters?:WindowCovers){
     const revision=shutters?.revision??0
     if(this.revision===revision&&this.previous.distanceToSquared(frame.sun)<1.e-7&&
       Math.abs(this.altitude-frame.km)<.1)return
@@ -82,7 +83,7 @@ export class Daylight {
     this.altitude=frame.km
     this.revision=revision
     for(let i=0;i<this.samples.length;i++){
-      const open=shutters?1-Math.max(0,Math.cos(shutters.open[i]*openingArc)):1
+      const open=shutters?.transmission(i)??1
       const value=this.weights[i]
       if(open<=0)value.setScalar(0)
       else skyColor(this.samples[i],frame,value).multiplyScalar(open*2.39)
@@ -91,9 +92,10 @@ export class Daylight {
 }
 
 export class WindowFields {
-  readonly openings:{id:RoomId;at:Vector3;area:number}[]=[]
+  readonly openings:{at:Vector3;area:number;sky:Vector3}[]=[]
   private rooms=new Map<RoomId,Daylight>()
   shutters?:Shutters
+  readonly poisk=new PoiskShades()
   portable=false
   readonly occupied=new OccupiedSun()
   private active?:CabinSun
@@ -118,9 +120,9 @@ export class WindowFields {
     if(!entry){
       entry=new Daylight(id,this.portable)
       if(!entry.weights.length)throw Error('Missing cabin window '+id)
-      for(const {center,height,round,bottom,top} of windowsOf(id)){
+      for(const [i,{center,height,round,bottom,top}] of windowsOf(id).entries()){
         const area=round?Math.PI*(bottom/2)**2:height*(bottom+top)*.5
-        this.openings.push({id,at:center.applyMatrix4(modules[id].transform),area})
+        this.openings.push({at:center.applyMatrix4(modules[id].transform),area,sky:entry.weights[i]})
       }
       this.rooms.set(id,entry)
     }
@@ -135,10 +137,13 @@ export class WindowFields {
     for(const sky of ports)power+=sky.y
     return power/ports.length
   }
+  private covers(id:RoomId){
+    return id==='cupola'?this.shutters:id==='poisk'?this.poisk:undefined
+  }
   update(frame:OrbitFrame){
-    this.active?.update(frame,this.active.id==='cupola'?this.shutters:undefined)
+    this.active?.update(frame,this.covers(this.active.id))
     for(const field of this.rooms.values()){
-      field.update(frame,field.id==='cupola'?this.shutters:undefined)
+      field.update(frame,this.covers(field.id))
     }
     this.reflected?.update()
   }

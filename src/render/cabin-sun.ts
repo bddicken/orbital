@@ -1,8 +1,8 @@
 import {Color,DataTexture,FloatType,MathUtils,RedFormat,Vector3,type Texture} from 'three'
+import {lightFile} from '../station/cabin-assets'
 import type {OrbitFrame} from '../orbit'
-import {openingArc,type Shutters} from '../station/cupola'
 import {modules,type RoomId} from '../station/layout'
-import {incidentSun,windowsOf} from '../station/window-layout'
+import {incidentSun,windowsOf,type WindowCovers} from '../station/window-layout'
 import {stationSun} from './solar'
 import {readResponse} from './pixels'
 import {unpackResponse} from './response-rows'
@@ -42,7 +42,7 @@ export class ResponseTable {
 
 // The largest table is over nine megapixels. Decode it off this thread.
 async function curves(id:RoomId,panes:number){
-  const {size,count,values}=await readResponse('./interior/light/'+id+'-bounce.webp',panes)
+  const {size,count,values}=await readResponse(lightFile(id,'-bounce.webp'),panes)
   return new ResponseTable(panes,size,count,values)
 }
 
@@ -104,7 +104,7 @@ export class CabinSun {
     this.apertureSamples.fill(0)
     this.projectionRevision++
   }
-  update(frame:OrbitFrame,shutters?:Shutters){
+  update(frame:OrbitFrame,shutters?:WindowCovers){
     const now=performance.now()
     if(!this.table||!this.energy){
       if(!this.loading&&now>this.retry)void this.load()
@@ -129,7 +129,7 @@ export class CabinSun {
       const {outward,right,up}=this.axes[i]
       const z=direction.dot(outward)
       if(z<=0)continue
-      const weight=shutters?1-Math.max(0,Math.cos(shutters.open[i]*openingArc)):1
+      const weight=shutters?.transmission(i)??1
       if(weight<.00001)continue
       const scale=1/Math.sqrt(1+z)
       const u=direction.dot(right)*scale,v=direction.dot(up)*scale

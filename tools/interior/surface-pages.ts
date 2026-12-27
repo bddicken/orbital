@@ -94,6 +94,16 @@ function surfaceUV(doc:Document,p:Primitive,uv:Float32Array,faces:Uint8Array){
       attr.setArray(values)
     }
   }
+  // A vertex near a moving lid can carry a second irradiance sample
+  // even on a fixed wall. Only paired charts have a matching tile half
+  // an atlas away. Leave the uncharted copies free to use both samples.
+  const open=p.getAttribute('COLOR_1')
+  if(faces.includes(2)&&open?.getElementSize()===4){
+    const up=open.getArray()!
+    for(let i=0;i<faces.length;i++)if(faces[i]&&faces[i]!==2){
+      for(let j=0;j<3;j++)up[4*original[3*i+j]+3]=0
+    }
+  }
   const tex=new Float32Array((count+split.size)*2)
   tex.set(uv)
   p.setAttribute('TEXCOORD_1',doc.createAccessor().setBuffer(doc.getRoot().listBuffers()[0])

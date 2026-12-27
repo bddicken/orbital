@@ -1,4 +1,5 @@
 import {Box3,Mesh,type BufferGeometry,type Group,type Material,type Object3D,type Vector3} from 'three'
+import {cabinFile} from './cabin-assets'
 import {cabinModel} from '../render/cabin-model'
 import {geometryBuffers,releaseBuffers,retireGeometry} from '../render/cabin-buffers'
 import {modules,type RoomId} from './layout'
@@ -38,7 +39,7 @@ const reach=(q:Quality,limited:boolean)=>
 // Rooms with a file of fittings. Their download starts beside the room's.
 export const fitted:ReadonlySet<RoomId>=new Set<RoomId>(['beam','bishop','columbus','crewlock','cupola','destiny','harmony','kibo',
   'leonardo','logistics','nauka','poisk','prichal','quest','rassvet','tranquility','unity','zarya','zvezda'])
-const file=(id:RoomId)=>'./interior/detail/'+id+'.glb'
+const file=(id:RoomId)=>cabinFile(id,'detail')
 interface Transfer {encodedBodySize:number;responseStart:number;responseEnd:number}
 const transfers=():Transfer[]=>typeof performance!=='undefined'&&performance.getEntriesByType?
   performance.getEntriesByType('resource') as unknown as Transfer[]:[]

@@ -25,7 +25,7 @@ export const windows={
   aft:{room:'cupola',name:'Cupola · Aft',eye:[-.065,-.113,.117],aim:[-.5,-.866,.465],up:'back',zoom:1.64},
   service:deck('zvezda','Zvezda · Earth',-.959,2.53),
   orbital:{room:'nauka',name:'Nauka · Horizon',eye:[0,-.5,5.017],aim:[0,-1.4,5.363],up:'back',zoom:2.65},
-  hatch:{room:'poisk',name:'Poisk · Truss',eye:[.723,0,poiskHatchZ+.097],aim:[1.235,.01,poiskHatchZ-.021],up:'forward',zoom:2.821},
+  hatch:{room:'poisk',name:'Poisk · Truss',eye:[.723,.007,poiskHatchZ+.107],aim:[1.235,.003,poiskHatchZ-.012],up:'forward',zoom:3.2},
 } satisfies Record<string,Viewpoint>
 
 export type WindowId=keyof typeof windows

@@ -20,6 +20,8 @@ export interface Motion {
   shift:XYZ
   seconds:number
   labels:[string,string]
+  /** Index of the pane eclipsed by a shade in its deployed position. */
+  shade?:number
   /** An item behind a lid can only move when that lid is fully open. */
   behind?:string
   /** A glazed cover restricts access without hiding the contents. */
@@ -180,6 +182,15 @@ export class Mechanism {
     if(!this.canMove(eye))return false
     this.open=!this.open
     this.moving=true
+    return true
+  }
+  // An explicit window destination also restores its clear sightline.
+  // Call only at the preset eye position, outside the swept volume.
+  parkShade(){
+    if(this.motion.shade===undefined||(!this.moving&&this.fraction===0))return false
+    this.fraction=0
+    this.open=this.moving=false
+    this.apply()
     return true
   }
   tick(dt:number,eye:Vector3){

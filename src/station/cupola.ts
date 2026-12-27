@@ -41,6 +41,9 @@ export class Shutters{
   private elapsed=shutterIndices.map(()=>0)
   private duration=shutterIndices.map(()=>0)
   revision=0
+  transmission(index:number){
+    return 1-Math.max(0,Math.cos(this.open[index]*openingArc))
+  }
 
   install(station:Group,source:Group,prepare:(o:Object3D)=>void){
     const part=(name:string)=>source.children.find(o=>o.userData.part===name)!

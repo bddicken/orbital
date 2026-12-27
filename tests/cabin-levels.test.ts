@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
-import {Frustum,Matrix4,Mesh,PerspectiveCamera,Raycaster,Triangle,Vector3,type Group} from 'three'
+import {Frustum,Matrix4,Mesh,PerspectiveCamera,Raycaster,Triangle,Vector3,type BufferAttribute,type Group} from 'three'
 import {acceleratedRaycast,MeshBVH} from 'three-mesh-bvh'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -32,6 +32,26 @@ const sectioned=(scene:Group)=>{
   return meshes
 }
 
+// The alternate illumination map is half a texture to the right. A
+// triangle straddling two cover IDs samples an unrelated patch as soon
+// as one of the covers moves, even if just one vertex changes.
+function checkReceiver(mesh:Mesh,index:BufferAttribute,path:string){
+  const {_irradiance:light,color_1:alternate,uv1:uv}=mesh.geometry.attributes
+  if(!uv)return
+  const paired=light?.itemSize===4&&alternate?.itemSize===4
+  for(let i=0;i<index.count;i+=3){
+    const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2)
+    const x=uv.getX(a),y=uv.getX(b),z=uv.getX(c)
+    if(!x&&!y&&!z)continue
+    assert.ok(x>0&&y>0&&z>0,path+' mixes vertex and texture lighting')
+    if(!paired)continue
+    const id=alternate.getW(a)
+    if(!id&&!alternate.getW(b)&&!alternate.getW(c))continue
+    assert.ok(id===alternate.getW(b)&&id===alternate.getW(c),path+' mixes cover IDs')
+    assert.ok(Math.max(x,y,z)<.5,path+' has no space for a second light sample')
+  }
+}
+
 test('the reductions beside every cabin were baked from the build that is there now',async()=>{
   await MeshoptDecoder.ready
   let files=0,full=0,far=0
@@ -47,6 +67,7 @@ test('the reductions beside every cabin were baked from the build that is there 
       const keys=new Set<string>()
       scene.traverse(o=>{
         if(!(o instanceof Mesh)||!o.geometry.index)return
+        checkReceiver(o,o.geometry.index,path)
         const key=meshKey(o.geometry)
         keys.add(key)
         if(['print','screen','laminate'].includes(o.material.name))

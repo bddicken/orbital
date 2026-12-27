@@ -1,4 +1,5 @@
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,Vector3,type Texture} from 'three'
+import {lightFile} from '../station/cabin-assets'
 import {cabinTexture} from './cabin-texture'
 import {stageTexture} from './staged-upload'
 import type {RoomId} from '../station/layout'
@@ -10,7 +11,7 @@ export type LightTexture=Texture<{width:number;height:number}>
 interface Field {width:number;height:number;pixels:Uint8Array}
 
 async function request(id:RoomId,compact:boolean):Promise<LightTexture>{
-  const path='./interior/light/'+id+(compact?'-compact.webp':'-surfaces.webp')
+  const path=lightFile(id,compact?'-compact.webp':'-surfaces.webp')
   if(compact||typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')
     return cabinTexture(path)
   const response=await fetch(path)
@@ -35,7 +36,7 @@ async function request(id:RoomId,compact:boolean):Promise<LightTexture>{
   return cabinTexture(path)
 }
 
-const signals=(id:RoomId,compact:boolean)=>cabinTexture('./interior/light/'+id+(compact?'.signals-small.webp':'.signals.webp'))
+const signals=(id:RoomId,compact:boolean)=>cabinTexture(lightFile(id,compact?'.signals-small.webp':'.signals.webp'))
 
 // A context reset only releases the GPU handle. Eviction can release
 // the decoded image too, including late replies for an abandoned room.

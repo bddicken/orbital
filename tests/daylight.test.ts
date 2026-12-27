@@ -4,7 +4,8 @@ import {DataTexture,Mesh,Raycaster,Scene,SpotLight,Vector3} from 'three'
 import {Orbit} from '../src/orbit'
 import {Shutters} from '../src/station/cupola'
 import {Daylight,WindowFields} from '../src/station/daylight'
-import {modules} from '../src/station/layout'
+import {modules,poiskPorts} from '../src/station/layout'
+import {exposedGlass,poiskGlass,poiskShade} from '../src/station/poisk'
 import {CabinLighting} from '../src/station/lighting'
 import {questMouth} from '../src/station/quest'
 import {windowsOf} from '../src/station/window-layout'
@@ -45,6 +46,74 @@ test('a pane admits blue Earth light at noon and cuts it off independently in ec
   assert.equal(nadir.solar,undefined)
   nadir.update(day)
   assert.ok(nadir.weights[0].y>1)
+})
+
+test('Poisk shades dim only their own window and cover the actual fraction of the glass',()=>{
+  const sky=new WindowFields()
+  sky.portable=true
+  const {weights}=sky.register('poisk')
+  sky.update(day)
+  const clear=weights.map(w=>w.length())
+  assert.ok(clear.every(x=>x>0))
+  const {angle,pivotX,pivotY,radius}=poiskShade
+  let previous=1
+  for(let i=0;i<=20;i++){
+    const progress=i/20
+    sky.poisk.move(1,progress)
+    sky.update(day)
+    const transmission=exposedGlass(progress)
+    assert.ok(transmission>=0&&transmission<=previous)
+    previous=transmission
+    near(weights[0].length(),clear[0])
+    near(weights[1].length(),clear[1]*transmission)
+    // Independently count samples in a regular grid across the bore.
+    const a=angle*(progress-1),c=Math.cos(a),s=Math.sin(a)
+    const cx=pivotX*(1-c)+pivotY*s,cy=pivotY*(1-c)-pivotX*s
+    let total=0,light=0
+    for(let j=-80;j<80;j++)for(let k=-80;k<80;k++){
+      const x=(j+.5)*poiskGlass.radius/80,y=(k+.5)*poiskGlass.radius/80
+      if(x*x+y*y>poiskGlass.radius**2)continue
+      total++
+      if((x-cx)**2+(y-cy)**2>radius**2)light++
+    }
+    near(transmission,light/total,.0015)
+  }
+  assert.equal(weights[1].length(),0)
+  sky.poisk.move(0,1)
+  sky.poisk.move(1,0)
+  sky.update(day)
+  assert.equal(weights[0].length(),0)
+  near(weights[1].length(),clear[1])
+  const response=new CabinResponse()
+  const adaptation=poiskPorts.map(({center,normal})=>{
+    response.update(center.clone().addScaledVector(normal,-.5),sky,0,0,true)
+    return response.shadows.value
+  })
+  assert.ok(adaptation[0]>adaptation[1])
+})
+
+test('the sunlit Poisk hatch keeps casting across the aisle until its own shade is closed',()=>{
+  for(const [i,port] of poiskPorts.entries()){
+    const scene=new Scene(),lights=new CabinLighting(scene)
+    const beam=scene.children.find((o):o is SpotLight=>o instanceof SpotLight)!
+    const direct={...day,sun:port.normal.clone(),solarElevation:18}
+    const nearEye=port.center.clone().addScaledVector(port.normal,-.68)
+    const farEye=poiskPorts[1-i].center.clone().addScaledVector(port.normal,.68)
+    lights.update(nearEye,direct,100)
+    const energy=beam.intensity
+    assert.ok(energy>0)
+    lights.daylight.poisk.move(1-i,1)
+    lights.update(farEye,direct,150)
+    near(beam.intensity,energy)
+    near(beam.target.position.distanceTo(port.center),0)
+    lights.daylight.poisk.move(i,.5)
+    lights.update(farEye,direct,200)
+    // The moving plate casts a shadow. The beam itself stays undimmed.
+    near(beam.intensity,energy)
+    lights.daylight.poisk.move(i,1)
+    lights.update(farEye,direct,250)
+    assert.equal(beam.intensity,0)
+  }
 })
 
 // A ray projected from a light's center onto the actual depth-only mesh.

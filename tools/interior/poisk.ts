@@ -1,17 +1,17 @@
 import {Vector3} from 'three'
 import {Build,type XYZ,type Paint,Random,palette as p,TAU,X,Y,Z,outline} from './mesh'
-import {fan,handle} from './equipment'
-import {closure,bulkheadPlugs,circle,driveCover,steel,stickers} from './minilab-ends'
+import {fan} from './equipment'
+import {closure,bulkheadPlugs,driveCover,steel,stickers} from './minilab-ends'
 import {Restraints} from './fittings/cargo-strap'
 import {gathered,hook,orlan} from './orlan'
 import {cage,connector,dacron,torch,felt,fuses,handwheel,hank,manometer,number,orange,pin,plate,pouch,rail,strap,tag,blower} from './fittings/minilab'
-import {absorber,battery,coupling,dome,exitPanel,flightBook,medicalKit,floorGrille,interfaceUnit,powerSide,procedure,scienceRack,tank,valveSide} from './fittings/airlock'
+import {absorber,battery,dome,exitPanel,flightBook,medicalKit,floorGrille,interfaceUnit,powerSide,scienceRack,tank,valveSide} from './fittings/airlock'
 import {cover,metal as m} from './fittings/mechanical'
 import {annulus} from './fittings/rings'
-import {label} from './atlas'
+import {evaPanel} from './fittings/poisk-hatch'
 import {tapeRoll} from './fittings/rassvet-lab'
-import {plaque} from './fittings/lettering'
-import {poiskHatchNumber,poiskHatchZ,type Room} from '../../src/station/layout'
+import {poiskGlass} from '../../src/station/poisk'
+import {poiskHatchZ,type Room} from '../../src/station/layout'
 
 const pair=[-1,1]
 const lining=0xddd4b4
@@ -32,81 +32,6 @@ function mount(b:Build,name:string,angle:number,z:number,w:number,h:number,run:(
   return sag
 }
 const backing=(b:Build,w:number,h:number,depth:number,tint:Paint=felt)=>cover(b,[0,0,0],w,h,depth,tint,'soft',.01)
-
-// Poisk has two inward-opening, metre-wide EVA hatches. The central
-// observation panes look out along the actual normals of the MRM-2 model.
-function evaPanel(b:Build,side:number){
-  const ring=circle
-  const bands:[number,number,number][]=[
-    [.612,-.011,0x666c6a],[.586,.023,steel],[.557,.027,0x303430],[.529,.023,0x6d4937],[.508,.039,0x929182],
-    [.493,.064,0x6f97a6],[.386,.064,0x6f97a6],[.312,.078,0x6b92a1],[.241,.081,0x928c7c],[.231,.101,p.alum],
-    [.216,.116,0x2d3a3a],[.189,.108,p.alum],[.179,.096,0x332821],[.163,.061,0x343233],[.153,-.106,0x5e5a48],
-  ]
-  for(let i=0;i<bands.length-1;i++){
-    const [u,z,c]=bands[i],[v,k]=bands[i+1]
-    b.strip(ring(u,z),ring(v,k),c,i>=5&&i<8?'paint':'metal')
-  }
-  // Match the final metal bore, right down to the facet count.
-  b.disc([0,0,-.109],.153,.006,0xabc5d7,'window',64)
-  b.hoop([0,0,.096],.229,.009,0x64625e)
-  for(let j=0;j<18;j++)b.at([0,0,0],()=>{
-    b.disc([0,.203,.113],.007,.009,0x55534d,'metal',6)
-    b.disc([0,.565,.029],.01,.009,p.bolt,'metal',6)
-    if(j%3===0){
-      b.box([0,.505,.078],[.125,.118,.031],0x68665c,'metal',.007)
-      b.box([0,.531,.119],[.09,.062,.057],p.alum,'metal',.012)
-      b.rod([-.068,.536,.145],[.068,.536,.145],.014,0x393930)
-      b.box([0,.466,.116],[.034,.098,.023],steel,'metal')
-    }
-  },[0,0,j*TAU/18])
-  for(const k of pair){
-    const x=k*.356
-    b.box([x,0,.093],[.094,.279,.062],0x526467,'paint',.013)
-    handle(b,x,-.006,.135,.245,0x9aa3a5,true,.013)
-    b.box([k*.112,-.296,.086],[.158,.06,.013],0x6e826d)
-    plaque(b,[k*.112,-.296,.0932],.15,.05,k===1?'ЗАКРЫТО':'ЛЮК  ВЛ-'+poiskHatchNumber(side),0xeeeadd)
-  }
-  b.box([0,.364,.091],[.331,.032,.034],0xa2946d,'metal',.006)
-  b.box([0,.297,.087],[.341,.08,.016],0x4e6161,'paint',.009)
-  b.decal([0,.294,.0955],.332,.064,label('ВЫХОД  /  EVA','#e2dfcb','#4a3025',221,41))
-  // The blue face is conical, so plates stand on it with a square edge.
-  const stand=(x:number,y:number,w:number,h:number,turn:number,run:()=>void)=>b.at([x,y,.0815],()=>{
-    b.box([0,0,-.012],[w,h,.024],0x5f828f)
-    run()
-  },[0,0,turn])
-  stand(-.268,-.268,.134,.172,.05,()=>procedure(b,[0,0,.0004],0,true))
-  stand(.268,-.268,.134,.172,-.05,()=>procedure(b,[0,0,.0004],0,false))
-  // Green tape names the hatch from across the module.
-  stand(-.27,.268,.156,.052,.75,()=>{
-    b.box([0,0,.0006],[.15,.046,.001],0x2e8a45,'soft')
-    b.detail(()=>tag(b,[0,0,.0014],.14,.04,'ВЛ-'+poiskHatchNumber(side),'#2e8a45','#10150f'))
-  })
-  // Pressure relief valve with its own small gauge
-  stand(.27,.262,.12,.12,-Math.PI/4,()=>{
-    handwheel(b,[0,-.004,0],.04,'КВД',.4)
-    b.rod([0,.05,.012],[0,.082,.012],.01,m.nickel,'metal',9)
-    b.box([0,.09,.006],[.05,.03,.034],m.aluminum,'metal',.004)
-  })
-  // Crank drive: worm box on the frame, shaft and folding handle.
-  b.box([.45,-.213,.076],[.187,.147,.097],steel,'metal',.011)
-  b.at([.45,-.213,.1255],()=>{
-    b.box([0,0,0],[.166,.124,.004],0x8fa4ab,'metal')
-    annulus(b,[-.035,.012,.022],.026,.013,.022,m.silver,'metal',22)
-    b.disc([-.035,.012,.006],.013,.006,m.black,'rubber',6)
-    b.rod([.045,-.034,.014],[.045,.044,.014],.0085,m.nickel,'metal',10)
-    b.rod([.045,.044,.014],[.045,.044,.05],.007,m.nickel,'metal',10)
-    b.rod([.045,.044,.046],[.045,.044,.09],.013,0x7a4327,'polymer',12)
-    b.detail(()=>{
-      tag(b,[-.022,-.045,.0025],.11,.013,'ПРИВОД  ОТКР ↔ ЗАКР','#8fa4ab','#14181a')
-      for(const s of pair)for(const k of pair)pin(b,s*.074,k*.053,.002,.0045)
-    })
-  })
-  b.box([-.688,-.096,.004],[.089,.119,.178],0x8a8676,'metal',.009)
-  connector(b,[-.688,-.096,.093],.02,'mated')
-  coupling(b,[-.386,.188,.066],.014,0xb03a2c,false)
-  b.cable([[-.386,.188,.095],[-.42,.21,.17],[-.507,.156,.176],[-.57,.071,.15],[-.64,.0,.17],[-.688,-.08,.17],[-.688,-.096,.13]],.0085,dacron,'soft',30,8)
-  b.detail(()=>b.cable([[-.386,.188,.095],[-.41,.2,.16],[-.495,.166,.19],[-.565,.091,.168],[-.62,.02,.19],[-.675,-.07,.18],[-.688,-.096,.13]],.004,p.black,'rubber',26,5))
-}
 
 function shell(b:Build,room:Room,side:number,wall:boolean){
   const half=room.length*.5
@@ -131,10 +56,18 @@ function shell(b:Build,room:Room,side:number,wall:boolean){
       // Lap the conical flange under the blue hatch instead of
       // stopping short of its bevel at oblique angles.
       b.strip(profile(0),outline(.598,.598,-1.124,1,steps,x0,0),0x8f8e80,'metal')
-      b.fitting('Spacewalk hatch',[x0,0,-1.119],1.2,1.2,()=>evaPanel(b,side))
+      b.fitting('Spacewalk hatch',[x0,0,-poiskGlass.seat],1.2,1.2,()=>evaPanel(b,side))
       // White dust cover gathered around the hatch frame on a drawstring.
       const fold=(k:number,n:number)=>(a:number)=>n*(1+.4*Math.sin(17*a+k*1.3)+.3*Math.sin(27*a-k*2)+.2*Math.sin(39*a+k))
       b.loft([profile(.008,fold(0,.012)),profile(.035,fold(1,.034)),profile(.085,fold(2,.036)),profile(.135,fold(3,.026)),profile(.17,fold(4,.012)),profile(.182,()=>-.004)].reverse(),0xe9e7de,'soft')
+      // Turn the white lining onto the fixed collar. Its outer edge
+      // follows the cylindrical wall and its inner edge is circular.
+      const seam=(r:number,z:number,lift:number):XYZ[]=>Array.from({length:steps},(_,i)=>{
+        const a=TAU*i/steps,c=Math.cos(a),s=Math.sin(a)
+        return [x0+r*c,r*s,z-poiskGlass.seat+lift*s*s+fold(3,.003)(a)]
+      })
+      b.loft([profile(.027,fold(2,.015)),seam(.586,.091,.092),seam(.577,.12,.057),
+        seam(.561,.127,.03),seam(.55,.129,.007),seam(.545,.114,0)],0xe5e1d6,'soft')
       b.cable([...profile(.02,()=>.043),profile(.02,()=>.043)[0]].filter((_,i)=>i%3===0),.0038,0xc27a35,'soft',96,5)
     }else b.disc([0,0,-1.12],.016,.008,lining,'soft',10)
   })

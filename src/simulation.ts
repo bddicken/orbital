@@ -816,6 +816,12 @@ export class Simulation {
             const shutters=this.exterior.shutters
             if(view===windows.dome)shutters.all(1,true)
             else shutters.view(view===windows.limb?0:view===windows.aft?4:6)
+          }else if(view===windows.hatch){
+            const shade=this.interior.mechanisms.rooms.get('poisk')?.find(m=>m.motion.shade===1)
+            if(shade?.parkShade()){
+              this.pilot.fixtures.get('poisk')?.update()
+              this.interior.lighting.changed()
+            }
           }
         }
         else this.pilot.enter(room)

@@ -16,6 +16,7 @@ import {offsetForShip,shipCenter,visiting} from '../src/station/visitors'
 import {Site} from '../src/flight/site'
 import {flexible,requiresSupport} from '../src/flight/collision'
 import {accessible,modules,poiskPorts} from '../src/station/layout'
+import {poiskGlass} from '../src/station/poisk'
 import {installCoolers} from '../src/station/pvr'
 import {Shutters,shutterIndices,domeStep,paneNormal,paneVertical,domeGlass} from '../src/station/cupola'
 import {Radiators} from '../src/station/thermal'
@@ -162,12 +163,12 @@ await t.test('Poisk has two complete pressure doors with clear windows and reach
     // insulation. A missing triangle here lets a ray through to the cabin.
     for(let i=0;i<64;i++){
       const a=i*Math.PI/32
-      for(const r of [.031,.151]){
+      for(const r of [.031,poiskGlass.radius-.001]){
         const hit=hull.contact(at(r,a),inward,.42)
         assert.ok(hit?.mesh===panes,'blocked viewport')
-        assert.ok(Math.abs(hit.point.sub(outside).dot(normal)+.02)<.0002)
+        assert.ok(Math.abs(hit.point.sub(modules.poisk.center).dot(normal)-poiskGlass.front)<.0002)
       }
-      for(const r of [.16,.205,.273,.371,.486,.501,.529,.556,.588]){
+      for(const r of [poiskGlass.radius+.001,.133,.16,.205,.273,.371,.486,.501,.529,.556,.588]){
         const hit=hull.contact(at(r,a),inward,.47)
         assert.ok(hit,'open hatch seam at '+r+' m, angle '+a)
       }

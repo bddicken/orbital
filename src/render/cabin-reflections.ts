@@ -3,12 +3,13 @@ import {
   MeshStandardMaterial, PMREMGenerator, RGBAFormat, ShaderChunk, Vector3, type Scene, type Texture,
   type WebGLRenderer, type WebGLCubeRenderTarget,
 } from 'three'
+import {lightFile} from '../station/cabin-assets'
 import type {Room,RoomId} from '../station/layout'
 import {readPixels} from './pixels'
 
 const decode=Uint16Array.from({length:256},(_,i)=>DataUtils.toHalfFloat(2**(i/51)-1))
 export async function loadLight(id:RoomId){
-  const {width:w,height:h,pixels}=await readPixels('./interior/light/'+id+'.webp')
+  const {width:w,height:h,pixels}=await readPixels(lightFile(id,'.webp'))
   const data=new Uint16Array(pixels.length)
   for(let i=0;i<data.length;i+=4){
     data[i]=decode[pixels[i]]

@@ -7,6 +7,7 @@ import {Orbit} from '../src/orbit'
 import {CabinSun,ResponseTable} from '../src/render/cabin-sun'
 import {OccupiedSun,SolarField} from '../src/render/occupied-sun'
 import {Shutters} from '../src/station/cupola'
+import {PoiskShades} from '../src/station/poisk'
 import {WindowFields} from '../src/station/daylight'
 import {modules,type RoomId} from '../src/station/layout'
 import {windowsOf} from '../src/station/window-layout'
@@ -62,6 +63,27 @@ test('each bore spreads coloured light to moving receivers with continuous angul
     day.update(dark)
     field.adjust(day,1)
     assert.equal(field.incident(position),0)
+  }
+})
+
+test('each shade controls the solar bounce field even with the Sun stationary',async()=>{
+  const covers=new PoiskShades(),day=await sunFor('poisk'),field=load('poisk')
+  for(const [i,axes] of day.axes.entries()){
+    // Tilt enough to land on the wall beyond the opposite bore.
+    const frame={...sunrise,sun:axes.outward.clone().addScaledVector(axes.up,.23).normalize(),solarElevation:18}
+    const energy=(progress:number)=>{
+      covers.move(i,progress)
+      day.update(frame,covers)
+      field.adjust(day,1)
+      return field.incident(modules.poisk.center)
+    }
+    const open=energy(0)
+    assert.ok(open>0)
+    const partial=energy(.5)
+    assert.ok(partial<open&&partial>0)
+    assert.ok(Math.abs(partial/open-covers.transmission(i))<.0001)
+    assert.equal(energy(1),0)
+    assert.equal(energy(0),open)
   }
 })
 

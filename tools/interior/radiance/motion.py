@@ -25,12 +25,18 @@ def covered_vertices(P,parts):
     # Covers sit in the rack plane. Restrict tracing to their footprints
     # and the depth of one rack, with a small margin across the seal.
     covers={}
+    swings={}
     for p in parts:
         if not p['cover']:
             continue
         points=P[p['first']:p['first']+p['n']]
         lo,hi=points.min(axis=0),points.max(axis=0)
         owner=p['cover']
+        if p['angle']:
+            pivot=np.asarray(p['pivot'])
+            axis=np.asarray(p['axis'])
+            radius=np.linalg.norm(np.cross(points-pivot,axis),axis=1).max()
+            swings.setdefault(owner,[]).append((pivot,axis,radius))
         if owner in covers:
             low,high=covers[owner]
             lo,hi=np.minimum(lo,low),np.maximum(hi,high)
@@ -39,6 +45,14 @@ def covered_vertices(P,parts):
     for key in sorted(covers,key=lambda k:np.prod(covers[k][1]-covers[k][0]),reverse=True):
         lo,hi=covers[key]
         axis=np.argmin(hi-lo)
+        # A shade turns in the plane of its backing, unlike a rack door
+        # that lifts away from it. Include its pivot circle so one wide
+        # receiver can capture the shadow at both ends of the stroke.
+        for pivot,direction,radius in swings.get(key,()):
+            if abs(direction[axis])>.999:
+                across=np.arange(3)!=axis
+                lo[across]=np.minimum(lo[across],pivot[across]-radius)
+                hi[across]=np.maximum(hi[across],pivot[across]+radius)
         lo,hi=lo-.023,hi+.023
         if lo[axis]+hi[axis]<0:
             lo[axis]-=.706

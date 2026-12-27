@@ -1,4 +1,5 @@
 import {Color,MathUtils,type Vector3} from 'three'
+import {lightFile} from '../station/cabin-assets'
 import type {RoomId,XYZ} from '../station/layout'
 import type {CabinSun} from './cabin-sun'
 import {pitch} from './probe-volume'
@@ -145,7 +146,7 @@ export class SolarField {
 }
 
 async function read(id:RoomId,signal:AbortSignal){
-  const response=await fetch('./interior/light/'+id+'.fill',{signal})
+  const response=await fetch(lightFile(id,'.fill'),{signal})
   if(!response.ok||!response.body)throw Error('Missing solar reflection for '+id)
   const stream=response.body.pipeThrough(new DecompressionStream('deflate'))
   return new SolarField(new Uint8Array(await new Response(stream).arrayBuffer()))

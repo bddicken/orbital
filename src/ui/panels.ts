@@ -65,6 +65,7 @@ export function help(){
       ${note('Hatches',point+' an opening to float through. On the map, Glide follows a route across several modules.')}
       ${note('Harmony',point+' a crew door to open it, then the opening to go in.')}
       ${note('Cupola',point+' a black knob to turn its shutter.')}
+      ${note('Poisk',point+' the round blue shade below either window to close it. Select it again to uncover the glass.')}
       ${note('Laptops',point+' a screen to change it.')}`)}
     ${section('Spacewalk','Helmet',`
       ${note('Handrails',point+' one to hold on, and again to push off.')}

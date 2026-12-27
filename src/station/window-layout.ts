@@ -1,9 +1,17 @@
 import {Vector3} from 'three'
 import {deckWindows,modules,poiskHatchZ,type RoomId} from './layout'
 import {domeGlass,domeStep,paneNormal,paneVertical} from './cupola'
+import {poiskGlass} from './poisk'
 
 // Effective solar irradiance in the cabin renderer's compressed range.
 export const incidentSun=25.3
+
+// Fraction of the entrance pupil exposed to sky and reflected sunlight.
+// The direct beam is masked separately by the moving hardware.
+export interface WindowCovers {
+  readonly revision:number
+  transmission(index:number):number
+}
 
 // Room-space position of the outer opening, including its recess. A ray
 // from here to an interior surface still has to clear the entire barrel.
@@ -39,8 +47,8 @@ export function windowsOf(id:RoomId):Aperture[]{
       z.clone(),y.clone(),.236,.198))
   }
   if(id==='poisk'){
-    return [-1,1].map(s=>circle(new Vector3(s*1.228,0,poiskHatchZ),
-      new Vector3(s,0,0),y.clone(),.153,.164))
+    return [-1,1].map(s=>circle(new Vector3(s*poiskGlass.front,0,poiskHatchZ),
+      new Vector3(s,0,0),y.clone(),poiskGlass.radius,poiskGlass.depth))
   }
   if(id==='cupola'){
     const a=domeGlass

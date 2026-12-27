@@ -14,6 +14,7 @@ import {stationSun} from '../render/solar'
 import {deckWindows,modules,poiskPorts,type Room,type RoomId,type XYZ} from './layout'
 import {questMouth} from './quest'
 import {domeGlass,domeStep,openingArc,shutterIndices,type Shutters} from './cupola'
+import {poiskGlass,type PoiskShades} from './poisk'
 
 import {WindowFields} from './daylight'
 import {fixtureOptics} from '../render/fixture-optics'
@@ -35,11 +36,13 @@ interface Source {
 
 const neutral=new Color(1,1,1)
 const lock={id:'crewlock' as const,origin:questMouth,normal:new Vector3(0,-1,0),bounce:1.38,cone:.064,dome:false}
+const hatches=poiskPorts.map(({center,normal},pane)=>({id:'poisk' as const,origin:center,normal,
+  bounce:3.71*Math.PI*poiskGlass.radius**2,cone:.086,dome:false,pane}))
 const portals=[
   {id:'cupola' as const,origin:modules.cupola.world(0,0,.428),normal:modules.cupola.axis,bounce:1.99,cone:.102,dome:true},
   ...[-1,1].map(s=>({id:'kibo' as const,origin:modules.kibo.world(s*modules.kibo.radius/2,.756,modules.kibo.length/2-.04),
     normal:modules.kibo.axis,bounce:.625,cone:.113,dome:false})),
-  ...poiskPorts.map(port=>({id:'poisk' as const,origin:port.center,normal:port.normal,bounce:.273,cone:.086,dome:false})),
+  ...hatches,
   ...(['destiny','zvezda','nauka'] as const).map(id=>{
     const room=modules[id],deck=deckWindows[id]!
     return {id,origin:room.world(0,-(deck.height??room.radius)+.025,deck.offset),
@@ -76,7 +79,7 @@ class WindowLight {
   private revision=-1
   private throughput=1
   private centroid=portals[0].origin.clone()
-  constructor(private scene:Scene){
+  constructor(private scene:Scene,private poisk:PoiskShades){
     scene.add(this.bounce,this.beam,this.beam.target,this.mask)
     this.beam.castShadow=true
     const {shadow}=this.beam
@@ -112,7 +115,7 @@ class WindowLight {
     let area=0
     for(const i of shutterIndices){
       const angle=shutters.open[i]*openingArc
-      const fraction=1-Math.max(0,Math.cos(angle))
+      const fraction=shutters.transmission(i)
       const weight=(i===6?nadirArea:sideArea)*fraction
       area+=weight
       this.centroid.addScaledVector(i===6?portals[0].origin:rim[i],weight)
@@ -145,27 +148,33 @@ class WindowLight {
       const d=portal.origin.distanceToSquared(position)
       if(d<best){nearest=portal;best=d}
     }
-    const {origin,normal,bounce,dome,cone}=nearest
+    const {bounce,dome,cone}=nearest
     const strength=(1-smoothstep(best,3.7,10.56))*(nearest===lock?aperture:1)
     const earth=smoothstep(frame.sun.y,-.246,.38)
-    this.bounce.position.copy(dome?this.centroid:origin)
-    if(dome)this.bounce.position.addScaledVector(normal,.165)
-    this.bounce.intensity=strength*bounce*(dome?this.throughput:1)*(.012+.87*earth+(dome?.17:.07)*frame.illumination)
+    const bounced=dome?this.throughput:nearest.id==='poisk'?this.poisk.transmission(nearest.pane):1
+    this.bounce.position.copy(dome?this.centroid:nearest.origin)
+    if(dome)this.bounce.position.addScaledVector(nearest.normal,.165)
+    this.bounce.intensity=strength*bounce*bounced*(.012+.87*earth+(dome?.17:.07)*frame.illumination)
     const light=stationSun(frame)
+    // Poisk's opposed windows share a cabin. Sunlight on the near wall
+    // comes through the far hatch, even after the observer crosses the aisle.
+    const source=nearest.id==='poisk'&&light.direction.dot(nearest.normal)<0?hatches[1-nearest.pane]:nearest
+    const {origin,normal}=source
+    const admitted=source.id==='poisk'?this.poisk.transmission(source.pane)>0:!dome||this.throughput>0
     const incidence=light.direction.dot(normal)
     const sun=smoothstep(incidence,dome?-.42:.12,dome?-.016:.44)
-    this.beam.intensity=this.beam.castShadow&&light.mean>.001&&(!dome||this.throughput>0)?strength*sun*incidentSun:0
+    this.beam.intensity=this.beam.castShadow&&light.mean>.001&&admitted?strength*sun*incidentSun:0
     if(this.lids)this.lids.visible=dome&&this.beam.intensity>0
     if(!this.beam.intensity)return
     this.beam.color.copy(day).multiply(light.color)
     const moved=this.direction.distanceToSquared(light.direction)>.000002
-    if(nearest!==this.selected||nearest===lock||(moved&&now-this.changed>57)){
-      this.selected=nearest
+    if(source!==this.selected||source===lock||(moved&&now-this.changed>57)){
+      this.selected=source
       this.direction.copy(light.direction)
       this.beam.position.copy(origin).addScaledVector(light.direction,sunDistance)
       this.beam.target.position.copy(origin)
       this.beam.angle=Math.atan(25*cone/sunDistance)
-      this.mask.align(nearest.id,origin,light.direction,dome?this.open:undefined)
+      this.mask.align(source.id,origin,light.direction,dome?this.open:undefined)
       this.beam.shadow.needsUpdate=true
       this.changed=now
     }
@@ -195,7 +204,7 @@ export class CabinLighting extends LuminaireControls {
   screen=1
   constructor(private scene:Scene){
     super()
-    this.window=new WindowLight(scene)
+    this.window=new WindowLight(scene,this.daylight.poisk)
     scene.add(...this.pool,this.glow,this.sky)
   }
   fixture(room:Room,lamp:{at:XYZ;rgb:XYZ;power:number;independent?:boolean;u?:XYZ;v?:XYZ;controls?:LampControls}){
