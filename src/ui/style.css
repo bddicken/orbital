@@ -106,12 +106,11 @@ body:not([data-mode=orbit]) .ground,[data-mode=orbit] .flight{display:none}
 kbd{font:400 11px/1 var(--mono);border-radius:5px;min-width:21px;height:21px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;border:1px solid #e8f1ff38;color:#fafbff;background:#d1deeb0c}
 #context kbd{border-radius:50%;background:#ecf2f7;color:#0e151c;font-weight:bold;height:27px;min-width:27px;font-size:13px}
 #notice{position:fixed;top:calc(var(--top) + 61px);left:50%;transform:translateX(-50%);border-radius:25px}
-body:has(#notice.visible) .small-loading{visibility:hidden}
 .touch-walk,#joystick{display:none}
 .crossing .touch-walk,.crossing #joystick,.crossing .flight{visibility:hidden}
 #veil{position:fixed;inset:0;background:#01050b;pointer-events:none;opacity:0;z-index:2}
 .small-loading,#notice{position:fixed;border-radius:22px;border:1px solid #d8e7ff29;background:#0c121df5;z-index:20;padding:10px 17px;pointer-events:none;opacity:0;font-size:13px;box-shadow:0 6px 24px #0002;text-align:center;width:max-content;max-width:92vw;transition:opacity .18s}
-.small-loading{top:47%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px}
+.small-loading{top:47%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;transition:none}
 .small-loading span{width:16px;height:16px;border-radius:50%;border:2px solid #a9bfd433;border-top-color:#9af0ea;animation:spin 1.1s linear infinite}
 @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 .loading-view .small-loading,#notice.visible{opacity:1}

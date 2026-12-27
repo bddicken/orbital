@@ -80,6 +80,38 @@ test('an arrival waits for the fittings, downloaded once beside the room',async(
   }finally{files.restore()}
 })
 
+test('a slow direct arrival keeps its equipment while another visible room finishes assembling',async()=>{
+  const files=served()
+  try{
+    const {fittings,mount}=station()
+    const destiny=mount('destiny'),harmony=mount('harmony')
+    // Assembly and uploads for a neighbour can advance the streaming
+    // clock beyond the lifetime of a speculative request.
+    const arrival=fittings.require('destiny','auto',1000)
+    const neighbour=fittings.require('harmony','auto',14000)
+    await Promise.all([arrival,neighbour])
+    assert.ok(bays(destiny).length&&bays(harmony).length)
+    assert.equal(fittings.loaded,2)
+  }finally{files.restore()}
+})
+
+test('releasing an incoming room still discards its pending fittings',async()=>{
+  const files=served()
+  try{
+    const {fittings,mount}=station()
+    const room=mount('quest')
+    const pending=fittings.require('quest','auto',1000)
+    fittings.release('quest')
+    await pending
+    assert.equal(bays(room).length,0)
+    assert.equal(fittings.loaded,0)
+    assert.equal(fittings.bytes,0)
+    await fittings.require('quest','auto',1500)
+    assert.ok(bays(room).length)
+    assert.equal(fittings.loaded,1)
+  }finally{files.restore()}
+})
+
 test('switching to Low stops downloads while the previous picture is still on screen',async()=>{
   const files=served()
   try{

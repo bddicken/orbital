@@ -21,8 +21,11 @@ export async function assembleCabin(steps:Iterable<void>){
 // On the compact preset the distant shells already show the rooms beyond
 // a far hatch. Keep real collision geometry near the pilot and ahead of
 // their motion. A guided transfer bypasses this limit even across a long lab.
+export function nearHatch(hatch:Vector3,eye:Vector3){
+  return eye.distanceToSquared(hatch)<=2.4**2
+}
 function inReach(hatch:Vector3,eye:Vector3,ahead?:Vector3){
-  return !ahead||eye.distanceToSquared(hatch)<=2.4**2||ahead.distanceToSquared(hatch)<=2.4**2
+  return !ahead||nearHatch(hatch,eye)||nearHatch(hatch,ahead)
 }
 
 // Publish a hull only when the last triangle of the cabin is indexed.

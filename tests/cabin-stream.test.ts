@@ -7,12 +7,41 @@ import {geometryBuffers} from '../src/render/cabin-buffers'
 import {CabinReflections} from '../src/render/cabin-reflections'
 import {CabinStream} from '../src/station/cabin-stream'
 import {Pilot} from '../src/flight/pilot'
+import {arrivalView} from '../src/flight/cabin-arrival'
+import {fittingsInRange} from '../src/station/fittings'
+import {windows} from '../src/station/viewpoints'
 import type {Controls} from '../src/flight/controls'
 import {cabins,modules,transitAt,type RoomId} from '../src/station/layout'
 import {Interior} from '../src/station/interior'
 import {cabinAssets} from './cabin-assets'
 
 const files=cabinAssets(new URL('../public/interior/',import.meta.url))
+test('a direct cabin arrival prepares only the adjoining rooms visible at the chosen pose',()=>{
+  const pilot=new Pilot()
+  pilot.enter('destiny')
+  pilot.attitude.multiply(pilot.attitude.clone().setFromAxisAngle(new Vector3(0,1,0),Math.PI))
+  const stop=pilot.park()
+  for(const aspect of [1.6,.53]){
+    assert.deepEqual(arrivalView('destiny',aspect).neighbours,['harmony'])
+    assert.deepEqual(arrivalView('destiny',aspect,undefined,stop).neighbours,['unity'])
+    assert.deepEqual(arrivalView('destiny',aspect,windows.worf).neighbours,[])
+    assert.deepEqual(arrivalView('destiny',aspect,undefined,undefined,true).neighbours,[])
+    assert.deepEqual(arrivalView('unity',aspect,undefined,undefined,true).neighbours,['zarya'])
+    assert.deepEqual(arrivalView('kibo',aspect).neighbours,[])
+    assert.deepEqual(arrivalView('tranquility',aspect).neighbours,['bishop','cupola'])
+  }
+  assert.deepEqual(stop,pilot.park())
+})
+test('a phone waits for visible racks through the hatch only within its detail range',()=>{
+  const destiny=arrivalView('destiny',.53)
+  assert.equal(fittingsInRange('harmony',destiny.eye,'auto',true),false)
+  assert.equal(fittingsInRange('harmony',destiny.eye,'auto',false),true)
+  assert.equal(fittingsInRange('harmony',destiny.eye,'ultra',true),true)
+  const node=arrivalView('tranquility',.53)
+  assert.equal(fittingsInRange('bishop',node.eye,'auto',true),false)
+  assert.equal(fittingsInRange('cupola',node.eye,'auto',true),true)
+  assert.equal(fittingsInRange('cupola',node.eye,'fast',true),false)
+})
 const forward=new Vector3(0,0,-1)
 const controls=(code='')=>({
   key:(...codes:string[])=>codes.includes(code)?1:0,

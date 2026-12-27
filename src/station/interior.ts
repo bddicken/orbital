@@ -506,8 +506,9 @@ export class Interior {
   /** What a room shows at rest beyond its walls: the racks and loose
    * equipment, and the fine light on its surfaces. Wait for these before
    * an arrival is revealed, and nothing appears after the visitor has. */
-  furnish(id:RoomId,detail:Quality,lighting:number,now:number){
+  furnish(id:RoomId,detail:Quality,lighting:number,now:number,renderer:WebGLRenderer){
     return Promise.all([this.fittings?.require(id,detail,now),this.lightmaps.require(id,now,lighting>0),
+      this.reflections?.prepare(id,renderer),
       lighting>=2?this.lighting.panels.prepare(id,true):undefined])
   }
   needsVisor(id:RoomId){return this.faceplates.has(id)&&!this.probes.has(id)}

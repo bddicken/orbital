@@ -310,14 +310,15 @@ export class Keepsakes {
   find(id:string){return this.all.find(k=>k.egg.id===id)}
   present(k:Keepsake,when:number){return !k.egg.seasonal||festive(when)}
 
-  // Start the small models while their room downloads. A failed prop is
-  // optional and must not delay entering the room.
+  // Start the small models while their room downloads. A direct arrival
+  // can join the same work, including preparation of the prop materials.
   prefetch(room:RoomId,when:number){
-    const now=performance.now()
+    const now=performance.now(),pending:Promise<void>[]=[]
     for(const k of this.all){
       if(k.room!==room||k.ready||!this.present(k,when)||(this.failed.get(k)??0)>now)continue
-      void this.load(k)
+      pending.push(this.load(k))
     }
+    return Promise.all(pending)
   }
   private material(key:string,k:Keepsake):Material{
     if(key==='glow'){

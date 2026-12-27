@@ -164,6 +164,10 @@ async function readVolume(id:RoomId){
 
 export class OccupiedRooms {
   private rooms=new Map<RoomId,Entry>()
+  prepare(id:RoomId,now:number){
+    this.load(id,now)
+    return this.rooms.get(id)?.loading
+  }
   private load(id:RoomId,now:number){
     let entry=this.rooms.get(id)
     if(!entry){

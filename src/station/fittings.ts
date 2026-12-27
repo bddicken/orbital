@@ -36,6 +36,12 @@ const sizes=(q:Quality,limited:boolean)=>{
 // measurable GPU time, so a desktop draws every bay of the room it is in.
 const reach=(q:Quality,limited:boolean)=>
   q==='fast'?0:q==='ultra'?14:limited?(q==='high'?6.4:2.13):q==='high'?12:10
+const margin=.64
+// A phone can see the room through an open hatch well before it starts
+// drawing the fittings. Use the same margin as the in-flight streamer.
+export function fittingsInRange(id:RoomId,eye:Vector3,quality:Quality,limited:boolean){
+  return quality!=='fast'&&(!limited||modules[id].distance(eye)<reach(quality,limited)+margin)
+}
 // Rooms with a file of fittings. Their download starts beside the room's.
 export const fitted:ReadonlySet<RoomId>=new Set<RoomId>(['beam','bishop','columbus','crewlock','cupola','destiny','harmony','kibo',
   'leonardo','logistics','nauka','poisk','prichal','quest','rassvet','tranquility','unity','zarya','zvezda'])
@@ -43,12 +49,9 @@ const file=(id:RoomId)=>cabinFile(id,'detail')
 interface Transfer {encodedBodySize:number;responseStart:number;responseEnd:number}
 const transfers=():Transfer[]=>typeof performance!=='undefined'&&performance.getEntriesByType?
   performance.getEntriesByType('resource') as unknown as Transfer[]:[]
-/** True where the larger files of this visit have arrived at eight
- * megabytes a second or more, or from the cache. Fetching the fittings
- * beside their room shares the connection between the two. At that rate
- * the room is a fraction of a second later and opens complete. At 25
- * megabits a second Kibo opened seven seconds later, so a slow connection
- * fetches the room alone, as it always did, and the fittings after it. */
+/** Only speculate on neighbouring fittings when the larger files of this
+ * visit have arrived at eight megabytes a second or more, or from cache.
+ * A requested arrival needs both files regardless of connection speed. */
 export function swiftLink(entries:Iterable<Transfer>=transfers()){
   const rates:number[]=[]
   for(const {encodedBodySize:size,responseStart:from,responseEnd:to} of entries)
@@ -60,8 +63,8 @@ export function swiftLink(entries:Iterable<Transfer>=transfers()){
 // visit before this class exists. Keep the early download here.
 const early=new Map<RoomId,{scene:Promise<Group|undefined>;levels:Promise<CabinLevels|undefined>;at:number}>()
 /** Begin downloading a room's fittings at the same time as the room. */
-export function expectFittings(id:RoomId){
-  if(!fitted.has(id)||early.has(id)||!swiftLink())return
+export function expectFittings(id:RoomId,arrival=false){
+  if(!fitted.has(id)||early.has(id)||!arrival&&!swiftLink())return
   early.set(id,{scene:cabinModel(file(id)).catch(()=>undefined),levels:cabinLevels(file(id)),at:performance.now()})
 }
 function discard(id:RoomId){
@@ -154,8 +157,15 @@ export class CabinFittings {
       return
     }
     this.now=now
-    entry.last=now+1
-    if(!entry.root&&entry.retry<=now)await (entry.requested??=this.fetch(id,entry))
+    if(!entry.root&&entry.retry<=now){
+      // A chosen destination can outlive the speculative download
+      // timeout, especially while a second visible room is assembling.
+      // An explicit release still wins by setting last to -Infinity.
+      entry.last=Infinity
+      await (entry.requested??=this.fetch(id,entry))
+      if(entry.last===-Infinity)return
+    }
+    entry.last=this.now+1
   }
   private async fetch(id:RoomId,entry:Package){
     this.requests++
@@ -240,7 +250,7 @@ export class CabinFittings {
       if(entry.root){
         if(!hidden)this.cull(entry)
         if(cost<this.radius||adjacent&&!this.limited)entry.last=now+(key===id?1:0)
-      }else if(!this.requests&&entry.retry<=now&&(cost<near+.64||adjacent&&!this.limited)&&rank<priority){
+      }else if(!this.requests&&entry.retry<=now&&(cost<near+margin||adjacent&&!this.limited)&&rank<priority){
         next=key
         priority=rank
       }

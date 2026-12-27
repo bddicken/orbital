@@ -91,9 +91,10 @@ export function instrumentGlass(film=false){
 export class CabinReflections {
   private available=new Set<RoomId>()
   private active?:Room
+  private waiting?:RoomId
   private cache=new Map<RoomId,{target:WebGLCubeRenderTarget;luminance:number}>()
   luminance?:number
-  private pending=new Set<RoomId>()
+  private pending=new Map<RoomId,Promise<void>>()
   private generation=0
   private filter?:PMREMGenerator
   private original:Texture|null
@@ -130,9 +131,19 @@ export class CabinReflections {
     const filter=this.filter??=new PMREMGenerator(renderer)
     return filter.fromScene(this.scene,0,.025,18,{position})
   }
+  // Convolve the incoming room's panorama without changing the one the
+  // pilot is still looking at. select() installs it on the first draw.
+  prepare(id:RoomId,renderer:WebGLRenderer){
+    if(!this.available.has(id)||this.cache.has(id))return
+    let task=this.pending.get(id)
+    if(!task){
+      task=this.load(id,renderer)
+      this.pending.set(id,task)
+    }
+    return task
+  }
   private async load(id:RoomId,renderer:WebGLRenderer){
     const stamp=this.generation
-    this.pending.add(id)
     try{
       const {texture:map,luminance}=await loadLight(id)
       if(stamp!==this.generation){map.dispose();return}
@@ -154,9 +165,9 @@ export class CabinReflections {
         target.dispose()
       }
     }catch{
-      this.available.delete(id)
+      if(stamp===this.generation)this.available.delete(id)
     }finally{
-      this.pending.delete(id)
+      if(stamp===this.generation)this.pending.delete(id)
     }
   }
   select(renderer:WebGLRenderer,room:Room,now:number){
@@ -168,9 +179,14 @@ export class CabinReflections {
     if(this.active===room)return
     if(!this.available.has(id))return
     if(!probe){
-      if(!this.pending.has(id))void this.load(id,renderer)
+      this.waiting=id
+      void this.prepare(id,renderer)
       return
     }
+    // Fade in a probe that finishes while the room is visible. A probe
+    // prepared before entry should light the very first frame fully.
+    if(this.waiting!==id)this.gain=1
+    this.waiting=undefined
     this.cache.delete(id)
     this.cache.set(id,probe)
     this.active=room
@@ -187,9 +203,11 @@ export class CabinReflections {
   }
   reset(){
     this.generation++
+    this.pending.clear()
     this.filter?.dispose()
     this.filter=undefined
     this.active=undefined
+    this.waiting=undefined
     this.luminance=undefined
     this.gain=0
     this.scene.environment=this.original

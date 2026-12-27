@@ -19,6 +19,7 @@ function loadModel(id:Specialist,compact:boolean){
 
 interface Assignment {
   desk:WorkSite
+  loading?:Promise<void>
   person?:Operator
   aisle?:CrewAisle
   field?:OccupantLight
@@ -49,9 +50,33 @@ export class StationCrew {
   get singleProfile(){return this.visible.length===1?this.visible[0].person?.profile:undefined}
   constructor(private load:(id:Specialist,compact:boolean)=>Promise<Group>=loadModel){}
 
-  private async assign(id:RoomId,desk:WorkSite,interior:Interior,compact:boolean){
+  private remove(id:RoomId,job:Assignment,interior:Interior,pilot:Pilot){
+    pilot.crew.delete(id)
+    if(job.person){
+      interior.releasePerson(job.person.rig)
+      release(job.person.rig)
+    }
+    this.assignments.delete(id)
+  }
+
+  // A direct trip waits for the same operator that a flight through the
+  // hatch would start in the background. Only advance() places the aisle
+  // collider, once the pilot has actually arrived.
+  prepare(id:RoomId,interior:Interior,pilot:Pilot,compact:boolean,now=performance.now()){
+    const desk=interior.cabins.get(id)?.userData.desk as WorkSite|undefined
+    const job=this.assignments.get(id)
+    if(job){
+      if(job.desk===desk&&job.retry>now)return job.loading
+      this.remove(id,job,interior,pilot)
+    }
+    if(!desk)return
     const task:Assignment={desk,retry:Infinity}
     this.assignments.set(id,task)
+    return task.loading=this.assign(id,task,interior,compact)
+  }
+
+  private async assign(id:RoomId,task:Assignment,interior:Interior,compact:boolean){
+    const {desk}=task
     let rig:CrewRig|undefined
     try{
       const model=await this.load(desk.person,compact)
@@ -83,12 +108,7 @@ export class StationCrew {
   advance(interior:Interior,pilot:Pilot,now:number,compact:boolean,betweenDraws=false){
     for(const [id,job] of this.assignments){
       if(job.desk===interior.cabins.get(id)?.userData.desk)continue
-      pilot.crew.delete(id)
-      if(job.person){
-        interior.releasePerson(job.person.rig)
-        release(job.person.rig)
-      }
-      this.assignments.delete(id)
+      this.remove(id,job,interior,pilot)
     }
     for(const [id,cabin] of interior.cabins){
       const desk=cabin.userData.desk as WorkSite|undefined
@@ -96,7 +116,7 @@ export class StationCrew {
       const job=this.assignments.get(id)
       if(!job||job.retry<=now){
         const neighbour=!compact&&pilot.room.openings.some(h=>h.destination.id===id)
-        if(cabin.visible||pilot.room.id===id||pilot.traveling===id||neighbour)void this.assign(id,desk,interior,compact)
+        if(cabin.visible||pilot.room.id===id||pilot.traveling===id||neighbour)void this.prepare(id,interior,pilot,compact,now)
         continue
       }
       if(!job.person||!job.aisle)continue

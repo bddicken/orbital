@@ -76,7 +76,7 @@ export function layout(){
     ${[0,90,180,270].map(turn=>`<svg viewBox="0 0 12 8" style="--turn:${turn}deg"><path d="m2 6 4-4 4 4"/></svg>`).join('')}
     <span></span></div>
   <button id="reveal" data-action="hide" aria-label="Show controls" title="Show (H)">${icon('Eye')}</button>
-  <div id="veil"></div><div class="small-loading" role="status"><span></span>Loading view</div>
+  <div id="veil"></div><div class="small-loading"><span></span><div id="loading-status" role="status"></div></div>
   <div id="notice" role="status"></div>
   <aside id="fact" aria-labelledby="fact-title" hidden></aside>
   <div id="shade" hidden></div>

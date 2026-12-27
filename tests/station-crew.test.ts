@@ -86,6 +86,28 @@ for(const compact of [false,true])test((compact?'mobile':'full')+' rigs stay anc
   }
 })
 
+test('an arrival joins the pending crew download and adds its collider on the first cabin frame',async()=>{
+  const pilot=new Pilot(),cabin=new Interior(new Texture())
+  cabin.install(await files.room('kibo'),new Texture())
+  const model=await crewModel('mina',true)
+  let release!:()=>void,downloads=0
+  const ready=new Promise<void>(resolve=>{release=resolve})
+  const crew=new StationCrew(async()=>{downloads++;await ready;return model})
+  const arrival=crew.prepare('kibo',cabin,pilot,true)
+  assert.ok(arrival)
+  assert.equal(crew.prepare('kibo',cabin,pilot,true),arrival)
+  assert.equal(downloads,1)
+  assert.equal(model.parent,null)
+  release()
+  await arrival
+  assert.equal(model.parent,cabin.scene)
+  assert.ok(!model.visible&&!pilot.crew.size)
+  pilot.enter('kibo')
+  crew.advance(cabin,pilot,16,true)
+  assert.ok(pilot.crew.has('kibo'))
+  assert.equal(downloads,1)
+})
+
 test('a late crew download never displaces a pilot and unloading clears the moving collider',async()=>{
   const pilot=new Pilot(),cabin=new Interior(new Texture())
   cabin.install(await files.room('kibo'),new Texture())

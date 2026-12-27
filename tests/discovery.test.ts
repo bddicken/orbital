@@ -123,14 +123,18 @@ test('Unity prepares the water once and keeps it off screen until its shader is 
   const when=Date.now()
   props.prefetch('kibo',when)
   assert.equal(downloads,0)
-  props.prefetch('unity',when)
+  let prepared=false
+  const arrival=props.prefetch('unity',when).then(()=>{prepared=true})
   const ready=props.load(k)
   await new Promise(done=>setTimeout(done,0))
   assert.equal(links,1)
   assert.equal(k.ready,false)
+  assert.ok(!prepared)
   props.update(true,'unity',room.center,when,10)
   assert.equal(k.root.parent,null)
   release()
+  await arrival
+  assert.ok(prepared)
   await ready
   assert.ok(k.ready&&k.water)
   props.update(true,'unity',room.center,when,26)

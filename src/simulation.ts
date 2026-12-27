@@ -20,18 +20,19 @@ import {CabinRegion} from './render/cabin-region'
 import {CabinPrograms} from './render/cabin-programs'
 import {CabinPipelines,type GraphicsTarget} from './render/cabin-pipelines'
 import {Graphics,cabinDetail,type GraphicsSettings,type Quality} from './render/graphics'
-import {expectFittings,swiftLink} from './station/fittings'
+import {expectFittings,fittingsInRange} from './station/fittings'
 import {sectionDetail} from './render/cabin-sections'
 import {Downlink} from './station/downlink'
 import {Exterior} from './station/exterior'
 import {Interior} from './station/interior'
-import {windows,type WindowId} from './station/viewpoints'
+import {windows,type WindowId,type Viewpoint} from './station/viewpoints'
 import {locate,modules,poiskPorts,type RoomId} from './station/layout'
 import {Controls,type Mode} from './flight/controls'
 import {Overview} from './flight/overview'
 import {inspectEquipment,type Equipment} from './flight/inspection'
 import {Site} from './flight/site'
 import {Pilot,sorties,type Sortie} from './flight/pilot'
+import {arrivalView,cabinFov} from './flight/cabin-arrival'
 import {CabinStream} from './station/cabin-stream'
 import {findAurora,clearView} from './flight/skywatch'
 import {Passage} from './flight/airlock'
@@ -366,6 +367,7 @@ export class Simulation {
   private canvas:HTMLCanvasElement
   private oldClockRate=1
   private entering?:Mode
+  private revealingCabin=false
   private cameraRequest?:boolean
   private cameraChange=0
   private parked:Partial<Record<'inside'|'eva',Stop>>={}
@@ -605,7 +607,16 @@ export class Simulation {
     return this.optics.active?{samples:this.optics.sampleCount}:
       {samples:this.optics.canvasSamples,display:this.renderer.outputColorSpace as ColorSpace}
   }
+  // A preset change can still be linking when the visitor clicks Inside.
+  // Continue downloading and assembling the cabin. Only its GPU work
+  // needs the chosen output. Follow a newer selection or cancellation.
+  private async cabinOutput(){
+    while(this.mode==='orbit'&&this.entering==='inside'&&this.changingGraphics&&
+      (!samePrograms(this.shown,this.graphics.values)||this.shown.detail!==this.graphics.values.detail))
+      await new Promise(requestAnimationFrame)
+  }
   private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig,prop=false):Promise<void>{
+    if(this.changingGraphics)await this.cabinOutput()
     // A large buffer or character texture can flush the GPU queue even
     // during background loading. Give a turn first use of the queue. Bound
     // the total pause for each asset, and never hold up a requested trip.
@@ -728,6 +739,7 @@ export class Simulation {
   }
   private async prepareStationDisplays(){
     const {station,scene}=this.exterior
+    if(this.changingGraphics)await this.cabinOutput()
     if(!this.optics.active&&!this.backend)return this.programs.prepare(station,scene,false)
     // In WebGPU the wide shot starts compilation for every visible layout
     // in one batch. Waiting for each material in turn serialized this work.
@@ -756,24 +768,45 @@ export class Simulation {
     })
     return this.windowSetup=ready
   }
-  private async prepareInterior(id:RoomId,windowView:boolean){
-    this.interior.workstations??=new Workstations(this.orbit,this.track,this.limited,this.optics.canvasSamples)
+  private async prepareInterior(id:RoomId,view?:Viewpoint,stop?:Stop):Promise<void>{
+    const {interior,discovery,frame,pending}=this
+    interior.workstations??=new Workstations(this.orbit,this.track,this.limited,this.optics.canvasSamples)
     const setup=this.setupCabin()
-    this.discovery.keepsakes.prefetch(id,this.frame.when)
-    if(this.interior.downloads.fittings&&!this.interior.fittings?.furnished(id))expectFittings(id)
-    await Promise.all([setup,this.cabinStream.require(id),
-      this.graphics.values.windows||windowView?this.setupWindows():undefined])
-    // Open on the furnished room. Its racks and loose equipment used to
-    // arrive a second or more after the walls, in full view, and the fine
-    // light on its surfaces a little later. On a fast connection the
-    // equipment was downloading beside the room, so this is short, and
-    // three seconds at most. On a slow one it has only now been asked
-    // for: the room is complete enough to fly through, has been waited
-    // for long enough already, and opens at once as it always did.
-    const {detail,lighting}=this.graphics.values
-    const furnished=this.interior.furnish(id,cabinDetail[detail],lighting,performance.now())
-      .catch(error=>console.warn('Cabin detail deferred',error))
-    if(swiftLink())await Promise.race([furnished,new Promise(resolve=>setTimeout(resolve,3000))])
+    const {detail,lighting,windows}=this.graphics.values
+    const quality=cabinDetail[detail]
+    const compact=this.limited&&quality==='fast'
+    const arrival=this.mode==='orbit'?arrivalView(id,this.camera.aspect,view,stop?.pilot,compact):undefined
+    const prepare=(room:RoomId)=>{
+      const racks=room===id||arrival&&fittingsInRange(room,arrival.eye,quality,this.limited)
+      if(racks&&interior.downloads.fittings&&!interior.fittings?.furnished(room))expectFittings(room,true)
+      const props=discovery.keepsakes.prefetch(room,frame.when)
+      // The desks and rack mounts exist once assembly completes. Start
+      // their own work while the room's shaders and collision tree finish.
+      const ready=this.cabinStream.require(room)
+      const details=interior.ensure(room).then(()=>{
+        if(pending!==this.pending)return
+        const now=performance.now(),{detail,lighting}=this.graphics.values
+        const equipment=room===id?interior.furnish(room,cabinDetail[detail],lighting,now,this.renderer):
+          racks?interior.fittings?.require(room,cabinDetail[detail],now):undefined
+        const crew=this.crew.prepare(room,interior,this.pilot,this.limited,now)
+        const occupied=crew||room===id&&(this.cameraRequest??this.avatar.enabled)
+        return Promise.all([equipment,crew,occupied?interior.lightVolumes.prepare(room,now):undefined])
+      })
+      return Promise.all([ready,details,props])
+    }
+    // The connection estimate is for speculative streaming only. A chosen
+    // destination waits for its actual equipment, even on a slow link.
+    const cabin=prepare(id)
+    const windowSetup=windows||view?this.setupWindows():undefined
+    await Promise.all([setup,cabin,windowSetup,...(arrival?.neighbours??[]).map(room=>prepare(room)
+      .catch(error=>console.warn('Neighbouring cabin unavailable',room,error)))])
+    // A cached room can skip the upload path entirely. Check the output
+    // here too, and join any extra work selected while the room loaded.
+    if(this.mode!=='orbit'||pending!==this.pending)return
+    if(this.changingGraphics)await this.cabinOutput()
+    const current=this.graphics.values
+    if(pending===this.pending&&(detail!==current.detail||lighting!==current.lighting||windows!==current.windows))
+      return this.prepareInterior(id,view,stop)
   }
   resize=()=>{
     this.keepPacing()
@@ -840,13 +873,18 @@ export class Simulation {
       this.pending++
       this.entering=undefined
       this.cameraRequest=undefined
-      document.body.classList.remove('loading-view')
+      this.loadingView()
       return
     }
     return this.travel(mode==='inside'?this.lastRoom:mode,1,false,this.mode!==mode)
   }
   go(place:Destination|Pass|Site,side=1,through=false) {
     return this.travel(place,side,through,false)
+  }
+  private loadingView(message?:string){
+    const status=document.getElementById('loading-status')
+    if(status)status.textContent=message??''
+    document.body.classList.toggle('loading-view',!!message)
   }
   private async travel(place:Destination|Pass|Site,side:number,through:boolean,resume:boolean) {
     const site=place instanceof Site?place:
@@ -858,16 +896,28 @@ export class Simulation {
     const view=destination.startsWith('window/')?windows[destination.slice(7) as WindowId]:undefined
     const room=view?.room??destination as RoomId
     const stop=resume&&mode!=='orbit'?this.parked[mode]:undefined
+    const fromOrbit=this.mode==='orbit'&&mode==='inside'
+    this.revealingCabin=false
     this.entering=mode
     this.cameraChange++
     if(view&&!pass)this.cameraRequest=false
     this.controls.clear()
     if(document.pointerLockElement&&mode==='orbit')document.exitPointerLock()
-    const loading=setTimeout(()=>{
-      if(this.pending===token)document.body.classList.add('loading-view')
+    const loading=fromOrbit?undefined:setTimeout(()=>{
+      if(this.pending===token)this.loadingView('Loading view')
     },230)
     try{
-      if(mode==='inside')await this.prepareInterior(room,!!view)
+      if(fromOrbit){
+        this.loadingView('Loading '+modules[room].name)
+        // Give the browser a paint before starting work that can occupy
+        // the main thread. A background tab can suspend animation frames.
+        await new Promise<void>(resolve=>{
+          const timer=setTimeout(resolve,100)
+          requestAnimationFrame(()=>{clearTimeout(timer);setTimeout(resolve,0)})
+        })
+        if(this.pending!==token)return
+      }
+      if(mode==='inside')await this.prepareInterior(room,view,stop)
       if(mode==='eva')await this.prepareEva()
       if(this.otherView?.inside===(mode==='inside'))await this.otherView.ready
       if(this.pending!==token)return
@@ -985,6 +1035,7 @@ export class Simulation {
       document.body.dataset.mode=mode
       this.onEnter()
       this.canvas.focus({preventScroll:true})
+      this.revealingCabin=fromOrbit
     }catch(e){
       if(this.pending!==token)return
       console.error(e)
@@ -995,7 +1046,7 @@ export class Simulation {
       if(token===this.pending){
         this.entering=undefined
         this.cameraRequest=undefined
-        document.body.classList.remove('loading-view')
+        if(!this.revealingCabin)this.loadingView()
       }
     }
   }
@@ -1018,7 +1069,7 @@ export class Simulation {
     if(this.waiting)return
     if(this.pilot.tracking)this.pilot.stop()
     const indicator=setTimeout(()=>{
-      if(revision===this.cameraChange)document.body.classList.add('loading-view')
+      if(revision===this.cameraChange)this.loadingView('Loading view')
     },250)
     try{
       if(third)await this.prepareBody(this.mode)
@@ -1035,7 +1086,7 @@ export class Simulation {
       clearTimeout(indicator)
       if(revision===this.cameraChange){
         this.cameraRequest=undefined
-        document.body.classList.remove('loading-view')
+        this.loadingView()
       }
     }
   }
@@ -1416,6 +1467,10 @@ export class Simulation {
     try{
       this.step(now)
       this.backend?.present()
+      if(this.revealingCabin){
+        this.revealingCabin=false
+        this.loadingView()
+      }
     }
     catch(error){if(!this.backend?.recover(error))throw error}
     finally{
@@ -1475,7 +1530,7 @@ export class Simulation {
       pilot.tick(controls,dt,frame,now)
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
         this.announcements('End of pass')
-      this.project((inside?76:this.avatar.active?65.7:73)+Math.max(0,1-camera.aspect)*21,pilot.zoom,eva?.046:.021)
+      this.project(inside?cabinFov(camera.aspect):(this.avatar.active?65.7:73)+Math.max(0,1-camera.aspect)*21,pilot.zoom,eva?.046:.021)
       camera.position.copy(pilot.tracking?.lens??pilot.position)
       camera.quaternion.copy(pilot.attitude)
       this.avatar.update(camera,pilot,dt,frame.when)
