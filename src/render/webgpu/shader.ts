@@ -208,6 +208,7 @@ export function compileShaders(vertex:string,fragment:string):ShaderPair{
       if(vert)source='out vec2 spriteCoord;float spritePixels;\n'+source.replace(/\bgl_PointSize\b/g,'spritePixels')
       else source='in vec2 spriteCoord;\n'+source.replace(/\bgl_PointCoord\b/g,'spriteCoord')
     }
+    const centroids:string[]=[]
     const used=new Set(source.replace(attributeDeclaration,'').match(/\b[A-Za-z_]\w*/g))
     source=source.replace(attributeDeclaration,(_,qual:string,io:string,type:string,fields:string)=>fields.split(',').map(n=>{
       const name=n.trim()
@@ -228,6 +229,7 @@ export function compileShaders(vertex:string,fragment:string):ShaderPair{
       else{
         if(!varyings.has(name))varyings.set(name,varyings.size)
         location=varyings.get(name)!
+        if(qual==='centroid')centroids.push('@location('+location+') '+name+':')
       }
       return 'layout(location='+location+') '+(qual?qual+' ':'')+io+' '+type+' '+name+';'
     }).join('\n'))
@@ -266,6 +268,9 @@ export function compileShaders(vertex:string,fragment:string):ShaderPair{
       }
     }
     let wgsl=translate({from:'glsl',to:'wgsl',source:'#version 450\n'+prefix+source,parseOptions:{stage:vert?'vertex':'fragment'}})
+    // Naga drops the GLSL centroid qualifier. Restore it at both ends
+    // of the varying, leaving same-numbered attributes and targets alone.
+    for(const field of centroids)wgsl=wgsl.replace(field,'@interpolate(perspective, centroid) '+field)
     for(const type of included)wgsl=wgsl.replace('struct '+type+' {','struct '+type+' {\n    @align(16)')
     if(vert)wgsl=wgsl.replaceAll('@builtin(position)','@invariant @builtin(position)')
     return 'diagnostic(off, derivative_uniformity);\n'+wgsl

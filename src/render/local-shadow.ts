@@ -11,6 +11,14 @@ import workLight from './work-light.glsl?raw'
 import fragment from './shadows.glsl?raw'
 import earthLight from './earth-light.glsl?raw'
 
+// At a crease, the centre of a partially covered pixel can be well
+// beyond the triangle. Interpolate its Sun projection at a covered
+// location so the next fold cannot shadow the extrapolated receiver.
+const shadowInputs=(chunk:string)=>chunk.replace('varying vec4 vDirectionalShadowCoord',
+  'centroid varying vec3 vShadowPoint;\ncentroid varying vec4 vDirectionalShadowCoord')
+const vertexInputs=shadowInputs(ShaderChunk.shadowmap_pars_vertex)
+const fragmentInputs=shadowInputs(ShaderChunk.shadowmap_pars_fragment)
+
 // Leave the built-in light evaluation and BRDF intact. Ground the bias
 // on the receiver's actual triangle, including double-sided blankets.
 const receivers=ShaderChunk.lights_fragment_begin.replace(
@@ -247,8 +255,16 @@ export class LocalShadow {
       }
       // Windows and array glass already resolve the full-resolution disc.
       const mirror=shader.uniforms.uEarthshine||shader.uniforms.uOrbitalDisc
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <shadowmap_pars_vertex>',vertexInputs)
+        .replace('#include <shadowmap_vertex>',`
+          #include <shadowmap_vertex>
+          #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+            vShadowPoint=mvPosition.xyz;
+          #endif
+        `)
       shader.fragmentShader=shader.fragmentShader
-        .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n'+fragment+earthLight+workLight)
+        .replace('#include <shadowmap_pars_fragment>',fragmentInputs+'\n'+fragment+earthLight+workLight)
         .replace('#include <lights_fragment_begin>',(disc.variant.on?discReceivers:receivers)+`
           if(uWorkPower>0.&&workLight(geometryPosition,geometryNormal,directLight)){
             RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);

@@ -78,6 +78,20 @@ test('reflection drops unreachable samplers and unmatched unlit varyings',()=>{
   assert.match(shader.fragment,/@location\(0\) light:/)
 })
 
+test('multisample shadow coordinates interpolate at a covered location on both stages',()=>{
+  const name='vDirectionalShadowCoord'
+  const v=vertex.replace('varying vec3 light;',`centroid varying vec4 ${name}[1]; varying vec3 light;`)
+    .replace('light=normalMatrix',`${name}[0]=vec4(position,1.); light=normalMatrix`)
+  const f=fragment.replace('varying vec3 light,',`centroid varying vec4 ${name}[1]; varying vec3 light,`)
+    .replace('taps[count]+light.xy',`taps[count]+light.xy+${name}[0].xy`)
+  const {vertex:vs,fragment:fs}=compileShaders(v,f)
+  for(const stage of [vs,fs]){
+    assert.match(stage,/@interpolate\(perspective, centroid\) @location\(0\) vDirectionalShadowCoord:/)
+    assert.equal(stage.match(/centroid/g)?.length,1)
+    assert.match(stage,/@location\(1\) light:/)
+  }
+})
+
 test('draw snapshots preserve matrix columns, padded arrays, integer flags and sampler units',()=>{
   const shader=compileShaders(vertex,fragment)
   const values=new Parameters(shader)

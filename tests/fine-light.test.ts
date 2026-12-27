@@ -94,6 +94,18 @@ test('a shadow widens by the apparent size of the Sun in both station maps',()=>
   assert.ok(Math.abs(2*spread.value.y*gap*6.56-width)<1e-9)
 })
 
+test('the station and local maps sample the covered part of a pixel',()=>{
+  const material=new MeshStandardMaterial()
+  shadows().receive(material)
+  const {vertexShader,fragmentShader}=compile(material)
+  for(const stage of [vertexShader,fragmentShader]){
+    assert.match(stage,/centroid varying vec4 vDirectionalShadowCoord\[/)
+    assert.match(stage,/centroid varying vec3 vShadowPoint;/)
+  }
+  assert.match(vertexShader,/vShadowPoint=mvPosition.xyz/)
+  assert.match(fragmentShader,/uLocalFromEye\[i\]\*vec4\(vShadowPoint,/)
+})
+
 test('the room mirror waits for a picture taken nearby and ignores the exterior',()=>{
   const fine=new FineLight(inputs()),camera=new PerspectiveCamera()
   const target={current:null as unknown}

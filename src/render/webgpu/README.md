@@ -25,6 +25,9 @@ and custom instrument cameras in one place for both backends.
 - `shader.ts` and `preprocess.ts` link the GLSL pair, assign bindings and
   locations, and translate with Naga. A worker handles preloaded programs.
   A material needed immediately can also translate on the main thread.
+  Check centroid interpolation after a translator upgrade. The two shadow
+  coordinates need it on both stages to stay on the receiving triangle
+  at an MSAA edge. Test with a slow pan across the folded solar blankets.
 - `pipeline.ts` caches pipelines per shader, vertex layout, render state and
   target. `uniforms.ts` and `commands.ts` pack per-draw values into one
   dynamic uniform buffer. `buffers.ts` shares matching vertex streams.

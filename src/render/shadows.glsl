@@ -119,7 +119,9 @@ float solarVisibility=1.;
 float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
   vec2 pitch=1./size;
   vec2 slope=stationSlope(q,pitch);
-  vec3 eye=-vViewPosition,dx=dFdx(eye),dy=dFdy(eye);
+  // Keep derivatives at pixel centres. Only the comparison itself
+  // needs to move to an MSAA sample inside this primitive.
+  vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
   // Fill in from the finest map outwards. The part of the pixel that is
   // still open after the last one falls to the map of the whole station.
   float shadow=0.,open=1.;
@@ -132,7 +134,7 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
     vec2 tile=vec2(stepUV.x*float(LOCAL_TILES),stepUV.y);
     float scale=1.;
     for(int i=0;i<LOCAL_TILES;i++){
-      vec3 near=(uLocalFromEye[i]*vec4(eye,1.)).xyz;
+      vec3 near=(uLocalFromEye[i]*vec4(vShadowPoint,1.)).xyz;
       // A cached map may lag the eye by a few percent of its width. Keep
       // its transition inside the valid texels even before a refresh.
       vec2 offset=abs(near.xy-uLocalCenter[i].xy);
@@ -165,7 +167,7 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
   // A moving astronaut can cast onto the hull many metres away, outside
   // the close-up map. Widen the filter as the shadow leaves the boots.
   if(uWalkerAmount>0.){
-    vec3 suit=(uWalkerFromEye*vec4(-vViewPosition,1.)).xyz;
+    vec3 suit=(uWalkerFromEye*vec4(vShadowPoint,1.)).xyz;
     vec2 stepUV=1./vec2(textureSize(uWalkerDepth,0));
     vec2 gradient=vec2(0.);
     #ifdef EVA_RECEIVER
@@ -186,7 +188,7 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
 
 float lampVisibility(){
   if(!uLampShadow)return 1.;
-  vec4 clip=uLampFromEye*vec4(-vViewPosition,1.);
+  vec4 clip=uLampFromEye*vec4(vShadowPoint,1.);
   vec3 q=clip.xyz/max(clip.w,.001);
   vec2 pitch=1./vec2(textureSize(uLampDepth,0));
   vec2 slope=receiverSlope(q,pitch);
