@@ -1,6 +1,7 @@
 import sharp from 'sharp'
 import {bays,trayChart,trayMasks} from './rollout-trays.mjs'
 import {covers} from './rollout-struts.mjs'
+import {brackets} from './rollout-brackets.ts'
 import {Accessor} from '@gltf-transform/core'
 import {Matrix4,Vector3} from 'three'
 
@@ -52,7 +53,7 @@ export function rollout(doc,pivot){
   const points=[],normals=[],uv=[],elements=[],faces=[]
   const tubes=[],tabs=[],drums=[],endStraps=[],trays=[]
   let material,hems=0,cranks=0,hinges=0,terminals=0,locks=0,ribs=0
-  let beam,legY,kitElement,sleeves=0
+  let beam,legY,kitElement,sleeves=0,mounts=0,caps=0
   const along=sign(pivot[0]),sunward=-sign(pivot[2])
   const angle=PI/18
   const span=new Vector3(along*cos(angle),0,sunward*sin(angle))
@@ -174,8 +175,10 @@ export function rollout(doc,pivot){
     if(Math.abs(band(0)-.51)>.003||Math.abs(band(shoulder)-.02)>.003)
       throw Error('Band outside the drum atlas at '+pivot)
     const sides=40
+    const inward=axis.clone().multiplyScalar(-side)
     for(let i=0;i<sides;i++){
       const a=radius(i*2*PI/sides),b=radius((i+1)*2*PI/sides)
+      quad(seat(0,.1335,a),seat(0,.1335,b),center,center,alloy,element,[inward,inward,inward])
       for(let j=1;j<profile.length;j++){
         const [s,r]=profile[j-1],[t,h,paint]=profile[j]
         const normal=v=>v.clone().multiplyScalar(t-s).addScaledVector(axis,(r-h)*side).normalize()
@@ -212,7 +215,7 @@ export function rollout(doc,pivot){
   // Retain the measured spacing between the 96 rows of tabs on each
   // edge. The source has pairs of flat rectangles hovering on either
   // side of the old film. Keep their positions along the wing only.
-  function replace(p,{lo,hi,vertices},keep){
+  function replace(p,{lo,hi,vertices},keep,kit){
     const spanX=hi[0]-lo[0],width=hi[1]-lo[1]
     const element=p.getAttribute('_ELEMENT').getScalar(vertices[0])
     const x=(lo[0]+hi[0])*.5,y=(lo[1]+hi[1])*.5,z=(lo[2]+hi[2])*.5
@@ -240,6 +243,14 @@ export function rollout(doc,pivot){
       if(count===236&&y*along*sunward<-.55)legY=y*along*sunward
       kitElement=element
       sleeves++
+      return true
+    }
+    if(kit){
+      // Keep the beam, webs, centre catch and all eight handrail
+      // assemblies. Re-seat the shoes, fasteners and red latches below.
+      if(count===399||count===176||count===20&&(width<.022||Math.abs(y)<.035)||
+        count===85||count===190||count===43||count===16||count===32||count===12&&width<.052)return false
+      mounts++
       return true
     }
     // The four plain elbow plugs, two brackets and six posts with
@@ -285,6 +296,12 @@ export function rollout(doc,pivot){
     }
     if(lo[0]>19&&Math.abs(y)<.06&&width>.004&&width<.05&&spanX<.31){
       hinges++
+      return true
+    }
+    // Close each inner drum face on its own rim. The two original
+    // flat discs sit just outside the skins on the deployed tubes.
+    if(count===18&&lo[0]>19&&Math.abs(y)<.05&&width<.002&&spanX>.25&&spanX<.27){
+      caps++
       return true
     }
     // Replace the old flat caps at the inner ends of the booms.
@@ -449,7 +466,7 @@ export function rollout(doc,pivot){
       seat(edge(upper,x,columns),1,false)
     }
   }
-  function supports(){
+  function supports(lid){
     const {base,kit,leg}=layout()
     const frame=new Matrix4().makeBasis(span,axis.clone().multiplyScalar(along*sunward),front)
     const shift=new Vector3(...kit).applyMatrix4(frame).add(new Vector3(...base)).multiplyScalar(.0001)
@@ -458,10 +475,16 @@ export function rollout(doc,pivot){
     for(const [j,point] of mesh.points.entries())
       corner(point.clone().applyMatrix4(frame),mesh.normals[j].transformDirection(frame),mesh.uv[j],kitElement)
     for(const j of mesh.faces)faces.push(start+j)
+    const feet=brackets(leg*.0001,frame,origin,lid)
+    const first=elements.length,p=new Vector3(),n=new Vector3()
+    for(let j=0;j<feet.uv.length;j++)
+      corner(p.fromArray(feet.positions,3*j).applyMatrix4(frame),
+        n.fromArray(feet.normals,3*j).transformDirection(frame),feet.uv[j],kitElement)
+    for(const j of feet.indices)faces.push(first+j)
   }
-  function build(film,columns){
-    if(tubes.length!==2||drums.length!==2||tabs.length!==96||endStraps.length!==72||hems!==2||
-        cranks!==30||hinges!==8||terminals!==18||locks!==18||ribs!==16||trays.length!==6||sleeves!==6)
+  function build(film,columns,lid){
+    if(tubes.length!==2||drums.length!==2||caps!==2||tabs.length!==96||endStraps.length!==72||hems!==2||
+        cranks!==30||hinges!==8||terminals!==18||locks!==18||ribs!==16||trays.length!==6||sleeves!==6||mounts!==101)
       throw Error('Unexpected roll-out hardware on '+pivot)
     for(const part of tubes){tube(part);saddle(part)}
     for(const part of drums){
@@ -474,7 +497,7 @@ export function rollout(doc,pivot){
       secure(film.find(sheet=>sign(sheet.lo[1])===side),columns,part,straps)
     }
     straps(film,columns)
-    supports()
+    supports(lid)
     const buffer=doc.getRoot().listBuffers()[0]
     const attr=(type,array)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(array)
     return doc.createPrimitive().setMaterial(material)

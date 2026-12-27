@@ -89,7 +89,11 @@ function strip(p,pivot,rolled,panels,hardware,tabs,lid){
   let lattice=0
   const keep=[]
   let changed=false
-  for(const piece of components(p,pivot)){
+  // The mounting kit is a separate source node. Identify it by the
+  // full-width support beam, including on the two donor assemblies.
+  const pieces=[...components(p,pivot)]
+  const kit=rolled&&pieces.some(({lo,hi,vertices})=>vertices.length===399*3&&hi[1]-lo[1]>1.55&&hi[1]-lo[1]<1.58)
+  for(const piece of pieces){
     const {lo,hi,vertices}=piece
     const span=hi[0]-lo[0],width=hi[1]-lo[1],height=hi[2]-lo[2]
     const cloth=rolled?span>18&&span<18.8&&width>2&&width<2.45:
@@ -118,7 +122,7 @@ function strip(p,pivot,rolled,panels,hardware,tabs,lid){
       Math.abs(lo[1])>5.4&&Math.abs(hi[1])>5.4){
       changed=true
       tabs.push(piece)
-    }else if(rolled&&hardware.replace(p,piece,keep)){
+    }else if(rolled&&hardware.replace(p,piece,keep,kit)){
       changed=true
     }else if(cloth){
       changed=true
@@ -241,8 +245,10 @@ export function solarWings(doc,parts,pivots){
         }
         return membrane(surface)
       }))
-      if(rolled)attachments.set(joint,{rollout:hardware.build(panels,rollColumns),
-        frame:hardware.layout(),lid:lidPosition(lid)})
+      if(rolled){
+        const end=lidPosition(lid)
+        attachments.set(joint,{rollout:hardware.build(panels,rollColumns,end),frame:hardware.layout(),lid:end})
+      }
     }
   }
   if(count!==8||repairs!==1)throw Error('Expected eight articulated wings with one repaired blanket')

@@ -3,7 +3,8 @@
 // weights, identifiers and baked occlusion, stay in the original GLBs.
 import {readFile,writeFile} from 'node:fs/promises'
 import {deflateSync} from 'node:zlib'
-import {Mesh,Vector3,Box3,type BufferGeometry,type Object3D} from 'three'
+import {Mesh,Vector3,Box3,BufferAttribute,BufferGeometry,Matrix4,type Object3D} from 'three'
+import {MeshBVH} from 'three-mesh-bvh'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify,type SimplifierFlags} from 'meshoptimizer'
@@ -42,6 +43,36 @@ await Promise.all([simplify.ready,encoder.ready])
 const manifest:Manifest={}
 const chunks:Buffer[]=[]
 let bytes=0,total=0
+
+// A bolt can be seated in its bracket without sharing any vertices.
+// Keep a spanning tree of these contacts. At each new joint protect
+// one intersecting pair of triangles, leaving the rest of both parts
+// free to simplify, even when they land in different spatial cells.
+function keepJoints(pos:Float32Array,idx:Uint32Array,lock:Uint8Array){
+  const links=simplify.generatePositionRemap(pos,3)
+  function root(i:number){
+    while(links[i]!==i){links[i]=links[links[i]];i=links[i]}
+    return i
+  }
+  for(let i=0;i<idx.length;i+=3){
+    const a=root(idx[i])
+    links[root(idx[i+1])]=links[root(idx[i+2])]=a
+  }
+  const geometry=new BufferGeometry()
+  geometry.setAttribute('position',new BufferAttribute(pos,3))
+  geometry.setIndex(new BufferAttribute(idx,1))
+  const tree=new MeshBVH(geometry,{indirect:true,targetLeafSize:4})
+  tree.bvhcast(tree,new Matrix4(),{
+    intersectsTriangles(a,b,i,j){
+      const x=root(idx[3*i]),y=root(idx[3*j])
+      if(x===y||!a.intersectsTriangle(b,undefined,true))return false
+      links[y]=x
+      for(let k=0;k<3;k++)lock[idx[3*i+k]]=lock[idx[3*j+k]]=1
+      return false
+    },
+  })
+  geometry.dispose()
+}
 
 // Spatially separate disconnected assemblies. Keep welded seams together
 // so two levels can never open a crack between adjoining triangles.
@@ -333,6 +364,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   }
   if(shared&&lock)for(let j=0;j<p.count;j++)if(highest-pos[j*3+2]<.0006)lock[j]=1
   if(roll&&lock){
+    keepJoints(pos,orig,lock)
     // Lock the long edges of the split tubes and fabric bindings.
     // The cross ties span just over 20 cm along the local Y axis.
     const box=new Box3()

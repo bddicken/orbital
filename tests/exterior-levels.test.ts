@@ -223,7 +223,7 @@ test('all five 4B wire pairs keep their projected area when the cross section be
     assert.ok(a>=full[j]*(i===0?.93:.7)&&a<=full[j]*1.1,'tier '+i+' stiffener '+(6-j))
 })
 
-test('roll-out sheets, bindings, trays and strut covers reach both mast pads at every detail level',async()=>{
+test('every roll-out fitting stays attached to the sheets and both mast pads at every detail level',async()=>{
   const {scene,indices}=await materialEdges('station')
   const wings=scene.children.filter(o=>o.userData.joint?.includes('BETA_ROT'))
   assert.equal(wings.length,8)
@@ -269,10 +269,7 @@ test('roll-out sheets, bindings, trays and strut covers reach both mast pads at 
       const root=connections(pos,all),assembly=root(film[0])
       const joined=new Set<string>()
       for(const i of all){
-        if(root(i)!==assembly){
-          if(i>=count&&part[i-count]===5)assert.fail(wing.name+' detached strut at tier '+tier)
-          continue
-        }
+        if(root(i)!==assembly)assert.fail(wing.name+' detached vertex '+i+' at tier '+tier)
         const x=pos[3*i],y=pos[3*i+1],z=pos[3*i+2],side=Math.sign(y)
         if(i<count)joined.add('sheet'+side)
         else if(x< -1.1)joined.add('mount'+side)
@@ -283,7 +280,7 @@ test('roll-out sheets, bindings, trays and strut covers reach both mast pads at 
       const faces=[0,0,0,0,0,0]
       for(let k=0;k<list.length;k+=3){
         const a=list[k],id=part[a]
-        if(id&&part[list[k+1]]===id&&part[list[k+2]]===id&&root(count+a)===assembly)faces[id]++
+        if(id&&part[list[k+1]]===id&&part[list[k+2]]===id)faces[id]++
       }
       // Two perforated sides per tray, eight spans per strap and
       // one folded tab per row on the outer edge of each sheet.
