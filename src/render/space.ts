@@ -119,7 +119,25 @@ export class Space {
   private sky:SkyCache
   gain=1
   exposure=1
-  detail=true
+  private detailed=true
+  get detail(){return this.detailed}
+  set detail(value:boolean){
+    if(this.detailed===value)return
+    this.detailed=value
+    if(!value){
+      this.terrain.release()
+      this.regional.release()
+    }
+    this.bindTerrain()
+  }
+  private bindTerrain(){
+    // Even an unused sampler allocates its texture. Reuse the global
+    // maps until regional imagery is enabled (about 49 MiB on phones).
+    const u=this.material.uniforms
+    u.uAtlas.value=this.detail?this.terrain.atlas:u.uMap.value
+    u.uHeights.value=this.detail?this.terrain.heights:u.uRelief.value
+    u.uRegion.value=this.regional.texture??u.uMap.value
+  }
   clear=false
   constructor(renderer:WebGLRenderer,private limited:boolean){
     this.renderer=renderer
@@ -156,7 +174,6 @@ export class Space {
       detail.then(t=>this.aurora.init(t)),
     ])
     uniforms.uAir.value=air
-    uniforms.uHeights.value=this.terrain.heights
     uniforms.uRelief.value=relief
     this.field.relief=relief
     uniforms.uLunarAxes.value=this.celestial.axes
@@ -168,7 +185,7 @@ export class Space {
     uniforms.uLunar.value=moon
     uniforms.uSize.value=this.terrain.size
     uniforms.uPages.value=this.terrain.table
-    uniforms.uAtlas.value=this.terrain.atlas
+    this.bindTerrain()
   }
   render(frame:OrbitFrame,camera:PerspectiveCamera,now:number,monitor=false,view?:'live'|'photo'|'window',stream=true){
     this.clouds.refresh()

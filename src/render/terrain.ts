@@ -55,7 +55,8 @@ export class Terrain {
   private readonly texels=new Uint8Array(NX*NY*4)
   private readonly available=new Set<number>()
   private readonly requests=new Set<number>()
-  private night=new NightTiles()
+  private night?:NightTiles
+  private active=false
   private pending:Arrival[]=[]
   private transfer?:Transfer
   private rows=new Box2()
@@ -77,6 +78,10 @@ export class Terrain {
     this.table.minFilter=this.table.magFilter=NearestFilter
     this.table.needsUpdate=true
     for(let j=0;j<this.size**2;j++)this.slots.push({id:-1,age:-1,uploaded:-1})
+    renderer.domElement.addEventListener('webglcontextrestored',()=>this.clear())
+  }
+  private catalog(){
+    this.night=new NightTiles()
     void fetch('./earth/pages.json').then(response=>response.json()).then((list:string[])=>{
       for(const key of list){
         const [x,y]=key.split('-').map(Number)
@@ -84,13 +89,22 @@ export class Terrain {
       }
       this.lastId=-1
     }).catch(()=>{})
-    renderer.domElement.addEventListener('webglcontextrestored',()=>{
-      this.texels.fill(0)
-      this.table.needsUpdate=true
-      this.slots.forEach(slot=>{slot.id=-1;slot.age=-1})
-      this.lastId=-1
-      this.abandon()
-    })
+  }
+  private clear(){
+    this.texels.fill(0)
+    this.table.needsUpdate=true
+    this.slots.forEach(slot=>{slot.id=-1;slot.age=-1;slot.lights=undefined})
+    this.lastId=-1
+    this.abandon()
+  }
+  release(){
+    this.active=false
+    this.clear()
+    for(const item of this.pending)item.image.close()
+    this.pending=[]
+    this.night?.ready.clear()
+    this.atlas.dispose()
+    this.heights.dispose()
   }
   private abandon(){
     this.transfer?.source.dispose()
@@ -106,7 +120,8 @@ export class Terrain {
         return createImageBitmap(await response.blob(),{colorSpaceConversion:'none'})
       }
       const [image,heights]=await Promise.all([rgb(),elevationField('relief/'+name(i),E).catch(()=>undefined)])
-      this.pending.push({id:i,image,heights})
+      if(this.active)this.pending.push({id:i,image,heights})
+      else image.close()
     }catch{this.available.delete(i)}
     finally{this.requests.delete(i)}
   }
@@ -127,6 +142,8 @@ export class Terrain {
     for(const slot of this.slots)if(this.candidates.includes(slot.id))slot.age=now
   }
   update(frame:Location,now:number,dark=false) {
+    this.active=true
+    if(!this.night)this.catalog()
     this.prioritize(frame,now)
     let dirty=false
     if(!this.transfer){
@@ -174,7 +191,7 @@ export class Terrain {
         this.abandon()
       }
     }
-    const night=this.night
+    const night=this.night!
     for(const i of night.ready.keys())if(!this.candidates.includes(i))night.ready.delete(i)
     let uploaded=false
     for(const i of this.candidates){

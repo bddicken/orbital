@@ -13,7 +13,7 @@ const descriptions:Record<Setting,string>={
   aa:'Smooths stair-stepped edges. FXAA filters the image. MSAA samples geometry edges.',
   lighting:'Adjusts window light, lamp reflections and exterior lighting. Ultra adds soft sunlight shadows and more detailed reflections from cabin fixtures.',
   effects:'Adjusts contact shadows and glow. With Ultra lighting, Medium and Full also add reflections and light bounced between visible surfaces.',
-  detail:'Adjusts the distance at which cabin fittings appear. Basic also uses smaller exterior textures on phones and tablets.',
+  detail:'Adjusts the distance at which cabin fittings appear. On phones and tablets, Basic uses smaller exterior textures and skips high-resolution terrain downloads.',
   filtering:'Sharpens station textures viewed at an angle. Auto uses each texture’s original setting.',
 }
 const settings=Object.keys(names) as Setting[]

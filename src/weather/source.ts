@@ -92,27 +92,28 @@ export function packConvection(fields:Float64Array[]){
 // Paired meteorological data are either both available or neither is used.
 // Longitude 0 is column 0 in GFS, -180 is the left edge of the texture.
 // Average the four surrounding grid points at each quarter-degree texel centre.
-export function pack(fields:Float64Array[]){
-  if(fields.length!==8||fields.some(a=>a.length!==nx*(ny+1)))throw Error('Incomplete weather grid')
-  const pixels=new Uint8Array(nx*ny*8)
+export function packField(pixels:Uint8Array,a:Float64Array,c:number){
+  if(a.length!==nx*(ny+1))throw Error('Incomplete weather grid')
   const toByte=(v:number)=>Math.min(255,Math.max(0,Math.round(v)))
   for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
     const i=(x+nx/2)%nx
     const j=y*nx+i,k=y*nx+(i+1)%nx
-    for(let c=0;c<8;c++){
-      const a=fields[c]
-      const value=(a[j]+a[k]+a[j+nx]+a[k+nx])*.25
-      const bad=c<3?value<-.01||value>100.01:c===3?value<140||value>375:c<6?Math.abs(value)>150:
-        c===6?value<0||value>32:value<0||value>1.001
-      if(!Number.isFinite(value)||bad)throw Error('Weather value outside expected range')
-      const index=nx*y+x
-      if(c<4)pixels[4*index+c]=c===3?toByte((value-205)*2):toByte(value*255/100)
-      // RG is 10 m wind in m/s. BA is snow depth (sqrt of metres)
-      // and fractional ice cover. Avoid treating model snow as a mask.
-      else pixels[4*nx*ny+index*4+c-4]=c<6?toByte(128+value*3):
-        c===6?toByte(Math.sqrt(value/1.5)*255):toByte(value*255)
-    }
+    const value=(a[j]+a[k]+a[j+nx]+a[k+nx])*.25
+    const bad=c<3?value<-.01||value>100.01:c===3?value<140||value>375:c<6?Math.abs(value)>150:
+      c===6?value<0||value>32:value<0||value>1.001
+    if(!Number.isFinite(value)||bad)throw Error('Weather value outside expected range')
+    const index=nx*y+x
+    if(c<4)pixels[4*index+c]=c===3?toByte((value-205)*2):toByte(value*255/100)
+    // RG is 10 m wind in m/s. BA is snow depth (sqrt of metres)
+    // and fractional ice cover. Avoid treating model snow as a mask.
+    else pixels[4*nx*ny+index*4+c-4]=c<6?toByte(128+value*3):
+      c===6?toByte(Math.sqrt(value/1.5)*255):toByte(value*255)
   }
-  return pixels
 }
 
+export function pack(fields:Float64Array[]){
+  if(fields.length!==8)throw Error('Incomplete weather grid')
+  const pixels=new Uint8Array(nx*ny*8)
+  fields.forEach((field,i)=>packField(pixels,field,i))
+  return pixels
+}

@@ -20,6 +20,16 @@ interface Result{
   convection?:Uint8Array<ArrayBuffer>
 }
 
+// The bundled observation stays available for offline flight. On phones
+// only the selected observation needs GPU storage. Three can upload the
+// other one again from the retained pixels when the setting changes.
+function releaseMaps(old?:Observation){
+  old?.ir.dispose()
+  old?.layers.dispose()
+  old?.convection.dispose()
+  old?.wind.dispose()
+}
+
 function prepare<T extends Texture>(map:T){
   map.wrapS=RepeatWrapping
   map.flipY=false
@@ -146,14 +156,11 @@ export class Weather {
           return
         }
         if(!ir||!layers||ir.length!==side*side*2||layers.length!==nx*ny*8)return
-        const old=this.online
+        const old=this.limited?this.current:this.online
         this.online=observation(time,new DataTexture(ir,side*2,side,RedFormat),layers,haze,convection)
         this.verified=time
         this.nextCheck=Math.max(this.nextCheck,time+interval+25*60_000)
-        old?.ir.dispose()
-        old?.layers.dispose()
-        old?.convection.dispose()
-        old?.wind.dispose()
+        releaseMaps(old)
       }
       worker.postMessage({after:this.time,side})
     }catch{
@@ -163,7 +170,9 @@ export class Weather {
     }
   }
   set active(value:boolean){
+    const previous=this.current
     this.enabled=value
+    if(this.limited&&this.current!==previous)releaseMaps(previous)
     if(!value){
       if(this.worker)this.nextCheck=0
       this.worker?.terminate()

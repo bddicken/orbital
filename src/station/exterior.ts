@@ -10,7 +10,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { OrbitFrame } from '../orbit'
 import {exteriorLight,type ApparentDisc} from '../render/solar'
 import {Hardware,blanketDepth} from '../render/hardware'
-import {MobileMaps} from '../render/mobile-maps'
+import {stationModel} from '../render/cabin-model'
+import {MobileMaps,mobileFile} from '../render/mobile-maps'
 import {TextureFiltering} from '../render/graphics'
 import {LocalShadow} from '../render/local-shadow'
 import type {Earthshine} from '../render/earthshine'
@@ -152,18 +153,22 @@ export class Exterior {
   async load(){
     const finish=this.hardware
     const payloads=new PayloadDetail(this.limited)
+    const mobile=this.mobileMaps
+    const load=(url:string)=>mobile?mobile.load(url):new TextureLoader().loadAsync(url)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      model('station',32),model('visitors',4),new TextureLoader().loadAsync('./models/hardware.webp?rev=4'),
-      model('hardware',3),new TextureLoader().loadAsync('./models/markings.webp?rev=4'),
-      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',7),model('cooling',2),model('pvr'),model('service',2),model('cupola',2),model('worksites',15),
-      finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(this.limited),this.nearby.work.load(),
+      mobile?stationModel(mobileFile('station.glb')):model('station',32),model('visitors',4),load('./models/hardware.webp?rev=4'),
+      model('hardware',3),load('./models/markings.webp?rev=4'),
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',7),model('cooling',2),model('pvr'),model('service',2),model('cupola',2),
+      mobile?stationModel(mobileFile('worksites.glb')):model('worksites',15),
+      finish.load(this.filtering,this.limited,mobile),this.levels.load(mobile?mobileFile('exterior-levels.bin'):undefined),
+      this.nearby.bounced.load(this.limited),this.nearby.work.load(),
     ])
     hardware.flipY=false
     hardware.colorSpace=SRGBColorSpace
     this.markings=markings
     markings.flipY=false
     markings.colorSpace=SRGBColorSpace
-    await this.mobileMaps?.prepare([gltf,worksites],[hardware,markings])
+    await mobile?.prepare([gltf,worksites])
     const anisotropy=this.limited?2:8
     const transparent=new MeshDepthMaterial({depthWrite:false,colorWrite:false})
     const prepare=(o:Object3D,solid=true)=>{

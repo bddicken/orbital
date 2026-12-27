@@ -195,6 +195,7 @@ export class Simulation {
     this.interior.filtering.apply(filtering,this.renderer)
     this.exterior.filtering.apply(filtering,this.renderer)
     this.exterior.mobileMaps?.select(detail===0)
+    if(this.limited)this.space.detail=detail>0
     if(resize)this.resize()
     else{
       this.keepPacing()
