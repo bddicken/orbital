@@ -14,7 +14,7 @@ import {castSections,ExteriorLevels,meshKey,stationProjection,type Manifest} fro
 import {Radiators} from '../src/station/thermal'
 import {InstanceView} from '../src/render/instances'
 import {mastView} from '../src/render/mast'
-import {repairCenter} from '../src/station/mast-layout'
+import {lidReach,repairCenter} from '../src/station/mast-layout'
 
 test('small monitor and visor renders cannot lower the next exterior view’s detail',async()=>{
   await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready])
@@ -286,6 +286,72 @@ test('every roll-out fitting stays attached to the sheets and both mast pads at 
       // one folded tab per row on the outer edge of each sheet.
       assert.deepEqual(faces.slice(1,5),[6*4,12*16,2*96*2,2*96*2],wing.name+' tier '+tier)
       assert.ok(faces[5]>6*32,wing.name+' struts at tier '+tier)
+    }
+  }
+})
+
+test('each gimbal joins both controls, handrails and upper strut feet to the bearing',async()=>{
+  const source=await materialEdges('station'),truss=await materialEdges('truss')
+  const drive=new ArrayDrive(source.scene)
+  for(const child of [...source.scene.children])if(child.userData.joint)drive.attach(child)
+  drive.fitMasts(truss.scene,()=>{})
+  source.scene.updateMatrixWorld(true)
+  assert.equal(drive.betas.length,8)
+  for(const {group,wing,lid} of drive.betas){
+    const meshes:Mesh[]=[]
+    group.traverse(o=>{if(o instanceof Mesh)meshes.push(o)})
+    const base=meshes.find(o=>o.parent?.userData.part==='Blanket base')!.parent!
+    const frame=new Matrix4().makeTranslation(lidReach-Math.hypot(...lid)*.001,0,0)
+      .multiply(base.parent!.matrixWorld.clone().invert())
+    const pos:number[]=[],p=new Vector3()
+    const sets=[]
+    for(const mesh of meshes){
+      if(Array.isArray(mesh.material))continue
+      const part=mesh.parent?.userData.part
+      const mat=mesh.material.name
+      const trim=part==='Blanket base fittings'
+      const section=trim||part==='Blanket base'
+      if(section?mat==='exterior-shield':!['Truss','IROSA','EVA handrail'].includes(mat))continue
+      // Cut the rotating assembly just beyond the two red conduits.
+      // Leave the long braces out except for the mounting feet, so
+      // they cannot connect the two seats through the upper beam.
+      const start=pos.length/3,m=frame.clone().multiply(mesh.matrixWorld)
+      const attr=mesh.geometry.attributes.position
+      // Include both captive pins, excluding the next two rails on
+      // the canister just outboard of the bearing.
+      const [end,top]=mat==='IROSA'?[-1.054,.697]:[-.865,.573]
+      const inside=new Uint8Array(attr.count)
+      for(let i=0;i<attr.count;i++){
+        p.fromBufferAttribute(attr,i).applyMatrix4(m)
+        pos.push(p.x,p.y,p.z)
+        if(p.x> -1.41&&p.x<end&&p.z<top)inside[i]=1
+      }
+      const tiers=(section?truss:source).indices(mesh).map(faces=>{
+        const out:number[]=[]
+        for(let i=0;i<faces.length;i+=3){
+          const a=faces[i],b=faces[i+1],c=faces[i+2]
+          if(inside[a]&&inside[b]&&inside[c])out.push(start+a,start+b,start+c)
+        }
+        return out
+      })
+      if(tiers[0].length)sets.push({tiers,mat,trim})
+    }
+    for(let k=0;sets.some(s=>k<s.tiers.length);k++){
+      const contacts=new Set<string>(),indices:number[]=[]
+      for(const {tiers,mat,trim} of sets){
+        if(trim&&k)continue
+        for(const i of tiers[Math.min(k,tiers.length-1)]){
+          const x=pos[3*i],y=pos[3*i+1],z=pos[3*i+2]
+          if(mat==='IROSA'||mat==='EVA handrail')contacts.add(mat+Math.sign(y))
+          if(x< -1.36)contacts.add('shaft')
+          if(y< -.78)contacts.add('ECU pin')
+          if(z< -1.197)contacts.add('SSU pin')
+          indices.push(i)
+        }
+      }
+      assert.equal(contacts.size,7,wing+' level '+k+' contacts '+[...contacts])
+      const root=connections(pos,indices)
+      assert.equal(new Set(indices.map(root)).size,1,wing+' loose gimbal part at level '+k)
     }
   }
 })

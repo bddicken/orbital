@@ -5,6 +5,7 @@ import {bar} from './blanket-box'
 import {powerPlate,plateFittings} from './blanket-junction'
 import {Fixture} from '../worksites/machine'
 import {winders,winderFittings,tensioners} from './array-reels'
+import {platform,platformFittings} from './gimbal'
 
 // Solar array blanket box bases, in the same deployed frame as the
 // travelling lids. The lower edge of the membrane is suspended on a
@@ -260,8 +261,9 @@ function endFittings(b:Fixture,s:number){
 }
 
 export function blanketBase(){
-  const b=new Build()
+  const b=new Fixture(0)
   canister(b)
+  platform(b)
   harness(b)
   for(const s of both){
     bridge(b,s)
@@ -276,6 +278,7 @@ export function baseFittings(){
   const b=new Fixture(0)
   clips(b)
   canisterFittings(b)
+  platformFittings(b)
   for(const s of both){
     winderFittings(b,s)
     endFittings(b,s)

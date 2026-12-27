@@ -12,7 +12,7 @@ export function label(text:string,paper='#d4c6a3',ink='#2b231b'):Rect{
   if(codes.has(key))return codes.get(key)!
   const w=4*Math.min(173,Math.max(27,Math.round(text.length*10.45))),h=64
   if(x+w+8>size){x=0;y+=h+10}
-  if(y+72>size-480)throw Error('Exterior label sheet is full')
+  if(y+72>1040)throw Error('Exterior label sheet is full')
   ctx.fillStyle=paper
   ctx.fillRect(x,y,w+8,h+8)
   ctx.fillStyle=ink
@@ -34,8 +34,108 @@ export async function saveExteriorLabels(directory:string){
   reelLabel()
   for(const i of [1,2,3,4,11,12])releaseMark(i)
   beamLabels()
+  gimbalLabels()
   await sharp(pixels.toBuffer('image/png')).webp({quality:96,smartSubsample:true})
     .toFile(directory+'/markings.webp')
+}
+
+// KSC-06pd1181 and the SSU close-up on ESA's EVA 35 page. Use the
+// same sheet on all eight wings. Leave individual flight serials and
+// the firmware revisions blank on this shared label.
+export function gimbalLabels(){
+  const light='#dfdbcb',black='#232222',brass='#b79762'
+  const patch=(x:number,y:number,w:number,h:number,bg:string,draw:()=>void):Rect=>{
+    ctx.save()
+    ctx.translate(x,y)
+    ctx.fillStyle=bg
+    ctx.fillRect(-5,-5,w+10,h+10)
+    ctx.beginPath()
+    ctx.rect(-5,-5,w+10,h+10)
+    ctx.clip()
+    ctx.textBaseline='alphabetic'
+    draw()
+    ctx.restore()
+    return [x/size,y/size,w/size,h/size]
+  }
+  const line=(text:string,x:number,y:number,h:number,w:number,ink=light,left=false)=>{
+    ctx.fillStyle=ink
+    ctx.font='bold '+h+'px Helvetica, sans-serif'
+    ctx.textAlign=left?'left':'center'
+    ctx.fillText(text,x,y,w)
+  }
+  function field(x:number,y:number,w:number,label:string,value=''){
+    line(label,x+w/2,y,13,w-4)
+    ctx.fillStyle=light
+    ctx.fillRect(x,y+5,w,24)
+    if(value)line(value,x+w/2,y+23,18,w-8,black)
+  }
+  const plate=(shunt:boolean)=>patch(shunt?16:812,1264,778,256,black,()=>{
+    line('Boeing North American, Inc.',16,31,24,367,light,true)
+    line('Rocketdyne Division',16,53,17,291,light,true)
+    field(15,75,426,'PART NAME',shunt?'Sequential Shunt Unit (SSU)':'Electronic Control Unit (ECU)')
+    field(15,136,283,'PART NUMBER')
+    field(310,136,131,'CAGE')
+    field(15,192,426,'MFR NAME',shunt?'Space Systems/Loral':'')
+    field(461,136,151,'MFR PART NO.')
+    field(625,136,137,'CONTRACT NO.')
+    field(461,192,151,'MFR SERIAL NO.')
+    field(625,192,137,'DATE CODE')
+    line('U.S.A.',389,246,14,87)
+    line('REV',501,26,14,79)
+    ctx.fillStyle=light
+    ctx.fillRect(461,32,80,72)
+    ctx.fillRect(564,13,198,91)
+  })
+  const direction=patch(1610,1264,418,115,'#c6c4bd',()=>{
+    for(const x of [32,386]){
+      ctx.fillStyle=black
+      ctx.fillRect(x-6,26,12,75)
+      ctx.beginPath()
+      ctx.moveTo(x,7)
+      ctx.lineTo(x-16,35)
+      ctx.lineTo(x+16,35)
+      ctx.fill()
+    }
+    line('MAST',209,47,45,263,black)
+    line('CANISTER',209,98,45,272,black)
+  })
+  const lock=patch(1610,1398,418,119,'#d4bb84',()=>{
+    line('UNLOCK',82,78,41,151,black)
+    line('LOCK',347,78,41,128,black)
+    ctx.fillStyle=black
+    ctx.fillRect(184,45,77,21)
+    ctx.beginPath()
+    ctx.moveTo(242,25)
+    ctx.lineTo(278,56)
+    ctx.lineTo(242,87)
+    ctx.fill()
+  })
+  const firmware=patch(16,1052,416,192,black,()=>{
+    line('Boeing North American, Inc.',14,20,14,297,light,true)
+    line('Rocketdyne Division',14,36,13,269,light,true)
+    line('LDI FIRMWARE IDENTIFICATION',208,71,24,381)
+    field(29,95,358,'COMMON PRODUCT CONTROL CODE')
+    field(29,144,358,'APPLICATION PRODUCT CONTROL CODE')
+  })
+  const warning=patch(452,1052,434,172,black,()=>{
+    for(let j=-1;j<5;j++){
+      const k=j*121
+      ctx.fillStyle=brass
+      ctx.beginPath()
+      ctx.moveTo(k,172)
+      ctx.lineTo(k+56,172)
+      ctx.lineTo(k+199,0)
+      ctx.lineTo(k+143,0)
+      ctx.fill()
+    }
+    ctx.fillStyle=light
+    ctx.fillRect(31,26,372,120)
+    line('CAUTION',217,61,35,233,black)
+    line('PARTS AND ASSEMBLIES',217,85,19,355,black)
+    line('SENSITIVE TO',217,109,19,355,black)
+    line('ELECTROSTATIC DISCHARGE',217,133,19,355,black)
+  })
+  return {shunt:plate(true),controller:plate(false),direction,lock,firmware,warning}
 }
 
 // Like the reel, these occupy fixed positions in the atlas so the arm,

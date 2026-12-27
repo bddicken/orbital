@@ -435,6 +435,17 @@ export function fitSupports(doc,parts,pieces,spans){
         const h=seats?seats.depth[i]-.004+lift:seatHeight(distance,base,r.axis,r.normal)
         const depth=!foot.style&&h>.043&&h<.116?h+.001:.086
         const ids=new Set(foot.members.flatMap(o=>o.vertices))
+        // The pedestals on the rotating wing have open-ended stems
+        // exactly flush with the shoe. Seat them inside the solid block
+        // before quantization, without moving either end of the grip.
+        if(!foot.style&&group.includes('BETA_ROT')){
+          const stem=new Set(foot.members.slice(1).flatMap(o=>o.vertices))
+          for(const j of stem){
+            const p=point(src,j)
+            if(p.clone().sub(base).dot(r.normal)<.016)
+              p.addScaledVector(r.normal,-.003).toArray(src,j*3)
+          }
+        }
         for(const j of ids){
           const p=point(src,j)
           const z=p.clone().sub(base).dot(r.normal)

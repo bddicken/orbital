@@ -67,7 +67,7 @@ for(const [name,b] of objects){
     const attr=(type:'VEC2'|'VEC3',values:number[])=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(new Float32Array(values))
     // Decals on the machined release arms lie flat. Cloth grain is
     // reserved for the soft panels printed on the suit and robot arm.
-    const surface=key==='print'&&name.startsWith('Roll-out')?'stencil':key
+    const surface=key==='print'&&(name.startsWith('Roll-out')||name==='Blanket base fittings')?'stencil':key
     const material=doc.createMaterial('exterior-'+surface).setDoubleSided(true)
       .setMetallicFactor(key==='metal'?.63:key==='paint'||key==='mullion'?.24:key==='visor'?.77:.065)
       .setRoughnessFactor(key==='soft'?.88:key==='visor'?.115:key==='metal'?.387:.594)

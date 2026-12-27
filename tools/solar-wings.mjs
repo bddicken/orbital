@@ -63,13 +63,17 @@ function motorCover(lo,hi,insulated){
 }
 
 function removeBase(batches,joint,pivot){
-  let box=0,barrel=0,cover=0
+  let box=0,barrel=0,cover=0,gimbal=0
   for(const [key,list] of batches){
     if(!key.startsWith('Truss/')&&!key.startsWith('MLI.Generic/'))continue
     for(const p of list){
       const keep=[]
       for(const {lo,hi,vertices} of components(p,pivot)){
-        if(lo[0]>-.96&&hi[0]<1.27&&hi[1]-lo[1]>1.15&&hi[2]-lo[2]>1.13)barrel++
+        // Replace the mounting platform and both electronics housings.
+        // Keep the bearing, shaft and the two measured handrail groups.
+        const x=(lo[0]+hi[0])*.5
+        if(x> -1.16&&x< -1.09&&lo[0]> -1.3&&hi[0]< -.931&&Math.abs(lo[1]+hi[1])<1.64)gimbal++
+        else if(lo[0]>-.96&&hi[0]<1.27&&hi[1]-lo[1]>1.15&&hi[2]-lo[2]>1.13)barrel++
         else if(lo[0]>.85&&hi[0]<1.7&&Math.abs(lo[1]+hi[1])>1.64)box++
         else if(motorCover(lo,hi,key.startsWith('MLI.')))cover++
         else for(const i of vertices)keep.push(i)
@@ -80,8 +84,13 @@ function removeBase(batches,joint,pivot){
       }
     }
   }
+  // The upper lug on 3A is a separate piece. The two release pins
+  // are present in only five of the source assemblies.
+  const sparse=/(4A|2B|3B)$/.test(joint)
+  if(gimbal!==(sparse?7:joint.endsWith('3A')?10:9))
+    throw Error('Unexpected gimbal housing on '+joint+': '+gimbal+' parts')
   // 4A carries three additional faces of the same latches.
-  if(box!==(joint.endsWith('4A')?122:119)||barrel!==7||cover!==(/(4A|2B|3B)$/.test(joint)?4:8))
+  if(box!==(joint.endsWith('4A')?122:119)||barrel!==7||cover!==(sparse?4:8))
     throw Error('Unexpected blanket base on '+joint+': '+box+' parts, '+barrel+' skins, '+cover+' cover parts')
 }
 

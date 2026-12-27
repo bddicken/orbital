@@ -9,6 +9,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify,type SimplifierFlags} from 'meshoptimizer'
 import {meshKey,minIndices,type Manifest,type Section} from '../src/render/levels'
+import {junction} from '../src/station/mast-layout'
 import {opaqueRegion} from './hardware-mask'
 import {surfaces} from './surface-indices'
 import {strict as assert} from 'node:assert'
@@ -203,6 +204,18 @@ function materialSeam(mesh:Mesh,pair?:string[]){
   }
   return Uint8Array.from({length:mesh.geometry.attributes.position.count},(_,i)=>+seam.has(vertexKey(mesh.geometry,i)))
 }
+
+// The jumpers and sockets change levels independently. Hold the four
+// mating faces, allowing the backshells to simplify into the plate.
+function socketFaces(mesh:Mesh){
+  const p=mesh.geometry.attributes.position
+  return Uint8Array.from({length:p.count},(_,i)=>{
+    const {x,y,z}=v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld)
+    return +(Math.abs(x-junction.x)<.0003&&
+      Math.hypot(Math.abs(y)-junction.y,Math.abs(z-junction.z)-junction.pitch/2)<.017)
+  })
+}
+
 // The stencil atlas is drawn at every range. Keep the triangles under
 // its ink in their original planes, even when the rest of a latch or
 // connector reduces to a handful of faces. Work with the decoded GLB
@@ -363,6 +376,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     }
   }
   if(shared&&lock)for(let j=0;j<p.count;j++)if(highest-pos[j*3+2]<.0006)lock[j]=1
+  // The short grips on the beta assembly meet their stems end to
+  // end. Preserve the contact before reducing bars and feet separately.
+  if(rail&&seam)keepJoints(pos,orig,seam)
   if(roll&&lock){
     keepJoints(pos,orig,lock)
     // Lock the long edges of the split tubes and fabric bindings.
@@ -491,7 +507,9 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     // replace faces in the underlying skin. Hold both sides of each seam.
     const pair=['exterior-soft','exterior-print']
     const sleeve=file==='hardware'&&['Shoulder pitch','Elbow pitch'].includes(o.parent?.userData.part)&&pair.includes(mat)
-    const seam=sleeve?materialSeam(o,pair):file==='visitors'?materialSeam(o):backing(o,marks)
+    const seam=sleeve?materialSeam(o,pair):file==='visitors'?materialSeam(o):
+      mat==='EVA handrail'&&o.name.includes('BETA_ROT')?new Uint8Array(o.geometry.attributes.position.count):
+      part==='Blanket base'&&mat==='exterior-metal'?socketFaces(o):backing(o,marks)
     const ship=o.parent?.userData.craft
     const wrapped=ship==='soyuz'||ship?.startsWith('progress')
     const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,
