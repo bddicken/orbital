@@ -1,11 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {BoxGeometry,Group,Matrix3,Mesh,MeshBasicMaterial,PerspectiveCamera,Vector2,Vector3} from 'three'
+import {BoxGeometry,Group,Matrix3,Matrix4,Mesh,MeshBasicMaterial,PerspectiveCamera,Vector2,Vector3} from 'three'
 import {Hull} from '../src/flight/collision'
 import {orbitNear} from '../src/render/orbit-depth'
 import {Profile} from '../src/flight/profile'
 import {visibleDisc} from '../src/render/sun-glare'
-import {comparisonTarget,ShadowPose,ShadowView,tiles,tileScale} from '../src/render/shadow-view'
+import {comparisonTarget,lightUp,ShadowHistory,ShadowPose,ShadowView,tiles,tileScale} from '../src/render/shadow-view'
 import {SkyView} from '../src/render/sky-view'
 import {Orbit} from '../src/orbit'
 import {stationWindows} from '../src/station/window-layout'
@@ -103,6 +103,57 @@ test('an exterior shell cut away at the window cannot extinguish the solar disc 
   }
 })
 
+test('the 16 mm solar blanket seam stays sampled as it crosses a 33 mm shadow texel',()=>{
+  const up=new Vector3(),sun=new Vector3(0,1,0)
+  lightUp(sun,up)
+  const right=up.clone().cross(sun)
+  const pitch=136/4096
+  // Count texel centres in one metre of the seam at many sub-texel
+  // offsets. An aligned grid alternates between no light and a full row.
+  for(let phase=0;phase<32;phase++){
+    let samples=0
+    for(let x=-22;x<=22;x++)for(let y=-22;y<=22;y++){
+      const along=(right.x*x+up.x*y)*pitch
+      const across=(right.z*x+up.z*y+phase/32)*pitch
+      if(Math.abs(along)<.5&&Math.abs(across)<.008)samples++
+    }
+    assert.ok(Math.abs(samples*pitch**2-.016)<.003)
+  }
+  const next=new Vector3()
+  lightUp(new Vector3(.0001,1,-.0002).normalize(),next)
+  assert.ok(up.distanceTo(next)<.001)
+})
+
+test('only successive sunlight samples blend, even when paused, seeking or reversing',()=>{
+  const history=new ShadowHistory(),projection=new Matrix4().makeTranslation(1,2,3)
+  history.capture(projection,100,8000,true)
+  assert.deepEqual(history.state.toArray(),[1,0])
+  history.capture(projection,700,8600,true)
+  projection.identity()
+  assert.equal(history.previous.elements[12],1)
+  assert.deepEqual(history.state.toArray(),[0,1])
+  history.advance(960,8600)
+  assert.equal(history.state.y,.5)
+  history.advance(1220,8600)
+  assert.equal(history.state.y,0)
+  history.capture(projection,1250,8800,true)
+  history.advance(1260,8900)
+  assert.equal(history.state.y,.5)
+  history.capture(projection,1270,45000,true)
+  assert.equal(history.state.y,0)
+  history.capture(projection,1280,44600,true)
+  history.advance(1290,44500)
+  assert.equal(history.state.y,.75)
+  history.settle()
+  history.advance(1300,44400)
+  assert.equal(history.state.y,0)
+  history.capture(projection,1400,44300,false)
+  assert.equal(history.state.y,0)
+  history.reset()
+  history.capture(projection,1500,44200,true)
+  assert.deepEqual(history.state.toArray(),[1,0])
+})
+
 test('a wing rotating through cached depth cannot pass behind its own shadow on either map',()=>{
   const alpha=new Group(),beta=new Group(),camera=new PerspectiveCamera()
   alpha.add(beta)
@@ -110,7 +161,8 @@ test('a wing rotating through cached depth cannot pass behind its own shadow on 
   const pose=new ShadowPose(beta),near=new ShadowView(3.28,2048)
   const sun=new Vector3(-.2344,.9687,.0812).normalize()
   const tip=new Vector3(-31.64,2.44,0)
-  let farPoint=new Vector3(),closePoint=new Vector3()
+  const history=new ShadowHistory(),projection=new Matrix4().makeScale(.25,.5,.75)
+  let farPoint=new Vector3(),closePoint=new Vector3(),oldFar:Vector3|undefined,oldClose:Vector3|undefined
   let maxShift=0
   for(let i=0;i<=120;i++){
     alpha.rotation.z=.237+i*.00002
@@ -121,16 +173,23 @@ test('a wing rotating through cached depth cannot pass behind its own shadow on 
     camera.lookAt(current)
     camera.rotateZ(i*.03)
     camera.updateMatrixWorld()
-    if(i%31===0)farPoint=current.clone()
+    if(i%31===0){
+      history.capture(projection,i*15,i*15,true)
+      if(i)oldFar=farPoint.clone().applyMatrix4(projection)
+      farPoint=current.clone()
+    }
     if(i%17===0){
+      if(i)oldClose=closePoint
       near.project(current,sun)
       pose.captureLocal(near)
       closePoint=current.clone().applyMatrix4(near.fromWorld)
     }
-    pose.view(camera,i%31===0,true)
+    pose.view(camera,i%31===0,true,history)
     maxShift=Math.max(maxShift,farPoint.distanceTo(current))
     assert.ok(current.clone().applyMatrix4(pose.toCast.value).distanceTo(farPoint)<1e-9)
+    if(oldFar)assert.ok(current.clone().applyMatrix4(pose.previousFromWorld.value).distanceTo(oldFar)<1e-9)
     const eye=current.applyMatrix4(camera.matrixWorldInverse)
+    if(oldClose)assert.ok(eye.clone().applyMatrix4(pose.oldLocalFromEye.value[0]).distanceTo(oldClose)<1e-9)
     assert.ok(eye.applyMatrix4(pose.localFromEye.value[0]).distanceTo(closePoint)<1e-9)
   }
   assert.ok(maxShift>.018)
@@ -316,4 +375,14 @@ test('three nested close maps share one texture and cover the hull out to twenty
   // Wider maps wait longer for the same movement.
   const moved=center.clone().add(new Vector3(.5,0,0))
   assert.deepEqual(views.map(view=>view.moved(moved,light)),[true,false,false])
+  // Redrawing one tile must leave its last cast and the others intact.
+  for(const view of views){
+    view.history.capture(view.fromWorld,0,0,false)
+    view.project(center,light,true)
+  }
+  views[1].history.capture(views[1].fromWorld,600,600,true)
+  assert.equal(shared.height,2*size)
+  assert.deepEqual(views.map(view=>view.bind().scissor.toArray()),[
+    [0,size,size,size],[size,0,size,size],[2*size,size,size,size],
+  ])
 })

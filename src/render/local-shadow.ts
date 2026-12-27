@@ -3,7 +3,7 @@ import {
   MeshStandardMaterial, Quaternion, ShaderChunk, SkinnedMesh, SphereGeometry, Vector2, Vector3, type Camera,
   type DirectionalLight, type Material, type Object3D, type Scene, type SpotLight, type Texture, type WebGLRenderer,
 } from 'three'
-import {comparisonTarget,ShadowPose,ShadowView,tiles,tileScale,tileStep} from './shadow-view'
+import {comparisonTarget,ShadowHistory,ShadowPose,ShadowView,tiles,tileScale,tileStep} from './shadow-view'
 import {HelmetShadow} from './helmet-shadow'
 import {StationLight} from './station-light'
 import {WorkLights,workSamples} from './work-lights'
@@ -23,7 +23,12 @@ if(!spotLoop.test(ShaderChunk.lights_fragment_begin))throw Error('Missing helmet
 // location so the next fold cannot shadow the extrapolated receiver.
 const shadowInputs=(chunk:string)=>chunk.replace('varying vec4 vDirectionalShadowCoord',
   'centroid varying vec3 vShadowPoint;\ncentroid varying vec4 vDirectionalShadowCoord')
-const vertexInputs=shadowInputs(ShaderChunk.shadowmap_pars_vertex)
+const vertexInputs=shadowInputs(ShaderChunk.shadowmap_pars_vertex)+`
+#if defined(SOLAR_DISC) && defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+  uniform mat4 uPreviousFromWorld;
+  centroid varying vec3 vPreviousShadow;
+#endif
+`
 const fragmentInputs=shadowInputs(ShaderChunk.shadowmap_pars_fragment)
 
 // Leave the built-in light evaluation and BRDF intact. Ground the bias
@@ -102,6 +107,11 @@ export class LocalShadow {
   private body=silhouette(this.depth)
   // Nested maps of the fixed station around the observer, finest first.
   private station:ShadowView[]
+  private global=new ShadowHistory()
+  private oldLocalFromEye={value:Array.from({length:tiles},()=>new Matrix4())}
+  private paired=false
+  private now=0
+  private when=0
   private stale:boolean[]=Array(tiles).fill(true)
   private near={fromEye:{value:Array.from({length:tiles},()=>new Matrix4())},center:{value:Array.from({length:tiles},()=>new Vector3())}}
   private walker:ShadowView
@@ -116,7 +126,7 @@ export class LocalShadow {
   private partial=false
 
   constructor(private renderer:WebGLRenderer,private scene:Scene,private assembly:Group,
-    lamp:SpotLight,private limited:boolean,private lighting:Texture,sun:DirectionalLight) {
+    lamp:SpotLight,private limited:boolean,private lighting:Texture,private sun:DirectionalLight) {
     const size=Math.min(limited?1536:2048,Math.floor((renderer.capabilities?.maxTextureSize??16384)/tiles))
     const shared=comparisonTarget()
     this.station=tileScale.map((scale,i)=>new ShadowView(3.28/scale,size,shared,i,tiles))
@@ -142,6 +152,7 @@ export class LocalShadow {
     renderer.domElement.addEventListener('webglcontextlost',()=>{
       for(const target of targets)target.dispose()
       for(const view of this.station)view.reset()
+      this.global.reset()
       this.disc.reset()
     })
     renderer.domElement.addEventListener('webglcontextrestored',initialize)
@@ -217,6 +228,8 @@ export class LocalShadow {
               source.onBeforeCompile(shader,renderer)
               shader.uniforms.uToCast=pose.toCast
               shader.uniforms.uLocalFromEye=pose.localFromEye
+              shader.uniforms.uPreviousFromWorld=pose.previousFromWorld
+              shader.uniforms.uOldLocalFromEye=pose.oldLocalFromEye
               shader.vertexShader='uniform mat4 uToCast;\n'+shader.vertexShader.replace(
                 '#include <shadowmap_vertex>',`
                   #include <shadowmap_vertex>
@@ -235,10 +248,40 @@ export class LocalShadow {
       this.moving.push(pose)
     }
   }
-  track(camera:Camera,casting:boolean,partial=false){
+  // The highest preset is only available on devices with room for an
+  // 8192-pixel texture. The other presets keep their single-row maps.
+  begin(now:number,when:number){
+    this.now=now
+    this.when=when
+    const {shadow}=this.sun
+    const paired=this.disc.variant.on&&!this.limited
+    if(paired!==this.paired){
+      this.paired=paired
+      shadow.getFrameExtents().y=paired?2:1
+      shadow.getViewport(0).y=0
+      shadow.needsUpdate=true
+      this.global.reset()
+      for(const view of this.station)view.reset()
+    }
+    if(paired){
+      this.global.advance(now,when)
+      for(const view of this.station)view.history.advance(now,when)
+    }
+  }
+  track(camera:Camera,casting:boolean,partial=false,complete=true){
     this.partial=partial
     if(partial)this.stale.fill(true)
-    for(const pose of this.moving)pose.view(camera,casting&&(!partial||pose.arm),this.amount.value>0)
+    const {shadow}=this.sun
+    if(this.paired){
+      if(casting){
+        if(partial)this.global.settle()
+        else if(!complete)this.global.reset()
+        else this.global.capture(shadow.matrix,this.now,this.when,!!shadow.map&&
+          forward.setFromMatrixColumn(shadow.camera.matrixWorld,2).dot(this.sun.position)>.999998*this.sun.position.length())
+        shadow.getViewport(0).y=this.global.state.x
+      }
+    }
+    for(const pose of this.moving)pose.view(camera,casting&&(!partial||pose.arm),this.amount.value>0,this.paired?this.global:undefined)
   }
   receive(m:MeshStandardMaterial,layer:'station'|'suit'='station') {
     if(this.prepared.has(m))return
@@ -266,6 +309,8 @@ export class LocalShadow {
         uWorkBounds:this.work.bounds,
         uWorkDiscs:this.work.discs,uWorkCenter:this.work.center,uWorkParts:this.work.parts,uWorkCount:this.work.count,
         uLocalAmount:this.amount,uLocalFromEye:this.near.fromEye,uLocalCenter:this.near.center,
+        uSunHistory:{value:this.global.state},uLocalHistory:{value:this.station.map(view=>view.history.state)},
+        uPreviousFromWorld:{value:this.global.previous},uOldLocalFromEye:this.oldLocalFromEye,
         uLocalDepth:{value:this.station[0].target.depthTexture},
         uWalkerAmount:this.walkerAmount,uWalkerFromEye:this.walker.fromEye,
         uSuitSlope:this.slope,uHullSlope:this.hullSlope,
@@ -290,6 +335,9 @@ export class LocalShadow {
           #include <shadowmap_vertex>
           #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
             vShadowPoint=mvPosition.xyz;
+            #ifdef SOLAR_DISC
+              vPreviousShadow=(uPreviousFromWorld*worldPosition).xyz;
+            #endif
           #endif
         `)
       shader.fragmentShader='uniform float uEyeShadows;\n'+shader.fragmentShader
@@ -364,7 +412,8 @@ export class LocalShadow {
         if(refresh){
           crew.visible=false
           for(const [i,view] of station.entries())if(due[i]){
-            view.project(center,forward)
+            if(this.paired)view.history.capture(view.fromWorld,this.now,this.when,view.lag(center,forward)<2.5)
+            view.project(center,forward,this.paired)
             for(const pose of this.moving)pose.captureLocal(view,i)
             this.draw(view.lens,view.bind())
             this.stale[i]=false
@@ -402,6 +451,7 @@ export class LocalShadow {
     for(const [i,view] of this.station.entries()){
       view.view(camera)
       this.near.fromEye.value[i].copy(view.fromEye.value)
+      if(view.history.state.y)this.oldLocalFromEye.value[i].multiplyMatrices(view.history.previous,camera.matrixWorld)
       this.near.center.value[i].copy(view.blendCenter.value)
     }
     this.walker.view(camera)

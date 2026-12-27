@@ -1,4 +1,4 @@
-import {Box3,Matrix4,Mesh,Vector3,type DirectionalLight} from 'three'
+import {Box3,Matrix4,Mesh,RedFormat,Vector3,type DirectionalLight} from 'three'
 import type {Canadarm} from './canadarm'
 
 // A few millimetres of wrist travel can change the shadow of the arm,
@@ -20,27 +20,36 @@ export class ArmShadow {
     const update=shadow.updateMatrices.bind(shadow)
     shadow.updateMatrices=light=>{
       const {map,camera}=shadow
+      const rows=shadow.getFrameExtents().y
+      const height=(map?.height??0)/rows,base=shadow.getViewport(0).y*height
       if(this.partial&&map){
         const area=this.last.union(this.project())
         const x=Math.max(0,Math.floor(area.min.x*map.width)-2)
-        const y=Math.max(0,Math.floor(area.min.y*map.height)-2)
+        const y=Math.max(0,Math.floor(area.min.y*height)-2)
         const w=Math.min(map.width,Math.ceil(area.max.x*map.width)+2)-x
-        const h=Math.min(map.height,Math.ceil(area.max.y*map.height)+2)-y
+        const h=Math.min(height,Math.ceil(area.max.y*height)+2)-y
         // WebGLShadowMap binds the target just before clearing it. Keep
         // the full viewport and texel phase, scissor the clear and draw.
-        map.scissor.set(x,y,w,h)
+        map.scissor.set(x,y+base,w,h)
         map.scissorTest=true
         // Allow for independently rotating panels whose recorded pose is
         // a few centimetres from the one used in Three's sphere test.
         const crop=this.matrix.set(
           map.width/(w+8),0,0,(map.width-2*x-w)/(w+8),
-          0,map.height/(h+8),0,(map.height-2*y-h)/(h+8),
+          0,height/(h+8),0,(height-2*y-h)/(h+8),
           0,0,1,0,
           0,0,0,1,
         ).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse)
         shadow.getFrustum().setFromProjectionMatrix(crop,camera.coordinateSystem,camera.reversedDepth)
       }else{
-        if(map)map.scissorTest=false
+        if(map){
+          // Only the depth is sampled. A single colour channel is enough
+          // for the attachment that Three creates alongside it.
+          map.texture.format=RedFormat
+          map.viewport.set(0,base,map.width,height)
+          map.scissorTest=rows>1
+          map.scissor.set(0,base,map.width,height)
+        }
         update(light)
         this.project()
       }

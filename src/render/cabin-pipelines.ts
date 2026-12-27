@@ -1,6 +1,6 @@
 import {
   BackSide,HalfFloatType,InstancedBufferAttribute,InstancedMesh,Light,Mesh,MeshDepthMaterial,PerspectiveCamera,Points,Scene,SkinnedMesh,
-  UnsignedByteType,WebGLRenderTarget,
+  RedFormat,UnsignedByteType,WebGLRenderTarget,
   type Camera,type ColorSpace,type Material,type MeshStandardMaterial,type Object3D,type WebGLRenderer,
 } from 'three'
 import type {WebGPUContext} from './webgpu/context'
@@ -15,7 +15,7 @@ import type {InstrumentView} from '../station/lab-feed'
 // cameras can use the same format with a different depth comparison.
 export type GraphicsTarget=number|'canvas'|'feed'|'linear'
 type Surface=number|'canvas'|'sun'
-type Output=Surface|'feed'|InstrumentView['target']
+type Output=Surface|'feed'|'stationSun'|InstrumentView['target']
 
 // Three listens for disposal on the geometry itself. Retire the old GL
 // buffers while their context is lost, before a later room eviction tries
@@ -96,6 +96,9 @@ export class CabinPipelines {
       target=new FeedTarget(2,2,this.optics.canvasSamples,this.renderer.outputColorSpace as ColorSpace)
     }else if(output==='sun'){
       target=new WebGLRenderTarget(2,2)
+    }else if(output==='stationSun'){
+      // Exterior depth maps use a single-channel colour attachment.
+      target=new WebGLRenderTarget(2,2,{format:RedFormat})
     }else if(typeof output==='object'){
       target=new WebGLRenderTarget(2,2,{samples:output.samples,depthBuffer:output.depthBuffer,colorSpace:space})
     }else{
@@ -124,7 +127,7 @@ export class CabinPipelines {
     try{
       const work=[this.draw(batch,feed,'feed'),this.draw(batch,display,'canvas')]
       for(const part of parts)part.material=depth
-      work.push(this.draw(batch,feed,'sun'))
+      work.push(this.draw(batch,feed,'stationSun'))
       await Promise.all(work)
     }finally{
       for(const sample of parts)sample.dispose()

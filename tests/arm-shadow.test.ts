@@ -36,13 +36,17 @@ test('an arm refresh covers both poses, preserves the solar grid and yields to a
     assert.ok(shadow.needsUpdate)
     shadow.updateMatrices(sun)
     shadow.needsUpdate=false
-    assert.equal(shadow.map!.scissorTest,partial)
+    assert.equal(shadow.map!.scissorTest,partial||shadow.getFrameExtents().y>1)
   }
-  for(const size of [2048,4096]){
-    const map=shadow.map=new WebGLRenderTarget(size,size)
+  for(const [size,rows,row] of [[2048,1,0],[4096,1,0],[4096,2,1],[4096,2,0]]){
+    shadow.getFrameExtents().y=rows
+    shadow.getViewport(0).y=row
+    const map=shadow.map=new WebGLRenderTarget(size,size*rows)
     sun.position.set(.1,1,.431).setLength(110)
     shadow.needsUpdate=true
     cast(false)
+    assert.deepEqual(map.viewport.toArray(),[0,row*size,size,size])
+    assert.deepEqual(map.scissor,map.viewport)
     assert.ok(!patch.view(true)&&!shadow.needsUpdate)
     const grid=shadow.matrix.clone()
     sun.position.x+=.018
@@ -53,9 +57,11 @@ test('an arm refresh covers both poses, preserves the solar grid and yields to a
       assert.ok(grid.equals(shadow.matrix))
       const {x,y,z:w,w:h}=map.scissor
       assert.ok(w*h<.05*size**2)
+      assert.ok(y>=row*size&&y+h<=(row+1)*size)
       for(const point of [...old,...points()]){
         assert.ok(shadow.getFrustum().containsPoint(point))
         point.applyMatrix4(grid).multiplyScalar(size)
+        point.y+=row*size
         assert.ok(point.x>=x&&point.x<=x+w&&point.y>=y&&point.y<=y+h)
       }
     }

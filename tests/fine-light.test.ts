@@ -36,8 +36,7 @@ function compile(material:MeshStandardMaterial){
   material.onBeforeCompile(shader,renderer)
   return {key:material.customProgramCacheKey(),...shader}
 }
-function shadows(){
-  const sun=new DirectionalLight()
+function shadows(sun=new DirectionalLight()){
   Object.assign(sun.shadow.camera,{near:20,far:205,left:-68,right:68,bottom:-68,top:68})
   return new LocalShadow(renderer,new Scene(),new Object3D() as never,new SpotLight(0xffffff,0,38,.9),false,new DataTexture(),sun)
 }
@@ -195,6 +194,44 @@ test('a shadow widens by the apparent size of the Sun in both station maps',()=>
   assert.ok(Math.abs(width-10*2*solarRadius)<1e-9)
   assert.ok(Math.abs(2*spread.value.y*gap*6.56-width)<1e-9)
   assert.ok(Math.abs(2*spread.value.z*(10/(204-.05))*3.32-width)<1e-9)
+})
+
+test('Ultra alternates sunlight rows and drops history on window cuts and preset changes',()=>{
+  const sun=new DirectionalLight(),field=shadows(sun),camera=new PerspectiveCamera()
+  const {shadow}=sun
+  sun.position.set(19,101,31)
+  sun.updateMatrixWorld()
+  const material=new MeshStandardMaterial()
+  field.receive(material)
+  field.disc.enable(true)
+  const {uniforms,vertexShader,fragmentShader}=compile(material)
+  for(const stage of [vertexShader,fragmentShader])assert.match(stage,/centroid varying vec3 vPreviousShadow/)
+  const state=uniforms.uSunHistory.value as Vector2
+  field.begin(0,0)
+  field.track(camera,true)
+  assert.equal(shadow.getFrameExtents().y,2)
+  assert.deepEqual(state.toArray(),[1,0])
+  shadow.map=new WebGLRenderTarget(4,8)
+  shadow.updateMatrices(sun)
+  field.begin(600,600)
+  field.track(camera,true)
+  assert.deepEqual(state.toArray(),[0,1])
+  field.begin(660,660)
+  assert.ok(state.y>0&&state.y<1)
+  field.track(camera,true,true)
+  field.begin(670,670)
+  assert.deepEqual(state.toArray(),[0,0])
+  field.track(camera,true,false,false)
+  field.begin(700,700)
+  field.track(camera,true)
+  assert.deepEqual(state.toArray(),[1,0])
+  field.disc.enable(false)
+  field.begin(800,800)
+  assert.equal(shadow.getFrameExtents().y,1)
+  assert.equal(shadow.getViewport(0).y,0)
+  assert.deepEqual(state.toArray(),[0,0])
+  assert.ok(shadow.needsUpdate)
+  shadow.map.dispose()
 })
 
 test('the same flattened disc shapes the shadow on the hull and the suit',()=>{

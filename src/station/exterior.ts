@@ -8,7 +8,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { OrbitFrame } from '../orbit'
-import {exteriorLight} from '../render/solar'
+import {exteriorLight,type ApparentDisc} from '../render/solar'
 import {Hardware,blanketDepth} from '../render/hardware'
 import {MobileMaps} from '../render/mobile-maps'
 import {TextureFiltering} from '../render/graphics'
@@ -93,6 +93,7 @@ export class Exterior {
   private lastArray=0
   private lastGamma={P1:0,S1:0}
   private lastSun=new Vector3()
+  private source?:ApparentDisc
   private lastCover=NaN
   // The IGOAL shell and the pane inserts are separate primitives and
   // can share a material name after compression. Suppress both from inside.
@@ -113,6 +114,20 @@ export class Exterior {
     Object.assign(shadow.camera,{near:20,far:205,left:-68,right:68,bottom:-68,top:68})
     shadow.camera.updateProjectionMatrix()
     this.nearby=new LocalShadow(renderer,this.scene,this.body,this.lamp,limited,earthshine.light,this.sun)
+    // Three draws the sun map inside the colour pass. Copy its blockers
+    // between those two draws, so the penumbra uses the matching depths
+    // on the refresh frame as well as on every cached frame.
+    const install=()=>{
+      const {shadowMap}=renderer,draw=shadowMap.render
+      shadowMap.render=(...args)=>{
+        const active=shadowMap.enabled&&(shadowMap.autoUpdate||shadowMap.needsUpdate)
+        draw.apply(shadowMap,args)
+        if(active&&args[1]===this.scene&&!this.scene.overrideMaterial&&this.source)
+          this.nearby.disc.update(renderer,this.source)
+      }
+    }
+    install()
+    renderer.domElement.addEventListener('webglcontextrestored',install)
     this.scene.add(this.body,this.sun,this.sun.target,this.fill,this.ambient,this.lamp,this.lamp.target)
     this.body.add(this.station)
     this.sun.castShadow=true
@@ -274,11 +289,12 @@ export class Exterior {
         this.levels.view(renderer,camera,!!scene.overrideMaterial,projection)
         instances.view(camera,!!scene.overrideMaterial,projection)
       }
-      if(renderer.shadowMap.enabled&&!scene.overrideMaterial){
+      const {shadowMap}=renderer
+      if(shadowMap.enabled&&(shadowMap.autoUpdate||shadowMap.needsUpdate)&&!scene.overrideMaterial){
         this.portShadow.view(camera.position,performance.now())
         const partial=this.armShadow.view(this.portShadow.complete)
         if(this.sun.shadow.needsUpdate)this.nearby.disc.invalidate()
-        this.nearby.track(camera,this.sun.shadow.needsUpdate,partial)
+        this.nearby.track(camera,this.sun.shadow.needsUpdate,partial,this.portShadow.complete)
       }
       renderer.setOpaqueSort(this.levels.order)
     }
@@ -307,11 +323,10 @@ export class Exterior {
     this.arrays.point(frame.sun,sample,frame.when)
     this.radiators.point(frame,sample)
   }
-  light(frame:OrbitFrame,_now:number,insideCupola=false,insidePoisk=false){
+  light(frame:OrbitFrame,now:number,insideCupola=false,insidePoisk=false){
     for(const piece of this.poisk)piece.visible=!insidePoisk
     if(this.cupola)this.cupola.visible=!insideCupola
     this.shutters.base.visible=!insideCupola
-    const {disc}=this.nearby
     const {source,color,intensity,work,adaptation,shadows}=exteriorLight(frame)
     domePower(this.cabinPower,this.cabin,adaptation,this.exposure)
     const key=source.direction
@@ -322,7 +337,8 @@ export class Exterior {
     this.nearby.bounced.point(key)
     // The helmet floodlights become more prominent after sunset.
     this.lamp.color.set(0xfff6ed).multiplyScalar((.28+.72*adaptation)*this.exposure)
-    disc.update(this.renderer,source)
+    this.source=source
+    this.nearby.begin(now,frame.when)
     this.nearby.work.set(work*this.exposure)
     this.nearby.shadows.value=shadows
     // The extended disc changes the shape of a shadow at Ultra. It

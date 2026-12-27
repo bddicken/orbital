@@ -1,5 +1,5 @@
 import {
-  FloatType,Mesh,NearestFilter,OrthographicCamera,PlaneGeometry,RedFormat,Scene,ShaderChunk,ShaderMaterial,Vector3,WebGLRenderTarget,
+  HalfFloatType,Mesh,NearestFilter,OrthographicCamera,PlaneGeometry,RedFormat,Scene,ShaderChunk,ShaderMaterial,Vector3,WebGLRenderTarget,
   type DirectionalLight,type Texture,type WebGLRenderer,
 } from 'three'
 import {ShaderVariant} from './shader-variant'
@@ -29,10 +29,13 @@ export const discPhysical=withoutTable(ShaderChunk.lights_physical_pars_fragment
 // centimetre for every metre behind the part that casts it. The hardware
 // comparison sampler returns no distances. Keep a smaller plain copy of
 // the station's shadow map to find how far away the blockers are.
+// Half floats keep both rows within the original allocation. Their
+// rounding changes the penumbra radius by at most 0.22 mm. The actual
+// visibility comparisons still use the original depth precision.
 export class SolarDisc {
   readonly variant=new ShaderVariant()
   private target=new WebGLRenderTarget(1,1,{
-    format:RedFormat,type:FloatType,depthBuffer:false,minFilter:NearestFilter,magFilter:NearestFilter,
+    format:RedFormat,type:HalfFloatType,depthBuffer:false,minFilter:NearestFilter,magFilter:NearestFilter,
   })
   readonly blockers={value:this.target.texture as Texture}
   // Radius in map units per unit of depth. The first two maps both
@@ -78,7 +81,7 @@ export class SolarDisc {
     if(!this.variant.enable(on))return
     this.stale=true
     this.target.dispose()
-    this.target.setSize(on?size:1,on?size:1)
+    this.target.setSize(on?size:1,on?size*2:1)
   }
   /** The shadow map is about to be drawn again. */
   invalidate(){this.stale=true}
@@ -124,6 +127,9 @@ export class SolarDisc {
     this.ratio.value=Math.max(1,Math.round(map.width/size))
     try{
       set(gl.NONE,gl.NEAREST)
+      // gl_FragCoord includes the viewport origin. Copy only the row
+      // just rendered, leaving its predecessor and blocker depths intact.
+      this.target.viewport.set(0,this.light.shadow.getViewport(0).y*size,size,size)
       renderer.setRenderTarget(this.target)
       renderer.render(this.scene,this.view)
       this.stale=false

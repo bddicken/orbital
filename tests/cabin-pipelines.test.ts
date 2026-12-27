@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {
   BufferGeometry,Color,Float32BufferAttribute,Group,InstancedMesh,Mesh,MeshBasicMaterial,MeshDepthMaterial,PerspectiveCamera,Points,
-  MeshStandardMaterial,PointLight,Scene,SkinnedMesh,SRGBColorSpace,Texture,Uint8BufferAttribute,UnsignedByteType,WebGLRenderTarget,type WebGLRenderer,
+  MeshStandardMaterial,PointLight,RedFormat,Scene,SkinnedMesh,SRGBColorSpace,Texture,Uint8BufferAttribute,UnsignedByteType,WebGLRenderTarget,type WebGLRenderer,
 } from 'three'
 import {retireGeometry} from '../src/render/cabin-buffers'
 import {CabinPass} from '../src/render/cabin-pass'
@@ -300,6 +300,7 @@ test('hidden socket banks warm both colour formats on monitors, windows and the 
     const samples=batch.children.filter(o=>o instanceof InstancedMesh)
     calls.push([f.renderer.getRenderTarget().samples,Number(lens.reversedDepth),
       ...samples.map(o=>o.geometry.attributes.color.itemSize)])
+    if(calls.length===3)assert.equal(f.renderer.getRenderTarget().texture.format,RedFormat)
     for(const o of samples){
       assert.equal(o.count,1)
       assert.equal(o.frustumCulled,false)

@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {Vector2,type WebGLRenderer} from 'three'
-import {DisplaySize,screenSize,screenHeight,screenRatio} from '../src/render/display-size'
+import {OrthographicCamera,Vector2,WebGLRenderTarget,type WebGLRenderer} from 'three'
+import {DisplaySize,pixelScale,screenSize,screenHeight,screenRatio} from '../src/render/display-size'
+
+test('a second shadow atlas row does not change the caster detail of the first',()=>{
+  const target=new WebGLRenderTarget(4096,8192)
+  const renderer={getRenderTarget:()=>target} as WebGLRenderer
+  const camera=new OrthographicCamera(-68,68,68,-68)
+  for(const y of [0,4096]){
+    target.viewport.set(0,y,4096,4096)
+    assert.equal(pixelScale(renderer,camera),136/4096)
+  }
+})
 
 function fixture(){
   const display=new DisplaySize()

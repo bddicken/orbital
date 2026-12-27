@@ -20,7 +20,10 @@ export function screenRatio(renderer:WebGLRenderer){
 // This flips the picture, but a texel still covers a positive area.
 const size=new Vector2()
 export function pixelScale(renderer:WebGLRenderer,camera:Camera){
-  const height=renderer.getRenderTarget()?.height??screenSize(renderer,size).y
+  // Each shadow view occupies one tile. The second row is an older cast,
+  // so it adds no resolution to the current camera.
+  const target=renderer.getRenderTarget()
+  const height=target?.viewport?.w??target?.height??screenSize(renderer,size).y
   return 2/(height*Math.abs(camera.projectionMatrix.elements[5]))
 }
 

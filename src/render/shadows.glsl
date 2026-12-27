@@ -79,6 +79,9 @@ float coverage(vec3 q){
 #ifdef SOLAR_DISC
 uniform highp sampler2D uBlockers;
 uniform vec3 uDiscSpread,uDiscShape;
+centroid varying vec3 vPreviousShadow;
+uniform mat4 uOldLocalFromEye[LOCAL_TILES];
+uniform vec2 uSunHistory,uLocalHistory[LOCAL_TILES];
 // Turn the same well-spaced spiral by a different angle at each pixel.
 vec2 discTurn(){
   float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -90,7 +93,7 @@ vec2 discPoint(vec2 d){
 const mat2 spiral=mat2(-.73736888,.67549029,-.67549029,-.73736888);
 // Mean depth between this point and whatever hides part of the Sun. A
 // blocker only counts if it lies inside the cone subtended by the disc.
-float blockerGap(vec3 q,vec2 slope,vec2 pitch,vec2 turn){
+float blockerGap(vec3 q,vec2 slope,vec2 pitch,vec2 turn,float row){
   if(uDiscSpread.x<=0.)return 0.;
   float reach=uDiscSpread.x*min(q.z,.58);
   vec2 grade=boundedSlope(slope,.0012)/pitch;
@@ -102,7 +105,9 @@ float blockerGap(vec3 q,vec2 slope,vec2 pitch,vec2 turn){
     float t=float(i)/11.5;
     float radius=t*t*reach;
     vec2 o=discPoint(turn)*radius;
-    float gap=q.z+dot(o,grade)-textureLod(uBlockers,q.xy+o,0.).r;
+    vec2 uv=q.xy+o;
+    uv.y=.5*(clamp(uv.y,0.,.99999)+row);
+    float gap=q.z+dot(o,grade)-textureLod(uBlockers,uv,0.).r;
     float w=step(bias,gap)*smoothstep(-1.25,.5,(gap*uDiscSpread.x-radius)/pitch.y);
     total+=w*gap;
     weight+=w;
@@ -111,19 +116,29 @@ float blockerGap(vec3 q,vec2 slope,vec2 pitch,vec2 turn){
   return total/max(1.,weight);
 }
 // Average the comparison over the part of the disc seen from here. A
-// close map fills a column of its texture. Keep each tap inside it.
-float filterDisc(sampler2DShadow depth,vec3 q,vec2 pitch,vec2 slope,float bias,float radius,vec2 turn,vec2 column){
-  if(radius<1.1*pitch.y)return tentDepth(depth,q,pitch,slope,bias,false);
+// square view can occupy just one tile in the atlas. Keep each tap
+// inside its tile, including when reading the last cast at the seam.
+float filterDisc(sampler2DShadow depth,vec3 q,vec2 pitch,vec2 slope,float bias,float radius,vec2 turn,vec4 tile){
+  q.xy=tile.xy+q.xy*tile.zw;
+  vec2 texel=pitch*tile.zw;
+  // A changing blocker distance can cross the contact filter threshold
+  // between casts. Ease the two kernels together across that interval.
+  float disc=smoothstep(.85,1.6,radius/pitch.y);
+  float contact=0.;
+  if(disc<1.){
+    contact=tentDepth(depth,q,texel,slope,bias,false);
+    if(disc<=0.)return contact;
+  }
   q.z-=bias+.94*(abs(slope.x)+abs(slope.y));
-  vec2 grade=slope/pitch;
+  vec2 grade=slope/texel;
   float sum=0.;
   for(int i=0;i<16;i++){
-    vec2 o=discPoint(turn)*sqrt((float(i)+.5)/16.)*radius*vec2(column.y-column.x,1.);
-    o.x=clamp(q.x+o.x,column.x+pitch.x,column.y-pitch.x)-q.x;
+    vec2 o=discPoint(turn)*sqrt((float(i)+.5)/16.)*radius*tile.zw;
+    o=clamp(q.xy+o,tile.xy+texel,tile.xy+tile.zw-texel)-q.xy;
     sum+=texture(depth,q+vec3(o,dot(o,grade)));
     turn=spiral*turn;
   }
-  return sum/16.;
+  return mix(contact,sum/16.,disc);
 }
 #endif
 // The single directional light also illuminates the back of each solar
@@ -140,11 +155,23 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
   float shadow=0.,open=1.;
   #ifdef SOLAR_DISC
     vec2 turn=discTurn();
-    float gap=blockerGap(q,slope,pitch,turn);
+    float row=uSunHistory.x,blend=uSunHistory.y;
+    float gap=blockerGap(q,slope,pitch,turn,row);
+    vec3 oldPoint=vec3(0.);
+    vec2 oldSlope=vec2(0.);
+    float oldGap=0.;
+    if(blend>0.){
+      oldPoint=vPreviousShadow;
+      oldSlope=boundedSlope(stationSlope(oldPoint,pitch),pitch.y*uHullSlope.x);
+      oldGap=blockerGap(oldPoint,oldSlope,pitch,turn,1.-row);
+    }
   #endif
   if(uLocalAmount>0.){
     vec2 stepUV=1./vec2(textureSize(uLocalDepth,0));
     vec2 tile=vec2(stepUV.x*float(LOCAL_TILES),stepUV.y);
+    #ifdef SOLAR_DISC
+      tile.y*=2.;
+    #endif
     float scale=1.;
     for(int i=0;i<LOCAL_TILES;i++){
       vec3 near=(uLocalFromEye[i]*vec4(vShadowPoint,1.)).xyz;
@@ -154,12 +181,31 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
       float weight=(1.-smoothstep(.312,.4,max(offset.x,offset.y)))*uLocalAmount*step(0.,near.z)*step(near.z,1.);
       if(weight>0.){
         vec2 gradient=boundedSlope(localSlope(mat3(uLocalFromEye[i]),dx,dy,tile),tile.y*uHullSlope.y/scale);
-        near.x=(near.x+float(i))/float(LOCAL_TILES);
         float bias=.0000014+.000001/scale;
         #ifdef SOLAR_DISC
-          vec2 column=vec2(i,i+1)/float(LOCAL_TILES);
-          float value=filterDisc(uLocalDepth,near,stepUV,gradient,bias,uDiscSpread.y*scale*gap,turn,column);
+          vec2 state=uLocalHistory[i];
+          vec4 rect=vec4(float(i)/float(LOCAL_TILES),state.x*.5,1./float(LOCAL_TILES),.5);
+          // Keep each penumbra paired with its caster. The local tile
+          // can refresh a frame later than the station. Allocate the old
+          // blocker weight to the old tile first, then the remainder to
+          // the new tile. Their weighted mean still follows the Sun.
+          float radius=uDiscSpread.y*scale;
+          float share=max(blend-state.y,0.)/max(1.-state.y,.0001);
+          float current=radius*mix(gap,oldGap,share);
+          float value=filterDisc(uLocalDepth,near,tile,gradient,bias,current,turn,rect);
+          if(state.y>0.){
+            mat4 prior=uOldLocalFromEye[i];
+            vec3 was=(prior*vec4(vShadowPoint,1.)).xyz;
+            float fade=coverage(was)*state.y;
+            if(fade>0.){
+              vec2 plane=boundedSlope(localSlope(mat3(prior),dx,dy,tile),tile.y*uHullSlope.y/scale);
+              rect.y=.5-rect.y;
+              float previous=radius*mix(gap,oldGap,min(blend/state.y,1.));
+              value=mix(value,filterDisc(uLocalDepth,was,tile,plane,bias,previous,turn,rect),fade);
+            }
+          }
         #else
+          near.x=(near.x+float(i))/float(LOCAL_TILES);
           float value=tentDepth(uLocalDepth,near,stepUV,gradient,bias,FINE_SHADOWS&&i<2);
         #endif
         shadow+=open*weight*value;
@@ -171,7 +217,13 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
   }
   if(open>0.){
     #ifdef SOLAR_DISC
-      float farValue=filterDisc(distant,q,pitch,slope,.000011,uDiscSpread.x*gap,turn,vec2(0.,1.));
+      vec4 rect=vec4(0.,.5*row,1.,.5);
+      float farValue=filterDisc(distant,q,pitch,slope,.000011,uDiscSpread.x*gap,turn,rect);
+      if(blend>0.){
+        rect.y=.5-rect.y;
+        float prior=filterDisc(distant,oldPoint,pitch,oldSlope,.000011,uDiscSpread.x*oldGap,turn,rect);
+        farValue=mix(farValue,prior,blend);
+      }
     #else
       float farValue=tentDepth(distant,q,pitch,slope,.000011,false);
     #endif
@@ -193,7 +245,7 @@ float stationVisibility(sampler2DShadow distant,vec3 q,vec2 size){
       #if defined(SOLAR_DISC) && !defined(EVA_RECEIVER)
         // The suit is centred halfway through its own projection.
         float radius=uDiscSpread.z*max(0.,suit.z-.5);
-        float value=filterDisc(uWalkerDepth,suit,stepUV,gradient,.0000031,radius,turn,vec2(0.,1.));
+        float value=filterDisc(uWalkerDepth,suit,stepUV,gradient,.0000031,radius,turn,vec4(0.,0.,1.,1.));
       #else
         float spread=smoothstep(.502,.528,suit.z);
         float value=filterDepth(uWalkerDepth,suit,stepUV,gradient,.0000031,.53+1.84*spread);
