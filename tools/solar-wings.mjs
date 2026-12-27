@@ -118,7 +118,7 @@ function strip(p,pivot,rolled,panels,hardware,tabs,lid){
       Math.abs(lo[1])>5.4&&Math.abs(hi[1])>5.4){
       changed=true
       tabs.push(piece)
-    }else if(rolled&&hardware.replace(p,piece)){
+    }else if(rolled&&hardware.replace(p,piece,keep)){
       changed=true
     }else if(cloth){
       changed=true

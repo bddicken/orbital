@@ -315,6 +315,10 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     if(laminate&&lock&&uv.getX(j)>5.5&&uv.getX(j)<7.5&&Math.round(uv.getY(j)*6)%2===0)lock[j]=1
     // Keep every bend along the twelve straps at the tray end.
     if(roll&&lock&&uv.getX(j)>.62&&uv.getY(j)>.36&&uv.getY(j)<.5)lock[j]=1
+    // The longest two struts reach the beam in the final ring of
+    // each thermal cover. Keep four points around its circumference.
+    if(roll&&lock&&uv.getX(j)>.734&&uv.getX(j)<.74&&uv.getY(j)>.76&&uv.getY(j)<.862&&
+        Math.round((uv.getY(j)-.761)*160)%4===0)lock[j]=1
     if(fixture){
       // Worksite fittings carry albedo plus visibility in vertex alpha.
       attrs[i+(shared?5:6)]=.24*color.getX(j)+.67*color.getY(j)+.09*color.getZ(j)

@@ -1,7 +1,8 @@
 import sharp from 'sharp'
 import {bays,trayChart,trayMasks} from './rollout-trays.mjs'
+import {covers} from './rollout-struts.mjs'
 import {Accessor} from '@gltf-transform/core'
-import {Vector3} from 'three'
+import {Matrix4,Vector3} from 'three'
 
 const {sin,cos,PI,sign}=Math
 
@@ -51,7 +52,7 @@ export function rollout(doc,pivot){
   const points=[],normals=[],uv=[],elements=[],faces=[]
   const tubes=[],tabs=[],drums=[],endStraps=[],trays=[]
   let material,hems=0,cranks=0,hinges=0,terminals=0,locks=0,ribs=0
-  let beam,legY
+  let beam,legY,kitElement,sleeves=0
   const along=sign(pivot[0]),sunward=-sign(pivot[2])
   const angle=PI/18
   const span=new Vector3(along*cos(angle),0,sunward*sin(angle))
@@ -200,7 +201,7 @@ export function rollout(doc,pivot){
     const y=drums.reduce((sum,d)=>sum+(d.lo+d.hi)*.25,0)
     const h=(drums[0].z+drums[1].z)*.5
     const center=at(u,y,h).sub(origin)
-    const offset=beam.sub(new Vector3(u,y*along*sunward,h)).sub(new Vector3(-.10487,-.00049,.09521))
+    const offset=beam.clone().sub(new Vector3(u,y*along*sunward,h)).sub(new Vector3(-.10487,-.00049,.09521))
     const leg=legY-y*along*sunward-offset.y+.71075
     if(offset.length()>.006||Math.min(Math.abs(leg),Math.abs(leg-.039))>.0005)
       throw Error('Unexpected roll-out kit displacement at '+pivot)
@@ -211,11 +212,12 @@ export function rollout(doc,pivot){
   // Retain the measured spacing between the 96 rows of tabs on each
   // edge. The source has pairs of flat rectangles hovering on either
   // side of the old film. Keep their positions along the wing only.
-  function replace(p,{lo,hi,vertices}){
+  function replace(p,{lo,hi,vertices},keep){
     const spanX=hi[0]-lo[0],width=hi[1]-lo[1]
     const element=p.getAttribute('_ELEMENT').getScalar(vertices[0])
     const x=(lo[0]+hi[0])*.5,y=(lo[1]+hi[1])*.5,z=(lo[2]+hi[2])*.5
-    if(vertices.length===399*3&&width>1.55&&width<1.58){
+    const count=vertices.length/3
+    if(count===399&&width>1.55&&width<1.58){
       const xyz=p.getAttribute('POSITION').getArray()
       const point=new Vector3()
       const min=new Vector3(Infinity,Infinity,Infinity),max=min.clone().negate()
@@ -226,7 +228,20 @@ export function rollout(doc,pivot){
       }
       beam=min.add(max).multiplyScalar(.5)
     }
-    if(vertices.length===236*3&&y*along*sunward<-.55)legY=y*along*sunward
+    // The diagonal brace shares a connected component with the two
+    // handrail saddles and a metal clevis. Keep these original faces.
+    if(count===401||count===829||count===236){
+      if(count===401){
+        const tex=p.getAttribute('TEXCOORD_0').getArray()
+        const seats=vertices.filter(i=>tex[2*i+1]>.65)
+        if(seats.length!==79*3)throw Error('Unexpected diagonal brace at '+pivot)
+        keep.push(...seats)
+      }
+      if(count===236&&y*along*sunward<-.55)legY=y*along*sunward
+      kitElement=element
+      sleeves++
+      return true
+    }
     // The four plain elbow plugs, two brackets and six posts with
     // their feet are now part of the common inboard beam assembly.
     const station=x*cos(angle)+z*sin(angle)
@@ -239,7 +254,7 @@ export function rollout(doc,pivot){
     const across=Math.abs(y),depth=z*cos(angle)-x*sin(angle)
     const ear=station>1.08&&station<1.23&&across>2.22&&across<2.28&&width<.14&&depth>.95&&depth<1.45
     const leaf=station>1.285&&station<1.465&&(across<.1||Math.abs(across-2.43)<.06)&&
-      (vertices.length===50*3&&width>.04&&width<.065||vertices.length===12*3&&width>.01&&width<.02)
+      (count===50&&width>.04&&width<.065||count===12&&width>.01&&width<.02)
     if(ear||leaf){
       locks++
       return true
@@ -247,7 +262,6 @@ export function rollout(doc,pivot){
     // Four formed transverse ribs, two short stays and the two
     // parts of the lower socket on either side of the fold.
     if(station>1.0&&station<1.485&&depth>.723&&depth<1.2){
-      const count=vertices.length/3
       const socket=count===122&&across>.69&&across<.75||count===10&&across>.68&&across<.79&&width>.08&&width<.116
       const rib=(count===110||count===76)&&width>.014&&width<.026&&spanX>.35&&spanX<.38
       const stay=(count===12||count===18)&&width>.016&&width<.032&&spanX>.055&&spanX<.08
@@ -259,7 +273,7 @@ export function rollout(doc,pivot){
     // The six curved screens originally had holes on just one leg.
     // Retain their measured centre lines and the picking identifier.
     if(station>1.3&&station<1.42&&width>.69&&width<.82&&spanX<.38&&
-        vertices.length>=68*3&&vertices.length<=72*3){
+        count>=68&&count<=72){
       trays.push({y,element})
       return true
     }
@@ -435,9 +449,19 @@ export function rollout(doc,pivot){
       seat(edge(upper,x,columns),1,false)
     }
   }
+  function supports(){
+    const {base,kit,leg}=layout()
+    const frame=new Matrix4().makeBasis(span,axis.clone().multiplyScalar(along*sunward),front)
+    const shift=new Vector3(...kit).applyMatrix4(frame).add(new Vector3(...base)).multiplyScalar(.0001)
+    frame.setPosition(shift.add(origin))
+    const mesh=covers(leg*.0001),start=elements.length
+    for(const [j,point] of mesh.points.entries())
+      corner(point.clone().applyMatrix4(frame),mesh.normals[j].transformDirection(frame),mesh.uv[j],kitElement)
+    for(const j of mesh.faces)faces.push(start+j)
+  }
   function build(film,columns){
     if(tubes.length!==2||drums.length!==2||tabs.length!==96||endStraps.length!==72||hems!==2||
-        cranks!==30||hinges!==8||terminals!==18||locks!==18||ribs!==16||trays.length!==6)
+        cranks!==30||hinges!==8||terminals!==18||locks!==18||ribs!==16||trays.length!==6||sleeves!==6)
       throw Error('Unexpected roll-out hardware on '+pivot)
     for(const part of tubes){tube(part);saddle(part)}
     for(const part of drums){
@@ -450,6 +474,7 @@ export function rollout(doc,pivot){
       secure(film.find(sheet=>sign(sheet.lo[1])===side),columns,part,straps)
     }
     straps(film,columns)
+    supports()
     const buffer=doc.getRoot().listBuffers()[0]
     const attr=(type,array)=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(array)
     return doc.createPrimitive().setMaterial(material)

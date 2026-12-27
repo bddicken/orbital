@@ -76,17 +76,32 @@ void rolloutSurface(inout vec3 base,inout vec3 n,inout float rough,inout float m
     rough=.489-.136*band*fine;
     metal=.19+.162*band*fine;
     bump+=fine*(.00084*band-.00132*rim+.00024*lip);
-  }else if(length(uv-vec2(.78125,.59375))<.004||length(uv-vec2(.65625,.84375))<.004){
-    // White covers on the upper, lower and diagonal struts of the
-    // modification kit. Their folds are much finer than the mast shroud.
+  }else if(uv.x>.63&&uv.x<.745&&uv.y>.756&&uv.y<.866){
+    // Thermal blankets on the six struts. One seam on the outward
+    // face of each sleeve with rectangular hook-and-loop closures.
+    // The narrowing at the ends is in the actual cloth surface.
+    vec2 p=(uv-vec2(.635,.761))*vec2(1./.042,2.68);
+    vec2 footprint=fwidth(p);
+    float w=max(.00015,max(footprint.x,footprint.y)*.5);
+    float fine=1.-smoothstep(.0016,.007,w);
+    float t=min(p.y,.268-p.y);
+    float flap=1.-smoothstep(.0122-w,.0138+w,t);
+    float seam=1.-smoothstep(.00031,.00146+w,abs(t-.013));
+    float d=max(abs(fract(p.x/.112)-.5)*.112-.032,t-.0085);
+    float closure=1.-smoothstep(-w-.00078,w+.00078,d);
+    float hem=1.-smoothstep(.00016,.00106+w,abs(d+.0012));
+    float thread=.5+.5*cos(p.x*(6.2831853/.0027));
+    float stitches=thread*(1.-smoothstep(.00022,.00066,w));
+    float tuck=1.-smoothstep(.0004,.0012+w,abs(t-.0107));
     if(detail>0.){
       float cavities;
-      n=reliefNormal(n,.31*detail*blanketRelief(2.88,range,cavities));
-      base*=1.+detail*.71*cavities;
+      n=reliefNormal(n,detail*(.404-.143*flap)*blanketRelief(2.88,range,cavities));
+      base*=1.+detail*(.75-.27*flap)*cavities;
     }
-    base*=vec3(.974,.956,.909);
-    rough=.742;
-    metal=.042;
+    base*=vec3(.987,.973,.924)*(1.-fine*(.038*flap+.18*seam+.079*closure+.19*hem+.124*tuck*stitches));
+    bump+=fine*(.00075*flap-.00018*seam+.00037*closure-.000135*hem+.000086*tuck*stitches);
+    rough=.774;
+    metal=.034;
   }else{
     rough=.47;
     metal=.493;
