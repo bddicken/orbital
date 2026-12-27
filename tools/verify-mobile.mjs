@@ -7,11 +7,14 @@ import {packaged} from './packaged.mjs'
 const serve=await packaged()
 const origin='http://localhost/'
 for(const name of process.argv.length>2?process.argv.slice(2):['webkit','chromium']){
-  const browser=await (name==='webkit'?webkit.launch():chromium.launch({
-    channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist'],
-  }))
+  // WebKit clears an ephemeral context's Cache Storage on navigation.
+  // Give each browser its own temporary profile for the repeat visit.
+  const browser=await (name==='webkit'?webkit:chromium).launchPersistentContext('',{
+    ...(name==='webkit'?{}:{channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist']}),
+    viewport:{width:402,height:874},hasTouch:true,isMobile:true,deviceScaleFactor:3,
+  })
   try{
-    const page=await browser.newPage({viewport:{width:402,height:874},hasTouch:true,isMobile:true,deviceScaleFactor:3})
+    const page=browser.pages()[0]??await browser.newPage()
     const errors=[],files=[],navigations=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.on('crash',()=>errors.push('Tab crashed'))
@@ -101,5 +104,25 @@ for(const name of process.argv.length>2?process.argv.slice(2):['webkit','chromiu
     console.log(name,'loaded larger maps only on demand and reused both sizes')
     assert.deepEqual(navigations,[origin])
     assert.deepEqual(errors,[])
+
+    // Page routing disables the HTTP cache. A return visit can still
+    // reuse both models. Never let a stale revision strand the loader.
+    const models=()=>files.filter(file=>/^\/models\/mobile\/.*\.glb$/.test(file))
+    const visit=async()=>{
+      files.length=0
+      await page.goto(origin,{waitUntil:'domcontentloaded'})
+      await wait(()=>window.ready||document.querySelector('#loader.error'))
+      assert.ok(await page.evaluate(()=>window.ready))
+    }
+    await visit()
+    assert.deepEqual(models(),[])
+    await page.evaluate(async()=>{
+      const cache=await caches.open('orbital-mobile-station-v1')
+      await cache.put('./models/mobile/worksites.glb',new Response('stale',{headers:{'X-Revision':'previous'}}))
+    })
+    await visit()
+    assert.deepEqual(models(),['/models/mobile/worksites.glb'])
+    assert.deepEqual(errors,[])
+    console.log(name,'reused both models on return and refreshed only the stale one')
   }finally{await browser.close()}
 }

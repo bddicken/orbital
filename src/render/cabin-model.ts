@@ -111,12 +111,32 @@ const fixed=new GLTFLoader().setMeshoptDecoder(decoder).register(({json})=>({
   },
 }))
 
-// The mobile station also uses self-contained GLBs. Transfer the decoded
-// views once, keeping the packed file off the main thread where possible.
+// Large responses can miss the HTTP cache even when immutable. Store
+// just the two mobile startup GLBs, one revision per path. Keep storage
+// optional and never put a failed download on the next visit's path.
 export async function stationModel(path:string){
+  const key=new URL(path,document.baseURI)
+  const revision=key.searchParams.get('rev')
+  key.search=''
+  let storage:Cache|undefined
+  if(revision)try{
+    storage=await caches.open('orbital-mobile-station-v1')
+    const saved=await storage.match(key)
+    if(saved?.headers.get('X-Revision')===revision)return await unpackStation(await saved.blob())
+  }catch{/* Storage may be denied, or a saved response may be damaged. */}
   const response=await fetch(path)
   if(!response.ok)throw Error('Model unavailable '+path)
   const file=await response.blob()
+  const model=await unpackStation(file)
+  if(storage&&revision){
+    const saved=new Response(file,{headers:{'X-Revision':revision}})
+    void storage.put(key,saved).catch(()=>{/* Private windows and full disks can reject writes. */})
+  }
+  return model
+}
+
+// Transfer decoded views once, keeping the packed file off the main thread.
+async function unpackStation(file:Blob){
   const reply=await decode({file})
   if(reply?.header)return fullLoader(reply.output).parseAsync(reply.header,'')
   return parseRaw(await file.arrayBuffer(),new GLTFLoader().setMeshoptDecoder(MeshoptDecoder))
