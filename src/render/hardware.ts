@@ -51,6 +51,7 @@ export class Hardware {
   private plates!:Texture
   private foil!:Texture
   private cloth!:Texture
+  private collectors!:Texture
   private codes!:Texture
   private node?:Texture
   private printed=false
@@ -110,6 +111,7 @@ export class Hardware {
     material.onBeforeCompile=shader=>{
       shader.uniforms.uEarthshine={value:this.earthshine}
       shader.uniforms.uSolarWear={value:this.grain}
+      shader.uniforms.uSolarCollectors={value:this.collectors}
       if(roll)shader.defines!.ROLL_OUT=1
       shader.vertexShader=`varying vec2 vBlanket;
         varying float vWing;
@@ -309,7 +311,7 @@ export class Hardware {
     // sheets keeps the highest detail node material at 16 samplers.
     const asset=printAsset(limited)
     const [maps,node,codes]=await Promise.all([
-      Promise.all(['grain','plates','foil','insulation'].map(key=>loader.loadAsync('./models/'+key+'.webp'))),
+      Promise.all(['grain','plates','foil','insulation','collectors'].map(key=>loader.loadAsync('./models/'+key+'.webp'))),
       loader.loadAsync('./models/node-shield.webp').catch(()=>undefined),
       loader.loadAsync(asset.url).then(map=>{
         if(map.image.width!==asset.width||map.image.height!==asset.height){
@@ -336,6 +338,8 @@ export class Hardware {
     this.foil.wrapS=this.foil.wrapT=RepeatWrapping
     this.cloth=maps[3]
     this.cloth.wrapS=this.cloth.wrapT=RepeatWrapping
+    this.collectors=maps[4]
+    this.collectors.wrapS=this.collectors.wrapT=RepeatWrapping
     this.codes=codes
     codes.flipY=false
     codes.colorSpace=SRGBColorSpace

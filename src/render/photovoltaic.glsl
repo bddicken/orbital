@@ -1,6 +1,7 @@
 varying vec2 vBlanket;
 varying float vWing;
 uniform sampler2D uSolarWear;
+uniform sampler2D uSolarCollectors;
 struct PVSurface {
   vec3 color;
   vec3 transmitted;
@@ -61,13 +62,24 @@ PVSurface pvSheet(){
   #else
     // Two end sections and 82 live panels. Four rows of 50 cells on
     // each panel, in five groups across the width of the blanket.
-    vec2 g=vec2((uv.x*84.-1.)*.5,(uv.y-.026)*(5./.948));
-    vec2 dw=width*vec2(42.,5./.948);
-    vec2 cell=g*vec2(8.,10.);
-    vec2 span=dw*vec2(8.,10.);
-    float band=pvLine(g.x,.063,dw.x);
-    float ribbon=pvLine(g.y,.047,dw.y);
-    float edge=max(pvBorder(uv.y,.026,width.y),pvBorder(uv.x,1./84.,width.x));
+    vec2 pitchUV=vec2(84.,5./.936);
+    vec2 panel=(uv-vec2(1./84.,.032))*pitchUV;
+    vec2 dp=width*pitchUV;
+    vec2 g=panel*vec2(.5,1.);
+    vec2 dw=dp*vec2(.5,1.);
+    // Fit the 80 mm wafers BETWEEN the hinge and ribbon strips. Use
+    // the derivative of one field even where the coordinates jump
+    // behind the metal. A pair of rows shares each rear return.
+    vec2 count=vec2(4.,10.);
+    vec2 density=count/vec2(.868,.946);
+    vec2 cell=(floor(panel)+.5)*count+(fract(panel)-.5)*density;
+    vec2 span=dp*density;
+    vec2 rate=(pitchUV*density).yx*vec2(1.,.5);
+    vec3 collector=textureGrad(uSolarCollectors,cell.yx*vec2(1.,.5),
+      dFdx(uv).yx*rate,dFdy(uv).yx*rate).rgb;
+    float band=pvLine(panel.x,.132,dp.x);
+    float ribbon=pvLine(panel.y,.054,dp.y);
+    float edge=max(pvBorder(uv.y,.028,width.y),pvBorder(uv.x,1./84.,width.x));
     float crease=sin(g.x*6.28318);
   #endif
   vec3 wear=texture2D(uSolarWear,g*vec2(1.28,1.41)).rgb-.5;
@@ -101,15 +113,12 @@ PVSurface pvSheet(){
     vec2 pad=abs(p)-vec2(.458,.27);
     float contact=mix(.0137,pvSpot(pad,.033,wx),pads);
   #else
-    float corners=pvPatch(1.-abs(p.x)-abs(p.y),.136,wx*1.151);
+    float corners=pvPatch(1.-abs(p.x)-abs(p.y),.119,wx*1.151);
     float gap=max(pvLine(cell.x,.019,span.x),pvLine(cell.y,.017,span.y));
-    gap=max(gap,mix(.037,corners,close));
-    vec2 pad=abs(p)-vec2(.215,.224);
+    gap=mix(.057,max(gap,corners),close);
+    vec2 pad=abs(p)-.25;
     float contact=mix(.0154,pvSpot(pad,.035,wx),pads);
   #endif
-  float stripe=pvLine(cell.y*7.,.058,span.y*7.)*(1.-smoothstep(.09,.35,span.y));
-  float seam=pvLine(g.x,.019,dw.x);
-  float stitching=pvLine(g.x*2.,.022,dw.x*2.);
   float line=band+ribbon-band*ribbon;
   float onGlass=(1.-edge)*(1.-line)*(1.-gap);
   float stain=1.+wear.r*.42+wear.g*.28+wear.b*.22;
@@ -122,9 +131,11 @@ PVSurface pvSheet(){
   float resolved=1.-smoothstep(.013,.062,wx);
   float solder=pvSpot(pad,.021,wx)*resolved;
   cellTint*=coating;
-  cellTint+=(contact-.48*solder)*vec3(.109,.112,.12)+stripe*.005;
+  cellTint+=(contact-.48*solder)*vec3(.109,.112,.12);
   cellTint*=1.+wear.b*.48+patina.r*.18;
   #ifdef ROLL_OUT
+    float stripe=pvLine(cell.y*7.,.058,span.y*7.)*(1.-smoothstep(.09,.35,span.y));
+    cellTint+=stripe*.005;
     cellTint*=vec3(.69,.8,.84);
     vec3 rear=vec3(.285,.182,.157);
     float traces=pvLine(uv.y*54.,.061,width.y*54.);
@@ -139,56 +150,63 @@ PVSurface pvSheet(){
     color=mix(color,silver*1.36,binding);
     vec3 through=vec3(.014,.004,.002)*(.28+.49*gap+.23*line);
   #else
-    // Discoloured polyimide at the clipped corners and a little exposed
-    // foil. Inspection distances reveal the rivet and the folded hinge.
-    float joint=pvSpot(abs(p)-.5,.023,wx)*close;
-    float pitch=max(dw.x,dw.y);
-    vec2 seat=vec2(fract(g.x)-.5,fract(g.y+.5)-.5);
-    seat.x-=seat.x<0.?-.253:.253;
-    seat.y*=1.14;
-    float holes=pvSpot(seat,.013,pitch)*folds;
-    float ring=max(0.,pvSpot(seat,.018,pitch)*folds-holes);
-    float bevel=1.-smoothstep(.003,.016,pitch);
-    // Opposing lips of each punched hole catch different amounts of sky.
-    vec2 lip=seat*(24.*ring*bevel);
-    float ridge=fract(g.y+.5)-.5;
-    float edgeFold=pvLine(g.y,.051,dw.y)-pvLine(g.y,.042,dw.y);
-    lip.y+=edgeFold*sign(ridge)*.28*bevel;
-    vec3 frontFace=mix(cellTint,tape*.45,gap)+joint*vec3(.173,.066,.014);
-    frontFace=mix(frontFace,tape*(.70+.43*delta),edge);
-    float hinge=pvLine(g.x,.052,dw.x)-pvLine(g.x,.041,dw.x);
-    float teeth=pvLine(g.y*73.,.61,dw.y*73.);
-    frontFace=mix(frontFace,vec3(.224,.126,.072)*stain,band*.78);
-    frontFace=mix(frontFace,silver,.74*seam+.098*stitching+hinge*teeth*.79);
-    frontFace=mix(frontFace,silver,ribbon*(1.-edge)*.87);
-    frontFace*=1.-.938*holes-.314*ring;
-    // On the passive side the knuckles face out on the opposite folds.
-    // The through-film light comes mostly from between cells. Thin
-    // contacts and the cuffs around the hinge pins interrupt it.
-    float backBand=pvLine(g.x+.5,.038,dw.x);
-    float pin=pvLine(g.x+.5,.0095,dw.x);
-    float split=pvLine(g.y*36.,.076,dw.y*36.);
-    float jointShade=pin*(1.-.77*split);
-    float flap=fract(g.x)-.5;
-    lip.x+=mix(pin*flap*112.,seam*(fract(g.x+.5)-.5)*38.,front)*bevel;
-    float wire=pvLine(cell.x*2.,.069,span.x*2.);
-    float comb=pvLine(cell.y*8.,.43,span.y*8.);
-    float trace=wire*(.33+.67*comb);
-    float rearTrace=max(gap,.56*trace+.15*stripe);
-    vec3 rear=vec3(.117,.029,.009)*(.67+rearTrace*.77+detail*.139)*stain;
-    rear=mix(rear,vec3(.29,.094,.022)*stain,max(ribbon,edge));
-    rear=mix(rear,tape*1.1,band);
-    rear=mix(rear,silver*.48,backBand);
-    rear=mix(rear,silver*1.49,jointShade);
-    rear=mix(rear,vec3(.046,.023,.007),holes);
-    rear*=1.-.34*ring;
-    vec3 color=mix(rear,frontFace,front);
-    float film=max(.07,.175+.74*rearTrace+.082*delta+.053*detail+.105*wear.r+.04*wear.b);
-    vec3 through=vec3(.095,.0148,.0028)*film;
-    through=mix(through,vec3(.146,.038,.004)*stain,max(max(ribbon,edge),band)*.82);
-    through*=1.-.46*seam;
-    through*=1.-.91*backBand;
-    through*=1.-.98*holes-.48*ring;
+    // At each ribbon the punched opening alternates with a closed
+    // pad. The silver hinges are interrupted by those ribbons.
+    float pitch=max(dp.x*.447,dp.y);
+    float stagger=mod(floor(panel.x)+floor(panel.y+.5),2.);
+    vec2 seat=vec2((fract(panel.x)-.5)*.447,fract(panel.y+.5)-.5);
+    float offset=(stagger-.5)*.275;
+    vec2 cut=seat-vec2(offset,0.);
+    float holes=pvSpot(cut,.013,pitch)*folds;
+    float ring=max(0.,pvSpot(cut,.018,pitch)*folds-holes);
+    float tab=pvSpot(seat+vec2(offset,0.),.017,pitch)*folds;
+    float bevel=1.-smoothstep(.003,.018,pitch);
+    vec2 lip=cut*(23.*ring*bevel);
+    float ridge=fract(panel.y+.5)-.5;
+    float edgeFold=pvLine(panel.y,.057,dp.y)-pvLine(panel.y,.049,dp.y);
+    lip.y+=edgeFold*sign(ridge)*.24*bevel;
+    float hinge=pvLine(panel.x,.073,dp.x);
+    float stepSide=pvLine(panel.y*24.,.5,dp.y*24.)-.5;
+    float slot=pvLine(panel.x+.023*stepSide,.0049,dp.x);
+    slot+=pvLine(panel.y*48.+.5,.052,dp.y*48.)*pvLine(panel.x,.023,dp.x);
+    float fold=fract(panel.x+.5)-.5;
+    lip.x+=fold*hinge*3.7*bevel;
+    // The front collectors radiate from four through holes. They are
+    // finer than a pixel even at arm's length. The blue channel stores
+    // integrated wire coverage, including where the fingers branch.
+    cellTint+=collector.b*vec3(.082,.093,.102);
+    vec3 frontFace=mix(cellTint,tape*.71,gap);
+    frontFace=mix(frontFace,tape*(.61+.36*delta),band);
+    frontFace=mix(frontFace,silver*.62,pvLine(panel.x,.038,dp.x));
+    frontFace=mix(frontFace,silver,ribbon*.89);
+    frontFace*=1.-.955*holes-.272*ring;
+    // On the reverse the foil outlines each cell and has a pair of
+    // welded lands and transverse leads inside its clipped corners.
+    // Preserve their average transmission when individual traces blur.
+    float openFilm=collector.r;
+    float amber=1.+.54*wear.g+.27*patina.z+.087*delta+.069*detail;
+    vec3 rear=vec3(.117,.032,.006)*(.56+openFilm*.9+.15*detail)*stain;
+    rear=mix(rear,vec3(.38,.212,.07),collector.g*.73);
+    rear=mix(rear,tape*1.34,band);
+    rear=mix(rear,silver*1.28,hinge);
+    rear*=1.-.81*clamp(slot,0.,1.);
+    rear=mix(rear,vec3(.29,.094,.022)*stain,ribbon);
+    rear=mix(rear,silver*1.17,tab+ring);
+    rear=mix(rear,vec3(.037,.017,.003),holes);
+    float film=max(.052,.058+openFilm*.94+.047*delta+.031*detail+.073*wear.r+.034*wear.b);
+    vec3 through=vec3(.119,.021,.0015)*film*amber;
+    through+=vec3(.063,.031,.004)*collector.g;
+    through=mix(through,vec3(.108,.023,.002)*stain,band);
+    through=mix(through,vec3(.044,.044,.045)*(1.-clamp(slot,0.,1.)),hinge);
+    through=mix(through,vec3(.122,.032,.002)*stain,ribbon);
+    through=mix(through,vec3(.059,.056,.052),tab+ring);
+    through*=1.-.99*holes;
+    // Flat ribbon harnesses extend outboard of the last group.
+    float lanes=pvLine(uv.y*1040.,.127,width.y*1040.);
+    float border=pvBorder(uv.y,.028,width.y);
+    float trunk=1.-.64*lanes*border;
+    vec3 color=mix(mix(rear,frontFace,front),tape*trunk*(1.05+.39*delta),edge);
+    through=mix(through,vec3(.145,.039,.004)*stain*trunk,edge);
   #endif
   #ifdef ROLL_OUT
     vec2 tilt=vec2(.007*crease+.009*delta,.049*sin(g.y*6.28318)+.013*crease);
