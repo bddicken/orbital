@@ -27,8 +27,6 @@ void atmosphere(vec3 ro,vec3 ray,vec3 sun,float low,float high,bool farLeg,
   float phaseR=.1875*(1.+c*c);
   const float g=.78;
   float phaseM=.25*(1.-g*g)/pow(max(.01,1.+g*g-2.*g*c),1.5);
-  const vec3 bRay=vec3(.005802,.013558,.0331);
-  const vec3 bOzone=vec3(.00065,.001881,.000085);
   float width=high-low;
   #ifdef LOW
     const int steps=8;
@@ -59,12 +57,12 @@ void atmosphere(vec3 ro,vec3 ray,vec3 sun,float low,float high,bool farLeg,
     vec3 light=sunlightAt(uv);
     vec3 ambient=ambientAt(uv);
     vec3 a=bRay*exp(-h*.125);
-    float m=.00444*exp(-h*.8333333);
+    float m=bAerosol*exp(-h*.8333333);
     vec3 o=bOzone*max(0.,1.-abs(h-25.)/15.);
     vec3 extinction=a+m+o;
     vec3 atten=exp(-extinction*ds);
     vec3 indirect=ambient+horizon+moonlit*max(0.,dot(p,moon)/r)*.314;
-    vec3 src=(a*phaseR+m*.9*phaseM)*light+(a+.9*m)*indirect;
+    vec3 src=(a*phaseR+m*aerosolAlbedo*phaseM)*light+(a+aerosolAlbedo*m)*indirect;
     // Closed integral for constant coefficients within each short segment.
     radiance=mix(src/extinction,radiance,atten);
     visibility*=atten;

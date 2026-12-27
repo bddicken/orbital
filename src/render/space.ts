@@ -9,7 +9,7 @@ import {Aurora} from './aurora'
 import {Earthshine} from './earthshine'
 import {SkyCache} from './sky-cache'
 import {stationSun} from './solar'
-import {loadAir} from './air'
+import {aerosol,aerosolAlbedo,loadAir,rayleigh,ozone} from './air'
 import {raster} from '../raster'
 import {loadRelief} from './relief'
 import reliefSource from './relief.glsl?raw'
@@ -26,6 +26,15 @@ import {sightPoint} from '../earth'
 import vertex from './background.vert?raw'
 import fragment from './background.frag?raw'
 import reproject from './reproject.frag?raw'
+
+// Keep the line-of-sight integral, the scattering table and the Sun
+// illuminating the hardware on the same optical model.
+const atmosphere=`
+const vec3 bRay=vec3(${rayleigh});
+const vec3 bOzone=vec3(${ozone});
+const float bAerosol=${aerosol};
+const float aerosolAlbedo=${aerosolAlbedo};
+${atmosphereSource}`
 
 // Everything the planet's shader reads that changes from frame to frame.
 const held=['uRegion','uScenePlace','uPosition','uSun','uMoon','uMoonRadius','uWorldToEarth','uWorldToStars','uClock',
@@ -105,7 +114,7 @@ export class Space {
     this.aurora=new Aurora(renderer,limited)
     this.field=new CloudField(renderer,limited)
     this.material=new ShaderMaterial({
-      vertexShader:vertex,fragmentShader:fragment.replace('// ATMOSPHERE',atmosphereSource).replace('// CLOUDS',cloudSource).replace('// SEA',seaSource).replace('// AIRGLOW',airglowSource).replace('// RELIEF',reliefSource),
+      vertexShader:vertex,fragmentShader:fragment.replace('// ATMOSPHERE',atmosphere).replace('// CLOUDS',cloudSource).replace('// SEA',seaSource).replace('// AIRGLOW',airglowSource).replace('// RELIEF',reliefSource),
       depthWrite:false,depthTest:false,
       defines:limited?{LOW:1}:{},
       uniforms:Object.fromEntries(('uCurtain uAurora uAir uCamera uAngle uPosition uSun uMoon uSunRadius uAppSun uBeam uWorldToEarth uWorldToStars uLunarAxes uMap uNight uSky uWind uNoise uLunar uRegion uScenePlace uPages uAtlas uRelief uHeights uSize uMoonRadius uClock uExposure uStarGain uDetailed uMonitor uClear uReflection').split(' ').map(k=>[k,{value:null}])),

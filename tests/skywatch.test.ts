@@ -85,6 +85,37 @@ test('the air table resolves the curved horizon, vertical attenuation and total 
     assert.ok(Math.abs(direction(h,horizontal(h,mu))-mu)<1e-10)
   }
 })
+
+test('grazing sunlight passes from amber to blue through the ozone layer',()=>{
+  // Independent spectral integration at 1 nm, averaged over 301 chords
+  // of the solar disc. Sample the packed table at the actual tangent
+  // height. Comparing only vertical paths misses a large red bias here.
+  const table=Float32Array.from(new Uint16Array(bytes('atmosphere.bin')),DataUtils.fromHalfFloat)
+  for(const [h,r,g,b] of [
+    [8,.0898,.0349,.0058],
+    [12,.1209,.0790,.0401],
+    [19,.1346,.1764,.2302],
+    [24,.1829,.2765,.4407],
+    [33,.5832,.6553,.7633],
+    [42,.9743,.9580,.9131],
+  ]){
+    const mu=-Math.sqrt((top-h)*(2*R+top+h))/(R+top)
+    const x=horizontal(top,mu)*(W-1)
+    const first=4*((H-1)*W+Math.floor(x))
+    for(const [channel,target] of [r,g,b].entries()){
+      const i=first+channel
+      const sample=table[i]+(table[i+4]-table[i])*(x%1)
+      assert.ok(Math.abs(sample-target)<.023,`Tangent ${h} km, channel ${channel} gave ${sample}`)
+    }
+  }
+  const frame=new Orbit().frame(start)
+  frame.position.set(R+420,0,0)
+  frame.solarElevation=.5
+  frame.sunRadius=.00465
+  const {color}=stationSun(frame)
+  assert.ok(color.r<color.g&&color.g<color.b)
+})
+
 test('light near the geometric limb reddens and falls smoothly in an eclipse',()=>{
   const orbit=new Orbit()
   const crossing=orbit.crossing(start,false)!

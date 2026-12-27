@@ -3,8 +3,11 @@ import {DataTexture,HalfFloatType,LinearFilter,RGBAFormat} from 'three'
 // Kilometres, with RGB extinction in inverse kilometres. Rows in the second
 // part of the table hold mean incident radiance and diffuse irradiance.
 export const R=6378.137, top=112
-export const rayleigh=[.005802,.013558,.0331]
-export const ozone=[.00065,.001881,.000085]
+// Effective linear sRGB coefficients from tools/fit-atmosphere.py.
+// The blue ozone term reaches the nonnegative limit in the fit. The
+// actual absorption spectrum extends into blue wavelengths.
+export const rayleigh=[.0060181,.0125274,.0290902]
+export const ozone=[.0026846,.0016212,0]
 export const aerosol=.00444,aerosolAlbedo=.9
 export const directWidth=384,directHeight=176
 export const diffuseWidth=directWidth/2,diffuseHeight=directHeight/2
@@ -26,7 +29,7 @@ export function horizontal(h:number,mu:number){
 }
 
 export async function loadAir(){
-  const response=await fetch('./data/atmosphere.bin')
+  const response=await fetch('./data/atmosphere.bin?rev=2')
   const bytes=await response.arrayBuffer()
   if(!response.ok||bytes.byteLength!==size*2)throw Error('Atmosphere tables are missing')
   const map=new DataTexture(new Uint16Array(bytes),width,height,RGBAFormat,HalfFloatType)
