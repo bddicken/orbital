@@ -7,7 +7,7 @@ import {MeshBVH} from 'three-mesh-bvh'
 import {ArrayDrive} from '../src/station/arrays'
 import {connections} from './attachments'
 import {FeedTarget} from '../src/render/feed-target'
-import {MeshoptEncoder} from 'meshoptimizer'
+import {MeshoptEncoder,MeshoptSimplifier} from 'meshoptimizer'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {castSections,ExteriorLevels,meshKey,stationProjection,type Manifest} from '../src/render/levels'
@@ -541,6 +541,28 @@ function checkSprings(mesh:Mesh,indices:Uint32Array){
   for(const [col,both] of spans)assert.equal(both,3,'unseated spring '+col)
 }
 
+// Trace every reduced face back to the UV islands on the packed model.
+// Two sides of a sharp edge can use separate vertices at the same
+// position and UV, even when the texture is continuous across the edge.
+function stationCharts(g:BufferGeometry){
+  const {position,uv}=g.attributes,full=g.index!
+  const point=new Vector3(),xyz=new Float32Array(position.count*3)
+  for(let i=0;i<position.count;i++)point.fromBufferAttribute(position,i).toArray(xyz,3*i)
+  const welded=MeshoptSimplifier.generatePositionRemap(xyz,3)
+  for(let i=0;i<position.count;i++)point.set(welded[i],uv.getX(i),uv.getY(i)).toArray(xyz,3*i)
+  const parent=MeshoptSimplifier.generatePositionRemap(xyz,3)
+  const chart=(i:number)=>{
+    while(i!==parent[i]){parent[i]=parent[parent[i]];i=parent[i]}
+    return i
+  }
+  for(let i=0;i<full.count;i+=3){
+    const a=chart(full.getX(i))
+    parent[chart(full.getX(i+1))]=a
+    parent[chart(full.getX(i+2))]=a
+  }
+  return parent.map((_,i)=>chart(i))
+}
+
 test('all exterior index sets match their source and restore full geometry after drawing',async()=>{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   loader.register(parser=>{
@@ -551,7 +573,7 @@ test('all exterior index sets match their source and restore full geometry after
   const pack=new Uint8Array(inflateSync(compressed))
   assert.ok(compressed.length<pack.length*.6)
   const levels=new ExteriorLevels()
-  await MeshoptDecoder.ready
+  await Promise.all([MeshoptDecoder.ready,MeshoptSimplifier.ready])
   levels.read(pack.buffer)
   const length=new DataView(pack.buffer).getUint32(0,true)
   const manifest:Manifest=JSON.parse(new TextDecoder().decode(pack.subarray(4,4+length)))
@@ -564,7 +586,7 @@ test('all exterior index sets match their source and restore full geometry after
   const sunlight=new OrthographicCamera(-68,68,68,-68,20,205)
   sunlight.layers.enable(castSections)
   const batches=new Map<Mesh,Mesh[]>()
-  let full=0,far=0,grips=0,springs=0
+  let full=0,far=0,grips=0,springs=0,textured=0
   let sample:Mesh|undefined
   for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove','truss']){
     const buffer=new Uint8Array(await readFile('public/models/'+file+'.glb'))
@@ -588,6 +610,9 @@ test('all exterior index sets match their source and restore full geometry after
       assert.equal(list.length,sections.length)
       assert.equal(mesh.layers.mask===0,list.length>1)
       const all=source.index!
+      const name=Array.isArray(mesh.material)?'':mesh.material.name
+      const charts=file==='station'&&source.attributes.uv&&source.attributes._element&&
+        name!=='IROSA'&&name!=='EVA handrail'?stationCharts(source):undefined
       full+=all.count
       let high=0
       const occupied=new Uint8Array(all.count/3)
@@ -608,6 +633,13 @@ test('all exterior index sets match their source and restore full geometry after
           MeshoptDecoder.decodeIndexBuffer(new Uint8Array(reduced.buffer),count,4,pack.subarray(start,start+bytes))
           assert.ok(reduced.every(i=>i<source.attributes.position.count))
           assert.ok(count<index.count)
+          if(charts){
+            for(let i=0;i<count;i+=3){
+              const a=charts[reduced[i]]
+              if(a!==charts[reduced[i+1]]||a!==charts[reduced[i+2]])assert.fail(name+' crosses a texture seam')
+            }
+            textured+=count/3
+          }
           if(mesh.parent?.userData.part==='Blanket base'&&!Array.isArray(mesh.material)&&mesh.material.name==='exterior-laminate'){
             checkSprings(mesh,reduced)
             springs++
@@ -647,6 +679,7 @@ test('all exterior index sets match their source and restore full geometry after
   assert.equal(pending.size,0)
   assert.ok(grips>0)
   assert.ok(springs>0)
+  assert.ok(textured>8e5)
   assert.ok(full>3e6&&far<full*.58)
   // A distant colour pass is the concatenation of the same triangles.
   // The directional light always sees the sections, never a second copy.

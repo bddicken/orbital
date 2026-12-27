@@ -93,12 +93,14 @@ function decals(mesh:Mesh){
   }
 }
 
-test('packaged experiment images, supported pressure-panel sockets and legible Leonardo decals',async()=>{
+test('packaged experiment images, supported pressure-panel sockets and intact hull markings',async()=>{
   const glb=await readFile('public/models/station.glb')
   const images=new Map<string,number>()
+  let wrap:{offset?:number[],scale?:number[]}|undefined
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   loader.register(parser=>{
     for(const mat of parser.json.materials){
+      if(mat.name==='Node.MRM2')wrap=mat.pbrMetallicRoughness.baseColorTexture.extensions?.KHR_texture_transform
       const item=mat.extras?.closeup
       if(item){
         assert.ok(item.boxes.length)
@@ -115,7 +117,12 @@ test('packaged experiment images, supported pressure-panel sockets and legible L
   scene.updateMatrixWorld(true)
   const counts=new Map<string,number>()
   const ray=new Raycaster(),n=new Vector3()
+  const poisk:Mesh[]=[]
   scene.traverse(mesh=>{
+    if(mesh instanceof Mesh&&mesh.material.name==='Node.MRM2'){
+      mesh.material.side=DoubleSide
+      poisk.push(mesh)
+    }
     if(!(mesh instanceof Mesh)||!['PMM','JEM_PS'].includes(mesh.material.name))return
     mesh.material.side=DoubleSide
     if(mesh.material.name==='PMM')decals(mesh)
@@ -132,6 +139,18 @@ test('packaged experiment images, supported pressure-panel sockets and legible L
   })
   assert.equal(counts.get('PMM'),312)
   assert.equal(counts.get('JEM_PS'),616)
+  // Just above the waist grip the two sides of the blanket meet at
+  // the ends of one long strip. Interpolating across the image here
+  // used to duplicate the cable label halfway round the cylinder.
+  const {offset=[0,0],scale=[1,1]}=wrap??{}
+  ray.far=1
+  for(const [x,expected] of [[-23.713,.006],[-23.677,.994]]){
+    ray.set(new Vector3(x,-1.69,1.82),new Vector3(0,0,-1))
+    const hit=ray.intersectObjects(poisk,false)[0]
+    assert.ok(hit?.uv&&Math.abs(hit.point.z-1.128)<.005)
+    assert.ok(Math.abs(hit.uv.x*scale[0]+offset[0]-expected)<.005)
+    assert.ok(Math.abs(hit.uv.y*scale[1]+offset[1]-.209)<.005)
+  }
 })
 
 const camera=new PerspectiveCamera(55,1.35,.01,500)

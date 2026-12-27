@@ -12,6 +12,7 @@ import {meshKey,minIndices,type Manifest,type Section} from '../src/render/level
 import {junction} from '../src/station/mast-layout'
 import {opaqueRegion} from './hardware-mask'
 import {surfaces} from './surface-indices'
+import {textureSeams} from './texture-seams'
 import {strict as assert} from 'node:assert'
 
 type Opacity=Awaited<ReturnType<typeof opaqueRegion>>
@@ -416,6 +417,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const filter=suit||mat==='exterior-glazing'?undefined:surfaces(pos,light,cut)
   const dense=rail||mat==='ELC_Base'
   const split=roll||!shared&&!suit&&orig.length>(fixture?23100:dense?67770:102000)
+  // The station atlas is still sampled on the smaller levels. UVs on
+  // the generated arrays and handrails carry different physical data.
+  const guard=uv&&geometry.attributes._element&&!fixture&&!rail&&!roll?textureSeams(pos,attrs,stride,orig):undefined
   const groups=split?clusters(pos,orig,fixture,dense,roll&&lock?lock:undefined):[null]
   const parts:Section[]=[]
   for(const triangles of groups){
@@ -443,9 +447,13 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     }
     const reduce:Reduce=(source,tolerance,distant)=>{
       if(!source.length)return [source,0]
-      const target=shared?288:Math.max(3,Math.floor(source.length/(distant?150:36))*3)
-      return simplify.simplifyWithAttributes(source,pos,3,attrs,stride,profile?.weights??weights,
-        lock??seam??null,target,tolerance,flags)
+      const simplifyPart=(indices:Uint32Array,locks:Uint8Array|null,ceiling:number):[Uint32Array,number]=>{
+        const target=shared?288:Math.max(3,Math.floor(indices.length/(distant?150:36))*3)
+        return simplify.simplifyWithAttributes(indices,pos,3,attrs,stride,profile?.weights??weights,
+          locks,Math.min(ceiling,target),tolerance,flags)
+      }
+      const constraints=lock??seam??null
+      return guard?guard(source,constraints,simplifyPart):simplifyPart(source,constraints,source.length)
     }
     const levels:Section['levels']=[]
     let prior=high.length
@@ -459,7 +467,10 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
       const idx=filter?filter(reduced,Math.min(.00045,tolerance*.1)):reduced
       // Keep useful intermediate steps, especially on the rails, but
       // do not ship a near-duplicate list for every small fitting.
-      if(idx.length>=prior*(roll?.9:rail?.87:wrapped?.81:hull?.78:tolerance===.011?.79:.75)||idx.length===0)continue
+      // The atlas cuts set a lower bound on the cost of a distant draw.
+      // Keep that last step even for a saving of a fifth on Poisk's boom.
+      const final=guard&&step===bands.length-1
+      if(idx.length>=prior*(roll?.9:rail?.87:wrapped||final?.81:hull?.78:tolerance===.011?.79:.75)||idx.length===0)continue
       prior=idx.length
       const data=encoder.encodeIndexBuffer(new Uint8Array(idx.buffer,idx.byteOffset,idx.byteLength),idx.length,4)
       // Even a low-error bevel can change the appearance of a curved

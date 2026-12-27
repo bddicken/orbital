@@ -14,6 +14,7 @@ import {cleanSurfaces} from './surface-indices.ts'
 import {drumWrap} from './rollout.mjs'
 import {rolloutFrames,solarWings} from './solar-wings.mjs'
 import {packStationUVs} from './station-texcoords.mjs'
+import {textureSeams} from './texture-seams.ts'
 import {cablePath,keepCables} from './worksites/loom.mjs'
 import {grappleLayout} from './worksites/grapple-mounts.mjs'
 import {PayloadMaps} from './exterior/payload-maps.mjs'
@@ -275,8 +276,13 @@ for(const [name,groups] of parts){
       // errors collapse struts into spikes and punch holes in equipment
       // covers. Coarser, distance-dependent reductions are baked separately.
       const tolerance=fine?.00175:/Truss|ELC_Base/.test(mat)?.0052:.0065
-      const [small]=MeshoptSimplifier.simplifyWithAttributes(idx,pos,3,attrs,5,[.006,.006,.006,.07,.07],keepCables(p),
-        3*Math.floor(idx.length*ratio/3),tolerance,['Permissive','ErrorAbsolute'])
+      const reduce=(src,locks,target)=>MeshoptSimplifier.simplifyWithAttributes(src,pos,3,attrs,5,
+        [.006,.006,.006,.07,.07],locks,Math.min(target,3*Math.floor(src.length*ratio/3)),
+        tolerance,['Permissive','ErrorAbsolute'])
+      const cables=keepCables(p)
+      // Generic insulation is resurfaced in local metres after packing.
+      const [small]=uv&&mat!=='MLI.Generic'
+        ?textureSeams(pos,attrs,5,idx)(idx,cables,reduce):reduce(idx,cables,idx.length)
       console.log(name,mat,idx.length/3,'->',small.length/3)
       p.getIndices().setArray(small)
       compactPrimitive(p)
