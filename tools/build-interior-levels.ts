@@ -157,8 +157,10 @@ function address(p:BufferGeometry['attributes'][string],k:number){
 // A zero light coordinate selects per-vertex lighting. A positive one
 // addresses a particular chart, sometimes with a second exposure on
 // the other half of the sheet. Interpolating across either boundary
-// reads unrelated texels. Protect only those seams, still allowing the
-// simplifier to move along them and to merge ordinary normal splits.
+// reads unrelated texels. Two pieces can share a coordinate at a seam
+// and then diverge, as on the narrow hem around Poisk's hatches. Keep
+// those splits too. The simplifier can still slide along the seam and
+// merge ordinary normal splits on vertex-lit equipment.
 function protectCharts(copies:Mesh[],pos:Float32Array,lock:Uint8Array){
   let first:Uint32Array|undefined
   for(const copy of copies){
@@ -167,7 +169,7 @@ function protectCharts(copies:Mesh[],pos:Float32Array,lock:Uint8Array){
     first??=simplify.generatePositionRemap(pos,3)
     for(let i=0;i<first.length;i++){
       const j=first[i]
-      if(i!==j&&(uv.getX(i)!==uv.getX(j)||uv.getY(i)!==uv.getY(j)))lock[j]|=2
+      if(i!==j&&(uv.getX(i)>0||uv.getX(j)>0))lock[j]|=2
     }
   }
   if(first)for(let i=0;i<first.length;i++)lock[i]|=lock[first[i]]&2

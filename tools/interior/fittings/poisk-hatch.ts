@@ -7,7 +7,7 @@ import {poiskGlass,poiskShade} from '../../../src/station/poisk'
 import {Build,TAU,type XYZ,X,Y} from '../mesh'
 import {label,tile} from '../atlas'
 import {procedure} from './airlock'
-import {plaque} from './lettering'
+import {plaque,spot} from './lettering'
 import {cover,metal as m,screw} from './mechanical'
 import {annulus,turned} from './rings'
 
@@ -33,6 +33,10 @@ const letters:Record<string,number[][]>={
     0,28,2,24,11,15,14,11,14,7,12,5,8,5,6,7,6,10]],
 }
 function stamp(b:Build,text:string,y:number){
+  // The outlines provide all the detail. Sample solid ink at a single
+  // texel so that, like a label, a stroke receives light without casting
+  // shadows across the much larger triangles of the pressure panel.
+  const [u,v,w,h]=spot()
   let x=-.078
   for(const c of text){
     if(c===' '){x+=.014;continue}
@@ -41,7 +45,8 @@ function stamp(b:Build,text:string,y:number){
     const shape=new Shape(form)
     for(const hole of holes)shape.holes.push(new Shape(hole))
     const geometry=new ShapeGeometry(shape)
-    b.piece(geometry,new Matrix4().makeScale(.00142,.00142,1).setPosition(x,y,face+.00072),0x111217,'paint')
+    b.piece(geometry,new Matrix4().makeScale(.00142,.00142,1).setPosition(x,y,face+.00048),
+      0x111217,'print',[u+w/2,v+h/2,0,0])
     geometry.dispose()
     x+=.00142*(4+Math.max(...form.map(v=>v.x)))
   }
@@ -66,15 +71,22 @@ export function evaRim(b:Build){
       }
     },[0,0,a])
   }
-  b.at([0,.544,.084],()=>{
-    b.box([0,0,0],[.126,.043,.065],green,'soft',.018)
-    b.box([0,-.018,.004],[.102,.024,.065],0x4f5032,'soft',.011)
-    b.box([.007,-.033,.008],[.073,.015,.06],green,'soft',.006)
-  },[0,0,.24])
-  b.at([0,.532,.127],()=>{
-    cover(b,[0,0,0],.142,.039,.007,0xe3e0d2,'soft')
-    b.decal([0,0,.0004],.137,.026,label('ВЫХОД  /  EVA','#e2dfcb','#4a3025',221,41))
-  },[0,0,.017])
+  // A folded green pad caps the return above the leaf. Leave the
+  // opening clear when the nearly metre-wide plug withdraws.
+  b.at([0,0,0],()=>{
+    b.box([0,.524,.118],[.133,.04,.05],green,'soft',.015)
+    b.box([.006,.518,.136],[.104,.031,.029],0x555936,'soft',.012)
+    for(const s of both){
+      b.at([s*.021,.518,.15],()=>{
+        b.box([0,0,0],[.042,.028,.012],green,'soft',.006)
+      },[0,s*.12,.17])
+    }
+  },[0,0,.034])
+  b.at([0,0,0],()=>{
+    cover(b,[0,.528,.135],.108,.03,.014,0xe3e0d2,'soft')
+    b.decal([0,.528,.1354],.106,.021,label('ВЫХОД  /  EVA','#e2dfcb','#4a3025',221,41))
+    for(const s of both)screw(b,s*.047,.528,.1354,.003)
+  },[0,0,-.273])
   b.at([0,0,0],()=>{
     plaque(b,[0,.527,.1225],.085,.016,'ОТКР ↔ ЗАКР',0x9fbfcd)
   },[0,0,.685])
@@ -90,13 +102,14 @@ export function evaRim(b:Build){
       b.box([s*.027,r+.018,.14],[.018,.032,.012],0xe4ded0,'soft',.005)
     }
   },[0,0,poiskLatch.phase])
-  b.at([0,0,0],()=>{
-    b.box([0,.543,.123],[.142,.018,.005],0xc5722a,'soft')
-    for(const u of both){
-      b.box([u*.061,.543,.126],[.018,.018,.003],0xdb8a38,'soft')
-      b.detail(()=>b.rod([-.068,.543+u*.006,.126],[.068,.543+u*.006,.126],.0007,0xe5c487,'soft',4))
-    }
-  },[0,0,-.45])
+  // Short strip of amber tape curved along the lip, including the
+  // lifted corners and the doubled-back tab at the top.
+  const tape=(i:number,r:number):XYZ=>{
+    const a=.432+i*.028
+    return [r*Math.sin(a),r*Math.cos(a),.1231+.0004*Math.sin(i*2)+(i===0?.004:0)]
+  }
+  for(let i=0;i<13;i++)b.quad(tape(i,.532),tape(i+1,.532),tape(i+1,.546),tape(i,.546),
+    i<2?0xe09a4f:0xc5722a,'soft')
 }
 
 // The clear bore extends from the outer glass to the inner shoulder.

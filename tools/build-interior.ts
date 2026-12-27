@@ -259,7 +259,7 @@ if(glazing.length)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
 if(!fast)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
   ['tools/interior/probe_volume.py',...(rebake?['--rebake']:[]),...prepared.keys()],{stdio:'inherit'})
 if(!fast)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
-  ['tools/interior/panel_light.py',...prepared.keys()],{stdio:'inherit'})
+  ['tools/interior/panel_light.py',...(rebake?['--rebake']:[]),...prepared.keys()],{stdio:'inherit'})
 const sunrooms=glazing.filter(receivesSun)
 if(sunrooms.length)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
   ['tools/interior/occupant_sun.py',...(rebake?['--rebake']:[]),...sunrooms],{stdio:'inherit'})

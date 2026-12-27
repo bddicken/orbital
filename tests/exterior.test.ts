@@ -6,7 +6,6 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {RailProfiles} from '../src/station/rail-profile'
 import {Group,MeshStandardMaterial,Mesh,Vector3,Box3,Matrix4,PerspectiveCamera} from 'three'
 import {inflateSync} from 'node:zlib'
-import {meshKey,type Manifest} from '../src/render/levels'
 import {workLamps,workMapSize,restoreDepths} from '../src/render/work-lights'
 import {serviceTargets,isServiceTarget,steppedBearing,type ServiceWing} from '../src/station/service-arrays'
 import {joints,isWing} from '../src/station/angles'
@@ -102,41 +101,6 @@ await t.test('only the equipment behind the glazing receives cabin light',()=>{
 await t.test('the two Quest lamps reach the throat and inner lining without lighting the top of the blanket',()=>{
   checkHatchLight(meshes)
 })
-await t.test('the rings at the end of the Poisk boom survive the orbital view',async()=>{
-  const boom=meshes.find(m=>!Array.isArray(m.material)&&m.material.name==='Node.MRM2'&&
-    m.geometry.attributes._element.array.includes(270))
-  assert.ok(boom)
-  const {geometry,matrixWorld}=boom
-  const {attributes:{position,_element},index}=geometry
-  // The boom can retain its length while the rings collapse to a
-  // line. Measure the material left in its outermost half metre.
-  function area(indices:ArrayLike<number>){
-    const a=new Vector3(),b=new Vector3(),c=new Vector3()
-    let sum=0
-    for(let i=0;i<indices.length;i+=3){
-      if(_element.getX(indices[i])!==270)continue
-      a.fromBufferAttribute(position,indices[i]).applyMatrix4(matrixWorld)
-      b.fromBufferAttribute(position,indices[i+1]).applyMatrix4(matrixWorld)
-      c.fromBufferAttribute(position,indices[i+2]).applyMatrix4(matrixWorld)
-      if((a.x+b.x+c.x)/3 < -30)sum+=b.sub(a).cross(c.sub(a)).length()*.5
-    }
-    return sum
-  }
-  const full=area(index!.array)
-  assert.ok(full>.45)
-  const bytes=inflateSync(await readFile('public/models/exterior-levels.bin'))
-  const start=4+bytes.readUInt32LE(0)
-  const manifest:Manifest=JSON.parse(bytes.subarray(4,start).toString())
-  const parts=manifest[meshKey(geometry)]
-  assert.equal(parts.length,1)
-  assert.ok(parts[0].levels.length)
-  for(const level of parts[0].levels){
-    const draw=new Uint32Array(level.count)
-    MeshoptDecoder.decodeIndexBuffer(new Uint8Array(draw.buffer),level.count,4,
-      bytes.subarray(start+level.offset,start+level.offset+level.bytes))
-    assert.ok(area(draw)>.75*full)
-  }
-})
 new RailProfiles().install(assembly,new MeshStandardMaterial())
 pilot.handrails.load(assembly)
 await hull.prepare(meshes)
@@ -180,7 +144,7 @@ for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
     }
   }
 }
-assert.equal(pilot.handrails.count,2190)
+assert.equal(pilot.handrails.count,2203)
 function checkGrip(span:number[],normal:Vector3,cover:Mesh,distance=.56){
   const inward=normal.clone().negate()
   const mid=new Vector3().fromArray(span).add(new Vector3().fromArray(span,3)).multiplyScalar(.0005)
@@ -239,11 +203,44 @@ await t.test('the four clear arcs of the Quest guard rail support a hook between
     }
   }
 })
-await t.test('both checker-striped grips beside the forward docking target accept a glove and hook',()=>{
+await t.test('both target grips and the long striped hold on the Poisk adapter accept a glove and hook',()=>{
   const carrier=meshes.find(m=>m.userData.worksite==='Poisk equipment')!
   const spans:number[][]=carrier.userData.spans
-  assert.equal(spans.length,2)
-  for(const span of spans)checkGrip(span,new Vector3(.9816,0,-.1907).normalize(),carrier)
+  assert.equal(spans.length,3)
+  for(const span of spans.slice(0,2))checkGrip(span,new Vector3(.9816,0,-.1907).normalize(),carrier)
+  checkGrip(spans[2],new Vector3(.52994,0,.84803).normalize(),carrier)
+})
+await t.test('the two carriers on each Strela can be reached and clipped from clear space',()=>{
+  for(const name of ['Poisk Strela','Zarya Strela']){
+    const crane=meshes.find(m=>m.userData.worksite===name)!
+    const spans:number[][]=crane.userData.spans
+    assert.equal(spans.length,6)
+    const line=new Tether(hull,pilot.handrails)
+    const points=spans.map(s=>new Vector3().fromArray(s).add(new Vector3().fromArray(s,3)).multiplyScalar(.0005))
+    for(const [i,span] of spans.entries()){
+      const point=points[i],axis=new Vector3().fromArray(span,3).sub(new Vector3().fromArray(span)).normalize()
+      const first=i<3?0:3
+      const hub=new Vector3().add(points[first]).add(points[first+1]).add(points[first+2]).divideScalar(3)
+      // Zarya has nearby blankets and a rail. A direct sightline can
+      // start inside them, so require a full suit clearance as well.
+      const outward=point.clone().sub(hub).normalize()
+      const clear=[0,.38,-.38,.7,-.7,1,-1,1.23,-1.23].some(a=>{
+        const n=outward.clone().applyAxisAngle(axis,a)
+        return [.55,.44,.71].some(d=>{
+          const eye=point.clone().addScaledVector(n,d),look=n.clone().negate()
+          if(hull.near(eye,evaClearance+.01))return false
+          const hit=hull.contact(eye,look,d+.02)
+          if(hit?.mesh!==crane||Math.abs(hit.point.distanceTo(point)-.0127)>.002)return false
+          const pose=pilot.attitude.clone().setFromRotationMatrix(new Matrix4().lookAt(eye,point,axis))
+          const grip=pilot.handrails.pick(eye,look,pose,hull)
+          if(!grip||grip.point.distanceTo(point)>.001)return false
+          line.attach(eye,hit.point,hit)
+          return line.onRail&&line.anchor.distanceTo(point)<.0015&&Math.abs(line.bar.dot(axis))>.999
+        })
+      })
+      assert.ok(clear,name+' grip '+i)
+    }
+  }
 })
 await t.test('one or both palms seat on the curved rails and the hook turns with the tube',()=>{
   const frame=meshes.find(m=>m.userData.worksite==='Poisk hatches')!

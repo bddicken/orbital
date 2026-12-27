@@ -1,6 +1,18 @@
 import {MathUtils} from 'three'
 import {V,tau,type Fixture,type XYZ} from './machine'
 
+// Keep the dark bands flush with the tube so a hand or safety hook
+// seats at the same radius anywhere between the two collars.
+export function stripedGrip(b:Fixture,a:XYZ,d:XYZ,bands=9){
+  b.axis(a,d,length=>{
+    const r=.0138
+    for(let i=0;i<bands;i++)b.turn([0,0,0],[[r,i*length/bands],[r,(i+1)*length/bands]],
+      i%2?0x2b3440:0xe9e7de,14,'paint')
+    for(const end of [0,length])b.disc([0,0,end],.017,.014,0x9e906c,'anodized',16)
+  })
+  b.grip(a,d)
+}
+
 // Rounded edges on the flat-sided rails visible in ISS028-E-020930
 // and ISS030-E-078391. Distances run along the centreline, not its chord.
 export interface Run {

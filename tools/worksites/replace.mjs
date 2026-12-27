@@ -67,14 +67,18 @@ const swaps=new Map([
   ['264/Node.MRM2',[18,[...range(0,3),...range(7,17)]]],
   ['264/Truss',[2,[0,1]]],
   // Both carriers on the lower rail, hatch paddles, open hoop, four
-  // equipment mounts and the hardware on the upper forward mount.
-  ['266/Node.MRM2',[237,[...range(13,62),...range(69,72),...range(158,236)]]],
+  // equipment mounts, the upper forward mount, both boom sockets and
+  // the adapter above hatch 2. The telescoping crane has its own ID.
+  ['266/Node.MRM2',[237,[...range(13,62),...range(69,132),...range(158,236)]]],
+  ['269/Node.MRM2',[89,range(0,88)]],
   ['270/Node.MRM2',[15,range(0,14)]],
   // Alignment cards, two antennas and the valve covers on Zarya.
   ['559/MLI.Generic',[15,[1,2]]],
   ['562/MLI.Generic',[9,[0,3,5,7,8]]],
   ['569/Truss',[5,range(0,4)]],
   ['571/Zarya',[109,[13,43]]],
+  // Zarya carries the retracted copy of the telescoping Strela.
+  ['567/Truss',[114,range(0,113)]],
   // End-ring connector bases, blanking caps and plugs on the three
   // nodes. Remove the flat ID quads floating above the Harmony sockets.
   // Quest's curved exit rail, five standoffs, diagonal strap and two Unity plates.

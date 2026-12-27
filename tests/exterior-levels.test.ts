@@ -197,6 +197,59 @@ async function materialEdges(file:string){
   return {scene,levels,indices}
 }
 
+test('both Strela carriers stay connected and their two open hoops survive all orbital levels',async()=>{
+  const {scene,indices}=await materialEdges('worksites')
+  for(const [name,id] of [['Poisk Strela',269],['Zarya Strela',567]] as const){
+    const crane=scene.children.find(o=>o.userData.worksite===name)
+    assert.ok(crane instanceof Mesh)
+    const {position:p,_element}=crane.geometry.attributes
+    const vertices=Array.from({length:p.count},(_,i)=>{
+      assert.equal(_element.getX(i),id+1)
+      return new Vector3().fromBufferAttribute(p,i).applyMatrix4(crane.matrixWorld)
+    })
+    // Three holds per hexagon, equally spaced around the axis.
+    const spans:number[][]=crane.userData.spans
+    const centres=[0,3].map(first=>{
+      const sum=new Vector3()
+      for(const span of spans.slice(first,first+3))
+        for(const i of [0,3])sum.add(new Vector3().fromArray(span,i))
+      return sum.multiplyScalar(.001/6)
+    })
+    const along=centres[1].clone().sub(centres[0])
+    assert.ok(Math.abs(along.length()-.1651)<.001)
+    along.normalize()
+    const sets=indices(crane),first=sets[0]
+    const link=connections(vertices.flatMap(p=>p.toArray()),first)
+    const root=link(first[0])
+    assert.ok(first.every(i=>link(i)===root),name+' has a disconnected fitting')
+    const [full,...levels]=sets.map(draw=>{
+      const area=[0,0,0]
+      const p=new Vector3(),d=new Vector3(),ab=new Vector3(),ac=new Vector3()
+      for(let j=0;j<draw.length;j+=3){
+        const a=vertices[draw[j]],b=vertices[draw[j+1]],c=vertices[draw[j+2]]
+        p.copy(a).add(b).add(c).multiplyScalar(1/3)
+        const size=ab.subVectors(b,a).cross(ac.subVectors(c,a)).length()*.5
+        if(p.x < -30)area[2]+=size
+        for(const [i,centre] of centres.entries()){
+          d.subVectors(p,centre)
+          // Exclude the hub and spokes. A line down the centre of a
+          // rail can preserve its length while losing its entire width.
+          if(Math.abs(d.dot(along))<.016&&d.length()>.236)area[i]+=size
+        }
+      }
+      return area
+    })
+    assert.ok(levels.length>=2)
+    assert.ok(full[0]>.15&&full[1]>.15)
+    if(id===269)assert.ok(full[2]>.45)
+    for(const tier of levels){
+      for(const i of [0,1])assert.ok(tier[i]>.93*full[i]&&tier[i]<1.06*full[i],name+' hoop '+i)
+      if(id===269)assert.ok(tier[2]>.75*full[2],name+' outer half metre')
+    }
+    assert.ok(sets.at(-1)!.length<first.length*.15)
+  }
+})
+
 test('all five 4B wire pairs keep their projected area when the cross section becomes subpixel',async()=>{
   const {scene,indices}=await materialEdges('station')
   const wing=scene.children.find(o=>o.userData.joint==='PORT_BETA_ROT_4B')!

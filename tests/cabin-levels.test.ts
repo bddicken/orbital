@@ -9,7 +9,8 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {CabinLevels,levelTolerances,minLevelIndices} from '../src/render/cabin-levels'
 import {cabinSections,sectionDetail} from '../src/render/cabin-sections'
 import {instrumentCopy} from '../src/station/instrument-scene'
-import {modules} from '../src/station/layout'
+import {modules,poiskHatchZ} from '../src/station/layout'
+import {poiskGlass} from '../src/station/poisk'
 import {meshKey} from '../src/render/levels'
 
 const root=new URL('../public/interior/',import.meta.url)
@@ -251,6 +252,44 @@ test('the curved labels on the Zvezda galley bottles and nitrogen tank clear the
       ray.ray.origin.copy(point).addScaledVector(inward,-.0005)
       const hit=ray.intersectObjects(solids,false)[0]
       assert.ok(hit&&hit.distance>.00075&&hit.distance<.0015,'paper clearance at '+point.toArray()+', detail '+tier)
+    }
+  }
+})
+
+// The letters are outlined ink. Giving them solid faces in the light
+// solve smears their shadows across the vertex-lit pressure plug.
+test('Poisk door stencils stay on the blue face as non-casting ink',async()=>{
+  const room=await model('rooms/poisk'),{levels}=await baked('rooms/poisk')
+  const ink=printProbes(room,({x,y,z})=>Math.abs(Math.abs(x)-poiskGlass.seat+.052)<.002&&
+    Math.abs(z-poiskHatchZ)<.1&&y>.28&&y<.39,.6)
+  for(const side of [-1,1])for(const row of [.30,.36]){
+    assert.ok(ink.filter(({point})=>point.x*side>0&&Math.abs(point.y-row)<.03).length>60)
+  }
+  const ray=new Raycaster(undefined,undefined,0,.002)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['paint','metal'])){
+    for(const {point,inward} of ink){
+      ray.set(point,inward)
+      const hit=ray.intersectObjects(solids,false)[0]
+      assert.ok(hit&&hit.distance>.0002&&hit.distance<.0008,'stencil clearance at tier '+tier)
+    }
+  }
+})
+
+test('the fabric meets both Poisk frames all the way around the bore',async()=>{
+  const room=await model('rooms/poisk'),{levels}=await baked('rooms/poisk')
+  const ray=new Raycaster(undefined,undefined,.5,1.15)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['soft','paint'])){
+    for(const side of [-1,1])for(let i=0;i<144;i++){
+      const a=(i+.29)*Math.PI/72
+      ray.ray.direction.set(side,0,0)
+      for(let j=0;j<38;j++){
+        const r=.538+.005*j
+        ray.ray.origin.set(0,r*Math.sin(a),poiskHatchZ+r*Math.cos(a))
+        assert.ok(ray.intersectObjects(solids,false).length,
+          'gap in Poisk lining at '+[side,i,r,tier])
+      }
     }
   }
 })

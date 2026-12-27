@@ -1,4 +1,5 @@
 """First obstruction seen by each ceiling light and active display."""
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -74,10 +75,13 @@ def obstruction(scene, origin, direction, u, v):
     return np.median(hits, axis=0)
 
 
-def bake(path):
+def bake(path, force=False):
+    output = path.with_suffix('.lamps.webp')
+    stamp = path.with_suffix('.lamps-stamp')
     sources = list(panels(path))
     if not sources:
-        path.with_suffix('.lamps.webp').unlink(missing_ok=True)
+        output.unlink(missing_ok=True)
+        stamp.unlink(missing_ok=True)
         return
     p, _, _, albedo, solid = read(path, True)
     # The solver assigns zero reflectance to self-lit faces. The source
@@ -89,8 +93,27 @@ def bake(path):
     for part in json.loads(path.with_suffix('.parts').read_text()):
         first = part['first']
         fixed[first:first + part['n']] = False
+    faces = solid[fixed[solid[:, 0]]]
+    # Only the positions, the final set of opaque triangles and the
+    # sorted emitters enter the depth calculation. A change to the ink,
+    # lamp colour or diffuse light field can leave all three intact.
+    key = hashlib.blake2b(Path(__file__).read_bytes(), digest_size=20)
+    key.update(np.int64([len(p), len(faces), len(sources)]))
+    key.update(p)
+    key.update(faces)
+    for center, basis, u, v in sources:
+        key.update(np.float64([center, *basis, u, v]))
+
+    def signature():
+        # Also invalidate a truncated or replaced image in the work area.
+        digest = key.copy()
+        digest.update(output.read_bytes())
+        return digest.hexdigest()
+
+    if not force and output.is_file() and stamp.is_file() and stamp.read_text() == signature():
+        return
     scene = rtcore_scene.EmbreeScene()
-    mesh = TriangleMesh(scene, p, solid[fixed[solid[:, 0]]])
+    mesh = TriangleMesh(scene, p, faces)
     rows = (len(sources) + columns - 1) // columns
     image = np.full((rows, side, columns, side), 255, np.uint8)
     rays = hemisphere()
@@ -102,10 +125,11 @@ def bake(path):
         # have faded out before the 5 m limit of the map.
         value = np.sqrt(np.clip(depth * .2, 0, 1)) * 255
         image[i // columns, :, i % columns] = np.rint(value.reshape(side, side))
-    Image.fromarray(image.reshape(rows * side, columns * side)).save(
-        path.with_suffix('.lamps.webp'), lossless=True, method=5)
+    Image.fromarray(image.reshape(rows * side, columns * side)).save(output, lossless=True, method=5)
+    stamp.write_text(signature())
 
 
 if __name__ == '__main__':
     for room in sys.argv[1:]:
-        bake(Path('.work/interior') / (room + '.bin'))
+        if not room.startswith('--'):
+            bake(Path('.work/interior') / (room + '.bin'), '--rebake' in sys.argv)

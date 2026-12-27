@@ -49,6 +49,30 @@ function mount(b:Build,name:string,angle:number,z:number,w:number,h:number,run:(
 }
 const backing=(b:Build,w:number,h:number,depth:number,tint:Paint=felt)=>cover(b,[0,0,0],w,h,depth,tint,'soft',.01)
 
+// Gather the sewn cover onto the round blue return. The back seam
+// follows the insulation (including the dent by the forward console).
+// Limit its width along the module axis to clear the two wiring looms.
+function hatchCover(b:Build,side:number,edge:XYZ[]){
+  const rows:XYZ[][]=[edge]
+  const x0=side*poiskHatchZ
+  for(const [i,p] of edge.entries()){
+    const a=TAU*i/edge.length,c=Math.cos(a),s=Math.sin(a)
+    const point=(r:number,h:number):XYZ=>[x0+r*c,r*s,h-poiskGlass.seat]
+    // Keep each fold in register from the wall seam to the drawstring.
+    const crease=(t:number)=>.007*Math.sin(13*a+t)+.005*Math.sin(21*a-.6*t)+.003*Math.sin(31*a+t)
+    const lip=.13+.026*s*s
+    const roll=point(.559,lip+crease(0)*.45)
+    const row:XYZ[]=[]
+    for(const [t,lift,height] of [[.056,.008,.24],[.19,.014,.65],[.43,.02,1],[.67,.019,1],[.85,.014,.7],[.93,.009,.6]]){
+      row.push([MathUtils.lerp(p[0],roll[0],t),MathUtils.lerp(p[1],roll[1],t),
+        MathUtils.lerp(p[2],roll[2],t)+lift+height*crease(t-1)])
+    }
+    row.push(roll,point(.554,lip-.001+crease(0)*.35),point(.549,lip+crease(0)*.25),point(.544,.116))
+    row.forEach((q,j)=>(rows[j+1]??=[]).push(q))
+  }
+  b.lining(rows,i=>i===7?0xcac4b3:i>7?0xe2dfd2:0xeae7de,'soft',{cuts:[12,36,60,84],stitched:true})
+}
+
 function shell(b:Build,room:Room,side:number,wall:boolean){
   const half=room.length*.5
   const inward=(wall?X:Y).clone().multiplyScalar(-side)
@@ -56,38 +80,30 @@ function shell(b:Build,room:Room,side:number,wall:boolean){
     const radiusAt=(x:number)=>cone((wall?side:-side)*x)
     const x0=wall?side*poiskHatchZ:0
     const steps=96
-    const profile=(u:number,rise?:(a:number)=>number):XYZ[]=>Array.from({length:steps},(_,i)=>{
+    const profile=(u:number):XYZ[]=>Array.from({length:steps},(_,i)=>{
       const a=TAU*i/steps,c=Math.cos(a),s=Math.sin(a)
       const edge=1/Math.max(Math.abs(c),Math.abs(s))
-      const xi=wall?x0+.572*c:.004*c
-      const arc=wall?Math.asin(s*.572/radiusAt(xi)):s*.003
+      const seam=.633+.048*s*s+.078*Math.sin(2*a)**2
+      const xi=wall?x0+seam*c:.004*c
+      const arc=wall?Math.asin(s*seam/radiusAt(xi)):s*.003
       const along=(wall?side:-side)*c>0?1.412:half
       const x=xi+(along*c*edge-xi)*u
       const y=arc+(s*Math.PI*.25*edge-arc)*u
       const forward=Math.SQRT1_2*(side*Math.cos(y)-Math.sin(y))*(wall?1:-1)
-      const radius=liningRadius((wall?side:-side)*x,forward)-(rise?rise(a):0)
+      const radius=liningRadius((wall?side:-side)*x,forward)
       return [x,radius*Math.sin(y),-radius*Math.cos(y)]
     })
     // Seams follow the corners, where the four quilted panels meet.
-    b.lining(Array.from({length:19},(_,i)=>profile(1-i/18)),wall?lining:side===1?0xd3c7a0:0xe3dcc2,'soft',
+    const panels=Array.from({length:19},(_,i)=>profile(1-i/18))
+    b.lining(panels,wall?lining:side===1?0xd3c7a0:0xe3dcc2,'soft',
       {cuts:[12,36,60,84]})
     if(wall){
       // Lap the conical flange under the blue hatch instead of
       // stopping short of its bevel at oblique angles.
-      b.strip(profile(0),outline(.587,.587,-1.112,1,steps,x0,0),0x8f8e80,'metal')
+      const seam=panels.at(-1)!
+      b.strip(seam,outline(.587,.587,-1.112,1,steps,x0,0),0x8f8e80,'metal')
       b.fitting('Spacewalk hatch',[x0,0,-poiskGlass.seat],1.2,1.2,()=>evaRim(b))
-      // White dust cover gathered around the hatch frame on a drawstring.
-      const fold=(k:number,n:number)=>(a:number)=>n*(1+.4*Math.sin(17*a+k*1.3)+.3*Math.sin(27*a-k*2)+.2*Math.sin(39*a+k))
-      b.loft([profile(.008,fold(0,.012)),profile(.035,fold(1,.034)),profile(.085,fold(2,.036)),profile(.135,fold(3,.026)),profile(.17,fold(4,.012)),profile(.182,()=>-.004)].reverse(),0xe9e7de,'soft')
-      // Turn the white lining onto the fixed collar. Its outer edge
-      // follows the cylindrical wall and its inner edge is circular.
-      const seam=(r:number,z:number,lift:number):XYZ[]=>Array.from({length:steps},(_,i)=>{
-        const a=TAU*i/steps,c=Math.cos(a),s=Math.sin(a)
-        return [x0+r*c,r*s,z-poiskGlass.seat+lift*s*s+fold(3,.003)(a)]
-      })
-      b.loft([profile(.027,fold(2,.015)),seam(.586,.091,.092),seam(.577,.12,.057),
-        seam(.561,.127,.03),seam(.55,.129,.007),seam(.545,.114,0)],0xe5e1d6,'soft')
-      b.cable([...profile(.02,()=>.043),profile(.02,()=>.043)[0]].filter((_,i)=>i%3===0),.0038,0xc27a35,'soft',96,5)
+      hatchCover(b,side,seam)
     }else b.disc([0,0,-1.12],.016,.008,lining,'soft',10)
   })
 }
@@ -193,26 +209,39 @@ function hatchRails(b:Build,s:number){
   for(const [i,y] of pair.entries()){
     const z=(a:number)=>poiskHatchZ+y*(.699+.034*Math.cos(a*3)),half=.66
     const on=(a:number,q:number,dz=0):XYZ=>[s*q*Math.cos(a),q*Math.sin(a),z(a)+dz]
-    const tint=y>0?0x9d9a8f:0xa9aeac
+    // The narrower shoulder of the compartment is only 1.024 m
+    // from the centre at the middle of the rear rail. Give the hand
+    // space behind the rail and land the feet on the curved insulation.
+    const front=.974,back=front+.016,tint=y>0?0x9d9a8f:0xa9aeac
     const rows:XYZ[][]=[]
     for(let k=0;k<=20;k++){
       const a=(k/20-.5)*2*half
-      rows.push([on(a,1.028,-.018),on(a,1.028,.018),on(a,1.041,.018),on(a,1.041,-.018)])
+      rows.push([on(a,front,-.015),on(a,front,.015),on(a,front+.003,.018),on(a,back-.003,.018),
+        on(a,back,.015),on(a,back,-.015),on(a,back-.003,-.018),on(a,front+.003,-.018)])
     }
     b.loft(s>0?rows:rows.reverse(),tint,'metal')
     b.fitting('Hatch hand rail '+s+y,[0,0,0],.1,1.3,()=>{
       for(const a of [-half,-.33,0,.33,half]){
-        b.rod(on(a,1.035),on(a,1.054),.013,m.aluminum,'metal',10)
-        b.detail(()=>b.rod(on(a,1.012),on(a,1.028),.0085,m.nickel,'metal',8))
+        const wall=liningRadius(z(a),Math.SQRT1_2*(s*Math.cos(a)-Math.sin(a)))
+        b.rod(on(a,back-.005),on(a,wall),.011,m.aluminum,'metal',12)
+        b.rod(on(a,wall-.008),on(a,wall+.008),.023,m.nickel,'metal',16)
+        b.rod(on(a,front-.002),on(a,front+.001),.01,m.tungsten,'metal',12)
+        b.detail(()=>b.rod(on(a,front-.007),on(a,front-.002),.007,m.aluminum,'metal',6))
       }
+      for(const a of [-half,half])b.at(on(a,front+.008),()=>{
+        b.box([0,0,0],[.017,.012,.036],m.tungsten,'metal',.003)
+      },[0,0,s>0?a:Math.PI-a])
       b.detail(()=>{
         for(const a of [-.48,.2]){
-          const c=on(a,1.0272),n=new Vector3(-s*Math.cos(a),-Math.sin(a),0)
-          b.face(c,n,new Vector3(0,1,0).addScaledVector(n,-n.y).normalize(),()=>b.at([0,0,0],()=>tag(b,[0,0,0],.075,.03,String(6101+i+(s>0?2:0)),'#ece9dc','#17191b'),[0,0,Math.PI/2]))
+          const n=new Vector3(-s*Math.cos(a),-Math.sin(a),0)
+          b.face(on(a,front-.002),n,Y,()=>b.at([0,0,0],()=>{
+            cover(b,[0,0,0],.078,.031,.005,m.aluminum,'metal',.002)
+            tag(b,[0,0,.0004],.075,.03,String(6101+i+(s>0?2:0)),'#ece9dc','#17191b')
+          },[0,0,Math.PI/2]))
         }
       })
     })
-    // Loom clipped to the rail
+    // Loom clipped to the wall on the outboard side of the supports.
     for(let k=0;k<3;k++){
       const path:XYZ[]=[on(-half-.045,1.055,.05),on(-half-.035,1.028,.05+.012*k)]
       for(let j=0;j<=9;j++){
@@ -223,7 +252,13 @@ function hatchRails(b:Build,s:number){
       b.cable(path,.0072,[dacron,0x3b4348,0xb9b5a5][k],'rubber',28,5)
     }
     b.fitting('Rail loom ties '+s+y,[0,0,0],.1,1.3,()=>b.detail(()=>{
-      for(let k=0;k<7;k++){const a=(k/6-.5)*1.24;b.at(on(a,1.022,.06),()=>b.box([0,0,0],[.021,.018,.048],k%3?p.black:0xc9b98c,'soft'),[0,0,s>0?a:Math.PI-a])}
+      for(let k=0;k<7;k++){
+        const a=(k/6-.5)*1.24
+        b.at(on(a,1.022,.06),()=>{
+          b.box([0,0,0],[.024,.015,.049],k%3?p.black:0xc9b98c,'soft',.002)
+          b.box([.016,0,0],[.012,.012,.031],m.iron,'metal')
+        },[0,0,s>0?a:Math.PI-a])
+      }
     }))
   }
 }

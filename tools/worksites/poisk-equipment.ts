@@ -5,6 +5,8 @@ import {
   Worksite,V,X,Y,tau,aluminum,silver,steel,seal,charcoal,champagne,brass,
   type Fixture,type XYZ,
 } from './machine'
+import {stripedGrip} from './russian-rails'
+import {poiskAdapter} from './poisk-adapter'
 
 const enamel=0xe9e7de,dark=0x1d1e21,both=[-1,1]
 const rear=X.clone().negate()
@@ -224,16 +226,6 @@ function mount(b:Fixture){
   })
 }
 
-function bar(b:Fixture,a:XYZ,d:XYZ){
-  b.axis(a,d,length=>{
-    const r=.0138
-    for(let i=0;i<9;i++)b.turn([0,0,0],[[r,i*length/9],[r,(i+1)*length/9]],
-      i%2?0x2b3440:enamel,14,'paint')
-    for(const end of [0,length])b.disc([0,0,end],.017,.014,0x9e906c,'anodized',16)
-  })
-  b.grip(a,d)
-}
-
 // A thin twisted ribbon from the underside of the long target to a
 // keeper on the lower rail. Its ends and folds follow the EVA photograph.
 function keeper(b:Fixture){
@@ -278,11 +270,11 @@ function bracket(b:Fixture){
       b.rod([-.285,.092*s,.049],[-.293,.092*s,.049],.006,brass)
     })
   }
-  bar(b,[-.114,-.077,.144],[-.114,.077,.144])
+  stripedGrip(b,[-.114,-.077,.144],[-.114,.077,.144])
   b.panel([-.269,-.128,.091],[.032,.041,.119],bronze,.004,.001,'metal')
   b.rod([-.284,-.128,.141],[-.229,-.128,.141],.021,champagne,'anodized',16)
   b.rod([-.304,-.128,.141],[-.268,-.128,.141],.018,alloy,'metal',16)
-  bar(b,[-.49,-.128,.141],[-.302,-.128,.141])
+  stripedGrip(b,[-.49,-.128,.141],[-.302,-.128,.141])
   b.disc([-.268,-.128,.157],.012,.016,steel,'metal',8)
   keeper(b)
   b.detail(()=>{
@@ -336,6 +328,7 @@ export function poiskEquipment(){
       mount(b)
       if(!i)bracket(b)
     })
+    poiskAdapter(b)
   })
   return site
 }

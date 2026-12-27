@@ -255,6 +255,19 @@ function backing(mesh:Mesh,marks:Box3[]){
   return mask
 }
 
+// The 25 mm rails on Strela are narrower than the coarsest fitting
+// tolerance. Keep the six mitres of each hoop. Every other flat has a
+// handhold ending just inside the corner, on both sides of the hub.
+function craneRails(mesh:Mesh){
+  const spans:number[][]=mesh.userData.spans
+  const ends=spans.flatMap(span=>[0,3].map(i=>new Vector3().fromArray(span,i).multiplyScalar(.001)))
+  const p=mesh.geometry.attributes.position
+  return Uint8Array.from({length:p.count},(_,i)=>{
+    v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld)
+    return +ends.some(end=>end.distanceToSquared(v)<.048**2)
+  })
+}
+
 // The dark pressure blankets carry folds and stitched patches on a
 // different draw from the fittings. A nearly flat triangle can move a
 // highlight quite far if its normal changes, particularly on the foil.
@@ -304,8 +317,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const rail=mat==='EVA handrail',hull=mat==='craft-hull'
   const small=!rail&&!fixture&&orig.length<21000
   const hardware=['ELC_Base','JEM_EF.Payload','STP-H9','exterior-soft','craft-hull'].includes(mat)
-  // The thin rings on Poisk's boom disappear at the usual 22 mm
-  // tolerance. The service module has similar exposed fittings.
+  // Keep the small exposed fittings on both Russian modules.
   const service=mat==='Node.MRM2'||mat==='Zvezda.SM'
   // The extra distant level is restricted to small hardware. Even
   // subpixel displacements can change long solar or radiator edges.
@@ -475,7 +487,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
       // Keep useful intermediate steps, especially on the rails, but
       // do not ship a near-duplicate list for every small fitting.
       // The atlas cuts set a lower bound on the cost of a distant draw.
-      // Keep that last step even for a saving of a fifth on Poisk's boom.
+      // Keep that last step even for a saving of a fifth.
       const final=guard&&step===bands.length-1
       if(idx.length>=prior*(roll?.9:rail?.87:wrapped||final?.81:hull?.78:tolerance===.011?.79:.75)||idx.length===0)continue
       prior=idx.length
@@ -526,6 +538,7 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     const pair=['exterior-soft','exterior-print']
     const sleeve=file==='hardware'&&['Shoulder pitch','Elbow pitch'].includes(o.parent?.userData.part)&&pair.includes(mat)
     const seam=sleeve?materialSeam(o,pair):file==='visitors'?materialSeam(o):
+      o.userData.worksite?.endsWith(' Strela')?craneRails(o):
       mat==='EVA handrail'&&o.name.includes('BETA_ROT')?new Uint8Array(o.geometry.attributes.position.count):
       part==='Blanket base'&&mat==='exterior-metal'?socketFaces(o):backing(o,marks)
     const ship=o.parent?.userData.craft

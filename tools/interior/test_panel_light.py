@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from embreex import rtcore_scene
@@ -12,6 +13,47 @@ from panel_light import bake, columns, hemisphere, obstruction, side
 
 
 class PanelLight(unittest.TestCase):
+    def test_reuse_checks_fixed_faces_emitters_and_saved_image(self):
+        with TemporaryDirectory() as folder, patch('panel_light.side', 16), \
+                patch('panel_light.obstruction', wraps=obstruction) as trace:
+            path = Path(folder) / 'room.bin'
+            output = path.with_suffix('.lamps.webp')
+
+            def write(suffix, data):
+                path.with_suffix(suffix).write_text(json.dumps(data))
+
+            with path.open('wb') as mesh, path.with_suffix('.rgb').open('wb') as rgb:
+                for z in [1., 2.]:
+                    np.int32([3, 3]).tofile(mesh)
+                    np.float32([[-2, -2, z], [2, -2, z], [0, 2, z]]).tofile(mesh)
+                    np.float32([[0, 0, -1]] * 3).tofile(mesh)
+                    np.int32([0, 1, 2]).tofile(mesh)
+                    np.int32([9, 0]).tofile(rgb)
+                    np.ones(9, np.float32).tofile(rgb)
+            screen = dict(normal=[0, 0, 1], up=[0, 1, 0], at=[0, 0, 0], width=.2, height=.1)
+            write('.json', [])
+            write('.grid', dict(displays=1))
+            write('.displays', [screen])
+            write('.parts', [])
+            bake(path)
+            original = output.read_bytes()
+            bake(path)
+            self.assertEqual(trace.call_count, 1)
+            output.write_bytes(original[:20])
+            bake(path)
+            self.assertEqual(output.read_bytes(), original)
+            bake(path, force=True)
+            self.assertEqual(trace.call_count, 3)
+            write('.parts', [dict(first=0, n=3)])
+            bake(path)
+            self.assertNotEqual(output.read_bytes(), original)
+            write('.displays', [dict(screen, width=.3)])
+            bake(path)
+            self.assertEqual(trace.call_count, 5)
+            write('.grid', dict(displays=0))
+            bake(path)
+            self.assertFalse(output.exists())
+
     def test_hemisphere_matches_the_receiver_projection(self):
         q = hemisphere()
         np.testing.assert_allclose(np.linalg.norm(q, axis=1), 1., atol=1.e-6)

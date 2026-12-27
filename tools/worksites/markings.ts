@@ -2,7 +2,7 @@ import {createCanvas,loadImage} from '@napi-rs/canvas'
 import sharp from 'sharp'
 import type {Rect} from '../interior/mesh'
 
-export type Mark='stencil'|'letter'|'engraved'|'warning'|'serial'|'port'|'stripe'|'hull'|'hatch'|'case'|'tank'|'badge'
+export type Mark='stencil'|'letter'|'engraved'|'warning'|'serial'|'port'|'stripe'|'hull'|'hatch'|'case'|'tank'|'badge'|'alloy'
 const size=2048,depth=3072,step=128,pad=12
 const texture=createCanvas(size,depth)
 const pen=texture.getContext('2d')
@@ -68,6 +68,15 @@ export function marking(value:string,kind:Mark):Rect{
       pen.fillRect(i,53,band,38)
       i+=band+2+(code%4)
     }
+  }else if(kind==='alloy'){
+    pen.fillStyle='#b6b5af'
+    pen.fillRect(-pad,-pad,w+2*pad,step)
+    pen.font='92px Menlo, monospace'
+    pen.textBaseline='alphabetic'
+    pen.translate(12,h-17)
+    pen.scale((w-24)/pen.measureText(value).width,(h-34)/66)
+    pen.fillStyle='#46423e'
+    pen.fillText(value,0,0)
   }else if(kind==='tank'){
     pen.fillStyle='#dfdcd6'
     pen.fillRect(-pad,-pad,w+2*pad,step)
