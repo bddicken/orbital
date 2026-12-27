@@ -69,6 +69,32 @@ test('the open Dragon nose cap projects outboard of the docking tunnel',async()=
   assert.ok(rim>50,'missing far edge of the deployed cover')
 })
 
+test('Dragon has four clear forward bells and a hollow cap after compression',async()=>{
+  const model=(await vehicles).getObjectByName('dragon')!
+  const ship=visiting.find(s=>s.id==='dragon')!
+  const center=new Vector3(...ship.origin),out=new Vector3(...ship.axis),up=new Vector3(...ship.vertical)
+  const right=new Vector3().crossVectors(up,out)
+  const point=(r:number,a:number)=>center.clone().addScaledVector(up,r*Math.sin(a)).addScaledVector(right,r*Math.cos(a))
+  const sample=(r:number,a:number)=>{
+    const hits=new Raycaster(point(r,a),out,0,.5).intersectObject(model,true)
+    assert.equal(hits.length,1,'gap or overlapping layers on the nose')
+    return hits[0].distance
+  }
+  for(const n of [-5,-1,1,5]){
+    const a=n*Math.PI/6
+    const bell=sample(.818,a+.002)
+    const lip=sample(.82,a-Math.sign(Math.sin(2*a))*.19)
+    assert.ok(bell>.34&&bell<.351&&bell-lip>.20,'shallow forward port')
+  }
+  const normal=out.clone().applyAxisAngle(right,115*Math.PI/180)
+  const rim=center.clone().addScaledVector(up,1.117).addScaledVector(out,.285)
+    .add(up.clone().multiplyScalar(-1.117).applyAxisAngle(right,115*Math.PI/180))
+    .addScaledVector(normal,.068).addScaledVector(right,.011)
+  const hits=new Raycaster(rim,normal.negate(),0,1).intersectObject(model,true)
+  assert.equal(hits.length,2)
+  assert.ok(hits[0].distance>.59&&hits[1].distance>.89,'the well must be recessed inside the curved shield')
+})
+
 test('inspection keeps each deployed vehicle in frame on rotation and releases framing after input',async()=>{
   const scene=await vehicles,overview=new Overview()
   const camera=new PerspectiveCamera(40,1,.021,800)
@@ -105,6 +131,40 @@ test('inspection keeps each deployed vehicle in frame on rotation and releases f
     camera.aspect=1.92
     overview.tick(camera,controls,frame,1/60)
     assert.ok(camera.position.distanceTo(eye)<.0001,ship.id+' interrupted manual zoom')
+  }
+})
+
+test('a drag on the first inspection frame starts at the fitted view and takes control',async t=>{
+  const scene=await vehicles,frame=new Orbit().frame(Date.parse('2026-12-24T06:18:00Z'))
+  const prior=Object.getOwnPropertyDescriptor(globalThis,'innerHeight')
+  Object.defineProperty(globalThis,'innerHeight',{value:800,configurable:true})
+  t.after(()=>{
+    if(prior)Object.defineProperty(globalThis,'innerHeight',prior)
+    else Reflect.deleteProperty(globalThis,'innerHeight')
+  })
+  for(const ship of visiting)for(const aspect of [.39,1.92]){
+    const model=scene.getObjectByName(ship.id)!
+    const center=new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),shipCenter(ship))
+    const inspect=(dx:number,pan=new Vector2())=>{
+      const camera=new PerspectiveCamera(40,aspect,.021,800),overview=new Overview()
+      const controls={key:()=>0,sensitivity:1,pan,look:new Vector2(dx,0),zoom:0} as unknown as Controls
+      overview.inspect(center,new Vector3(...offsetForShip(ship,-1)),model)
+      overview.tick(camera,controls,frame,1/60,true)
+      return {camera,overview,controls}
+    }
+    const reference=inspect(0).camera
+    const panned=inspect(0,new Vector2(8,-6)).camera
+    const offset=panned.position.clone().sub(reference.position).applyQuaternion(reference.quaternion.clone().invert())
+    assert.ok(offset.normalize().distanceTo(new Vector3(-.8,-.6,0))<1e-9,ship.id+' first pan')
+    const {camera,overview,controls}=inspect(.8)
+    const rotation=reference.quaternion.angleTo(camera.quaternion)
+    assert.ok(rotation>.003&&rotation<.004,ship.id+' first turn')
+    assert.ok(reference.position.distanceTo(camera.position)<.25,ship.id+' first frame jumped')
+    const eye=camera.position.clone()
+    controls.look.set(0,0)
+    camera.aspect=1/aspect
+    overview.tick(camera,controls,frame,1/60)
+    assert.ok(camera.position.distanceTo(eye)<.0001,ship.id+' recentered after dragging')
   }
 })
 

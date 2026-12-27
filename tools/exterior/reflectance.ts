@@ -23,8 +23,8 @@ const linear=Float32Array.from({length:256},(_,i)=>{
   const x=i/255
   return x<=.04045?x/12.92:((x+.055)/1.055)**2.4
 })
-async function image(parser:GLTFParser,view:number){
-  const file=view<0?'public/models/hardware.webp':Buffer.from(await parser.getDependency('bufferView',view))
+async function image(parser:GLTFParser,view:number,vehicleAtlas:string){
+  const file=view<0?vehicleAtlas:Buffer.from(await parser.getDependency('bufferView',view))
   return sharp(file).removeAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true})
 }
 
@@ -36,13 +36,13 @@ for(const a of [.470142064,.101286507]){
   points.push([a,a,b],[a,b,a],[b,a,a])
 }
 
-export function reflectance(parser:GLTFParser){
+export function reflectance(parser:GLTFParser,vehicleAtlas:string){
   const textures=new Map<number,ReturnType<typeof image>>()
   return async(mesh:Mesh<BufferGeometry,MeshStandardMaterial>)=>{
     const {material:m,geometry:g}=mesh
     const {color,uv}=g.attributes,index=g.index!
     const page=['craft-print','craft-cells','craft-fan','craft-wing'].includes(m.name)?-1:m.userData.image
-    if(page!==undefined&&!textures.has(page))textures.set(page,image(parser,page))
+    if(page!==undefined&&!textures.has(page))textures.set(page,image(parser,page,vehicleAtlas))
     const map=await textures.get(page)
     const result=Buffer.alloc(2*index.count)
     const base=new Vector3(),tint=new Vector3(),part=new Vector3()

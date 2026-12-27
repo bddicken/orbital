@@ -1,5 +1,5 @@
 import {LatheGeometry,Matrix4,Vector2,Vector3} from 'three'
-import {createCanvas,loadImage,type SKRSContext2D} from '@napi-rs/canvas'
+import {createCanvas,type SKRSContext2D} from '@napi-rs/canvas'
 import sharp from 'sharp'
 import {roscosmos,rkk} from '../exterior/printing/insignia'
 import {type Build,type Paint,type Finish,type Rect,type XYZ,Random,TAU} from '../interior/mesh'
@@ -37,21 +37,6 @@ export function tile(id:string,w:number,h:number,fn:(c:SKRSContext2D)=>void){
   const rect:Rect=[(x+.5)/size,(y+.5)/size,(w-1)/size,(h-1)/size]
   texels.set(id,rect)
   return rect
-}
-export function plaque(text:string,color='#26396a',bg='#ecebe6'){
-  return tile('label'+text,288,96,c=>{
-    c.fillStyle=bg;c.fillRect(0,0,288,96)
-    c.font='bold 56px Arial, sans-serif';c.textAlign='center'
-    c.fillStyle=color;c.fillText(text,144,69,265)
-  })
-}
-export async function nasaBadge(){
-  const image=await loadImage(await sharp('tools/exterior/printing/nasa.svg',{density:360}).png().toBuffer())
-  return tile('nasa',216,216,c=>{
-    c.fillStyle='#fff'
-    c.fillRect(0,0,216,216)
-    c.drawImage(image,2,19,212,177)
-  })
 }
 export function flag(us=false){
   return tile(us?'US':'RU',190,100,c=>{

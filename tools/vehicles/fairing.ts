@@ -6,17 +6,30 @@ import {polar} from './shell'
 // ring, and signed relief. A cutout returns the actual perimeter of the
 // missing faces, so a reveal can share every edge with the pressure shell.
 export type Outline=XYZ[]
+type Relief=number|{z:number}
+type Insert={color:Paint;edge:(a:number,z:number)=>number}
 const identity=new Matrix4()
 
 export class Fairing {
   private cells=new Set<number>()
   readonly step:number
   constructor(private b:Build,private columns:number,private rows:number[],
-    readonly radius:(angle:number,z:number)=>number,private options:{refine?:(a:number)=>boolean;inside?:boolean;cloth?:boolean}={}){
+    readonly radius:(angle:number,z:number)=>number,private options:{refine?:(a:number)=>boolean;inside?:boolean;cloth?:boolean;faceZ?:(r:number)=>number}={}){
     this.step=TAU/columns
   }
-  planar(axis:number,z:number,slope:number,u:number,v:number,depth:number):XYZ{
-    const dz=v/Math.hypot(1,slope),distance=this.radius(axis,z)+depth+slope*dz
+  relief(row:number,d:Relief){
+    if(typeof d==='number')return d
+    if(!this.options.faceZ)throw Error('A fixed Z only applies on a forward bulkhead')
+    return this.options.faceZ(row)-d.z
+  }
+  planar(axis:number,z:number,slope:number,u:number,v:number,depth:Relief):XYZ{
+    // On a forward bulkhead the rows measure radius, and the relief
+    // points along -Z. Keep circular apertures round in that plane.
+    if(this.options.faceZ){
+      const r=Math.hypot(u,z+v)
+      return [axis+Math.atan2(u,z+v),r,this.relief(r,depth)]
+    }
+    const dz=v/Math.hypot(1,slope),distance=this.radius(axis,z)+this.relief(z,depth)+slope*dz
     const a=axis+Math.atan2(u,distance),t=z+dz
     return [a,t,Math.hypot(distance,u)-this.radius(a,t)]
   }
@@ -90,10 +103,27 @@ export class Fairing {
     this.strip(edge,edge.map(fold),color,'soft',true)
     this.panel(left,right,rows,0x6c594d,'soft',undefined,fold)
   }
-  cover(color:Paint){
-    this.panel(0,this.columns,this.rows,color,this.options.cloth?'soft':'paint')
+  cover(color:Paint,metal?:Insert){
+    this.panel(0,this.columns,this.rows,color,this.options.cloth?'soft':'paint',undefined,undefined,metal)
   }
-  private panel(left:number,right:number,rows:number[],color:Paint,finish:Finish,ink?:Rect,inset?:(v:XYZ)=>XYZ){
+  // Join a turned ring to an end row of the hull, including any extra
+  // samples at the shoulders. Each edge belongs to both surfaces.
+  joinRing(z:number,r:number,count:number,color:Paint,finish:Finish){
+    if(count>this.columns)throw Error('The ring has more segments than the hull')
+    const start:Outline=Array.from({length:count},(_,i)=>{
+      const a=TAU*i/count
+      return [a,z,r-this.radius(a,z)]
+    })
+    const x=this.samples(0,this.columns).slice(0,-1)
+    const rear=z>this.rows.at(-1)!
+    if(!rear&&z>=this.rows[0])throw Error('Ring inside hull')
+    const row=rear?this.rows.at(-1)!:this.rows[0]
+    const end:Outline=x.map(i=>[i*this.step,row,0])
+    const anchors=x.map(i=>Math.round(i*count/this.columns)%count)
+    if(rear)this.strip(start.reverse(),end.reverse(),color,finish,false,anchors.reverse().map(i=>count-1-i))
+    else this.strip(start,end,color,finish,false,anchors)
+  }
+  private panel(left:number,right:number,rows:number[],color:Paint,finish:Finish,ink?:Rect,inset?:(v:XYZ)=>XYZ,metal?:Insert){
     const points:Outline=[],uv:number[]=[],indices:number[]=[]
     const x=this.samples(left,right),n=x.length,radii:number[]=[]
     for(const [j,z] of rows.entries())for(const [col,i] of x.entries()){
@@ -110,12 +140,58 @@ export class Fairing {
         else indices.push(k-n-1,k-n,k-1,k-1,k-n,k)
       }
     }
-    this.surface(points,indices,color,finish,true,ink,uv)
+    if(metal)this.inlay(points,indices,color,metal)
+    else this.surface(points,indices,color,finish,true,ink,uv)
+  }
+  // Split the existing facets at a curved material boundary. Both
+  // finishes share the same edge and the same analytic surface normal.
+  private inlay(points:Outline,indices:number[],color:Paint,metal:Insert){
+    const field=points.map(([a,z])=>metal.edge(a,z))
+    const paint:number[]=[],insert:number[]=[]
+    for(let i=0;i<indices.length;i+=3){
+      const [a,b,c]=[indices[i],indices[i+1],indices[i+2]]
+      const x=field[a]>=0,y=field[b]>=0,z=field[c]>=0
+      if(x===y&&x===z){
+        (x?insert:paint).push(a,b,c)
+        continue
+      }
+      // The isolated corner forms a triangle, leaving one quad.
+      const [p,q,r]=x===y?[c,a,b]:x===z?[b,c,a]:[a,b,c]
+      const cut=(k:number)=>{
+        const t=field[p]/(field[p]-field[k])
+        if(t<.001)return p
+        if(t>.999)return k
+        const [u,v]=points[p],[s,h]=points[k]
+        return points.push([u+t*(s-u),v+t*(h-v),0])-1
+      }
+      const j=cut(q),k=cut(r),single=field[p]>=0?insert:paint
+      const rest=single===insert?paint:insert
+      if(p!==j&&p!==k)single.push(p,j,k)
+      if(q!==j)rest.push(j,q,r)
+      if(k!==r&&j!==k)rest.push(j,r,k)
+    }
+    for(const [faces,shade,finish] of [[paint,color,'paint'],[insert,metal.color,'metal']] as const){
+      const vertices:Outline=[],map=new Map<number,number>()
+      const facesInPart=faces.map(i=>{
+        if(!map.has(i))map.set(i,vertices.push(points[i])-1)
+        return map.get(i)!
+      })
+      this.surface(vertices,facesInPart,shade,finish,true)
+    }
   }
   private surface(points:Outline,indices:number[],color:Paint,finish:Finish,smooth=false,ink?:Rect,uv?:number[]){
     const g=new BufferGeometry(),positions:number[]=[],normals:number[]=[]
     const h=.0001,side=this.options.inside?-1:1
     for(const [a,z,d] of points){
+      const forward=this.options.faceZ
+      if(forward){
+        positions.push(...polar(z,a,forward(z)-d))
+        if(smooth){
+          const slope=(forward(z+h)-forward(z-h))/(2*h)
+          normals.push(side*slope*Math.cos(a),side*slope*Math.sin(a),-side)
+        }
+        continue
+      }
       const r=this.radius(a,z)+d
       positions.push(...polar(r,a,z))
       if(smooth){
@@ -193,12 +269,12 @@ export class Opening {
   // shoulder. Convert back to shell coordinates to connect its reveal.
   private slope?:number
   plane(slope=0){this.slope=slope;return this}
-  rim(w:number,h:number,depth:number,color:Paint,finish:Finish='paint',smooth=false){
+  rim(w:number,h:number,depth:Relief,color:Paint,finish:Finish='paint',smooth=false){
     const {axis,z,r,tilt}=this,c=Math.cos(tilt),s=Math.sin(tilt)
     let anchors=this.rays.length?undefined:this.angles(w,h)
     const ring:Outline=this.rays.map(([x,y])=>{
       const u=w*c*x-h*s*y,v=h*c*y+w*s*x
-      if(this.slope===undefined)return [axis+u/r,z+v,depth]
+      if(this.slope===undefined)return [axis+u/r,z+v,this.body.relief(z+v,depth)]
       return this.body.planar(axis,z,this.slope,u,v,depth)
     })
     // A long chord from the offset latch to the jamb would flatten
@@ -222,7 +298,7 @@ export class Opening {
   print(depth:number,w:number,h:number,rect:Rect){
     this.body.close(this.outer,[this.axis,this.z,depth],0xffffff,'print',false,{rect,width:w,height:h/Math.hypot(1,this.slope??0)})
   }
-  close(depth:number,color:Paint,finish:Finish='paint',smooth=false){
-    this.body.close(this.outer,[this.axis,this.z,depth],color,finish,smooth)
+  close(depth:Relief,color:Paint,finish:Finish='paint',smooth=false){
+    this.body.close(this.outer,[this.axis,this.z,this.body.relief(this.z,depth)],color,finish,smooth)
   }
 }

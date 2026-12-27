@@ -6,6 +6,8 @@ import {laptop} from '../tools/interior/fittings/notebook'
 import {ChainPath} from '../src/station/cable-carrier'
 import {Routing} from '../tools/interior/fittings/routing'
 import {Build,Random} from '../tools/interior/mesh'
+import {lidAxis,lidTurn,nose} from '../tools/vehicles/dragon-nose'
+import {pressureShell} from '../tools/vehicles/crew-dragon'
 import {separate} from '../tools/interior/layers'
 import {glovebox} from '../tools/interior/fittings/glavboks'
 import {flagLine} from '../tools/interior/fittings/jem-airlock'
@@ -242,6 +244,65 @@ function mounted(b:Build){
   assert.equal(left,1,'separate groups of hardware')
   return tree
 }
+
+test('Dragon’s pressure shell has a continuous skin between the nose seal and trunk ring',()=>{
+  const body=new Build(true)
+  pressureShell(body)
+  const edges=new Map<string,number>(),rows:number[]=[]
+  const vertices=new Map<string,number>()
+  for(const {positions,indices} of body.batches.values()){
+    const vertex=Array.from({length:positions.length/3},(_,i)=>{
+      const key=positions.slice(i*3,i*3+3).map(v=>Math.round(v*1e5)).join(',')
+      if(!vertices.has(key))vertices.set(key,rows.push(positions[3*i+2])-1)
+      return vertices.get(key)!
+    })
+    for(let i=0;i<indices.length;i+=3){
+      const [a,b,c]=indices.slice(i,i+3).map(j=>vertex[j])
+      if(a===b||a===c||b===c)continue
+      for(const [u,v] of [[a,b],[b,c],[c,a]]){
+        const key=u<v?u+','+v:v+','+u
+        edges.set(key,(edges.get(key)??0)+(u<v?1:-1))
+      }
+    }
+  }
+  // Paired edges cancel across paint, glass, ink and bare metal.
+  let nose=0,tail=0
+  for(const [key,balance] of edges)if(balance){
+    assert.equal(Math.abs(balance),1)
+    const edge=key.split(',').map(i=>rows[Number(i)])
+    if(edge.every(z=>Math.abs(z-.379)<1e-5))nose++
+    else if(edge.every(z=>Math.abs(z-3.611)<1e-5))tail++
+    else assert.fail('open hull between '+edge.join(' and ')+' m')
+  }
+  assert.equal(nose,144)
+  assert.equal(tail,144)
+})
+
+test('Dragon’s nose cover clears the forward shield, optics and hinge throughout its swing',()=>{
+  const body=new Build(true),lid=new Build(true)
+  nose(body,lid)
+  const fixed=mounted(body),moving=mounted(lid)
+  const [,y,z]=lidAxis
+  const axis=new Matrix4().makeTranslation(0,y,z),back=axis.clone().invert()
+  const pin=(v:Vector3)=>(v.y-y)**2+(v.z-z)**2<.0291**2
+  const seal=(v:Vector3)=>Math.hypot(v.x,v.y)>1.034&&v.z>.3529
+  for(let i=0;i<=46;i++){
+    const m=axis.clone().multiply(new Matrix4().makeRotationX(lidTurn*(i/46-1))).multiply(back)
+    let contacts=0
+    const interference=fixed.bvhcast(moving,m,{
+      intersectsTriangles(a,c){
+        // The two bearings ride on the common pin. Only the closed
+        // cover should also make contact with the annular seal.
+        if(pin(a.a)&&pin(a.b)&&pin(a.c))return false
+        if(!a.intersectsTriangle(c,undefined,true))return false
+        if(!i&&seal(a.a)&&seal(a.b)&&seal(a.c)){contacts++;return false}
+        return true
+      },
+    })
+    assert.ok(!interference,'interference at '+i*2.5+'°')
+    if(!i)assert.ok(contacts>30,'missing perimeter seal')
+  }
+})
 
 test('pressure dials keep the pointer, arbor and glass mounted above the printed scale',()=>{
   for(const [r,top] of [[.023,.6],[.042,25],[.05,1000],[.07,20]]){

@@ -164,8 +164,9 @@ export class Overview {
     const roll=dt*(c.key('KeyQ')-c.key('KeyE'))+(c.twist||0)
     const zoom=c.zoom+dt*(c.key('Minus')-c.key('Equal'))
     const dragging=(x||y||zoom||roll||c.pan.lengthSq())
-    if(dragging)this.subject=undefined
-    if(this.subject&&this.subject.aspect!==camera.aspect){
+    // A drag can arrive on the first frame after selecting a ship.
+    // Apply it to the fitted view, then release automatic framing.
+    if(this.subject&&(!this.subject.aspect||(!dragging&&this.subject.aspect!==camera.aspect))){
       const {model,at,offset}=this.subject
       const view=frameModel(model,at,offset,camera)
       this.target.copy(view.target)
@@ -192,6 +193,7 @@ export class Overview {
     }
     if(c.pan.lengthSq())this.site=undefined
     if(dragging){
+      this.subject=undefined
       this.follow=false
       this.previous=now
       this.autoDelta=0
@@ -199,8 +201,6 @@ export class Overview {
       this.tiltTarget=clamp(this.tiltTarget+y,-1.558,1.558)
       this.rollTarget+=roll
       if(zoom)this.zoomBy(zoom)
-      const scale=this.distance*Math.tan(camera.fov*Math.PI/360)*2/innerHeight
-      this.target.add(this.test.set(-c.pan.x*scale,c.pan.y*scale,0).applyQuaternion(camera.quaternion)).clampLength(0,64)
     }
     if(this.watchingSun&&this.framedAspect!==camera.aspect)this.composeHorizon(camera)
     if(this.drift&&now-this.previous>4500&&this.follow) {
@@ -211,20 +211,26 @@ export class Overview {
       this.yaw=this.yawTarget
       this.tilt=this.tiltTarget
       this.roll=this.rollTarget
-      this.center.copy(this.target)
     }
     // Follow the short arc, including when a preset straddles the seam.
     const delta=this.yawTarget-this.yaw
     this.yaw+=damp(0,Math.atan2(Math.sin(delta),Math.cos(delta)),15,dt)
     this.tilt=damp(this.tilt,this.tiltTarget,15,dt)
     this.roll=damp(this.roll,this.rollTarget,13,dt)
-    this.center.lerp(this.target,1-Math.exp(-8*dt))
     this.eye.set(Math.sin(this.yaw)*Math.cos(this.tilt),Math.sin(this.tilt),Math.cos(this.yaw)*Math.cos(this.tilt))
     this.projection.lookAt(this.eye,zero,up)
     this.orientation.setFromRotationMatrix(this.projection)
     camera.quaternion.copy(this.orientation)
     camera.rotateZ(this.roll)
     this.orientation.copy(camera.quaternion)
+    // A new preset can also change the roll. Pan along the axes that
+    // will be on screen, including the first frame of a portrait view.
+    if(c.pan.lengthSq()){
+      const scale=(snap?this.range:this.distance)*Math.tan(camera.fov*Math.PI/360)*2/innerHeight
+      this.target.add(this.test.set(-c.pan.x*scale,c.pan.y*scale,0).applyQuaternion(this.orientation)).clampLength(0,64)
+    }
+    if(snap)this.center.copy(this.target)
+    else this.center.lerp(this.target,1-Math.exp(-8*dt))
     if(this.follow)this.range=this.fit(frame,camera)
     this.distance=snap?this.range:damp(this.distance,this.range,9,dt)
     camera.position.copy(this.center).addScaledVector(this.eye,this.distance)

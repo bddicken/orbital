@@ -21,7 +21,9 @@ export const shipCenter=(ship:Ship)=>ship.id==='cygnus'?4.05:3.56
 export function offsetForShip(ship:Ship,solarX:number):XYZ{
   const face=solarX<0?-1:1
   switch(ship.id){
-    case 'dragon':return [face>0?11:-4,4,face>0?8:-13]
+    // Keep the open cap in profile on the crew side. Across the trunk,
+    // look past the laboratory and down the solar-cell blanket.
+    case 'dragon':return face>0?[8.25,3.28,-10.56]:[-11.55,2.6,-5.47]
     // From aft, the Progress arrays at Rassvet cross this sightline.
     case 'cygnus':return [9.43,-12.41,-5.5]
     case 'progress95':return [-5,14,4]

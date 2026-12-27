@@ -10,9 +10,10 @@ import {Fixture,steel} from './worksites/machine'
 import {cygnus} from './vehicles/cygnus'
 import {ultraflex} from './vehicles/ultraflex'
 import {dragon} from './vehicles/us'
+import {emblems} from './vehicles/dragon-paint'
 import {russian} from './vehicles/russian'
 import {reflectorSheet} from './vehicles/rendezvous'
-import {trunkCells,wingSheet,nasaBadge,flag,saveHardware} from './vehicles/shell'
+import {trunkCells,wingSheet,flag,saveHardware} from './vehicles/shell'
 import {visiting} from '../src/station/visitors'
 
 const output=process.argv.includes('--stage')?'.work/':'public/models/'
@@ -22,7 +23,7 @@ const front=ultraflex(false)
 trunkCells()
 trunkCells(true)
 const active=wingSheet(),foil=wingSheet(true)
-const agency=await nasaBadge()
+emblems()
 flag(true)
 reflectorSheet()
 await MeshoptEncoder.ready
@@ -45,7 +46,7 @@ const attr=(type:'VEC2'|'VEC3',values:number[])=>doc.createAccessor().setBuffer(
 for(const ship of visiting){
   const b=new Vehicle(0)
   b.face(ship.origin,V(ship.axis),V(ship.vertical),()=>{
-    if(ship.id==='dragon')dragon(b,agency)
+    if(ship.id==='dragon')dragon(b)
     else if(ship.id==='cygnus')cygnus(b)
     else russian(b,ship.id!=='soyuz',ship.tilt)
   })

@@ -286,8 +286,8 @@ const fittings={
 // more regularly sampled than the freestanding brackets and booms.
 const capsule={
   weights:[.155,.155,.155,.238,.238,.31,.074],
-  steps:[.00345,.0069,.0114,.0172],
-  minimum:(t:number)=>Math.max(.00575,1.79*t),
+  steps:[.00172,.00345,.0069,.0114,.0172],
+  minimum:(t:number)=>1.79*t,
 }
 
 // Reduce root, film hardware and drum independently. Do not trade the

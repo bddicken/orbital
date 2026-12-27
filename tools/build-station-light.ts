@@ -62,7 +62,9 @@ for(const file of ['station','worksites','visitors','hardware']){
   const prefix=inputs.includes(file)?output:'public/models/'
   const bytes=await readFile(prefix+file+'.glb')
   const {scene,parser}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
-  const paint=reflectance(parser)
+  // The vehicle UVs and hardware sheet are generated as a pair, also
+  // when a staged visitor model is being evaluated before publication.
+  const paint=reflectance(parser,prefix+'hardware.webp')
   scene.updateMatrixWorld(true)
   for(const part of scene.children){
     if(file==='station'&&!['habitat','Cupola'].includes(part.userData.joint))continue

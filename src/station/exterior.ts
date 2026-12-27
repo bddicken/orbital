@@ -157,7 +157,7 @@ export class Exterior {
     const finish=this.hardware
     const payloads=new PayloadDetail(this.limited)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      model('station',34),model('visitors',5),new TextureLoader().loadAsync('./models/hardware.webp?rev=5'),
+      model('station',34),model('visitors',6),new TextureLoader().loadAsync('./models/hardware.webp?rev=6'),
       model('hardware',4),new TextureLoader().loadAsync('./models/markings.webp?rev=4'),
       new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',7),model('cooling',2),model('pvr'),model('service',2),model('cupola',2),model('worksites',17),
       finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(this.limited),this.nearby.work.load(),
