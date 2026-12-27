@@ -1,3 +1,4 @@
+import type {MobileMaps} from './mobile-maps'
 import type {TextureFiltering} from './graphics'
 import {LinearFilter,RepeatWrapping,SRGBColorSpace,TextureLoader,MeshStandardMaterial,MeshDepthMaterial,DoubleSide,Vector2,Vector4,type Color,type Texture} from 'three'
 import {overheadResponse} from './cabin-response'
@@ -395,18 +396,20 @@ export class Hardware {
         `)
     }
   }
-  async load(filtering:TextureFiltering,limited=false){
+  async load(filtering:TextureFiltering,limited=false,mobile?:MobileMaps){
     const loader=new TextureLoader()
     // The original panel atlas is a complete fallback. Combining both
     // sheets keeps the highest detail node material at 16 samplers.
     const asset=printAsset(limited)
+    const load=(url:string)=>mobile?mobile.load(url):loader.loadAsync(url)
     const [maps,glass,node,codes]=await Promise.all([
       Promise.all(['grain.webp?rev=2','plates.webp','foil.webp','insulation.webp','collectors.webp','xtj.webp']
-        .map(file=>loader.loadAsync('./models/'+file))),
+        .map(file=>load('./models/'+file))),
       loader.loadAsync('./models/glass.webp'),
-      loader.loadAsync('./models/node-shield.webp').catch(()=>undefined),
-      loader.loadAsync(asset.url).then(map=>{
-        if(map.image.width!==asset.width||map.image.height!==asset.height){
+      load('./models/node-shield.webp').catch(()=>undefined),
+      load(asset.url).then(map=>{
+        const scale=mobile&&map.image.width===asset.width/2?2:1
+        if(map.image.width*scale!==asset.width||map.image.height*scale!==asset.height){
           map.dispose()
           throw Error('Unexpected panel sheet dimensions')
         }

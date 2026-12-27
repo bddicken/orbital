@@ -23,6 +23,12 @@ export class Regional {
   private changed=0
   private lastTime=0
 
+  release(){
+    this.next=this.active=undefined
+    this.placement.z=0
+    if(this.texture)discard(this.texture)
+    this.texture=undefined
+  }
   update(look:Location|undefined,now:number,angle:number) {
     if(!look||angle>.713){
       this.placement.z=0

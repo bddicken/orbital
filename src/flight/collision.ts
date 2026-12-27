@@ -1,7 +1,7 @@
 import {Box3,DoubleSide,Line3,Matrix3,Matrix4,Mesh,Ray,Triangle,Vector3} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {GenerateMeshBVHWorker} from 'three-mesh-bvh/worker'
-import {releaseBuffer} from '../render/cabin-buffers'
+import {releaseBuffer} from '../buffers'
 
 export const evaClearance=.345
 

@@ -19,7 +19,16 @@ function recover(){
 
 async function graphics(){
   const canvas=el<HTMLCanvasElement>('flight')
-  if(requested==='webgl'||!navigator.gpu&&requested!=='webgpu')return {canvas}
+  if(requested!=='webgpu'){
+    if(requested==='webgl'||!navigator.gpu)return {canvas}
+    // On phones a second set of vertex streams and translated pipelines
+    // can push a cabin crossing over the device budget. WebGL can also
+    // restore a lost context without navigating away from the flight.
+    // Use the flight canvas itself so Three reuses this context. Leave
+    // WebGPU available on devices without WebGL 2 and for explicit tests.
+    if(matchMedia('(pointer:coarse)').matches&&
+      canvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance'}))return {canvas}
+  }
   try{
     const {openWebGPU}=await import('./render/webgpu')
     const backend=await openWebGPU(canvas)

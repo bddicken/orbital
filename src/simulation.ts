@@ -196,6 +196,7 @@ export class Simulation {
     this.interior.filtering.apply(filtering,this.renderer)
     this.exterior.filtering.apply(filtering,this.renderer)
     this.exterior.mobileMaps?.select(detail===0)
+    if(this.limited)this.space.detail=detail>0
     if(resize)this.resize()
     else{
       this.keepPacing()
@@ -778,8 +779,7 @@ export class Simulation {
     const setup=this.setupCabin()
     const {detail,lighting,windows}=this.graphics.values
     const quality=cabinDetail[detail]
-    const compact=this.limited&&quality==='fast'
-    const arrival=this.mode==='orbit'?arrivalView(id,this.camera.aspect,view,stop?.pilot,compact):undefined
+    const arrival=this.mode==='orbit'?arrivalView(id,this.camera.aspect,view,stop?.pilot,this.limited):undefined
     const prepare=(room:RoomId)=>{
       const racks=room===id||arrival&&fittingsInRange(room,arrival.eye,quality,this.limited)
       if(racks&&interior.downloads.fittings&&!interior.fittings?.furnished(room))expectFittings(room,true)
@@ -1617,7 +1617,7 @@ export class Simulation {
     // Decide whether to wait for its racks with this frame's budget.
     if(inside)this.interior.fittings?.setQuality(cabinDetail[detail])
     if(inside&&!this.waiting){
-      const ahead=this.limited&&detail===0?this.ahead.copy(pilot.position).addScaledVector(pilot.velocity,1.8):undefined
+      const ahead=this.limited?this.ahead.copy(pilot.position).addScaledVector(pilot.velocity,1.8):undefined
       this.cabinStream.update(room,pilot.position,pilot.traveling,now,ahead)
     }
     const observer=inside&&this.avatar.active?locate(camera.position):room

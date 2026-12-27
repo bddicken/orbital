@@ -2,70 +2,107 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {Texture,type WebGLRenderer} from 'three'
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js'
-import {MobileMaps} from '../src/render/mobile-maps'
+import {MobileMaps,mobileFile} from '../src/render/mobile-maps'
 
-test('phone detail resizes shared maps once and restores only resident views from compressed data',async()=>{
-  class Bitmap {
-    closed=false
-    constructor(public width=1024,public height=1024){}
-    close(){this.closed=true}
-  }
-  const saved={ImageBitmap:globalThis.ImageBitmap,createImageBitmap:globalThis.createImageBitmap,
-    HTMLImageElement:globalThis.HTMLImageElement,requestAnimationFrame:globalThis.requestAnimationFrame}
-  const image=new Bitmap()
-  const make=(data:Bitmap,name:string)=>{
-    const t=new Texture(data as ImageBitmap)
-    t.flipY=false
-    t.name=name
-    return t
-  }
-  const a=make(image,'wall'),b=a.clone()
-  const fine=make(new Bitmap(),'IROSA_Diffuse'),small=make(new Bitmap(256,256),'decal')
+class Bitmap {
+  closed=false
+  constructor(public width:number,public height=width){}
+  close(){this.closed=true}
+}
+function model(){
+  const image=new Bitmap(512),a=new Texture(image as ImageBitmap)
+  a.flipY=false
+  const b=a.clone(),fine=new Texture(new Bitmap(1024) as ImageBitmap)
+  fine.flipY=false
   const file={parser:{
-    associations:new Map([a,b,fine,small].map(t=>[t,{textures:0}])),
-    json:{textures:[{extensions:{EXT_texture_webp:{source:0}}}],images:[{bufferView:0,mimeType:'image/webp'}]},
+    associations:new Map([[a,{textures:0}],[b,{textures:0}],[fine,{textures:1}]]),
+    json:{textures:[{extensions:{EXT_texture_webp:{source:0}}},{source:1}],
+      images:[{bufferView:0,mimeType:'image/webp',extras:{full:[3,20]}},{bufferView:1,mimeType:'image/webp'}]},
     getDependency:async()=>new ArrayBuffer(10),
   }} as unknown as GLTF
-  const uploaded:Texture[]=[],decoded:unknown[]=[]
+  const uploaded:Texture[]=[]
   const renderer={properties:{has:(t:Texture)=>t===b},getContext:()=>({isContextLost:()=>false}),
     initTexture:(t:Texture)=>uploaded.push(t)} as unknown as WebGLRenderer
-  const maps=new MobileMaps(renderer)
-  const frame=()=>new Promise(resolve=>setImmediate(resolve))
+  return {image,a,b,fine,file,uploaded,maps:new MobileMaps(renderer)}
+}
+const frame=()=>new Promise(resolve=>setImmediate(resolve))
+
+test('Basic starts without originals or resizes, then restores shared and loose maps on demand',async()=>{
+  const saved={ImageBitmap:globalThis.ImageBitmap,createImageBitmap:globalThis.createImageBitmap,
+    fetch:globalThis.fetch,requestAnimationFrame:globalThis.requestAnimationFrame}
+  const {image,a,b,fine,file,uploaded,maps}=model()
+  const decoded:Bitmap[]=[],requests:string[]=[]
+  const full='./models/markings.webp?rev=4'
   try{
-    Object.assign(globalThis,{ImageBitmap:Bitmap,HTMLImageElement:class {},
+    Object.assign(globalThis,{ImageBitmap:Bitmap,
       requestAnimationFrame:(callback:FrameRequestCallback)=>queueMicrotask(()=>callback(1)),
-      async createImageBitmap(source:unknown,options:ImageBitmapOptions){
-        decoded.push(source)
-        return new Bitmap(options.resizeWidth,options.resizeHeight)
+      async createImageBitmap(source:Blob){
+        const result=new Bitmap(source.size===10?512:1024)
+        decoded.push(result)
+        return result
+      },
+      async fetch(url:string){
+        requests.push(url)
+        return new Response(new Uint8Array(url===full?20:url===mobileFile('full.bin')?23:10))
       },
     })
     maps.select(true)
-    await maps.prepare([file],[])
+    const sheet=await maps.load(full)
+    await maps.prepare([file])
+    assert.deepEqual(requests,[mobileFile('markings.webp')])
     assert.equal(decoded.length,1)
-    assert.equal(decoded[0],image)
+    assert.equal(sheet.width,512)
+    assert.equal(a.image,image)
+    assert.equal(b.image,image)
+    maps.select(false)
+    await frame()
+    assert.equal(decoded.length,3)
     assert.ok(image.closed)
-    const compact=a.image as Bitmap
-    assert.equal(compact,b.image)
-    assert.equal(compact.width,512)
-    assert.equal(fine.width,1024)
-    assert.equal(small.width,256)
-    uploaded.length=0
-    maps.select(false)
-    maps.select(true)
-    await frame()
-    assert.equal(a.image,compact)
-    assert.equal(compact.closed,false)
-    maps.select(false)
-    await frame()
-    assert.ok(decoded.at(-1) instanceof Blob)
-    assert.ok(compact.closed)
     assert.equal(a.image,b.image)
     assert.equal(a.width,1024)
+    assert.equal(sheet.width,1024)
+    assert.equal((fine.image as Bitmap).closed,false)
     assert.deepEqual(uploaded,[b])
-    globalThis.createImageBitmap=async()=>{throw Error('unsupported resize')}
     maps.select(true)
     await frame()
+    assert.equal(a.width,512)
+    assert.equal(sheet.width,512)
+    assert.equal(a.image,b.image)
+    maps.select(false)
+    await frame()
     assert.equal(a.width,1024)
-    assert.equal((a.image as Bitmap).closed,false)
+    assert.deepEqual(requests,[mobileFile('markings.webp'),mobileFile('full.bin'),full])
+    assert.equal(decoded.length,7)
+  }finally{Object.assign(globalThis,saved)}
+})
+
+test('a failed or superseded higher detail download leaves the compact texture open',async()=>{
+  const saved={ImageBitmap:globalThis.ImageBitmap,createImageBitmap:globalThis.createImageBitmap,
+    fetch:globalThis.fetch,requestAnimationFrame:globalThis.requestAnimationFrame}
+  const {image,a,file,maps}=model()
+  let complete!:(value:Bitmap)=>void
+  try{
+    Object.assign(globalThis,{ImageBitmap:Bitmap,
+      requestAnimationFrame:(callback:FrameRequestCallback)=>queueMicrotask(()=>callback(1)),
+      createImageBitmap:()=>new Promise(resolve=>{complete=resolve}),
+      fetch:async()=>new Response('',{status:503}),
+    })
+    maps.select(true)
+    await maps.prepare([file])
+    maps.select(false)
+    await frame()
+    assert.equal(a.image,image)
+    maps.select(true)
+    await frame()
+    globalThis.fetch=async()=>new Response(new Uint8Array(23))
+    maps.select(false)
+    await frame()
+    maps.select(true)
+    const stale=new Bitmap(1024)
+    complete(stale)
+    await frame()
+    assert.equal(a.image,image)
+    assert.equal(image.closed,false)
+    assert.equal(stale.closed,true)
   }finally{Object.assign(globalThis,saved)}
 })

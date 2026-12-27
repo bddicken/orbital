@@ -112,16 +112,21 @@ function identify(mesh:Mesh,spans:number[][]){
       endpoints.get(k)!.push(grip)
     }
   }
-  const vertices=Array.from({length:p.count},(_,i)=>new Vector3().fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld))
+  // Most vertices belong to mounts. Skip them before transforming, and
+  // avoid retaining hundreds of thousands of short-lived Vector3s.
+  const a=new Vector3(),b=new Vector3(),c=new Vector3()
+  const vertex=(target:Vector3,k:number)=>target.fromBufferAttribute(p,k).applyMatrix4(mesh.matrixWorld)
   for(let i=0;i<index.count;i+=3){
     const id=mount?.getX(index.getX(i))??0
     if(id){
       grips[(id-1)>>1].supports.push(i)
       continue
     }
-    const a=vertices[index.getX(i)],b=vertices[index.getX(i+1)],c=vertices[index.getX(i+2)]
+    vertex(a,index.getX(i))
     const bucket=endpoints.get(key(Math.round(a.x/cell),Math.round(a.y/cell),Math.round(a.z/cell)))
     if(!bucket)continue
+    vertex(b,index.getX(i+1))
+    vertex(c,index.getX(i+2))
     let chosen:Grip|undefined,best=.032**2
     for(const grip of bucket){
       const d=Math.min(a.distanceToSquared(grip.a),a.distanceToSquared(grip.b))
@@ -144,7 +149,7 @@ function identify(mesh:Mesh,spans:number[][]){
     normal.crossVectors(g.axis,g.wide).normalize()
     let width=0,depth=0
     for(const k of g.triangles)for(let j=0;j<3;j++){
-      const v=dir.subVectors(vertices[index.getX(k+j)],g.middle)
+      const v=vertex(dir,index.getX(k+j)).sub(g.middle)
       width=Math.max(width,Math.abs(v.dot(g.wide)))
       depth=Math.max(depth,Math.abs(v.dot(normal)))
     }
@@ -156,7 +161,7 @@ function identify(mesh:Mesh,spans:number[][]){
       const ends=styles[(mount.getX(index.getX(g.supports[0]))-1)>>1]
       for(const i of g.supports)for(let j=i;j<i+3;j++){
         const k=index.getX(j),end=(mount.getX(k)-1)&1
-        const d=dir.subVectors(vertices[k],g.a).dot(normal)
+        const d=vertex(dir,k).sub(g.a).dot(normal)
         if(Math.abs(d)>Math.abs(depths[end]))depths[end]=d
       }
       for(let j=0;j<2;j++){

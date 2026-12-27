@@ -1,6 +1,7 @@
 import {decodeFieldValues,parseFields,parseGrid,parseIdx,parseProduct,splitMessages,
   type IdxRecord} from '@azohra/meteo.grib'
-import {nx,ny,pack,packConvection,packHaze,runFor} from './source'
+import {releaseBuffer} from '../buffers'
+import {nx,ny,packField,packConvection,packHaze,runFor} from './source'
 
 type Product=[variable:string,level:string,category:number,parameter:number,surface:number,discipline?:number]
 const products:Product[]=[
@@ -79,13 +80,24 @@ async function record(url:string,row:IdxRecord){
 export function forecastRun(t:number){
   const {url}=runFor(t)
   let index:Promise<string>|undefined
-  const group=async(fields:Product[])=>{
-    const rows=ranges(await (index??=inventory(url)),t,fields)
-    return Promise.all(rows.map(async(row,i)=>read(await record(url,row),t,fields[i])))
-  }
+  const group=async(fields:Product[])=>ranges(await (index??=inventory(url)),t,fields)
   return {
-    layers:async()=>pack(await group(products)),
-    convection:async()=>packConvection(await group(convective)),
+    layers:async()=>{
+      // The eight fields arrive independently. Pack each straight into its
+      // channel, without pinning eight 8 MiB grids until the last reply.
+      const rows=await group(products),pixels=new Uint8Array(nx*ny*8)
+      await Promise.all(rows.map(async(row,i)=>{
+        const field=read(await record(url,row),t,products[i])
+        try{packField(pixels,field,i)}finally{releaseBuffer(field.buffer)}
+      }))
+      return pixels
+    },
+    convection:async()=>{
+      // Cloud cover must be sampled with its pressure and height fields.
+      const rows=await group(convective)
+      const fields=await Promise.all(rows.map(async(row,i)=>read(await record(url,row),t,convective[i])))
+      try{return packConvection(fields)}finally{for(const field of fields)releaseBuffer(field.buffer)}
+    },
   }
 }
 
@@ -108,7 +120,8 @@ export function hazeData(bytes:Uint8Array,t:number){
      product.parameterNumber!==102||p.length!==58||view.getUint16(11)!==62000||
      p[24]!==7||p[25]!==9||view.getUint32(26)!==545||p[30]!==9||view.getUint32(31)!==565||
      p[41]!==1||view.getUint32(42)!==lead||p[46]!==10)throw Error('Unexpected GEFS aerosol product')
-  return packHaze(decodeFieldValues(field).values)
+  const values=decodeFieldValues(field).values
+  try{return packHaze(values)}finally{releaseBuffer(values.buffer)}
 }
 
 export async function downloadHaze(t:number){

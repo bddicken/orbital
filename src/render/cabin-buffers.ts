@@ -1,3 +1,4 @@
+import {releaseBuffer} from '../buffers'
 import {Mesh,type BufferGeometry,type Object3D} from 'three'
 
 // An upload can wait through a turn or a graphics change. Its original
@@ -9,16 +10,6 @@ export function retireGeometry(geometry:BufferGeometry){
   geometry.dispose()
 }
 export const retiredGeometry=(geometry:BufferGeometry)=>retired.has(geometry)
-
-// WebKit can retain the backing stores of many unloaded rooms before
-// collecting their small JS wrappers. Return large owned buffers now.
-// Older engines can collect them normally.
-export function releaseBuffer(buffer:ArrayBufferLike){
-  if(buffer.byteLength<16384||!(buffer instanceof ArrayBuffer))return
-  if('transfer' in buffer&&typeof buffer.transfer==='function'){
-    try{buffer.transfer(0)}catch{/* An engine-owned buffer cannot be detached. */}
-  }
-}
 
 export function geometryBuffers(root:Object3D){
   const buffers=new Set<ArrayBufferLike>()

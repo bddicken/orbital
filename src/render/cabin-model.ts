@@ -1,6 +1,6 @@
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {releaseBuffer} from './cabin-buffers'
+import {releaseBuffer} from '../buffers'
 import type {DecodeInput,DecodeJob,DecodedModel} from './cabin-decode'
 export type {DecodeInput} from './cabin-decode'
 
@@ -111,6 +111,37 @@ const fixed=new GLTFLoader().setMeshoptDecoder(decoder).register(({json})=>({
   },
 }))
 
+// Large responses can miss the HTTP cache even when immutable. Store
+// just the two mobile startup GLBs, one revision per path. Keep storage
+// optional and never put a failed download on the next visit's path.
+export async function stationModel(path:string){
+  const key=new URL(path,document.baseURI)
+  const revision=key.searchParams.get('rev')
+  key.search=''
+  let storage:Cache|undefined
+  if(revision)try{
+    storage=await caches.open('orbital-mobile-station-v1')
+    const saved=await storage.match(key)
+    if(saved?.headers.get('X-Revision')===revision)return await unpackStation(await saved.blob())
+  }catch{/* Storage may be denied, or a saved response may be damaged. */}
+  const response=await fetch(path)
+  if(!response.ok)throw Error('Model unavailable '+path)
+  const file=await response.blob()
+  const model=await unpackStation(file)
+  if(storage&&revision){
+    const saved=new Response(file,{headers:{'X-Revision':revision}})
+    void storage.put(key,saved).catch(()=>{/* Private windows and full disks can reject writes. */})
+  }
+  return model
+}
+
+// Transfer decoded views once, keeping the packed file off the main thread.
+async function unpackStation(file:Blob){
+  const reply=await decode({file})
+  if(reply?.header)return fullLoader(reply.output).parseAsync(reply.header,'')
+  return parseRaw(await file.arrayBuffer(),new GLTFLoader().setMeshoptDecoder(MeshoptDecoder))
+}
+
 export async function cabinModel(path:string,returning=false){
   const loader=returning?fixed:full
   // The cabin GLBs are self-contained. Let fetch assemble the bytes
@@ -128,13 +159,17 @@ export async function cabinModel(path:string,returning=false){
     const reply=await decode({file})
     if(reply?.header)return (await fullLoader(reply.output).parseAsync(reply.header,'')).scene
   }
-  const data=await (file??response).arrayBuffer()
-  const {scene,parser}=await loader.parseAsync(data,'')
+  return (await parseRaw(await (file??response).arrayBuffer(),loader)).scene
+}
+
+async function parseRaw(data:ArrayBuffer,loader:GLTFLoader){
+  const model=await loader.parseAsync(data,'')
+  const {parser}=model
   // Views and embedded images can still be decoding after the first
   // worker reply. Release both packed copies only after parsing finishes.
   if('transfer' in data){
     releaseBuffer(data)
     if(parser.json.buffers?.length)releaseBuffer(await parser.getDependency('buffer',0))
   }
-  return scene
+  return model
 }

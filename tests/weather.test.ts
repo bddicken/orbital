@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {DataTexture} from 'three'
-import {bundledTime,clearDepth,hazeByte,interval,nx,ny,observationTime,pack,packConvection,packHaze,
+import {bundledTime,clearDepth,hazeByte,interval,nx,ny,observationTime,pack,packConvection,packField,packHaze,
   pressureAltitude,runFor,thermalUrl} from '../src/weather/source'
 import {hazeData,hazeRange,ranges} from '../src/weather/forecast'
 import {longitudeDelta,origin} from '../src/weather/projection'
@@ -202,6 +202,9 @@ test('packed grids are north up, centred on Greenwich and continuous across both
   b[ny*nx+nx/2+1]=100
   const p=pack(fields)
   assert.equal(p.length,nx*ny*8)
+  const outOfOrder=new Uint8Array(p.length)
+  for(const c of [6,3,1,7,5,2,4,0])packField(outOfOrder,fields[c],c)
+  assert.ok(Buffer.from(outOfOrder).equals(p))
   const pixel=(i:number)=>[...p.slice(4*i,4*i+4)]
   assert.deepEqual(pixel(0),[0,77,255,190])
   assert.deepEqual(pixel(nx-1),[0,77,255,190])
@@ -264,9 +267,14 @@ test('a stale, incomplete or cancelled weather pair never replaces the last comp
     assert.equal(weather.time,bundledTime)
     Feed.list.at(-1)!.onmessage({data})
     assert.equal(weather.time,bundledTime+interval)
+    const live=weather.current
+    let released=0
+    for(const map of [live.ir,live.convection,live.layers,live.wind])map.addEventListener('dispose',()=>released++)
     weather.active=false
+    assert.equal(released,4)
     assert.equal(weather.time,bundledTime)
     weather.active=true
+    assert.equal(weather.current,live)
     assert.ok(weather.current.wind instanceof DataTexture)
     assert.equal(weather.current.aerosol,false)
     assert.equal(weather.current.convection.image.width,1)
