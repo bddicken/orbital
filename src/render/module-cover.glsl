@@ -16,6 +16,13 @@ void poiskHems(inout Finish s,float amount){
   float w=length(fwidth(p));
   amount*=smoothstep(.63,.81,radius)*(1.-smoothstep(.012,.048,w));
   float d=min(across,band*.61);
+  // The two circular patches sit on opposite sides of the waist.
+  // Follow their cut lines past the vertical seam in the surrounding sheet.
+  vec2 centre=radial.x>0.?vec2(1.253,-.129):vec2(-1.255,-.108);
+  float ring=length(vec3(radial-centre,y+1.107));
+  float seam=ring-.235-.00187*slack;
+  d=mix(abs(seam)*1.39,min(d,abs(seam)*1.39),smoothstep(.0,.013,seam));
+  s.height+=amount*.0033*(1.-smoothstep(-.008,.003+w,seam));
   float wide=1.-smoothstep(.011,.018+w,d);
   float bead=1.-smoothstep(.002,.007+w,d);
   float edge=1.-smoothstep(.001,.004+.5*w,abs(d-.013));

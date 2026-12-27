@@ -148,7 +148,26 @@ for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
     }
   }
 }
-assert.equal(pilot.handrails.count,2032)
+assert.equal(pilot.handrails.count,2034)
+function checkGrip(span:number[],normal:Vector3,cover:Mesh){
+  const inward=normal.clone().negate()
+  const mid=new Vector3().fromArray(span).add(new Vector3().fromArray(span,3)).multiplyScalar(.0005)
+  const eye=mid.clone().addScaledVector(normal,.56)
+  const grip=pilot.handrails.pick(eye,inward,pilot.attitude,hull)
+  assert.ok(grip&&grip.point.distanceTo(mid)<.001,'missed Poisk grip')
+  const hit=hull.contact(eye,inward,.58)
+  assert.ok(hit?.mesh===cover,'blocked grip')
+  assert.ok(pilot.handrails.shaft(hit.point))
+  const anchor=pilot.handrails.anchor(eye,hull,.58)
+  assert.ok(anchor&&anchor.point.distanceTo(mid)<.015,'tether missed the grip')
+  assert.ok(!hull.obstruction(mid.clone().addScaledVector(inward,.024),mid.clone().addScaledVector(inward,.062),.006))
+}
+await t.test('both checker-striped grips beside the forward docking target accept a glove and hook',()=>{
+  const carrier=meshes.find(m=>m.userData.worksite==='Poisk equipment')!
+  const spans:number[][]=carrier.userData.spans
+  assert.equal(spans.length,2)
+  for(const span of spans)checkGrip(span,new Vector3(.9816,0,-.1907).normalize(),carrier)
+})
 await t.test('Poisk has two complete pressure doors with clear windows and reachable grips',()=>{
   const cover=meshes.find(m=>m.userData.worksite==='Poisk hatches')!
   const panes=meshes.find(m=>m.userData.worksite==='Poisk viewports')!
@@ -175,18 +194,7 @@ await t.test('Poisk has two complete pressure doors with clear windows and reach
     }
     const facing=grips.filter(span=>new Vector3().fromArray(span).multiplyScalar(.001).distanceTo(outside)<.78)
     assert.equal(facing.length,4)
-    for(const span of facing){
-      const mid=new Vector3().fromArray(span).add(new Vector3().fromArray(span,3)).multiplyScalar(.0005)
-      const eye=mid.clone().addScaledVector(normal,.56)
-      const grip=pilot.handrails.pick(eye,inward,pilot.attitude,hull)
-      assert.ok(grip&&grip.point.distanceTo(mid)<.001,'missed Poisk grip')
-      const hit=hull.contact(eye,inward,.58)
-      assert.ok(hit?.mesh===cover,'blocked grip')
-      assert.ok(pilot.handrails.shaft(hit.point))
-      const anchor=pilot.handrails.anchor(eye,hull,.58)
-      assert.ok(anchor&&anchor.point.distanceTo(mid)<.015,'tether missed the grip')
-      assert.ok(!hull.obstruction(mid.clone().addScaledVector(inward,.024),mid.clone().addScaledVector(inward,.062),.006))
-    }
+    for(const span of facing)checkGrip(span,normal,cover)
   }
 })
 // S0 rail over a narrow well, the elbow beside a cradle and two

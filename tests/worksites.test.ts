@@ -27,6 +27,33 @@ async function load(){
 }
 const worksites=load()
 
+test('Poisk’s two elevated cross hairs stand clear of the plates and all three bays in the hoop are open',async()=>{
+  const {hull}=await worksites
+  const down=new Vector3(0,-1,0)
+  for(const [x,z,y,top] of [[-21.9881,0,.2265,.8835],[-22.7341,-.4455,.7409,1.0659]]){
+    const centre=hull.contact(new Vector3(x,top+.1,z),down,.125)
+    assert.equal(centre?.element,264)
+    assert.ok(Math.abs(centre!.point.y-top)<.0002)
+    for(const k of [-1,1]){
+      const side=hull.contact(new Vector3(x-.045,y+.15,z+k*.063),down,.18)
+      assert.equal(side?.element,264)
+      assert.ok(Math.abs(side!.point.y-y)<.0002)
+    }
+  }
+  const centre=new Vector3(-22.4709,-1.5757,-.4322)
+  const axis=new Vector3(.814,-.4103,-.4112).normalize(),inward=axis.clone().negate()
+  const up=new Vector3(.2539,.8895,-.3799).normalize()
+  for(let i=0;i<3;i++){
+    const along=up.clone().applyAxisAngle(axis,i*2*Math.PI/3)
+    const mid=along.clone().applyAxisAngle(axis,.67)
+    const ray=(radial:Vector3,r:number)=>hull.contact(
+      centre.clone().addScaledVector(axis,.18).addScaledVector(radial,r),inward,.29)
+    assert.equal(ray(along,.166)?.element,266)
+    assert.equal(ray(mid,.251)?.element,266)
+    assert.ok(!ray(mid,.166),'obstructed bay '+i)
+  }
+})
+
 test('worksite stencils sit just above their backing in close and orbital views',async()=>{
   const {parts}=await worksites
   const ink=parts.filter(m=>m.userData.layer==='lettering')

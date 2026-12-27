@@ -28,9 +28,10 @@ import {bays} from './worksites/bays'
 import {porch} from './worksites/porch'
 import {zenith} from './worksites/zenith'
 import {poisk} from './worksites/poisk'
+import {poiskEquipment} from './worksites/poisk-equipment'
 
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk(),poiskEquipment()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
