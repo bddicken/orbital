@@ -13,6 +13,7 @@ import {boom} from './exterior/boom'
 import {knuckle} from './exterior/joints'
 import {armature} from '../src/station/canadarm'
 import {cupolaExterior,Observatory} from './exterior/cupola'
+import {lockLight} from './exterior/lock-light'
 import {domeLight} from './exterior/dome-light'
 import {serviceWings} from './exterior/russian-arrays'
 import {powerRadiators} from './exterior/power-radiator'
@@ -58,6 +59,7 @@ const buffer=doc.createBuffer()
 const prefix='.work/'+name
 fs.mkdirSync('.work',{recursive:true})
 fs.mkdirSync('public/models',{recursive:true})
+const hatch=name==='hardware'&&!process.argv.includes('--fast')?lockLight(crew,cover):undefined
 const stream=fs.openSync(prefix+'.bin','w')
 for(const [name,b] of objects){
   const mesh=doc.createMesh(name)
@@ -81,6 +83,8 @@ for(const [name,b] of objects){
     if(['print','ceramic','core','peeled','pvr','service','laminate','shield'].includes(key))prim.setAttribute('TEXCOORD_0',attr('VEC2',data.uv))
     const light=cabin?.(data)
     if(light)prim.setAttribute('_CABIN',doc.createAccessor().setBuffer(buffer).setType('VEC2').setArray(light).setNormalized(true))
+    const spill=hatch?.(data)
+    if(spill)prim.setAttribute('_HATCH',doc.createAccessor().setBuffer(buffer).setType('VEC4').setArray(spill).setNormalized(true))
     weldPrimitive(prim,{overwrite:true})
     mesh.addPrimitive(prim)
     const pos=prim.getAttribute('POSITION')!,normal=prim.getAttribute('NORMAL')!,index=prim.getIndices()!

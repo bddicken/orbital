@@ -27,6 +27,48 @@ async function load(){
 }
 const worksites=load()
 
+test('Kibo has an open capture funnel, three separate snares and six unobstructed camera lenses',async()=>{
+  const {hull}=await worksites
+  const axis=new Vector3(0,1,0)
+  const depth=(x:number,z:number)=>{
+    const hit=hull.contact(new Vector3(11.689+x,-5.04,-15.4727+z),axis,.73)
+    assert.equal(hit?.element,230)
+    return hit!.point.y+4.825
+  }
+  assert.ok(Math.abs(depth(.161,0))<.0003)
+  assert.ok(Math.abs(depth(0,0)-.4465)<.0003)
+  for(let i=0;i<3;i++){
+    const a=i*Math.PI*2/3
+    const d=depth(.067*Math.sin(a),-.067*Math.cos(a))
+    assert.ok(Math.abs(d-(.2254+i*.006))<.0004)
+  }
+  // The insulation on the side-mounted electronics must not come
+  // through the bore behind the snares.
+  for(const y of [-4.55,-4.42])for(let i=0;i<72;i++){
+    const a=i*Math.PI/36,center=new Vector3(11.689,y,-15.4727)
+    const wall=hull.raycast(center,new Vector3(Math.cos(a),0,Math.sin(a)),.14)
+    assert.ok(wall&&Math.abs(wall.distanceTo(center)-.135)<.00065)
+  }
+  // These sight lines are independent of the generator's joint transforms.
+  // A ray at the centre should get 12.5 mm further than one at the baffle.
+  for(const [id,p,n] of [
+    [176,[10.00456,-5.36658,-18.46626],[.69967,-.10720,.70638]],
+    [179,[13.93592,-5.36658,-18.44879],[-.58625,-.10720,.80301]],
+    [210,[8.4395,-4.1881,-12.7791],[.4179,-.1219,-.9003]],
+    [212,[13.4476,-4.1881,-12.7578],[-.6102,-.1219,-.7828]],
+    [222,[11.6898,-.0314,-13.2305],[-.0005,-.8578,-.514]],
+    [227,[11.6887,-4.074,-15.7615],[0,-1,.0002]],
+  ] as const){
+    const out=new Vector3(...n).normalize(),side=new Vector3(1,0,0).cross(out).normalize()
+    for(const [r,height] of [[0,.0035],[.04,.016]]){
+      const at=new Vector3(...p).addScaledVector(side,r)
+      const hit=hull.contact(at.clone().addScaledVector(out,.26),out.clone().negate(),.27)
+      assert.equal(hit?.element,id)
+      assert.ok(Math.abs(at.distanceTo(hit!.point)-height)<.00035,'camera '+id+' at '+r)
+    }
+  }
+})
+
 test('Poisk’s two elevated cross hairs stand clear of the plates and all three bays in the hoop are open',async()=>{
   const {hull}=await worksites
   const down=new Vector3(0,-1,0)

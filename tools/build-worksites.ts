@@ -15,6 +15,9 @@ import {insulation} from './worksites/insulation'
 import {Box3,Matrix4,Vector3} from 'three'
 import {grapple,grappleFixtures,type Mount} from './worksites/grapple'
 import {avionics} from './worksites/avionics'
+import {kibo} from './worksites/jemrms'
+import {gasTanks} from './worksites/quest-tanks'
+import {equipmentLock} from './worksites/equipment-lock'
 import {exitRail} from './worksites/exit-rail'
 import {covers} from './worksites/port-cover'
 import {receptacles} from './worksites/receptacles'
@@ -32,7 +35,7 @@ import {poiskEquipment} from './worksites/poisk-equipment'
 import {poiskRails} from './worksites/poisk-rails'
 
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk(),poiskEquipment(),poiskRails()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk(),poiskEquipment(),poiskRails(),equipmentLock(),gasTanks(),...kibo()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
@@ -108,9 +111,11 @@ function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mou
     }
   }else{
     const runs=layer==='solid'?site.fixtures.flatMap(b=>b.spans):[]
+    const axes=layer==='solid'?[...site.fixtures.flatMap(b=>b.gripAxes),...site.fixtures.flatMap(b=>b.pathAxes)]:[]
     const curves=layer==='solid'?site.fixtures.flatMap(b=>b.gripPaths):[]
-    scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({worksite:site.name,layer,fittings,
-      spans:runs.length?runs:undefined,gripPaths:curves.length?curves:undefined}))
+    scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({worksite:site.name,layer,fittings,poiskSide:site.poiskSide,
+      spans:runs.length?runs:undefined,gripAxes:axes.some(Boolean)?axes:undefined,
+      gripPaths:curves.length?curves:undefined}))
   }
   const pos=prim.getAttribute('POSITION')!,normal=prim.getAttribute('NORMAL')!,idx=prim.getIndices()!
   console.log(name,idx.getCount()/3,'triangles',fittings?.length??0,'sockets')
@@ -136,6 +141,13 @@ const groups:{box:Box3;site:Worksite}[]=[]
 const point=new Vector3(),span=new Box3()
 for(const area of work){
   assemble(area,'solid')
+  // The two pressure plugs travel independently. Their fasteners and
+  // stencils must follow the plug instead of the surrounding structure.
+  if(area.poiskSide){
+    assemble(area,'trim')
+    assemble(area,'lettering')
+    continue
+  }
   const box=new Box3()
   for(const b of area.fixtures){
     for(const batch of [...b.trim.batches.values(),b.batches.get('print')]){

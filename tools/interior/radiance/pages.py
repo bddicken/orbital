@@ -61,7 +61,7 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
         linings.append(Sheets(base.p,base.n,f,sheets))
     for lining in linings:
         eligible[lining.vertices] = False
-    views = motion.views(solid) if motion else ()
+    views = motion.views() if motion else ()
     charts = islands(scene,base.p,base.n,f,eligible,views)
     fixed,paired = motion.partition(charts) if motion else (charts,None)
     maximum = 2048 if preview else 3328
@@ -91,10 +91,21 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
 
     def render(state,frame,rect,w,h):
         sources = lamps if state is base else motion.sources
-        result = sample(state.p,solid,reflectance,sources,state.light,frame,w,h,rect,preview,isolated)
+        faces = solid if state is base else motion.casting
+        result = sample(state.p,faces,reflectance,sources,state.light,frame,w,h,rect,preview,isolated)
         return filter_samples(result,rect,frame,pad)
 
-    atlas = render(base,fields,boxes,width,height)
+    if motion and (motion.part<0).any():
+        # The inboard hatch self-shadows during transfer. Keep it off
+        # the adjacent tunnel wall and out of the ordinary probe volume.
+        transfer = np.zeros(len(fixed), bool)
+        transfer[fixed.idx] = motion.part[fixed.vertex]<0
+        atlas = np.zeros((height,width),np.uint8)
+        for state,chosen in [(base,~transfer),(motion.opened,transfer)]:
+            if chosen.any():
+                atlas |= render(state,fields[chosen],boxes[chosen],width,height)
+    else:
+        atlas = render(base,fields,boxes,width,height)
     print('  mapped',path.stem,round(perf_counter()-start,2),'s',flush=True)
     if paired is not None and len(paired):
         # Park pairs below the fixed atlas. Each open patch is exactly

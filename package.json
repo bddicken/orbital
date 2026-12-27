@@ -6,6 +6,7 @@
   },
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
+    "test:audio": "node tools/verify-audio.mjs",
     "test:renderers": "node --import tsx tools/verify-renderers.mjs",
     "test:stability": "node --import tsx tools/verify-stability.mjs",
     "test:play": "node --import tsx tools/verify-play.mjs",

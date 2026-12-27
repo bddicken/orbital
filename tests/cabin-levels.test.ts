@@ -261,7 +261,8 @@ test('the curved labels on the Zvezda galley bottles and nitrogen tank clear the
 test('the suit interface dial scales stay clear of the bezels at every reduction',async()=>{
   const room=await model('rooms/poisk'),detail=await model('detail/poisk')
   const {levels}=await baked('rooms/poisk')
-  const probes=printProbes(detail,({x,y,z})=>Math.abs(Math.abs(x)-.956)<.002&&Math.hypot(y-.27,z-(x<0?1.115:.715))<.036,.6)
+  // First pressure gauge on each BSS panel, facing the cabin axis.
+  const probes=printProbes(detail,({x,y,z})=>Math.abs(Math.abs(x)-.904)<.002&&Math.hypot(y-.257,z-(x<0?1.09:.69))<.036,.6)
   for(const s of [-1,1])assert.ok(probes.filter(p=>s*p.point.x>0).length>=90)
   const ray=new Raycaster(undefined,undefined,0,.002)
   for(const {tier,solids} of surfaces(room,levels,['metal','paint'])){

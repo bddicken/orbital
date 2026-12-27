@@ -1,5 +1,6 @@
 import type {TextureFiltering} from './graphics'
-import {LinearFilter,RepeatWrapping,SRGBColorSpace,TextureLoader,MeshStandardMaterial,MeshDepthMaterial,DoubleSide,Vector2,Vector4,type Texture} from 'three'
+import {LinearFilter,RepeatWrapping,SRGBColorSpace,TextureLoader,MeshStandardMaterial,MeshDepthMaterial,DoubleSide,Vector2,Vector4,type Color,type Texture} from 'three'
+import {overheadResponse} from './cabin-response'
 import {shields as panels} from '../station/shield-hardware'
 import {maxSigns,printLayout,printRect,printAsset,printGrid} from '../station/hull-markings'
 import {logisticsAxis,logisticsRings,pmmColumns,pmmRows} from '../station/pressure-plates'
@@ -329,14 +330,15 @@ export class Hardware {
             'filmSurface(normal,roughnessFactor,metalnessFactor);')
       }
     }else if(['craft-hull','craft-soft','craft-print'].includes(material.name)){
-      material.customProgramCacheKey=()=>'vehicle skin'
+      const blanket=material.name==='craft-soft'
+      material.customProgramCacheKey=()=>blanket?'vehicle blanket':'vehicle skin'
       material.onBeforeCompile=shader=>{
-        shader.uniforms.uInsulation={value:material.name==='craft-soft'}
         shader.uniforms.uMetalGrain={value:this.grain}
-        shader.uniforms.uShields={value:this.plates}
+        if(blanket)shader.uniforms.uShields={value:this.cloth}
         shader.vertexShader=surfaceCoordinates(shader.vertexShader)
+        const detail=blanket?'#define CRAFT_INSULATION\n'+insulation:''
         shader.fragmentShader=shader.fragmentShader
-          .replace('void main() {',relief+wear+'\nuniform bool uInsulation;\nvoid main() {')
+          .replace('void main() {',relief+wear+detail+'\nvoid main() {')
           .replace('#include <normal_fragment_maps>',vehicle)
       }
     }
@@ -457,6 +459,35 @@ export class Hardware {
         .replace('#include <emissivemap_fragment>',`
           #include <emissivemap_fragment>
           totalEmissiveRadiance+=diffuseColor.rgb*(uCabinPower.rgb*vCabin.x+uCabinPower.w*vCabin.y);
+        `)
+    }
+  }
+  hatch(m:MeshStandardMaterial,weights:Vector4,tint:Color){
+    const prepare=m.onBeforeCompile
+    const key=m.customProgramCacheKey()+' crew lock'
+    m.customProgramCacheKey=()=>key
+    m.onBeforeCompile=(shader,renderer)=>{
+      prepare.call(m,shader,renderer)
+      shader.uniforms.uHatchWeights={value:weights}
+      shader.uniforms.uHatchTint={value:tint}
+      shader.vertexShader='uniform vec4 uHatchWeights; attribute vec4 _hatch; varying vec2 vHatch;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          vHatch.x=dot(_hatch*_hatch,uHatchWeights);
+          // The lining and bore face the room. Station probes on the
+          // other side of the closed blanket have no view into them.
+          float exposed=dot(uHatchWeights.zw,vec2(.68,1.));
+          vHatch.y=mix(1.,exposed,smoothstep(0.,.012,_hatch.y));
+        `)
+      // Apply the same diffuse response as the room on the other side
+      // of the seal. The monochrome samples carry the two lamps' shape.
+      shader.fragmentShader=overheadResponse+'uniform vec3 uHatchTint; varying vec2 vHatch;\n'+shader.fragmentShader
+        .replace('#include <lights_fragment_end>',`
+          #include <lights_fragment_end>
+          reflectedLight.indirectDiffuse*=vHatch.y;
+          reflectedLight.indirectSpecular*=vHatch.y;
+          vec3 lampTint=vec3(.975,1.,1.026)*overheadLight(uHatchTint,vHatch.x);
+          reflectedLight.indirectDiffuse+=material.diffuseContribution*lampTint*(2.23*vHatch.x);
         `)
     }
   }

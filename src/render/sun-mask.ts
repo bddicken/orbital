@@ -5,6 +5,7 @@ import {
 import type {Profile} from '../flight/profile'
 import type {RoomId} from '../station/layout'
 import {cutDepth,openingRadius,questMouth} from '../station/quest'
+import {poiskGlass} from '../station/poisk'
 import {stationWindows} from '../station/window-layout'
 
 // The interior view streams only the part of the pressure vessel the
@@ -39,14 +40,21 @@ function intersect(src:Vector2[],clip:Vector2[]){
   }
   return src
 }
-function bores(id:RoomId){
+function bores(id:RoomId,exit:number){
   if(id==='crewlock'){
     const h=openingRadius-cutDepth
     const shape=intersect(circle(openingRadius),[new Vector2(-1,-1),new Vector2(1,-1),new Vector2(1,h),new Vector2(-1,h)])
     return [{outward:new Vector3(0,-1,0),depth:0,
       front:shape.map(p=>questMouth.clone().add(new Vector3(p.x,0,p.y)))}]
   }
-  return stationWindows(id).map(({center,outward,right,up,depth,round,bottom,top,height})=>{
+  return stationWindows(id).map(({center,outward,right,up,depth,round,bottom,top,height},index)=>{
+    if(index===exit){
+      // During a transfer the fixed jamb sets the aperture. The actual
+      // leaf, moving window and shade cast in the lamp's depth pass.
+      center=center.clone().addScaledVector(outward,1.166-poiskGlass.front)
+      depth=.169
+      bottom=.98
+    }
     const shape=round?circle(bottom/2):[
       new Vector2(-bottom/2,-height/2),new Vector2(bottom/2,-height/2),
       new Vector2(top/2,height/2),new Vector2(-top/2,height/2),
@@ -60,7 +68,7 @@ const plane=2.35
 const z=new Vector3(0,0,1)
 const size=3.7
 const frame=[new Vector2(-size,-size),new Vector2(size,-size),new Vector2(size,size),new Vector2(-size,size)]
-const shapes=new Map<RoomId,ReturnType<typeof bores>>()
+const shapes=new Map<string,ReturnType<typeof bores>>()
 
 export class SunMask extends Mesh<BufferGeometry,MeshDepthMaterial>{
   readonly apertures:{pane:number;outline:Vector2[]}[]=[]
@@ -83,11 +91,12 @@ export class SunMask extends Mesh<BufferGeometry,MeshDepthMaterial>{
   reaches(profile:Profile){
     return this.shafts.some(({start,end,radius})=>profile.intersects(start,end,radius))
   }
-  align(id:RoomId,origin:Vector3,sun:Vector3,open?:number[]){
-    let holes=shapes.get(id)
+  align(id:RoomId,origin:Vector3,sun:Vector3,open?:number[],exit=-1){
+    const key=exit<0?id:id+exit
+    let holes=shapes.get(key)
     if(!holes){
-      holes=bores(id)
-      shapes.set(id,holes)
+      holes=bores(id,exit)
+      shapes.set(key,holes)
     }
     this.position.copy(origin).addScaledVector(sun,plane)
     this.quaternion.setFromUnitVectors(z,sun)

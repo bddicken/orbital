@@ -10,18 +10,18 @@ import {modules, type Room, type RoomId, type XYZ} from './layout'
 import type {OrbitFrame} from '../orbit'
 import {ShutterControls} from './shutter-controls'
 import {Quarters} from './quarters'
-import {pressurePivot,dogPivot} from './quest'
+import {PressureHatch} from './quest'
+import {PoiskDoor} from './poisk-door'
 import {Sightlines} from './sightlines'
 import type {Hull} from '../flight/collision'
 import type {ConsoleLocation,Workstations} from './workstations'
 import {cabinTexture} from '../render/cabin-texture'
 import {cabinMaterial,cabinMaterials,type CabinMaterials} from '../render/cabin-material'
-import {CabinReflections,instrumentGlass,siliconeOil} from '../render/cabin-reflections'
+import {CabinReflections,helmetProbe,instrumentGlass,siliconeOil} from '../render/cabin-reflections'
 import {DisplayGlass} from '../render/display-glass'
 import {CabinLightmaps} from '../render/cabin-lightmaps'
 import {OccupiedRooms} from '../render/probe-volume'
-import {OccupantLight} from '../render/occupant-light'
-import type {CrewRig} from '../crew/rig'
+import {OccupantLight,type Occupant} from '../render/occupant-light'
 import type {Profile} from '../flight/profile'
 import {cabinIrradiance} from '../render/cabin-irradiance'
 import {braidedSteel} from '../render/braided-steel'
@@ -37,7 +37,7 @@ import {TextureFiltering,type Quality} from '../render/graphics'
 import {cabinSections} from '../render/cabin-sections'
 import {cabinLevels,type CabinLevels} from '../render/cabin-levels'
 
-import {lightSurfaces} from './compartment-light'
+import {lightSurfaces,openingLight} from './compartment-light'
 import {assembleCabin,yieldToView} from './cabin-stream'
 import {cableCarrier} from './cable-carrier'
 import {CabinMechanisms} from './mechanisms'
@@ -89,7 +89,7 @@ export class Interior {
   workstations?:Workstations
   fittings?:CabinFittings
   readonly downloads={fittings:true,lightmaps:true}
-  prepare?: (group:Group,source:RoomId|CrewRig,prop?:boolean)=>Promise<void>
+  prepare?: (group:Group,source:RoomId|Occupant,prop?:boolean)=>Promise<void>
   invalidate?:()=>void
   private changed=(id:RoomId)=>{
     if(this.sightlines.visible.has(id))this.invalidate?.()
@@ -100,9 +100,11 @@ export class Interior {
   readonly sightlines=new Sightlines()
   readonly quarters=new Quarters()
   readonly shutterControls=new ShutterControls()
-  readonly pressureDoor=new Group()
-  readonly lever=new Group()
+  readonly hatch=new PressureHatch()
+  private hatchLights:((t:number)=>void)[]=[]
   readonly inboard=new Group()
+  readonly poiskDoors=[new PoiskDoor(-1),new PoiskDoor(1)]
+  readonly poiskInboard=new Group()
   private solids=new Map<RoomId,Mesh[]>()
   cabins=new Map<RoomId,Group>()
   /** Set before the first cabin loads, where the device can use it. */
@@ -112,10 +114,10 @@ export class Interior {
   readonly depth=new CabinDepth()
   readonly filtering=new TextureFiltering()
   readonly lighting=new CabinLighting(this.scene)
-  private occupants=new Map<CrewRig,OccupantLight>()
+  private occupants=new Map<Occupant,OccupantLight>()
   get rigs(){return this.occupants.keys()}
   private volumes=new OccupiedRooms()
-  private field(rig:CrewRig){
+  private field(rig:Occupant){
     let field=this.occupants.get(rig)
     if(!field){
       field=new OccupantLight(rig,this.volumes,this.lighting)
@@ -133,20 +135,20 @@ export class Interior {
       console.warn('Keepsake upload deferred',error)
     }
   }
-  preparePerson(rig:CrewRig){
+  preparePerson(rig:Occupant){
     // OccupantLight installs the final skin, eye and fabric shaders.
     // Compile those versions before we expose the rig through a hatch.
     if(this.occupants.has(rig))return
     this.field(rig)
     return this.prepare?.(rig.model,rig)
   }
-  lightPerson(rig:CrewRig,profile:Profile,room:RoomId,now:number){
+  lightPerson(rig:Occupant,profile:Profile,room:RoomId,now:number){
     const field=this.field(rig)
     field.update(profile,room,now)
     this.lighting.occupant(profile)
     return field
   }
-  releasePerson(rig:CrewRig){
+  releasePerson(rig:Occupant){
     this.occupants.get(rig)?.dispose()
     this.occupants.delete(rig)
   }
@@ -210,8 +212,8 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=3'),
-      cabinTexture('./interior/equipment'+suffix+'?rev=3'),
+      cabinModel('./interior/cabins.glb?rev=4'),
+      cabinTexture('./interior/equipment'+suffix+'?rev=4'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
       this.lighting.daylight.prepare(),
@@ -273,12 +275,20 @@ export class Interior {
           solar:undefined,glints:undefined}:this.lighting.daylight.register(room):undefined
       const screens=room&&geometry?.hasAttribute('_screens')?this.lighting.screens.get(room):undefined
       const panels=room&&baked&&!limited?this.lighting.panels.field(modules[room]):undefined
-      const variant=baked?key+' lit '+(panels||page?room:'')+(page?' mapped':'')+(powered?' powered':'')+(sewn?' sewn':'')+
-        (day?' daylight '+day.id:'')+(screens?' screen '+screens.id:''):key==='optical'?key+' '+room:key
+      // A helmet pair shares its own capture. Give it a distinct finish
+      // even on phones without panel fields. Cloning a lit material here
+      // would lose the shader hooks for lamp visibility and diffuse light.
+      const helmet=key==='visor'&&(room==='quest'||room==='poisk')
+      const variant=baked?key+' lit '+(panels||page||helmet?room:'')+(page?' mapped':'')+(powered?' powered':'')+(sewn?' sewn':'')+
+        (day?' daylight '+day.id:'')+(screens?' screen '+screens.id:''):key==='optical'||helmet?key+' '+room:key
       if(!materials.has(variant)){
         const material=(key==='leaf'||key==='fruit')?plantMaterial(key==='leaf',this.airflow,limited):
           key==='machined'?machined(limited):equipment(key,atlas)
         if(material instanceof MeshStandardMaterial&&surfaces)cabinMaterial(material,surfaces,key,sewn)
+        if(helmet&&material instanceof MeshStandardMaterial){
+          this.reflections!.apply(material,modules[room])
+          this.faceplates.set(room,material)
+        }
         if(!limited&&material instanceof MeshStandardMaterial&&['metal','anodized','machined','polymer','grip','braid','tracer','fruit','leaf','laminate','instrumentGlass','optical','film','oil'].includes(key)){
           this.reflections!.apply(material)
         }
@@ -311,11 +321,11 @@ export class Interior {
     const moving=geometry.children.filter(o=>o.userData.motion)
     const doors=geometry.children.filter(o=>o.userData.leaf!==undefined)
     const knob=geometry.children.find(o=>o.userData.wheel)
-    const pressure=geometry.children.find(o=>o.userData.pressure)
-    const handle=geometry.children.find(o=>o.userData.handle)
-    const plug=geometry.children.find(o=>o.userData.plug)
+    const hatch=geometry.children.filter(o=>o.userData.hatch)
+    const exits=geometry.children.filter(o=>o.userData.poisk)
+    const plugs=geometry.children.filter(o=>o.userData.plug)
     for(const model of [...geometry.children]){
-      if(model.userData.motion||model.userData.leaf!==undefined||model.userData.pressure||model===handle||model===plug||model===knob)continue
+      if(model.userData.motion||model.userData.leaf!==undefined||model.userData.hatch||model.userData.poisk||model.userData.plug||model===knob)continue
       const room=modules[model.userData.id as RoomId]
       const previous=this.resting.get(room.id)
       const group=previous?.group??new Group()
@@ -334,28 +344,42 @@ export class Interior {
         const mechanism=this.mechanisms.mount(room.id,group,part,part.userData.motion)
         const pane=mechanism.motion.shade
         if(room.id==='poisk'&&pane!==undefined){
+          this.poiskDoors[pane].panel.add(mechanism.mount)
           mechanism.onLight(progress=>this.lighting.daylight.poisk.move(pane,progress))
         }
         yield
       }
       if(room.id==='cupola'&&knob)this.shutterControls.mount(group,knob)
       if(!previous&&room.id==='harmony')this.quarters.mount(group,doors)
-      if(!previous&&room.id==='crewlock'&&pressure){
-        this.pressureDoor.position.copy(pressurePivot)
-        pressure.position.sub(pressurePivot)
-        this.pressureDoor.add(pressure)
-        if(handle){
-          this.lever.position.subVectors(dogPivot,pressurePivot)
-          handle.position.sub(dogPivot)
-          this.lever.add(handle)
-          this.pressureDoor.add(this.lever)
+      if(!previous&&room.id==='crewlock'){
+        for(const part of hatch){
+          this.hatch.mount(part,part.userData.hatch)
+          part.traverse(o=>{
+            if(!(o instanceof Mesh))return
+            const relight=openingLight(o)
+            if(relight)this.hatchLights.push(relight)
+          })
         }
-        if(plug){
-          this.inboard.add(plug)
-          this.inboard.visible=false
-          group.add(this.inboard)
+        group.add(this.hatch.door)
+      }
+      if(!previous&&room.id==='poisk'){
+        for(const node of exits){
+          const {part,side}=node.userData.poisk
+          const door=this.poiskDoors[side>0?1:0]
+          door.mount(node,part)
+          node.traverse(o=>{
+            if(!(o instanceof Mesh))return
+            const update=openingLight(o)
+            if(update)door.lights.push({part,update})
+          })
         }
-        group.add(this.pressureDoor)
+        for(const door of this.poiskDoors)group.add(door.panel,door.latch)
+      }
+      const plug=room.id==='crewlock'?this.inboard:room.id==='poisk'?this.poiskInboard:undefined
+      if(!previous&&plug){
+        for(const child of plugs)if(child.userData.plug===room.id)plug.add(child)
+        plug.visible=false
+        group.add(plug)
       }
       if(model.userData.probe)this.reflections!.register(room.id)
       if(model.userData.signals)this.lightmaps.register(room.id,true)
@@ -376,7 +400,7 @@ export class Interior {
       const consoles:ConsoleLocation[]=[...model.userData.displays??[],...model.userData.work??[]]
       const field=!previous&&consoles.length?this.lighting.monitors(room,consoles):undefined
       const hidden=new Set<Mesh>()
-      if(room.id==='crewlock')this.inboard.traverse(o=>{if(o instanceof Mesh)hidden.add(o)})
+      plug?.traverse(o=>{if(o instanceof Mesh)hidden.add(o)})
       const fresh=previous?model:group
       fresh.traverse(o=>{
         if(!(o instanceof Mesh))return
@@ -384,15 +408,7 @@ export class Interior {
         if(!hidden.has(o)&&!['lamp','growLight','screen','print'].includes(key))solids.push(o)
         if(!limited&&key!=='window'&&key!=='instrumentGlass'&&key!=='optical'&&key!=='film'&&key!=='oil'&&key!=='lamp'&&key!=='growLight'&&key!=='print')o.castShadow=true
         o.receiveShadow=!limited
-        const material=finish(key,room.id,o.geometry)
-        if((room.id==='quest'||room.id==='poisk')&&key==='visor'){
-          if(!this.faceplates.has(room.id)){
-            const visor=(material as MeshStandardMaterial).clone()
-            this.reflections!.apply(visor,false)
-            this.faceplates.set(room.id,visor)
-          }
-          o.material=this.faceplates.get(room.id)!
-        }else o.material=material
+        o.material=finish(key,room.id,o.geometry)
       })
       let bytes=0
       model.traverse(o=>{
@@ -430,16 +446,23 @@ export class Interior {
     }
     this.lighting.changed()
   }
-  isolate(pressure:number,cover:number,lever:number,active:boolean){
-    this.inboard.visible=active
-    this.pressureDoor.rotation.x=1.657*pressure
-    this.lever.rotation.y=1.619*lever
-    this.lighting.aperture=pressure*cover
+  isolate(pressure:number,cover:number,lever:number,active:boolean,side=0){
+    if(side){
+      this.poiskInboard.visible=active
+      this.poiskDoors[side>0?1:0].set(lever,pressure)
+      this.lighting.daylight.poisk.exit(side,pressure)
+    }else{
+      this.inboard.visible=active
+      this.hatch.set(lever,pressure)
+      for(const light of this.hatchLights)light(pressure)
+      this.lighting.aperture=pressure*cover
+    }
     if(active){
-      this.lighting.daylight.select('crewlock',false)
+      const room=side?'poisk':'crewlock'
+      this.lighting.daylight.select(room,!!side&&!this.limited)
       for(const {model} of this.preparing.values())if(model)model.visible=false
       for(const cabin of this.distance.values())cabin.visible=false
-      for(const [id,cabin] of this.cabins)cabin.visible=id==='crewlock'
+      for(const [id,cabin] of this.cabins)cabin.visible=id===room
     }
   }
   async ensure(id:RoomId){
@@ -525,7 +548,7 @@ export class Interior {
     // A crossing can start before the final surfaces are linked. Never
     // bake the temporary transit view into the visor's permanent reflection.
     if(!material||!this.reflections||this.probes.has(room.id)||!this.ready(room.id))return
-    const eye=room.id==='quest'?room.world(0,.286,-.62):room.world(0,.25,.486)
+    const eye=helmetProbe(room).applyMatrix4(room.transform)
     this.update(eye,frame,performance.now())
     const target=this.lighting.reference(eye,()=>this.reflections!.airlock(renderer,eye))
     this.probes.set(room.id,target)

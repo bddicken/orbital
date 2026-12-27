@@ -8,8 +8,7 @@ import {
   WebGLRenderer,WebGLRenderTarget,type ColorSpace,type Texture,type Vector4,
 } from 'three'
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js'
-import type {CrewRig} from '../crew/rig'
-import type {OccupantLight} from './occupant-light'
+import type {Occupant,OccupantLight} from './occupant-light'
 import {CrewShadow} from './crew-shadow'
 import {FeedTarget} from './feed-target'
 import type {Profile} from '../flight/profile'
@@ -50,7 +49,7 @@ void main(){
   gl_FragColor=vec4(outColor,1.);
 }`
 
-interface Caster {profile:Profile; rig:CrewRig; light:OccupantLight}
+interface Caster {profile:Profile; rig:Occupant; light:OccupantLight}
 
 export class Optics {
   readonly available:boolean
@@ -123,7 +122,7 @@ export class Optics {
   }
   get active(){return this.available&&this.enabled}
   get sampleCount(){return this.full.samples}
-  shadowScene(rig:CrewRig){return this.crewShadow.model(rig).scene}
+  shadowScene(rig:Occupant){return this.crewShadow.model(rig).scene}
   get coverage(){return this.full.texture}
   /** Whether these settings draw through an intermediate image. */
   needed(aa:number,effects:number){return this.available&&(effects>0||aa!==this.canvasSamples)}

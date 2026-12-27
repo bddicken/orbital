@@ -3,6 +3,7 @@ import {
   type Group,type Texture,
 } from 'three'
 import {fabricSurface} from '../render/surfaces'
+import {trimSuit} from '../render/suit-visibility'
 import type {Exterior} from '../station/exterior'
 import type {Pilot} from '../flight/pilot'
 import {Profile} from '../flight/profile'
@@ -35,7 +36,6 @@ export class Spacewalker {
   readonly lights:MeshStandardMaterial[]=[]
   private readonly shell:SkinnedMesh[]=[]
   readonly display=new ChestDisplay()
-  private elapsed=0
   private wearing=false
   visor?:SkinnedMesh
   private waking=true
@@ -70,6 +70,7 @@ export class Spacewalker {
     }
     exterior.nearby.receive(this.display.mesh.material,'suit')
     exterior.levels.install(this.model)
+    for(const mesh of this.meshes)if(!this.shell.includes(mesh))trimSuit(mesh)
     exterior.nearby.crew.add(this.model)
   }
   // The external shell would put the camera behind its opaque shield.
@@ -81,7 +82,6 @@ export class Spacewalker {
   }
   reset(){
     this.model.visible=false
-    this.elapsed=0
     this.waking=true
     for(const arm of this.arms)arm.reset()
   }
@@ -92,7 +92,6 @@ export class Spacewalker {
   update(pilot:Pilot,dt:number,reveal=1){
     const {model,bones,balance}=this
     const first=this.waking
-    this.display.update(this.elapsed+=dt)
     pilot.evaMotion.sample(pilot.position,pilot.attitude,pilot.grip?.velocity??pilot.velocity,dt)
     balance.align(pilot,dt,first)
     model.quaternion.copy(balance.pose)

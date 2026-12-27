@@ -8,6 +8,13 @@ export const quarter=[
   [19,8.21],[18.81,7.03],[17.72,5.28],[16.89,3.03],[16.57,0],
 ]
 
+// Clockwise looking down the shaft, in metres. Omit each quadrant's
+// final point so there is just one normal at a join.
+export const railOutline=[[1,1],[1,-1],[-1,-1],[-1,1]].flatMap(([x,y])=>{
+  const edge=x===y?quarter:[...quarter].reverse()
+  return edge.slice(0,-1).map(([w,h])=>[w*.001*x,h*.001*y])
+})
+
 // A span is the original millimetre array on its rotating bank. Using it
 // as the key lets the render and flight systems load in either order.
 export interface RailSection {wide:Vector3;width:number;depth:number}

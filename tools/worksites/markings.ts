@@ -1,8 +1,8 @@
-import {createCanvas} from '@napi-rs/canvas'
+import {createCanvas,loadImage} from '@napi-rs/canvas'
 import sharp from 'sharp'
 import type {Rect} from '../interior/mesh'
 
-export type Mark='stencil'|'letter'|'engraved'|'warning'|'serial'|'port'|'stripe'|'hull'|'hatch'
+export type Mark='stencil'|'letter'|'engraved'|'warning'|'serial'|'port'|'stripe'|'hull'|'hatch'|'case'|'tank'|'badge'
 const size=2048,depth=3072,step=128,pad=12
 const texture=createCanvas(size,depth)
 const pen=texture.getContext('2d')
@@ -26,7 +26,7 @@ export function marking(value:string,kind:Mark):Rect{
   const key=kind+'/'+value
   const prior=known.get(key)
   if(prior)return prior
-  const w=kind==='stripe'?512:kind==='serial'?428:
+  const w=kind==='badge'?126:kind==='stripe'?512:kind==='serial'?428:
     Math.min(650,Math.max(112,52*value.length+18))
   const h=step-2*pad
   if(x+w+pad*2>size){y+=step;x=0}
@@ -34,11 +34,15 @@ export function marking(value:string,kind:Mark):Rect{
   pen.save()
   pen.translate(x+pad,y+pad)
   const dark=kind==='engraved',light=kind==='port'
-  const paper=dark?'#29292b':kind==='warning'?'#d38539':light?'#d2c7a9':kind==='hull'||kind==='hatch'?'#dfdcd2':'#e3decb'
+  const paper=kind==='case'?'#c1b38e':dark?'#29292b':kind==='warning'?'#d38539':light?'#d2c7a9':kind==='hull'||kind==='hatch'?'#dfdcd2':'#e3decb'
   const ink=dark?'#ebeadf':'#222121'
   pen.fillStyle=paper
   pen.fillRect(-pad,-pad,w+2*pad,step)
-  if(kind==='stripe'){
+  if(kind==='badge'){
+    // Reserve the patch here. Its vector artwork is loaded at export.
+    pen.fillStyle='#bfb69e'
+    pen.fillRect(-pad,-pad,w+2*pad,step)
+  }else if(kind==='stripe'){
     pen.fillStyle='#cc9a48'
     pen.fillRect(0,0,w,h)
     pen.fillStyle=ink
@@ -63,6 +67,20 @@ export function marking(value:string,kind:Mark):Rect{
       const band=1+((code^i)&3)
       pen.fillRect(i,53,band,38)
       i+=band+2+(code%4)
+    }
+  }else if(kind==='tank'){
+    pen.fillStyle='#dfdcd6'
+    pen.fillRect(-pad,-pad,w+2*pad,step)
+    text(value,13,22,w-26,h-44,ink)
+  }else if(kind==='case'){
+    // Individual letters run down the two labels on the toolbox lids.
+    const step=(w-30)/value.length
+    for(let i=0;i<value.length;i++){
+      pen.save()
+      pen.translate(15+(i+.5)*step,h/2)
+      pen.rotate(Math.PI/2)
+      text(value[i],-23,-step*.33,46,step*.66,ink,true)
+      pen.restore()
     }
   }else if(kind==='hatch'){
     text(value,14,15,w-28,h-30,'#7b392d')
@@ -90,5 +108,10 @@ export function marking(value:string,kind:Mark):Rect{
 }
 
 export async function saveTags(file:string){
+  const badge=known.get('badge/NASA')
+  if(badge){
+    const logo=await loadImage(await sharp('tools/exterior/printing/nasa.svg',{density:190}).png().toBuffer())
+    pen.drawImage(logo,badge[0]*size,badge[1]*depth,badge[2]*size,badge[3]*depth)
+  }
   await sharp(texture.toBuffer('image/png')).webp({quality:96,effort:5,smartSubsample:true}).toFile(file)
 }

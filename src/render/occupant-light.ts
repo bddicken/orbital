@@ -6,9 +6,12 @@ import {OccupiedRooms,pitch,type ProbeVolume} from './probe-volume'
 import {fullDirect} from './cabin-direct'
 import {eyeTone} from './eye-response'
 import type {CrewRig} from '../crew/rig'
+import type {HatchGlove} from '../flight/hatch-glove'
 import type {Profile} from '../flight/profile'
 import type {RoomId} from '../station/layout'
 import type {CabinLighting} from '../station/lighting'
+
+export type Occupant=CrewRig|HatchGlove
 
 const side=12,plane=side*side*side
 const aim=new Vector3()
@@ -90,7 +93,7 @@ export class OccupantLight {
   private uploaded=-Infinity
   private ready=false
   private focus=new Vector3()
-  constructor(private rig:CrewRig,private rooms:OccupiedRooms,private lamps:CabinLighting){
+  constructor(private rig:Occupant,private rooms:OccupiedRooms,private lamps:CabinLighting){
     this.texture.type=HalfFloatType
     this.texture.minFilter=this.texture.magFilter=LinearFilter
     this.texture.needsUpdate=true
@@ -100,7 +103,7 @@ export class OccupantLight {
   private apply(material:MeshStandardMaterial,skin:boolean){
     const prior=material.customProgramCacheKey()
     const before=material.onBeforeCompile.bind(material)
-    const optic=material.name==='iris'&&!!this.rig.cornea
+    const optic=material.name==='iris'&&'cornea' in this.rig&&!!this.rig.cornea
     material.customProgramCacheKey=()=>prior+' room irradiance'
     material.onBeforeCompile=(shader,renderer)=>{
       before(shader,renderer)
@@ -178,12 +181,12 @@ export class OccupantLight {
       }
       this.uploaded=now
     }
-    if(this.rig.cornea){
-      const rig=this.rig
+    const rig=this.rig
+    if('cornea' in rig&&rig.cornea){
       rig.world(rig.bones.eyeL,this.focus).lerp(rig.world(rig.bones.eyeR,aim),.5)
-      const value=this.rig.cornea.reflections.update(this.focus,this.active)
+      const value=rig.cornea.reflections.update(this.focus,this.active)
       const bounce=this.lamps.daylight.occupied.current?.incident(this.focus)??0
-      this.rig.cornea.exposure((value??this.lamps.transport.g)+bounce,dt)
+      rig.cornea.exposure((value??this.lamps.transport.g)+bounce,dt)
     }
     this.amount.value=this.ready?Math.min(1,this.amount.value+Math.max(0,Math.min(60,dt))/165):0
   }

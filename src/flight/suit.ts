@@ -9,6 +9,8 @@ import {Pilot} from './pilot'
 import {Spacewalker} from '../crew/emu'
 import {Gauntlet,gloveProfile} from '../crew/gauntlet'
 import {Gesture} from './gesture'
+import {HatchGlove} from './hatch-glove'
+import type {Interior} from '../station/interior'
 
 const next=new Vector3()
 // The two views share one body from this revision onward. In older
@@ -53,16 +55,22 @@ function glove(grip:Group,side:number) {
   return arm
 }
 export class Suit {
+  hatchHand?:HatchGlove
+  private preparingHatch?:Promise<void>
   private line=new SafetyLine()
   private hands:Group[]=[]
   private aperture:number[]=[]
   private cloth!:Awaited<ReturnType<TextureLoader['loadAsync']>>
   private astronaut?:Spacewalker
+  private elapsed=0
   private loading?:Promise<Spacewalker>
   get focus(){return this.astronaut?.model.visible?this.astronaut.chest:undefined}
   get outline(){return this.astronaut?.model.visible?this.astronaut.outline:undefined}
   private flex:Mesh[][]=[]
   private gestures=[new Gesture(-1),new Gesture(1)]
+  squeeze(hand:0|1){
+    return (this.astronaut?.arms??this.gestures)[hand].contact.squeeze
+  }
   private rig=new Group()
   private exterior:Exterior
   private waking=true
@@ -128,6 +136,19 @@ export class Suit {
     body.prepare(this.exterior,this.cloth)
     return this.astronaut=body
   }
+  prepareHatch(interior:Interior,room:'crewlock'|'poisk'){
+    if(!this.showHands||!this.hands.length)return
+    if(!this.hatchHand){
+      this.hatchHand=new HatchGlove(this.hands[1],this.cloth)
+      interior.scene.add(this.hatchHand.model)
+      this.preparingHatch=interior.preparePerson(this.hatchHand)?.catch(error=>{
+        // Shader preloading is optional. Keep the assembled hand for
+        // the first draw and allow subsequent crossings to proceed.
+        console.warn('Hatch glove upload deferred',error)
+      })
+    }
+    return Promise.all([this.preparingHatch,interior.lightVolumes.prepare(room,performance.now())])
+  }
   async pressure(){
     if(this.astronaut)return this.astronaut
     return this.loading??=pressureSuit().then(({scene})=>{
@@ -138,7 +159,14 @@ export class Suit {
       throw error
     })
   }
-  reset(){
+  startClock(){
+    this.elapsed=0
+  }
+  advanceClock(dt:number){
+    this.elapsed+=dt
+    this.astronaut?.display.update(this.elapsed)
+  }
+  resetPose(){
     this.astronaut?.reset()
     this.line.reset()
     for(const gesture of this.gestures)gesture.reset()

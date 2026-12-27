@@ -211,6 +211,7 @@ export class Mechanism {
 }
 
 export class CabinMechanisms {
+  onTravel?:(part:Mechanism,from:number)=>void
   readonly rooms=new Map<RoomId,Mechanism[]>()
   private controls=new WeakMap<Mesh,Mechanism>()
   mount(id:RoomId,parent:Group,node:Object3D,motion:Motion){
@@ -237,7 +238,12 @@ export class CabinMechanisms {
     const list=this.rooms.get(id)
     if(!list||!hull)return false
     let changed=false
-    for(const item of list)if(item.tick(dt,eye))changed=true
+    for(const item of list){
+      const from=item.fraction
+      if(!item.tick(dt,eye))continue
+      changed=true
+      if(from!==item.fraction)this.onTravel?.(item,from)
+    }
     if(changed)hull.update()
     return changed
   }

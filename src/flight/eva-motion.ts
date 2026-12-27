@@ -107,6 +107,7 @@ export class HandContact {
   private fingers=0
   private pads=0
   private closure=0
+  get squeeze(){return this.fingers}
   reset(){
     this.closure=0
     this.grip=undefined

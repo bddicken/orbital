@@ -55,6 +55,7 @@ export type QuarterAction={
 }
 
 export class Quarters {
+  onTravel?:(door:QuarterDoor,from:number)=>void
   readonly doors=berths.map(b=>new QuarterDoor(b))
   mount(group:Group,templates:Object3D[]){
     for(const door of this.doors){
@@ -64,7 +65,12 @@ export class Quarters {
   }
   update(dt:number,position:Vector3,collider?:Hull){
     let changed=false
-    for(const door of this.doors)changed=door.step(dt,position)||changed
+    for(const door of this.doors){
+      const from=door.fraction
+      if(!door.step(dt,position))continue
+      changed=true
+      if(from!==door.fraction)this.onTravel?.(door,from)
+    }
     if(changed)collider?.update()
   }
   current(pos:Vector3){

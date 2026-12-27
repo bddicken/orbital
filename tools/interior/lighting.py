@@ -6,7 +6,7 @@ from probes import radiance
 from embreex import rtcore_scene
 from embreex.mesh_construction import TriangleMesh
 from radiance import key, lined, read
-from radiance.motion import Motion, encode, powered, solve
+from radiance.motion import Motion, encode, powered, resting_faces, solve
 from radiance.pages import prepare
 
 
@@ -74,16 +74,17 @@ def bake(path):
         addition=adjacent_lighting(neighbor,matrix,len(P),lights)
         P,N,C,solid=(np.concatenate(pair) for pair in zip((P,N,C,solid),addition))
     isolated=bool(adjacent)
-    base,visibility=solve(P,N,solid,C,lights,independent,isolated=isolated,
+    resting=resting_faces(solid,motions)
+    base,visibility=solve(P,N,resting,C,lights,independent,isolated=isolated,
                           fine=lined(path,len(P))[:,0]>0)
     motion=Motion(base,motions) if motions else None
     if motion:
         motion.solve(solid,C,lights,independent)
     lit,board=base.light,base.board
     scene=rtcore_scene.EmbreeScene()
-    geo=TriangleMesh(scene,P,solid)
-    radiance(scene,solid,path,lit,adjacent)
-    prepare(path,scene,base,F,C,lights,motion,casting=solid,local_count=count,isolated=isolated,shell=shell,
+    geo=TriangleMesh(scene,P,resting)
+    radiance(scene,resting,path,lit,adjacent)
+    prepare(path,scene,base,F,C,lights,motion,casting=resting,local_count=count,isolated=isolated,shell=shell,
             sheets=sheets if len(sheets) else None)
     del scene,geo
     if motion:

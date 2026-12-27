@@ -11,6 +11,7 @@ import {cygnus} from './vehicles/cygnus'
 import {ultraflex} from './vehicles/ultraflex'
 import {dragon} from './vehicles/us'
 import {russian} from './vehicles/russian'
+import {reflectorSheet} from './vehicles/rendezvous'
 import {trunkCells,wingSheet,nasaBadge,flag,saveHardware} from './vehicles/shell'
 import {visiting} from '../src/station/visitors'
 
@@ -23,6 +24,7 @@ trunkCells(true)
 const active=wingSheet(),foil=wingSheet(true)
 const agency=await nasaBadge()
 flag(true)
+reflectorSheet()
 await MeshoptEncoder.ready
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
 const doc=new Document(),scene=doc.createScene('Visiting vehicles')

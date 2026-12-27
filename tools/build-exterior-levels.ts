@@ -9,6 +9,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify,type SimplifierFlags} from 'meshoptimizer'
 import {meshKey,minIndices,type Manifest,type Section} from '../src/render/levels'
+import {fittedCuff} from '../src/crew/gauntlet'
 import {junction} from '../src/station/mast-layout'
 import {opaqueRegion} from './hardware-mask'
 import {surfaces} from './surface-indices'
@@ -310,7 +311,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   // subpixel displacements can change long solar or radiator edges.
   // The small drum arms lose their through pins before the much
   // larger blanket boxes reach their most distant level.
-  const tolerances=shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:
+  const glove=mat==='glove-soft'||mat==='glove-rubber'
+  const tolerances=mat==='glove-soft'?[.00047,.0015]:mat==='glove-rubber'?[.00036,.0034]:
+    shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:
     housing?.startsWith('Roll-out ')?[.004,.0082]:
     housing?[.004,.0082,.0135]:
     rail?[.0055,.009,.015,.025]:suit?[.00124,.0034]:fixture?[.0018,.0059,.011,.022,.026]:
@@ -341,7 +344,8 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const pos=new Float32Array(p.count*3),attrs=new Float32Array(p.count*stride)
   const roll=mat==='IROSA'
   const laminate=mat==='exterior-laminate'
-  const lock=shared||roll||laminate?new Uint8Array(p.count):null
+  const fabric=mat==='glove-soft'?geometry.morphAttributes.position:undefined
+  const lock=shared||roll||laminate||fabric?new Uint8Array(p.count):null
   let highest=-Infinity
   for(let j=0;j<p.count;j++){
     const i=j*stride
@@ -355,6 +359,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     if(paint)attrs[i+5]=color.getY(j)
     if(hull)attrs[i+6]=color.getW(j)
     if(ao)attrs[i+(rail?4:5)]=ao.getX(j)
+    // An edge that is straight in the relaxed glove can bend sharply
+    // when the thumb opposes the fingers. Leave the moving cloth intact.
+    if(fabric&&lock&&fabric.some(delta=>v.fromBufferAttribute(delta,j).lengthSq()>0))lock[j]=1
     // Keep a triangular section on the tension springs. Dropping the
     // entire bank opens a 4 m slit between the clamp and the blanket.
     if(laminate&&lock&&uv.getX(j)>5.5&&uv.getX(j)<7.5&&Math.round(uv.getY(j)*6)%2===0)lock[j]=1
@@ -475,7 +482,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
       const data=encoder.encodeIndexBuffer(new Uint8Array(idx.buffer,idx.byteOffset,idx.byteLength),idx.length,4)
       // Even a low-error bevel can change the appearance of a curved
       // surface. Wait until the entire fitting occupies very few pixels.
-      const minimum=profile?profile.minimum(tolerance):housing?1.31*tolerance:hull?Math.max(.0068,1.24*tolerance):
+      // Reserve the fine glove reduction for the 2 mm depth map and
+      // distant views. The helmet camera should see the full stitching.
+      const minimum=glove?(step?.0034:.0012):profile?profile.minimum(tolerance):housing?1.31*tolerance:hull?Math.max(.0068,1.24*tolerance):
         shared?0:small?(hardware?.019:.031):distant?.038:0
       levels.push({count:idx.length,error:Math.max(minimum,Math.ceil(error*1e6)/1e6),offset:bytes,bytes:data.byteLength})
       chunks.push(Buffer.from(data))
@@ -512,8 +521,6 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     const shared=o.userData.sourceElement!==undefined
     if(shared&&seen.has(o.geometry))return
     if(shared)seen.add(o.geometry)
-    const key=meshKey(o.geometry)
-    assert.ok(!manifest[key],'Duplicate source '+key)
     // The arm lettering and the capsule's windows, ports and markings
     // replace faces in the underlying skin. Hold both sides of each seam.
     const pair=['exterior-soft','exterior-print']
@@ -523,11 +530,18 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
       part==='Blanket base'&&mat==='exterior-metal'?socketFaces(o):backing(o,marks)
     const ship=o.parent?.userData.craft
     const wrapped=ship==='soyuz'||ship?.startsWith('progress')
-    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,
-      o.material.userData.uvScale,shared,seam,wrapped,masks.get(o.material.userData.index),file==='truss'?part:undefined)
-    if(parts.length===1&&!parts[0].levels.length)return
-    manifest[key]=parts
-    total+=parts.length
+    // The standalone hand retains the long sleeve. The articulated
+    // suit uses the same vertices with a different set of triangles.
+    const sources=mat==='glove-soft'?[o.geometry,fittedCuff(o)]:[o.geometry]
+    for(const source of sources){
+      const key=meshKey(source)
+      assert.ok(!manifest[key],'Duplicate source '+key)
+      const parts=build(source,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,
+        o.material.userData.uvScale,shared,seam,wrapped,masks.get(o.material.userData.index),file==='truss'?part:undefined)
+      if(parts.length===1&&!parts[0].levels.length)continue
+      manifest[key]=parts
+      total+=parts.length
+    }
   })
 }
 const header=Buffer.from(JSON.stringify(manifest))

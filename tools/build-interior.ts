@@ -1,7 +1,12 @@
 import {daylight,lightBores,transmitted,screenTransfer} from './interior/window-light'
 import {volumeGrid} from './interior/volume'
 import {receivesSun} from '../src/station/window-layout'
-import {pressureDoor,inboardHatch,doggingHandle} from './interior/crewlock'
+import {selfLit,surface,transparent} from './interior/light-input'
+import {pressureAssembly,inboardHatch} from './interior/crewlock'
+import type {HatchPart} from '../src/station/quest'
+import {poiskLeaf,poiskMotion,releaseKey} from './interior/fittings/poisk-hatch'
+import {russianPlug} from './interior/docking'
+import {hatchMotion} from './interior/fittings/ev-hatch'
 import {quarterLeaf} from './interior/quarters'
 import {prepareSuit} from './interior/emu'
 import {Document,NodeIO,type Primitive} from '@gltf-transform/core'
@@ -16,7 +21,7 @@ import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {cabins,modules,type RoomId} from '../src/station/layout'
 import {eggs} from '../src/discovery/eggs'
-import {Build} from './interior/mesh'
+import {Build,Random,Y,Z} from './interior/mesh'
 import type {Motion} from '../src/station/mechanisms'
 import {cabin} from './interior/racks'
 import {tunnel} from './interior/bulkheads'
@@ -38,8 +43,6 @@ await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready])
 await prepareSuit()
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
 const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate']
-const selfLit=(key:string)=>key==='lamp'||key==='growLight'||key==='screen'
-const transparent=(key:string)=>key==='window'||key==='instrumentGlass'||key==='optical'||key==='film'||key==='oil'
 function bundle(title:string){
   const doc=new Document(),scene=doc.createScene(title)
   const buffer=doc.createBuffer()
@@ -80,7 +83,10 @@ async function save(doc:Document,out:string){
 const distant=bundle('Through the hatches')
 const prepared=new Map<RoomId,{base:Primitive[];hasDetail:boolean;doc:Document}>()
 const leafParts:Primitive[]=[]
-const movable=new Map<Primitive,Motion>()
+type LightingPose=Pick<Motion,'name'|'pivot'|'axis'|'angle'|'shift'|'behind'|'glazed'|'travel'>
+const movable=new Map<Primitive,LightingPose>()
+const concealed=new Set<Primitive>()
+const transit=new Set<Primitive>()
 const taskLights=new Set<string>()
 const signals=new Set<RoomId>()
 const portables=new Set<RoomId>()
@@ -100,14 +106,8 @@ const lights=(stream:number,colors:number,prims:Primitive[])=>{
   for(const p of prims){
     const key=p.getMaterial()!.getName()
     if(transparent(key))continue
-    const albedo=p.getAttribute('COLOR_0')!.getArray()!
-    fs.writeSync(colors,new Int32Array([albedo.length,selfLit(key)?1:key==='print'||key==='laminate'?2:['metal','machined','braid'].includes(key)?3:0]))
-    fs.writeSync(colors,new Float32Array(albedo))
-    const pos=p.getAttribute('POSITION')!,norm=p.getAttribute('NORMAL')!
-    fs.writeSync(stream,new Int32Array([pos.getCount(),p.getIndices()!.getCount()]))
-    fs.writeSync(stream,pos.getArray()!)
-    fs.writeSync(stream,norm.getArray()!)
-    fs.writeSync(stream,new Uint32Array(p.getIndices()!.getArray()!))
+    surface(stream,colors,key,p.getAttribute('POSITION')!.getArray()!,p.getAttribute('NORMAL')!.getArray()!,
+      p.getIndices()!.getArray()!,p.getAttribute('COLOR_0')!.getArray()!)
   }
 }
 
@@ -120,6 +120,12 @@ for(const room of cabins){
     cupola(b)
     tunnel(b,room,room.openings[0])
   }else cabin(b,room)
+  const exits=room.id==='poisk'?[-1,1].map(side=>({side,panel:poiskLeaf(side),latch:releaseKey(side)})):[]
+  for(const {panel,latch} of exits){
+    separate(panel)
+    separate(latch)
+    b.moving.push(...panel.moving)
+  }
   const {pairs,raised}=separate(b)
   if(pairs)console.log(room.id,'raised',raised,'flush faces')
   const hasDetail=b.bays.size>0
@@ -136,15 +142,38 @@ for(const room of cabins){
     for(const primitive of group)movable.set(primitive,motion)
     base.push(...group)
   }
+  for(const exit of exits){
+    const {side}=exit
+    for(const part of ['panel','latch'] as const){
+      const pose=poiskMotion(side,part)
+      const group=emit(exit[part],pose.name+' '+side,{poisk:{side,part}})
+      for(const primitive of group)movable.set(primitive,pose)
+      base.push(...group)
+    }
+  }
   if(room.id==='crewlock'){
-    const pressure=new Build()
-    pressureDoor(pressure,room)
-    base.push(...emit(pressure,'Quest pressure hatch',{pressure:true}))
-    const lever=new Build(),plug=new Build()
-    doggingHandle(lever)
-    inboardHatch(plug,room)
-    base.push(...emit(lever,'Quest lever',{handle:true}))
-    leafParts.push(...emit(plug,'Inboard hatch',{plug:true}))
+    const attach=(mesh:Build,name:string,hatch:HatchPart)=>{
+      const pose=hatchMotion(hatch),group=emit(mesh,name,{hatch})
+      for(const p of group){
+        movable.set(p,pose)
+        if(typeof hatch==='object')concealed.add(p)
+      }
+      base.push(...group)
+    }
+    pressureAssembly(room,attach)
+  }
+  if(room.id==='crewlock'||room.id==='poisk'){
+    const plug=new Build(room.id==='crewlock')
+    if(room.id==='crewlock')inboardHatch(plug,room)
+    else plug.face([0,0,-room.length*.5],Z,Y,()=>russianPlug(plug,new Random(5121)))
+    // The inboard hatch is fitted only in the isolated airlock.
+    // Register it separately so the open tunnel and occupant light
+    // probes stay clear during ordinary cabin visits.
+    for(const piece of [plug,...plug.bays.values()])for(const p of emit(piece,'Inboard hatch',{plug:room.id})){
+      base.push(p)
+      transit.add(p)
+      concealed.add(p)
+    }
   }
   if(room.id==='cupola'){
     const wheel=new Build()
@@ -178,6 +207,7 @@ for(const room of cabins){
     for(const p of base){
       if(transparent(p.getMaterial()!.getName()))continue
       const n=p.getAttribute('POSITION')!.getCount(),spec=movable.get(p)
+      if(transit.has(p))parts.push({first,n,transit:true})
       if(spec)parts.push({first,n,pivot:spec.pivot,axis:spec.axis,angle:spec.angle,shift:spec.shift,inside:!!(spec.behind||spec.travel),cover:shutters.indexOf(spec.name)+1})
       first+=n
     }
@@ -316,7 +346,10 @@ for(const [room,{base,hasDetail,doc}] of prepared){
   }
   // Split the vertices for lightmap charts only after reducing the
   // through-hatch view. Those chart seams are not physical edges.
-  const visible=base.filter(p=>(!movable.get(p)?.behind||movable.get(p)?.glazed)&&!movable.get(p)?.travel)
+  const visible=base.filter(p=>{
+    const motion=movable.get(p)
+    return !concealed.has(p)&&(!motion?.behind||motion.glazed)&&!motion?.travel
+  })
   distant.emit(distantModel(visible,modules[room]),room,{id:room})
   if(pages){
     for(const p of base)if(!transparent(p.getMaterial()!.getName()))pages.apply(doc,p)

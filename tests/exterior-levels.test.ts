@@ -11,6 +11,7 @@ import {MeshoptEncoder,MeshoptSimplifier} from 'meshoptimizer'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {castSections,ExteriorLevels,meshKey,stationProjection,type Manifest} from '../src/render/levels'
+import {fittedCuff} from '../src/crew/gauntlet'
 import {Radiators} from '../src/station/thermal'
 import {InstanceView} from '../src/render/instances'
 import {mastView} from '../src/render/mast'
@@ -502,7 +503,7 @@ test('Cygnus shields, markings, thermal cover and nozzle stay joined across inde
   assert.equal(joined(film,hull),2*120+60)
 })
 
-test('the perimeter of every flag and name patch stays sewn to the Russian thermal covers',async()=>{
+test('Russian flags, name patches and pierced reflectors stay joined to their surrounds',async()=>{
   const {scene,levels}=await materialEdges('visitors')
   for(const name of ['soyuz','progress95','progress96','progress97']){
     const model=scene.getObjectByName(name)!
@@ -511,10 +512,17 @@ test('the perimeter of every flag and name patch stays sewn to the Russian therm
       assert.ok(mesh instanceof Mesh)
       return levels(mesh)
     }
-    const [seam,...rest]=edges('print'),cloth=edges('soft')
-    assert.ok(seam.size>100)
-    for(const layer of [...rest,...cloth])
+    const [seam,...rest]=edges('print'),cloth=edges('soft'),metal=edges('hull')
+    const ink=[...seam.keys()].filter(edge=>cloth[0].has(edge))
+    const lips=[...seam.keys()].filter(edge=>metal[0].has(edge))
+    assert.ok(ink.length>100)
+    // Two bowls with a folded outer edge and a turned centre hole.
+    assert.equal(lips.length,2*2*48)
+    assert.equal(ink.length+lips.length,seam.size)
+    for(const layer of rest)
       assert.ok([...seam.keys()].every(edge=>layer.has(edge)),name+' opens a seam')
+    for(const layer of cloth)assert.ok(ink.every(edge=>layer.has(edge)),name+' opens a hem')
+    for(const layer of metal)assert.ok(lips.every(edge=>layer.has(edge)),name+' opens a rim')
   }
 })
 
@@ -593,6 +601,15 @@ test('all exterior index sets match their source and restore full geometry after
     const {scene}=await loader.parseAsync(buffer.buffer,'')
     const sources:Mesh[]=[]
     scene.traverse(o=>{if(o instanceof Mesh&&o.geometry.index&&pending.has(meshKey(o.geometry)))sources.push(o)})
+    if(file==='eva-glove'){
+      scene.updateMatrixWorld(true)
+      const sleeve=sources.find(m=>!Array.isArray(m.material)&&m.material.name==='glove-soft')!
+      const short=sleeve.clone()
+      short.geometry=fittedCuff(sleeve)
+      assert.ok(pending.has(meshKey(short.geometry)))
+      sleeve.parent!.add(short)
+      sources.push(short)
+    }
     for(const mesh of sources)mesh.castShadow=true
     levels.install(scene)
     scene.updateMatrixWorld(true)

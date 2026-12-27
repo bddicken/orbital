@@ -13,7 +13,7 @@ const protectedSurfaces=new Set(['exterior-glazing','Hinge stabilizers','craft-c
 // A pick on a blanket, window or moving shutter can frame a visit.
 // A safety hook needs a separate point on nearby fixed structure.
 export function requiresSupport(mesh:Mesh){
-  return flexible(mesh)||!!mesh.userData.shutterCover||
+  return flexible(mesh)||!!mesh.userData.poiskSide||!!mesh.userData.shutterCover||mesh.parent?.userData.part==='Thermal cover'||
     (!Array.isArray(mesh.material)&&protectedSurfaces.has(mesh.material.name))
 }
 

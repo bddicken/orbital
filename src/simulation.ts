@@ -26,7 +26,7 @@ import {Downlink} from './station/downlink'
 import {Exterior} from './station/exterior'
 import {Interior} from './station/interior'
 import {windows,type WindowId,type Viewpoint} from './station/viewpoints'
-import {locate,modules,poiskPorts,type RoomId} from './station/layout'
+import {locate,modules,type RoomId} from './station/layout'
 import {Controls,type Mode} from './flight/controls'
 import {Overview} from './flight/overview'
 import {inspectEquipment,type Equipment} from './flight/inspection'
@@ -36,11 +36,12 @@ import {arrivalView,cabinFov} from './flight/cabin-arrival'
 import {CabinStream} from './station/cabin-stream'
 import {findAurora,clearView} from './flight/skywatch'
 import {Passage} from './flight/airlock'
+import {PoiskPassage,poiskApproach} from './flight/poisk-passage'
 import {questMouth} from './station/quest'
 import {Visor,type MainView} from './render/visor'
 import {Avatar} from './flight/avatar'
 import {StationCrew} from './crew/station-crew'
-import type {CrewRig} from './crew/rig'
+import type {Occupant} from './render/occupant-light'
 import {Suit} from './flight/suit'
 import {ArmRide} from './flight/robotics'
 import {Observation,type Pass} from './flight/observation'
@@ -94,7 +95,7 @@ export class Simulation {
   private reflection?:Visor
   private sunGlare=new SunGlare()
   readonly armRide:ArmRide
-  readonly audio=new Ambience()
+  readonly audio=new Ambience(this.pilot)
   readonly geography=new Geography()
   readonly track=new Track(this.orbit,this.geography)
   readonly limited:boolean
@@ -351,7 +352,7 @@ export class Simulation {
   private awaited?:RoomId
   private awaitedAt=0
   private pending=0
-  passage?:Passage
+  passage?:Passage|PoiskPassage
   private renderScale=1
   private automaticScale=1
   /** The deviation a reduced cabin section may show, as a share of a
@@ -415,6 +416,9 @@ export class Simulation {
     this.interior.prepare=(group,source,prop)=>this.prepareCabin(group,source,prop)
     this.interior.invalidate=()=>this.refresh.invalidate()
     this.pilot.quarters=this.interior.quarters
+    this.exterior.shutters.onTravel=(i,from,to)=>this.audio.equipment?.shutter(i,from,to)
+    this.interior.quarters.onTravel=(door,from)=>this.audio.equipment?.door(door,from)
+    this.interior.mechanisms.onTravel=(part,from)=>this.audio.equipment?.rack(part,from)
     this.cabinStream=new CabinStream(this.interior,this.pilot.fixtures,text=>this.announcements(text),
       (this.limited?43:105)*1048576)
     this.pilot.waitForCabin=id=>{
@@ -615,7 +619,7 @@ export class Simulation {
       (!samePrograms(this.shown,this.graphics.values)||this.shown.detail!==this.graphics.values.detail))
       await new Promise(requestAnimationFrame)
   }
-  private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|CrewRig,prop=false):Promise<void>{
+  private async prepareCabin(root:Object3D=this.interior.scene,source?:RoomId|Occupant,prop=false):Promise<void>{
     if(this.changingGraphics)await this.cabinOutput()
     // A large buffer or character texture can flush the GPU queue even
     // during background loading. Give a turn first use of the queue. Bound
@@ -694,7 +698,7 @@ export class Simulation {
       }
     }
     const rig=typeof source==='object'?source:undefined
-    const sun=rig&&!this.limited?this.programs.prepareSunShadows(rig.meshes,scene):undefined
+    const sun=rig&&'limbs' in rig&&!this.limited?this.programs.prepareSunShadows(rig.meshes,scene):undefined
     const lamps=rig&&this.optics.active?this.optics.shadowScene(rig):undefined
     if(lamps)tasks.push(this.programs.prepare(lamps,undefined,true))
     const dome=this.windowSetup&&root===this.interior.cabins.get('cupola')
@@ -897,6 +901,9 @@ export class Simulation {
     const room=view?.room??destination as RoomId
     const stop=resume&&mode!=='orbit'?this.parked[mode]:undefined
     const fromOrbit=this.mode==='orbit'&&mode==='inside'
+    const poisk=destination==='poisk'||destination==='eva/poisk'
+    const crossing=through&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&
+      (!poisk||mode==='eva'||poiskApproach(this.pilot.position,side,this.pilot.hull))
     this.revealingCabin=false
     this.entering=mode
     this.cameraChange++
@@ -919,6 +926,7 @@ export class Simulation {
       }
       if(mode==='inside')await this.prepareInterior(room,view,stop)
       if(mode==='eva')await this.prepareEva()
+      if(crossing)await this.suit.prepareHatch(this.interior,poisk?'poisk':'crewlock')
       if(this.otherView?.inside===(mode==='inside'))await this.otherView.ready
       if(this.pending!==token)return
       if((this.cameraRequest??this.avatar.enabled)&&mode!=='orbit'){
@@ -967,11 +975,23 @@ export class Simulation {
       this.reflection?.reset()
       this.inspected=mode==='orbit'&&resume?this.lastShip:undefined
       if(this.passage)this.endPassage()
-      if(through&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const opened=this.pilot.openPoisk
+      if(opened){
+        this.pilot.openPoisk=0
+        if(!crossing||!poisk||side!==opened)this.resetLock(opened)
+      }
+      // Resume a parked suit with its existing time. Boarding the arm
+      // and moving between exterior sites only reset the pose.
+      if(mode==='eva'&&!stop&&this.mode!=='eva')this.suit.startClock()
+      if(crossing){
         const {position,attitude,zoom}=this.pilot
-        this.passage=new Passage(mode==='eva',position,attitude,zoom)
-        this.suit.reset()
-        this.lastRoom='crewlock'
+        this.passage=poisk?new PoiskPassage(mode==='eva',side,position,attitude,zoom,opened===side):
+          new Passage(mode==='eva',position,attitude,zoom)
+        // The crew lock is already isolated as the crank turns.
+        // Keep the helmet mix until the hatch is secured on return.
+        this.audio.enter('eva')
+        this.suit.resetPose()
+        this.lastRoom=this.passage.room
         document.body.classList.add('crossing')
         this.canvas.focus({preventScroll:true})
         return
@@ -985,7 +1005,7 @@ export class Simulation {
         this.pilot.resume(stop.pilot)
         if(stop.camera)this.avatar.camera.restore(stop.camera,this.pilot.inside)
         if(this.avatar.enabled)this.pilot.zoom=this.pilot.zoomTarget=1
-        if(mode==='eva')this.suit.reset()
+        if(mode==='eva')this.suit.resetPose()
       }else if(mode==='inside'){
         this.lastRoom=room
         if(view){
@@ -1029,9 +1049,9 @@ export class Simulation {
           else this.pilot.exit(this.sortie,side)
         }
         if(aurora)this.pilot.aimSky(aurora.direction,Math.min(1.69,1.04+.4*this.camera.aspect))
-        this.suit.reset()
+        this.suit.resetPose()
       }
-      this.audio.mix(mode)
+      this.audio.enter(mode)
       document.body.dataset.mode=mode
       this.onEnter()
       this.canvas.focus({preventScroll:true})
@@ -1090,14 +1110,26 @@ export class Simulation {
       }
     }
   }
-  private endPassage(){
-    this.passage=undefined
-    this.controls.clear()
-    this.exterior.cover.rotation.x=0
+  private resetLock(side:number){
+    if(side)this.exterior.poiskHatch(side,0)
+    else this.exterior.hatch(0,0)
     this.exterior.sun.shadow.needsUpdate=true
-    this.interior.isolate(0,0,0,false)
+    this.exterior.station.updateMatrixWorld(true)
+    this.pilot.hull.update()
+    this.interior.isolate(0,0,0,false,side)
     this.interior.scene.updateMatrixWorld(true)
-    this.pilot.fixtures.get('crewlock')?.update()
+    this.pilot.fixtures.get(side?'poisk':'crewlock')?.update()
+  }
+  private endPassage(){
+    const pose=this.passage!
+    this.passage=undefined
+    if(this.suit.hatchHand)this.suit.hatchHand.model.visible=false
+    this.audio.enter(this.mode)
+    this.controls.clear()
+    // Quest has a separate thermal cover. At Poisk the insulated plug
+    // itself stays in the bay until the astronaut comes back through.
+    if(pose.side&&pose.outbound&&pose.finished)this.pilot.openPoisk=pose.side
+    else this.resetLock(pose.side)
     document.body.classList.remove('crossing')
   }
   skipPassage(){
@@ -1106,25 +1138,37 @@ export class Simulation {
   private crossLock(frame:OrbitFrame,now:number,dt:number){
     this.space.clear=false
     const {pilot,interior,exterior,controls,renderer,camera,passage}=this
-    const pose=passage!.sample(passage!.elapsed+dt)
-    exterior.cover.rotation.x=-1.918*pose.cover
-    exterior.light(frame,now)
+    const {elapsed,lever,pressure,cover,grip,pull}=passage!
+    const pose=passage!.sample(elapsed+dt)
+    this.audio.hatch(pose,{lever,pressure,cover,grip,pull})
+    if(pose.side){
+      exterior.poiskHatch(pose.side,pose.pressure)
+      if(pose.pressure!==pressure)exterior.sun.shadow.needsUpdate=true
+    }else exterior.hatch(pose.pressure,pose.cover)
+    exterior.light(frame,now,false,!!pose.side)
     exterior.station.updateMatrixWorld(true)
     pilot.hull.update()
-    interior.isolate(pose.pressure,pose.cover,pose.lever,true)
+    interior.isolate(pose.pressure,pose.cover,pose.lever,true,pose.side)
+    if(pose.room==='poisk')interior.poiskInboard.visible=pose.isolated
+    if(pressure!==pose.pressure||lever!==pose.lever){
+      // Glare rays and the first free EVA frame use the same moving
+      // surfaces as the renderer, including a skipped passage.
+      interior.cabins.get(pose.room)?.updateWorldMatrix(true,true)
+      pilot.fixtures.get(pose.room)?.update()
+    }
     pilot.position.copy(pose.position)
     pilot.target.copy(pose.attitude)
     pilot.attitude.copy(pose.attitude)
     pilot.zoomTarget=pilot.zoom=pose.zoom
     if(pose.outside===pilot.inside){
       if(pose.outside){
-        this.sortie='quest'
-        pilot.tether.attachNear(pilot.position,new Vector3(...sorties.quest.clip))
+        this.sortie=pose.side?'poisk':'quest'
+        pilot.tether.attachNear(pilot.position,pose.room==='poisk'?pose.clip:new Vector3(...sorties.quest.clip))
+        if(!pose.finished)this.audio.clip(pilot.distance)
       }
       pilot.inside=!pose.outside
       this.mode=controls.mode=pose.outside?'eva':'inside'
       delete this.parked[this.mode]
-      this.audio.mix(this.mode)
       document.body.dataset.mode=this.mode
       this.onEnter()
     }
@@ -1136,6 +1180,7 @@ export class Simulation {
     this.snap=false
     controls.afterFrame()
     this.suit.update(pose.outside&&pose.hands>0,camera,pilot,now,dt,pose.hands)
+    this.suit.hatchHand?.update(pose,this.suit.showHands)
     exterior.details(camera)
     exterior.nearby.update(camera,exterior.sun,true,
       pose.hands>.5&&this.suit.showHands&&!this.suit.focus,false,this.suit.focus,this.shown.lighting>0)
@@ -1145,13 +1190,17 @@ export class Simulation {
     renderer.info.reset()
     this.depth.clear(()=>renderer.clear())
     this.space.render(frame,camera,now)
+    interior.update(pilot.position,frame,now,camera)
+    const rig=this.suit.hatchHand
+    const light=rig?.model.visible?interior.lightPerson(rig,rig.profile,pose.room,now):undefined
     if(enhanced){
       const cabin=interior.lighting.response.shadows.value
-      this.optics.begin(camera,pose.field<.5,cabin+(exterior.nearby.shadows.value-cabin)*pose.field)
+      this.optics.begin(camera,pose.field<.5,cabin+(exterior.nearby.shadows.value-cabin)*pose.field,
+        undefined,rig&&light?{rig,profile:rig.profile,light}:undefined)
     }
     renderer.render(exterior.scene,camera)
-    interior.update(pilot.position,frame,now,camera)
-    renderer.render(interior.scene,camera)
+    if(!pose.side||!pose.outside||interior.sightlines.fromPoisk(camera,pose.side))
+      renderer.render(interior.scene,camera)
     if(enhanced)this.optics.end()
     this.glare(frame)
     if(pose.finished)this.endPassage()
@@ -1212,7 +1261,7 @@ export class Simulation {
   private boardArm(){
     this.sortie='arm'
     this.armRide.board(this.pilot,matchMedia('(prefers-reduced-motion: reduce)').matches)
-    this.suit.reset()
+    this.suit.resetPose()
   }
   private focused(){
     if(this.passage)return {label:'Skip passage',perform:()=>this.skipPassage()}
@@ -1244,7 +1293,7 @@ export class Simulation {
       return {label:'Begin spacewalk',perform:()=>this.go('eva/quest',1,true)}
     if(this.mode==='eva'){
       const id=p.returnRoom
-      if(id)return {label:id==='poisk'?'Enter Poisk':'Enter Quest',perform:()=>this.go(id,1,id==='crewlock')}
+      if(id)return {label:id==='poisk'?'Enter Poisk':'Enter Quest',perform:()=>this.go(id,id==='poisk'?p.poiskSide:1,true)}
     }
   }
 
@@ -1283,7 +1332,10 @@ export class Simulation {
       if(panel)return {label:displays!.label(panel),perform:()=>this.announcements(displays!.next(panel))}
       const lighting=this.interior.lighting
       const key=lighting.resolve(id,p.position,aim,hull)
-      if(key)return {label:lighting.label(key),perform:()=>this.announcements(lighting.press(key))}
+      if(key)return {label:lighting.label(key),perform:()=>{
+        this.audio.equipment?.button(aim)
+        this.announcements(lighting.press(key))
+      }}
       const knob=id==='cupola'?this.interior.shutterControls.resolve(p.position,aim,hull):undefined
       if(knob!==undefined){
         const shutters=this.exterior.shutters
@@ -1303,7 +1355,7 @@ export class Simulation {
       const hatch=this.hatch(ray,onScreen)
       if(hatch)return hatch
       const side=p.poiskExit(aim)
-      if(side)return {label:'Begin spacewalk',perform:()=>this.go('eva/poisk',side)}
+      if(side)return {label:'Begin spacewalk',perform:()=>this.go('eva/poisk',side,true)}
       if(p.questExit(aim))return {label:'Begin spacewalk',perform:()=>this.go('eva/quest',1,true)}
       return
     }
@@ -1322,8 +1374,10 @@ export class Simulation {
       const point=p.hull.raycast(p.position,aim,6.45)
       if(point&&id==='crewlock'&&point.distanceTo(questMouth)<.612)
         return {label:'Enter Quest',perform:()=>this.go('crewlock',1,true)}
-      if(point&&id==='poisk'&&poiskPorts.some(port=>point.distanceTo(port.center)<.597))
-        return {label:'Enter Poisk',perform:()=>this.go('poisk')}
+      if(id==='poisk'){
+        const side=p.poiskEntry(aim,point)
+        if(side)return {label:'Enter Poisk',perform:()=>this.go('poisk',side,true)}
+      }
     }
   }
   sightline(x:number,y:number){
@@ -1373,6 +1427,7 @@ export class Simulation {
       const point=pilot.hull.raycast(camera.position,aim,25+camera.position.distanceTo(pilot.position))
       if(point)clipped=pilot.clip(aim.subVectors(point,pilot.position).normalize(),point)
     }else clipped=pilot.clip()
+    if(clipped)this.audio.clip(pilot.distance)
     this.announcements(clipped?'Tether secured':pilot.grip?'No clear spot for the hook':'No surface within 25 m')
   }
   pause(){
@@ -1412,7 +1467,8 @@ export class Simulation {
       coverage:optics.active?optics.coverage:undefined,
       actor:this.mode==='eva'?this.suit.outline:undefined,
       port:view?{id:view,shutters:view==='cupola'?this.exterior.shutters.open:undefined}:undefined,
-      cabin:view?pilot.fixtures.get(view):this.passage?pilot.fixtures.get('crewlock'):undefined,
+      cabin:view?pilot.fixtures.get(view):this.passage?pilot.fixtures.get(this.passage.room):
+        pilot.openPoisk?pilot.fixtures.get('poisk'):undefined,
     })
   }
   private throughWindow(view:RoomId,frame:OrbitFrame,now:number){
@@ -1502,6 +1558,9 @@ export class Simulation {
       pilot.fixtures.get('cupola')?.update()
     }
     exterior.point(frame,this.measured)
+    // The suit is already in use at the first turn of the crank.
+    // Tick once per simulation step, even when the body is out of view.
+    if(this.passage||mode==='eva')this.suit.advanceClock(dt)
     if(this.passage){
       this.crossLock(frame,now,dt)
       if(this.capture)this.savePhoto()
@@ -1528,6 +1587,7 @@ export class Simulation {
       if(inside)this.crew.advance(this.interior,pilot,now,this.limited,
         !this.capture&&!this.waiting&&this.refresh.betweenDraws(now))
       pilot.tick(controls,dt,frame,now)
+      if(inside)this.audio.listen()
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
         this.announcements('End of pass')
       this.project(inside?cabinFov(camera.aspect):(this.avatar.active?65.7:73)+Math.max(0,1-camera.aspect)*21,pilot.zoom,eva?.046:.021)
@@ -1542,10 +1602,11 @@ export class Simulation {
     this.discovery.update(now)
     const walker=eva&&this.avatar.active?this.avatar.outside:undefined
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
+    if(eva)this.audio.hands(this.suit.squeeze(0),this.suit.squeeze(1))
     if(!inside)exterior.details(camera)
     // Distant sections of a cabin draw fewer triangles. The choice is made
     // once for this eye and holds in every pass of the frame.
-    sectionDetail(inside?camera.position:undefined,this.reductions*2/(screenHeight(renderer)*camera.projectionMatrix.elements[5]))
+    sectionDetail(inside||pilot.openPoisk?camera.position:undefined,this.reductions*2/(screenHeight(renderer)*camera.projectionMatrix.elements[5]))
     const {lighting,detail}=this.shown
     exterior.nearby.update(camera,exterior.sun,eva||
       mode==='orbit'&&!this.overview.following&&camera.position.length()<70,
@@ -1630,6 +1691,10 @@ export class Simulation {
       }
       if(enhanced)this.optics.begin(camera,false,exterior.nearby.shadows.value)
       renderer.render(exterior.scene,camera)
+      if(pilot.openPoisk&&this.interior.sightlines.fromPoisk(camera,pilot.openPoisk)){
+        this.interior.update(camera.position,frame,now,camera)
+        renderer.render(this.interior.scene,camera)
+      }
       if(enhanced)this.optics.end()
       this.glare(frame)
     }else{

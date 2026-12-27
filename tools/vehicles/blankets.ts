@@ -1,7 +1,8 @@
 import {MathUtils} from 'three'
 import {type Build,palette as p,TAU} from '../interior/mesh'
 import {Fairing,Opening} from './fairing'
-import {agency,flag,nameTape,polar,radial,radiusAt,shell,type Profile} from './shell'
+import {tracking} from './rendezvous'
+import {agency,flag,nameTape,polar,radial,radiusAt,type Profile} from './shell'
 
 // Soyuz MS-29 (ISS075-E-0253820), ISS074-E-0825704, Progress
 // (ISS075-E-0279527, ISS075-E-0145003). The two blankets have different
@@ -131,38 +132,21 @@ function markings(b:Build,body:Fairing,center:number,cargo:boolean){
   hatch(b,body,center,cargo)
 }
 
-
-function tracking(b:Build,body:Fairing,cargo:boolean){
-  function socket(angle:number,z:number,lean:number,fn:()=>void){
-    radial(b,body.radius(angle,z),angle,z,fn,lean)
+// Two light-coloured covers project from the opposite flank to
+// the triangular insert. The sewn bases replace the blanket surface.
+// ISS075-E-0279362 shows their faces, ISS075-E-0145003 the profiles.
+function cargoCovers(body:Fairing){
+  for(const [i,from,to,z,slope,rise] of [[52,.792,1.062,.928,.24,.083],[58,1.248,1.633,1.436,.102,.119]]){
+    const cap=new Opening(body,body.cut(i-2,i+2,from,to),i*body.step,z)
+    cap.rim(.128,.128,0,slate,'soft',true)
+    cap.plane(slope)
+    cap.rim(.117,.117,.011,0x68594d,'soft')
+    cap.rim(.108,.108,.014,0xb4aea4,'soft')
+    cap.rim(.102,.102,.037,0xcecbc3,'soft')
+    cap.rim(.071,.071,rise*.82,0xdbd8d1,'soft')
+    cap.rim(.059,.059,rise*.87,0xb8b5ae,'soft')
+    cap.close(rise,0xd2d1cc,'soft')
   }
-  // A pair of foil shrouds, the round gold head, white covered head,
-  // and the square lamp with sixteen individual lenses.
-  for(const [angle,r,gold] of [[1.228,.137,1],[2.468,.124,0]]){
-    socket(angle,.713,.967,()=>{
-      shell(b,[[-.112,r+.02],[.043,r+.037],[.082,r+.023],[.127,r+.019],[.149,r]],0x454448,'soft',18,.048,6)
-      b.disc([0,0,.132],r+.003,.046,0x555151,'metal',22)
-      b.disc([0,0,.157],r-.007,.013,gold?0xc9af7a:0xc9cbc9,gold?'metal':'soft',24)
-      for(let i=0;i<8;i++)
-        b.disc(polar(r-.017,i*TAU/8,.165),.005,.004,p.gray,'metal',5)
-    })
-  }
-  socket(.766,.685,.962,()=>{
-    b.box([0,0,.047],[.221,.206,.216],0x393838,'soft',.029)
-    b.box([0,0,.144],[.196,.191,.063],p.bolt,'metal')
-    b.box([0,0,.175],[.171,.166,.023],0xa08e6c,'metal')
-    for(const x of [-3,-1,1,3])for(const y of [-3,-1,1,3])
-      b.box([x*.019,y*.019,.188],[.031,.033,.011],0xeee8cc)
-  })
-  socket(1.927,.702,.782,()=>{
-    shell(b,[[-.092,.166],[.088,.149],[.14,.101],[.163,.039]],0x333335,'soft',14,.069,4)
-    b.box([0,.016,.158],[.097,.084,.062],0x292929,'soft')
-  })
-  if(!cargo)socket(Math.PI,.864,.813,()=>{
-    shell(b,[[-.113,.191],[.03,.201],[.163,.181],[.17,.155]],0x363636,'soft',24,.029,12)
-    shell(b,[[.17,.155],[.189,.137],[.189,.108],[.155,.093]],0x888984,'metal',24)
-    b.disc([0,0,.148],.098,.025,0x181d25,'rubber',24)
-  })
 }
 
 export function orbitalModule(b:Build,cargo:boolean){
@@ -172,7 +156,10 @@ export function orbitalModule(b:Build,cargo:boolean){
     [.439,.599,.8,.948,1.066,1.238,1.263,1.399,1.514,1.528,1.67,1.901,2.137,2.258,2.34,2.394]
   const body=blanket(b,profile,rows)
   for(const center of [-24,24])markings(b,body,center,cargo)
-  if(cargo)triangle(b,body,13)
+  if(cargo){
+    triangle(b,body,13)
+    cargoCovers(body)
+  }
   for(const side of [0,48]){
     if(!cargo)windowPort(body,side,1.353,1.066,1.67,.033)
     // Reinforced squares and tie points just outside the sign.

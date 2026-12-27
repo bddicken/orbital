@@ -1,12 +1,17 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {inflateSync} from 'node:zlib'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {Mesh,Quaternion,Vector3} from 'three'
-import {gloveProfile,palmToBar} from '../src/crew/gauntlet'
+import {BufferAttribute,BufferGeometry,Group,Mesh,MeshDepthMaterial,OrthographicCamera,Quaternion,Scene,Texture,
+  Vector2,Vector3,type WebGLRenderer} from 'three'
+import {MeshBVH} from 'three-mesh-bvh'
+import {Gauntlet,gloveProfile,palmToBar} from '../src/crew/gauntlet'
+import {ExteriorLevels} from '../src/render/levels'
 import {GripFit} from '../src/station/rail-section'
 import {connections} from './attachments'
+import {checkHatchGlove} from './hatch-glove'
 import {railDistance} from './rail-contact'
 
 const bytes=await readFile('public/models/eva-glove.glb')
@@ -43,6 +48,51 @@ test('the tab, seams, folded cuff and pads remain attached as the glove closes',
     const root=connections(points,indices)
     assert.ok(indices.every(i=>root(i)===root(indices[0])),'detached part at '+weights)
   }
+})
+
+test('the worn cuff and finger shadows follow the open, opposed and compressed glove',async()=>{
+  const hand=new Gauntlet(scene,new Texture(),()=>{}).root
+  const levels=new ExteriorLevels()
+  levels.read(new Uint8Array(inflateSync(await readFile('public/models/exterior-levels.bin'))).buffer)
+  levels.install(hand)
+  const world=new Scene().add(hand),depth=new MeshDepthMaterial(),group=new Group()
+  const camera=new OrthographicCamera(-1.66,1.66,1.66,-1.66,.05,204)
+  const renderer={getRenderTarget:()=>null,getDrawingBufferSize:(size:Vector2)=>size.set(1536,1536)} as WebGLRenderer
+  world.updateMatrixWorld()
+  const v=new Vector3(),corner=new Vector3()
+  let count=0
+  hand.traverse(m=>{
+    if(!(m instanceof Mesh)||!['glove-soft','glove-rubber'].includes(m.material.name))return
+    count++
+    const g=m.geometry,full=g.index!
+    const args=[renderer,world,camera,g,depth,group] as const
+    m.onBeforeRender(...args)
+    const reduced=g.index!
+    m.onAfterRender(...args)
+    assert.equal(g.index,full)
+    assert.ok(reduced.count<full.count*.7)
+    const used=new Set<number>(full.array)
+    assert.ok(reduced.array.every((i:number)=>used.has(i)),'shadow includes a removed sleeve vertex')
+    const points=new BufferAttribute(new Float32Array(3*g.attributes.position.count),3)
+    const surface=(index:BufferAttribute)=>new MeshBVH(
+      new BufferGeometry().setAttribute('position',points).setIndex(index),{indirect:true})
+    for(const weights of [[0,0,0,0],[1,0,0,0],[0,0,1,0],[0,.5,.5,.5],[0,1,0,1]]){
+      m.morphTargetInfluences=weights
+      for(const i of used)m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld).toArray(points.array,i*3)
+      const low=surface(reduced),high=surface(full)
+      // Check both ways. A simplified triangle can bridge a crease
+      // even when no vertex on the original sits far from the new mesh.
+      let worst=0
+      for(const i of used)worst=Math.max(worst,low.closestPointToPoint(v.fromBufferAttribute(points,i))!.distance)
+      for(let i=0;i<reduced.count;i+=3){
+        v.setScalar(0)
+        for(let j=0;j<3;j++)v.add(corner.fromBufferAttribute(points,reduced.getX(i+j)))
+        worst=Math.max(worst,high.closestPointToPoint(v.multiplyScalar(1/3))!.distance)
+      }
+      assert.ok(worst<.001,m.material.name+' at '+weights+' deviates by '+worst*1000+' mm')
+    }
+  })
+  assert.equal(count,2)
 })
 
 test('the arm clearance follows the curled glove as it rolls past a panel',()=>{
@@ -88,4 +138,9 @@ test('the closed glove seats on the lips of the standard rail at every roll angl
     }
     assert.ok(Math.abs(nearest)<.2,nearest+' mm at '+i+' degrees')
   }
+})
+
+test('the glove turns the Quest crank, pulls the door and clears the crew lock',()=>checkHatchGlove(scene))
+test('the glove turns each Poisk key and follows its pull clear of both plugs',async()=>{
+  for(const side of [-1,1])await checkHatchGlove(scene,side)
 })

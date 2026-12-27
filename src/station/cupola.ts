@@ -51,6 +51,7 @@ export class Shutters{
   private elapsed=shutterIndices.map(()=>0)
   private duration=shutterIndices.map(()=>0)
   revision=0
+  onTravel?:(index:number,from:number,to:number)=>void
   transmission(index:number){
     return 1-Math.max(0,Math.cos(this.open[index]*openingArc))
   }
@@ -143,7 +144,9 @@ export class Shutters{
       this.elapsed[i]+=dt
       const time=this.elapsed[i]/this.duration[i]
       const t=MathUtils.smoothstep(time,0,1)
+      const before=this.open[i]
       this.move(i,t>=1?goal:MathUtils.lerp(this.from[i],goal,t))
+      if(before!==this.open[i])this.onTravel?.(i,before,this.open[i])
     }
   }
 }

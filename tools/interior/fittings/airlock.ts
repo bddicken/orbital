@@ -44,17 +44,21 @@ export function interfaceUnit(b:Build,id:number){
   for(let i=0;i<5;i++)rocker(b,[.09+i*.0325,.045,.071],.025,.032,i!==3,i===4?0xb8432c:0xd5d3c6,true)
   b.detail(()=>{for(let i=0;i<5;i++)tag(b,[.09+i*.0325,.0145,.0714],.031,.009,['НАС 1','НАС 2','СВЯЗЬ','ТМ','27 В'][i],'#2d3538','#e4e4da')})
   const names=['О₂ БОРТ','ВОДА ВХ','ВОДА ВЫХ'],colors=[0xe6e4da,0x2c66a6,0xb03a2c]
-  for(let i=0;i<3;i++){
-    coupling(b,[-.195+i*.096,-.077,.066],.0235,colors[i])
+  const ports=colors.map((color,i)=>{
+    const x=-.195+i*.096
+    coupling(b,[x,-.077,.066],.0235,color,false)
     b.detail(()=>tag(b,[-.195+i*.096,-.127,.0666],.075,.0115,names[i],'#aebbc0','#15191b'))
-  }
+    return {at:b.point([x,-.077,.1]),color}
+  })
   connector(b,[.1,-.075,.066],.0195,'mated')
+  ports.push({at:b.point([.1,-.075,.11]),color:m.gun})
   connector(b,[.165,-.075,.066],.0165,'green')
   lamps(b,[.225,-.07,.066],.05,['ГОТОВ'],1)
   b.detail(()=>{
     tag(b,[.1,-.127,.0666],.06,.0115,'ТМ / СВ','#aebbc0','#15191b')
     tag(b,[.165,-.127,.0666],.052,.0115,'РЕЗЕРВ','#aebbc0','#15191b')
   })
+  return ports
 }
 
 // Airlock control panel. Both gauges are read together while the module
@@ -115,8 +119,8 @@ export function tank(b:Build,R:number){
       }
     })
   })
-  b.box([0,-R*.62,R*.02],[.2,.05,R*1.42],plate,'metal',.006)
-  b.box([0,R*.66,-R*.04],[.2,.045,R*1.28],plate,'metal',.006)
+  b.box([0,-R*.62,R*.169],[.2,.05,R*1.12],plate,'metal',.006)
+  b.box([0,R*.66,R*.035],[.2,.045,R*1.13],plate,'metal',.006)
 }
 
 // Ion fan experiment in its black case, with louvres over the duct.
@@ -216,7 +220,10 @@ export function scienceRack(b:Build){
   lead(b,[.222,-.127,d-.005],[.185,.05,d-.005],[[.26,-.1,d+.06],[.285,-.03,d+.05],[.24,.02,d+.07]],.004,0x5b6a74,20)
   b.at([-w/2,0,d*.5],()=>strap(b,[0,-.15,0],[0,.15,0],.02),[0,-Math.PI/2,0])
   // Feet that carry the rack off the curved wall
-  for(const s of pair)for(const y of [-.14,.14])b.box([s*(w/2-.03),y,-.085],[.05,.045,.115],m.aluminum,'metal')
+  for(const s of pair)for(const y of [-.14,.14]){
+    const depth=y<0?.046:.074
+    b.box([s*(w/2-.03),y,-.027-depth/2],[.05,.045,depth],m.aluminum,'metal')
+  }
 }
 
 const steps={

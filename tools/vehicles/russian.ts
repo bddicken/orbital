@@ -1,52 +1,31 @@
 import {Build,palette as p,TAU} from '../interior/mesh'
 import {orbitalModule} from './blankets'
-import {wingSheet,polar,radial,shell} from './shell'
+import {wingSheet,polar} from './shell'
+import {antenna} from './rendezvous'
 import {middle} from './descent'
 import {serviceModule} from './service-module'
 
 // ISS075-E-0280136 and ISS074-E-0814100 show the forward end of
 // Progress and Soyuz from the docking port. Leave the probe retracted.
 function dockingAdapter(b:Build,cargo:boolean){
+  // Only the mating rim is bare on a docked ship. Gather the dark
+  // blanket behind the retaining band and tuck it into the shoulder
+  // of the orbital module (ISS075-E-0279362, ISS075-E-0145003).
+  const cloth=cargo?0x36363a:0x404044,hem=0x29282c
   const rows=[
-    [-.044,.646,p.bolt],[.077,.646,p.alum],[.096,.678,p.silver],[.122,.678,p.gray],
-    [.131,.669,p.gray],[.215,.686,p.alum],[.225,.709,p.silver],[.26,.709,p.gray],
-    [.274,.691,p.gray],[.439,cargo?.705:.72,p.gray],
+    [-.044,.646,p.bolt],[.036,.646,p.alum],[.052,.657,p.silver],[.068,.657,p.gray],
+    [.073,.666,hem],[.091,.688,cloth],[.163,.703,cloth],[.257,.708,cloth],
+    [.276,.709,hem],[.288,.713,cloth],[.354,.72,cloth],[.416,.729,hem],
+    [.439,cargo?.705:.72,hem],
   ]
-  const rings=rows.map(([z,r])=>Array.from({length:96},(_,i)=>polar(r,i*TAU/96,z)))
-  b.loft(rings,i=>rows[i][2],'metal')
-  b.disc([0,0,.099],.648,.058,p.gray,'metal',48)
-  for(let k=0;k<8;k++){
-    const a=k*TAU/8
-    b.rod(polar(.651,a,.09),polar(.712,a,.369),.028,p.silver,'metal',7)
-    radial(b,.697,a,.367,()=>{
-      b.box([0,0,.015],[.138,.119,.056],p.bolt,'metal')
-      b.box([0,0,.042],[.107,.061,.016],k%2?p.gray:0x9c7146,'metal')
-    })
-  }
-}
-
-function antenna(b:Build,bottom:boolean){
-  const reach=bottom?1.53:1.652
-  b.at([0,0,0],()=>{
-    b.rod([.81,0,.611],[reach,0,.523],.036,p.alum,'metal',8)
-    b.box([.99,0,.564],[.158,.133,.122],p.gray,'metal')
-    for(const s of [-1,1]){
-      b.rod([.741,s*.24,.564],[1.12,s*.026,.571],.021,p.silver,'metal',6)
-      b.rod([1.024,s*.052,.602],[1.263,s*.009,.565],.015,p.bolt,'metal',6)
-    }
-    b.rod([1.112,0,.578],[1.174,0,.571],.055,0x484541,'metal',8)
-    b.cable([[.74,.139,.617],[.983,.103,.613],[1.064,.092,.568],[1.192,.041,.61],
-      [reach-.153,.052,.558],[reach,.033,.523]],.009,0x2e2d2b,'rubber',10,5)
-    b.at([reach,0,.453],()=>{
-      // One curved surface, turned lip and a bridge across the focus.
-      shell(b,[[-.044,.251],[-.055,.25],[-.043,.236],[.004,.177],[.045,.098],[.06,.021]],0xd2d2c8,'metal',24)
-      b.disc([0,0,.056],.046,.043,p.gray,'metal',12)
-      b.box([0,0,-.061],[.029,.509,.016],p.silver,'metal')
-      b.box([0,-.008,-.074],[.068,.087,.026],bottom?p.bolt:p.alum,'metal')
-      b.rod([0,0,-.062],[0,0,-.145],.011,p.gray,'metal',6)
-      b.disc([0,0,-.149],.025,.018,p.dark,'metal',9)
-    },[0,-.09,0])
-  },[0,0,bottom?-Math.PI/2:0])
+  const rings=rows.map(([z,r],j)=>Array.from({length:96},(_,i)=>{
+    const a=i*TAU/96
+    const loose=j>4&&j<rows.length-1
+    const gather=loose?.007*Math.cos(a*23+z*8)+.004*Math.sin(a*39-z*5):0
+    return polar(r+gather,a,z)
+  }))
+  b.loft(rings,(i,j)=>i>=5&&j%12===1?hem:rows[i][2],c=>c===hem||c===cloth?'soft':'metal')
+  b.disc([0,0,.039],.65,.027,p.gray,'metal',48)
 }
 
 function ferry(b:Build,cargo:boolean){

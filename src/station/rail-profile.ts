@@ -4,7 +4,7 @@ import {
 } from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {quarter,sections} from './rail-section'
+import {railOutline,sections} from './rail-section'
 import {pedestal,pedestalDepth} from './rail-pedestal'
 import {brackets,type Bracket} from './rail-bracket'
 import {updateInstances} from '../render/instances'
@@ -43,11 +43,7 @@ function collar(){
 // Section A-A in NASA CR-2008-214165, figure 12. Round both lips and
 // narrow the web. The transverse scale comes from each actual extrusion.
 function dogBone(){
-  const ring:number[][]=[]
-  for(const [sx,sy] of [[1,1],[1,-1],[-1,-1],[-1,1]]){
-    const path=sx===sy?quarter:[...quarter].reverse()
-    for(const [y,z] of path.slice(0,-1))ring.push([y*.001*sx,z*.001*sy])
-  }
+  const ring=railOutline
   const xyz:number[]=[],normals:number[]=[],index:number[]=[]
   const n=ring.length
   for(let i=0;i<n;i++){

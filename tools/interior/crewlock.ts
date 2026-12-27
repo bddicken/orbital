@@ -10,7 +10,9 @@ import {rivet} from './fittings/fasteners'
 import {screw} from './fittings/mechanical'
 import {annulus} from './fittings/rings'
 import type {Room} from '../../src/station/layout'
-import {questOffset,cutDepth,dogPivot,pressureHinge} from '../../src/station/quest'
+import {commonHatch} from './fittings/berthing-hatch'
+import {cabinFace,vacuumFace,handCranks,driveHatch} from './fittings/ev-hatch'
+import {questOffset,cutDepth,pressureHinge,type HatchPart} from '../../src/station/quest'
 import {Build, Random, TAU, Y, Z, V, outline, palette as p, type XYZ} from './mesh'
 import {label} from './atlas'
 import {handle} from './equipment'
@@ -158,55 +160,45 @@ function hatchCover(b:Build,r:number,L:number){
 }
 
 // The complete pressure leaf, including its mechanism, moves inward.
-export function pressureDoor(b:Build,room:Room){
-  b.face([0,-room.radius,questOffset],Y,Z.clone().negate(),()=>leaf(b))
+export function pressureAssembly(room:Room,emit:(part:Build,name:string,motion:HatchPart)=>void){
+  const door=new Build(),lever=new Build()
+  door.face([0,-room.radius,questOffset],Y,Z.clone().negate(),()=>leaf(door))
+  handCranks(lever,room)
+  emit(door,'Quest pressure hatch','leaf')
+  emit(lever,'Quest lever','crank')
+  driveHatch(room,emit)
 }
 function leaf(b:Build){
   b.strip(dRing(.51,.202),dRing(.473,.203),0xb3b5af,'metal')
   b.strip(dRing(.473,.203),dRing(.448,.178),0xc2c5bd)
   b.strip(dRing(.448,.178),dRing(.44,.178),0x939991,'metal')
-  b.loft([dRing(.44,.178),dRing(.375,.1765),outline(.09,.09,.17,1,112)],0xc3c6bf,'paint')
-  b.strip(dRing(.509,.124),dRing(.51,.202),p.gray,'metal')
-  b.strip(dRing(.478,.124),dRing(.509,.124),0x7c7870,'rubber')
+  // Keep the light samples close to each web. With a single long
+  // triangle, the shadow of the hub reaches all the way to the rim.
+  const plate=(outer:XYZ[],inner:XYZ[],rings:number)=>Array.from({length:rings+1},(_,i)=>
+    outer.map(([x,y,z],j):XYZ=>[x+(inner[j][0]-x)*i/rings,y+(inner[j][1]-y)*i/rings,z+(inner[j][2]-z)*i/rings]))
+  b.loft(plate(dRing(.44,.178),outline(.09,.09,.17,1,112),14),0xd8d8d2,'paint')
+  // A machined shoulder, recessed waist and two concentric rubber
+  // seals. Leave the seal faces just clear of the stationary seat.
+  const profile=[
+    [.509,.124],[.511,.126],[.511,.134],[.508,.137],[.508,.14],
+    [.51,.142],[.51,.151],[.504,.154],[.504,.185],[.51,.189],[.51,.202],
+  ]
+  for(let i=1;i<profile.length;i++){
+    const [a,z]=profile[i-1],[r,t]=profile[i]
+    b.strip(dRing(a,z),dRing(r,t),i===4?0x454240:i===8?0x858581:0xbfbeb7,'metal')
+  }
+  b.strip(dRing(.478,.124),dRing(.509,.124),p.alum,'metal')
+  for(const d of [.487,.5]){
+    b.strip(dRing(d-.004,.124),dRing(d-.002,.1226),p.rubber,'rubber')
+    b.strip(dRing(d-.002,.1226),dRing(d+.002,.1226),0x4f4b45,'rubber')
+    b.strip(dRing(d+.002,.1226),dRing(d+.004,.124),p.rubber,'rubber')
+  }
   b.strip(dRing(.462,.129),dRing(.478,.124),p.alum,'metal')
-  b.strip(outline(.026,.026,.135,1,112),dRing(.462,.129),0xc0bfba)
+  b.loft(plate(outline(.026,.026,.135,1,112),dRing(.462,.129),12),0xc0bfba,'paint')
   b.disc([0,0,.138],.033,.019,p.alum,'metal')
   for(const [i,[x,y]] of dRing(.474,.12).entries())if(i%4===0)b.disc([x,y,.122],.009,.008,p.bolt,'metal',6)
-  b.disc([0,0,.201],.115,.08,p.alum)
-  b.disc([0,0,.247],.087,.019,0x5f686b)
-  b.disc([0,0,.261],.067,.015,p.alum)
-  annulus(b,[0,0,.253],.106,.088,.017,p.silver,'metal',36)
-  annulus(b,[0,0,.278],.035,.018,.011,p.gray,'metal',24)
-  for(let i=0;i<6;i++){
-    const a=i*TAU/6
-    const n=i>=4?.372:.437
-    b.at([0,0,0],()=>{
-      screw(b,.096,0,.253,.0049)
-      b.box([n,0,.216],[.107,.069,.058],p.gray,'metal',.012)
-      b.box([n-.013,0,.25],[.067,.052,.031],p.alum,'metal',.005)
-      b.disc([n-.016,0,.268],.012,.009,p.bolt,'metal',6)
-      b.rod([.099,0,.202],[n-.009,0,.233],.009,p.silver)
-      b.rod([.111,0,.202],[.231,0,.214],.015,p.gray)
-      b.rod([.213,0,.212],[.235,0,.214],.017,0x666554,'metal',8)
-      b.rod([.235,0,.214],[.247,0,.216],.014,p.dark,'metal',8)
-      b.box([n-.101,0,.193],[.054,.058,.052],p.gray,'metal')
-      for(const s of [-1,1])screw(b,n-.101,.016*s,.2365,.004)
-      b.box([n-.101,0,.213],[.038,.048,.047],0xa7a9a3,'metal',.006)
-    },[0,0,a])
-  }
-  hatchNotice(b,[-.28,.108,.19],'EVA HATCH')
-  pressureGauge(b,[.24,-.138,.177],.062)
-  b.disc([-.236,-.169,.212],.053,.065,p.silver)
-  b.disc([-.236,-.169,.242],.035,.027,p.black)
-  annulus(b,[-.236,-.169,.256],.043,.032,.016,p.bolt,'metal',24)
-  b.disc([-.236,-.169,.257],.022,.009,p.silver,'metal',16)
-  b.box([-.236,-.169,.262],[.099,.024,.012],p.red,'metal',.005)
-  screw(b,-.236,-.169,.268,.0055)
-  b.box([0,-.34,.208],[.251,.068,.075],0xc7cac8,'metal',.013)
-  b.decal([0,-.34,.246],.232,.044,label('EVA   /   HATCH','#212528','#f2f3ee',256,38))
-  nameplate(b,[.302,.206,.194],.106,.028,.024,label('LATCH','#287853','#f6f6f1',113,28))
-  nameplate(b,[-.301,.206,.194],.111,.028,.024,label('UNLATCH','#962f22','#f6f6f1',131,28))
-  handle(b,0,.392,.177,.273,p.alum)
+  cabinFace(b)
+  vacuumFace(b)
   for(const s of [-1,1])hinge(b,s,true)
 }
 
@@ -360,45 +352,23 @@ function walls(b:Build,r:number,L:number){
   }))
 }
 
-export function doggingHandle(b:Build){
-  b.face(dogPivot.toArray(),Y,Z.clone().negate(),()=>{
-    b.at([0,0,0],()=>{
-      b.disc([0,0,-.014],.015,.018,p.silver,'metal',18)
-      b.box([.118,0,0],[.282,.047,.025],p.silver,'metal',.009)
-      b.disc([0,0,.022],.031,.022,p.bolt,'metal',8)
-      b.box([.237,0,.008],[.126,.048,.043],p.black,'rubber',.012)
-      b.box([.298,0,.009],[.009,.049,.043],p.red)
-      for(let i=0;i<10;i++)b.box([.189+.01*i,0,.029],[.003,.041,.003],0x444440,'rubber')
-    },[0,0,.761])
-  })
-}
-
 export function inboardHatch(b:Build,room:Room){
   const R=room.openings[0].connection.radius
   b.face([0,0,-room.length/2-.007],Z,Y,()=>{
     const edge=[[R+.021,0,0x626664],[R-.002,0,p.black],[R-.011,.016,p.silver],
       [R-.041,.029,p.silver],[R-.065,.024,0xb7b6ad],[R-.076,-.003,p.white],
-      [R-.111,-.006,enamel],[.081,-.006,0xc4c5c4],[.036,.013,p.silver]]
+      [R-.111,-.006,enamel]]
     for(let i=1;i<edge.length;i++){
       const [a,z]=edge[i-1],[r,t,color]=edge[i]
       b.strip(seal(a,z,96),seal(r,t,96),color)
     }
-    b.disc([0,0,.018],.132,.059,p.silver)
-    b.disc([0,0,.049],.091,.032,p.cream)
-    annulus(b,[0,0,.054],.117,.094,.018,p.bolt,'metal',32)
-    for(let i=0;i<8;i++)screw(b,.105*Math.cos(TAU*i/8),.105*Math.sin(TAU*i/8),.054,.004)
-    b.disc([0,0,.067],.034,.016,p.gray,'metal',8)
-    b.hoop([0,0,.081],.175,.016,rail,'metal',40)
-    for(let i=0;i<4;i++)b.at([0,0,0],()=>{
-      b.rod([.163,0,.081],[.055,0,.067],.014,p.alum)
-      for(const s of [-1,1]){
-        b.box([.463,.191*s,.033],[.085,.054,.057],p.gray,'metal',.008)
-        b.rod([.096,.041*s,.017],[.428,.191*s,.031],.012,0x9b9b97)
-      }
-    },[0,0,i*Math.PI*.5])
-    nameplate(b,[0,.326,-.001],.232,.056,.008,label('HATCH  •  A/L','#262829','#e8e8df',212,49))
-    hatchNotice(b,[-.238,-.329,.008],'CREW LOCK')
-    handle(b,.299,.015,.002,.173,p.silver,true)
-    pressureGauge(b,[.247,-.263,-.004],.061)
+    b.strip(seal(R-.111,-.006,96),outline(.141,.141,.009,1,96),0xb0b0aa)
+    b.strip(seal(.442,.004,96),seal(.442,.036,96),0x898985,'metal')
+    b.strip(seal(.442,.036,96),seal(.433,.036,96),0xbebdb9,'metal')
+    b.strip(seal(.433,.036,96),seal(.433,-.007,96),0x969590,'metal')
+    commonHatch(b)
+    nameplate(b,[0,.264,.04],.121,.027,.023,label('HATCH  •  A/L','#262829','#e8e8df',212,49))
+    hatchNotice(b,[-.262,.283,.028],'CREW LOCK')
+    pressureGauge(b,[.257,-.26,.024],.047,.98)
   })
 }

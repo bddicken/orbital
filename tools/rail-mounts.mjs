@@ -4,6 +4,7 @@ import {Vector3,BufferAttribute,BufferGeometry,DoubleSide,Ray} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {components} from './islands.mjs'
 import {lockSeats} from './exterior/lock-rails.mjs'
+import {equipmentSeats} from './exterior/quest-mounts.ts'
 
 const point=(src,i)=>new Vector3().fromArray(src,3*i)
 const middle=piece=>new Vector3().fromArray(piece.lo).lerp(new Vector3().fromArray(piece.hi),.5)
@@ -415,7 +416,10 @@ export function fitSupports(doc,parts,pieces,spans){
       }
       // Move both standoffs, the graspable span, collision and render
       // geometry together. Do not change the rail's roll or length.
-      const seats=s0&&!r.feet[0].style?installWells(r,holes,wells,blanket,distance):group==='habitat'?lockSeats(r):undefined
+      let seats
+      if(s0&&!r.feet[0].style)seats=installWells(r,holes,wells,blanket,distance)
+      if(source===0&&!r.feet[0].style)seats=equipmentSeats(r)
+      if(!seats&&group==='habitat')seats=lockSeats(r)
       const lift=seats?.lift??(truss?insulationLift(r,covers.get(group),distance):0)
       if(lift>.0005){
         const delta=r.normal.clone().multiplyScalar(-lift)

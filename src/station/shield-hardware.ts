@@ -167,7 +167,7 @@ export class ShieldHardware {
     const counts=new Map<Seat['kind'],{all:number;far:number}>()
     root.traverse(node=>{
       const fittings:number[][]|undefined=node.userData.fittings
-      if(fittings&&node.userData.joint&&node.parent&&node.parent!==root){
+      if(fittings&&(node.userData.joint||node.userData.poiskSide)&&node.parent&&node.parent!==root){
         if(!this.moving.has(node.parent))this.moving.set(node.parent,new ShieldHardware(this.material))
         return
       }

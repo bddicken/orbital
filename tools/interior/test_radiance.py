@@ -2,7 +2,7 @@
 import unittest
 import numpy as np
 from radiance import illuminate
-from radiance.motion import Motion, State, encode, powered, slide_sources, transform
+from radiance.motion import Motion, State, encode, powered, resting_faces, slide_sources, transform
 from radiance.charts import Islands, layout, patch_planes, planar
 from radiance.pages import filter_samples
 from radiance.spherical import Shell
@@ -201,6 +201,17 @@ class MovingCharts(unittest.TestCase):
             vertex=np.arange(12),face=np.arange(6),face_id=np.arange(3).repeat(2),
             xy=np.tile(points[:,1:],(3,1)),normal=np.tile([1.,0,0],(3,1)),
             origin=positions[::4],area=np.array([.08,.08,.89]))
+
+    def test_temporary_hatch_lights_once_and_does_not_occlude_the_walking_view(self):
+        parts=[self.part,dict(first=4,n=4,transit=True)]
+        faces=np.array([[0,1,2],[1,2,3],[4,5,6],[6,7,4],[8,9,10],[10,11,8]],np.int32)
+        np.testing.assert_equal(resting_faces(faces,parts),faces[[0,1,4,5]])
+        motion=Motion(self.motion.closed,parts)
+        fixed,pair=motion.partition(self.charts)
+        np.testing.assert_equal(motion.part,[1]*4+[-1]*4+[0]*4)
+        np.testing.assert_equal(motion.owner,0)
+        self.assertEqual(len(fixed),2)
+        self.assertEqual(len(pair),1)
 
     def test_carriage_light_changes_only_the_extended_solve(self):
         cove=dict(at=[0.,1.,0.],u=[.42,0.,0.])

@@ -29,9 +29,9 @@ import {Observation,PassFinder} from '../src/flight/observation'
 import landmarks from '../src/flight/landmarks.json'
 import {ArmRide} from '../src/flight/robotics'
 import {Passage} from '../src/flight/airlock'
-import {blanketPivot,questOrigin} from '../src/station/quest'
+import {blanketPivot,questOrigin,blanketTravel} from '../src/station/quest'
 import {spacewalk} from './astronaut'
-import {checkCrewLock} from './quest-exterior'
+import {checkCrewLock,checkHatchLight} from './quest-exterior'
 import {checkAccordion,checkBlanketBox,checkRepairView,checkRollout,checkRolloutHolds} from './solar-blankets'
 import {Pilot,sorties,type Sortie} from '../src/flight/pilot'
 
@@ -98,6 +98,9 @@ await t.test('only the equipment behind the glazing receives cabin light',()=>{
   })
   assert.ok(monitors>0&&inside>0&&deep>0)
   assert.ok(far/deep>4*near/inside)
+})
+await t.test('the two Quest lamps reach the throat and inner lining without lighting the top of the blanket',()=>{
+  checkHatchLight(meshes)
 })
 await t.test('the rings at the end of the Poisk boom survive the orbital view',async()=>{
   const boom=meshes.find(m=>!Array.isArray(m.material)&&m.material.name==='Node.MRM2'&&
@@ -177,20 +180,65 @@ for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
     }
   }
 }
-assert.equal(pilot.handrails.count,2184)
-function checkGrip(span:number[],normal:Vector3,cover:Mesh){
+assert.equal(pilot.handrails.count,2190)
+function checkGrip(span:number[],normal:Vector3,cover:Mesh,distance=.56){
   const inward=normal.clone().negate()
   const mid=new Vector3().fromArray(span).add(new Vector3().fromArray(span,3)).multiplyScalar(.0005)
-  const eye=mid.clone().addScaledVector(normal,.56)
+  const eye=mid.clone().addScaledVector(normal,distance)
   const grip=pilot.handrails.pick(eye,inward,pilot.attitude,hull)
-  assert.ok(grip&&grip.point.distanceTo(mid)<.001,'missed Poisk grip')
-  const hit=hull.contact(eye,inward,.58)
+  assert.ok(grip&&grip.point.distanceTo(mid)<.001,'missed grip on '+cover.userData.worksite)
+  const hit=hull.contact(eye,inward,distance+.02)
   assert.ok(hit?.mesh===cover,'blocked grip')
   assert.ok(pilot.handrails.shaft(hit.point))
-  const anchor=pilot.handrails.anchor(eye,hull,.58)
-  assert.ok(anchor&&anchor.point.distanceTo(mid)<.015,'tether missed the grip')
+  const anchor=pilot.handrails.anchor(eye,hull,distance+.02)
+  if(cover.userData.poiskSide){
+    assert.ok(!anchor||anchor.mesh!==cover,'leave the moving plug free of the tether')
+  }else assert.ok(anchor&&anchor.point.distanceTo(mid)<.015,'tether missed the grip')
   assert.ok(!hull.obstruction(mid.clone().addScaledVector(inward,.024),mid.clone().addScaledVector(inward,.062),.006))
+  return grip
 }
+await t.test('the two short Kibo boom grips admit one glove and have room behind the rail for a tether hook',()=>{
+  const boom=meshes.find(m=>m.userData.worksite==='Kibo main arm')!
+  const spans:number[][]=boom.userData.spans
+  assert.equal(spans.length,2)
+  for(const span of spans){
+    // Farther out the upper arm is close to a second rail on the lab.
+    const grip=checkGrip(span,new Vector3(0,0,span[1]<0?1:-1),boom,.46)
+    assert.equal(grip.twoHands,false)
+    assert.ok(grip.fit&&Math.abs(grip.fit.section.wide.x)>.999)
+  }
+})
+await t.test('the four clear arcs of the Quest guard rail support a hook between the gloves',()=>{
+  const frame=meshes.find(m=>m.userData.worksite==='Quest exit rail')!
+  const curves:number[][]=frame.userData.gripPaths
+  assert.equal(curves.length,4)
+  const line=new Tether(hull,pilot.handrails),look=new Vector3(0,1,0)
+  for(const path of curves){
+    const rail=new Rail(path),centre=new Vector3(),axis=new Vector3()
+    for(const f of [.2,.5,.8]){
+      rail.at(rail.length*f,centre,axis)
+      const eye=centre.clone().addScaledVector(look,-.52)
+      const up=axis.clone().cross(look)
+      const attitude=pilot.attitude.clone().setFromRotationMatrix(new Matrix4().lookAt(eye,centre,up))
+      const hit=hull.contact(eye,look,.54)!
+      assert.equal(hit.mesh,frame)
+      line.attach(eye,hit.point,hit)
+      assert.ok(line.onRail&&line.anchor.distanceTo(centre)<.002)
+      assert.ok(Math.abs(line.bar.dot(axis))>.999)
+      const grip=pilot.handrails.pick(eye,look,attitude,hull,line.anchor)
+      assert.ok(grip&&grip.fit&&grip.clearForHook(line.anchor))
+      assert.equal(grip.fit.section.depth,.0125)
+      assert.equal(grip.twoHands,f===.5)
+      for(const side of grip.twoHands?[-1,1]:[grip.side]){
+        const palm=grip.hand(side,new Vector3())
+        const surface=hull.contact(palm.clone().addScaledVector(look,-.05),look,.07)
+        assert.ok(surface?.mesh===frame)
+        assert.ok(Math.abs(surface.point.distanceTo(palm)-.01657)<.0014)
+        assert.ok(!hull.obstruction(palm.clone().addScaledVector(look,.026),palm.clone().addScaledVector(look,.065),.006))
+      }
+    }
+  }
+})
 await t.test('both checker-striped grips beside the forward docking target accept a glove and hook',()=>{
   const carrier=meshes.find(m=>m.userData.worksite==='Poisk equipment')!
   const spans:number[][]=carrier.userData.spans
@@ -270,10 +318,13 @@ await t.test('the Poisk collar, shoulder, waist and skirt hold a glove clear of 
 })
 await t.test('Poisk has two complete pressure doors with clear windows and reachable grips',()=>{
   const cover=meshes.find(m=>m.userData.worksite==='Poisk hatches')!
-  const panes=meshes.find(m=>m.userData.worksite==='Poisk viewports')!
   const grips:number[][]=cover.userData.spans
-  assert.equal(grips.length,8)
-  for(const {outside,normal} of poiskPorts){
+  assert.equal(grips.length,4)
+  for(const {outside,normal,side} of poiskPorts){
+    const panels=meshes.filter(m=>m.userData.poiskSide===side)
+    const panes=panels.find(m=>m.userData.worksite==='Poisk viewports')!
+    const door=panels.find(m=>m.userData.spans)!
+    assert.equal(door.userData.spans.length,2)
     const along=modules.poisk.axis,across=along.clone().cross(normal)
     const inward=normal.clone().negate()
     const at=(r:number,a:number)=>outside.clone().addScaledVector(normal,.287)
@@ -293,8 +344,9 @@ await t.test('Poisk has two complete pressure doors with clear windows and reach
       }
     }
     const facing=grips.filter(span=>new Vector3().fromArray(span).multiplyScalar(.001).distanceTo(outside)<.78)
-    assert.equal(facing.length,4)
+    assert.equal(facing.length,2)
     for(const span of facing)checkGrip(span,normal,cover)
+    for(const span of door.userData.spans)checkGrip(span,normal,door)
   }
 })
 // S0 rail over a narrow well, the elbow beside a cradle and two
@@ -329,9 +381,9 @@ checkRadiators(assembly,pilot,radiators!)
 checkServiceArrays(assembly,pilot,drive!)
 checkCupola(assembly,pilot,shutters)
 checkObservations(pilot)
-checkCrewLock(cover,hull)
+await checkCrewLock(cover,hull)
 const nadir=new Vector3(0,-1,0)
-assert.ok(hull.contact(questOrigin,nadir,1.26))
+assert.ok(requiresSupport(hull.contact(questOrigin,nadir,1.26)!.mesh))
 // The adjacent equipment tray must stay outside both cabin side walls.
 for(const sign of [-1,1])for(const z of [-.26,0,.481]){
  const x=questOrigin.clone().add(new Vector3(0,0,z))
@@ -342,12 +394,13 @@ for(const outward of [true,false]){
  else{
    pilot.exit('quest')
    assert.equal(pilot.returnRoom,'crewlock')
+   assert.ok(pilot.tether.onRail)
    assert.ok(pilot.anchor.distanceTo(new Vector3(...sorties.quest.clip))<.012)
  }
  const pass=new Passage(outward,position,pilot.attitude)
  for(let i=0;i<=200;i++){
    pass.sample(pass.duration*i/200)
-   cover.rotation.x=-1.918*pass.cover
+   cover.rotation.x=-blanketTravel*pass.cover
    cover.updateMatrixWorld(true)
    hull.update()
    assert.ok(!hull.near(pass.position,.34),'exterior clearance at '+pass.elapsed)

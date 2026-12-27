@@ -1,3 +1,5 @@
+import {MathUtils} from 'three'
+
 // Gagarin Cosmonaut Training Center's 228 mm clear diameter. The flange,
 // lever pivot and parked angle are measured against ISS072-E-350829.
 // Front and seat distances are measured from the MRM-2 centreline.
@@ -19,8 +21,24 @@ export function exposedGlass(closed:number){
 
 export class PoiskShades {
   private readonly open=[1,1]
+  // A displaced leaf admits light around the rim even with the blind
+  // closed. Preserve its setting for the moment the plug seats again.
+  pane=-1
+  clear=0
+  travel=0
   revision=0
-  transmission(index:number){return this.open[index]}
+  exit(side:number,pressure:number){
+    this.travel=pressure
+    const pane=pressure>0?(side>0?1:0):-1
+    const clear=.09*MathUtils.smoothstep(pressure,0,.33)+.91*MathUtils.smoothstep(pressure,.32,.83)
+    if(pane===this.pane&&clear===this.clear)return
+    this.pane=pane
+    this.clear=clear
+    this.revision++
+  }
+  transmission(index:number){
+    return index===this.pane?MathUtils.lerp(this.open[index],1,this.clear):this.open[index]
+  }
   move(index:number,closed:number){
     const fraction=exposedGlass(closed)
     if(this.open[index]===fraction)return

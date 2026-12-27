@@ -12,6 +12,7 @@ import type {ArmRide} from './robotics'
 import type {Observation} from './observation'
 import type {OrbitFrame} from '../orbit'
 import {approachClear} from './airlock'
+import {poiskApproach,poiskDeparture} from './poisk-passage'
 import {HatchGuide,sightHatch} from './hatches'
 import {Handrails,type RailGrip} from './handrails'
 import {EvaMotion,evaTravel} from './eva-motion'
@@ -27,7 +28,7 @@ const guide=new Vector3(),stepPoint=new Vector3()
 const rot=new Quaternion(),matrix=new Matrix4()
 export const airlock=questMouth
 export const sorties={
-  quest:{name:'Quest airlock',start:[-2.1,-8.34,10.6],look:[-4.22,-4.84,6.2],clip:[-5.19,-5.94,6.29]},
+  quest:{name:'Quest airlock',start:[-2.1,-8.34,10.6],look:[-4.22,-4.84,6.2],clip:[-5.205,-5.9425,6.286]},
   poisk:{name:'Poisk airlock',start:[-20.38,1.12,3.46],look:[-23.69,-1.131,0],clip:[-21.988,-2.244,.172]},
   truss:{name:'Main truss',start:[14.65,6.74,13.7],look:[1,-3,1],clip:[1.662,.044,8.961]},
   rail:{name:'Destiny handrail',start:[1.426,-6.525,2.414],look:[1.484,-6.192,1.848],clip:[-.56,-6.192,1.848]},
@@ -96,6 +97,9 @@ export class Pilot {
     const owner=passage&&tunnelOwner(passage)
     if(owner&&owner.id!==id)this.fixtures.get(owner.id)?.resolve(p,this.velocity,bodyRadius)
   }
+  // Physical departures leave a clear opening in Poisk during EVA.
+  openPoisk=0
+  get poiskSide(){return trial.subVectors(this.position,modules.poisk.center).dot(modules.poisk.across)>0?1:-1}
   assist=true
   inside=true
   lamp=false
@@ -132,7 +136,8 @@ export class Pilot {
   get returnRoom(){
     if(this.inside)return
     if(this.position.distanceTo(airlock)<5.85&&approachClear(this.position,this.hull))return 'crewlock'
-    if(poiskPorts.some(port=>port.outside.distanceTo(this.position)<5.85))return 'poisk'
+    const side=this.poiskSide
+    if(poiskPorts[side>0?1:0].outside.distanceTo(this.position)<5.85&&poiskApproach(this.position,side,this.hull))return 'poisk'
   }
   get canEnter(){return !!this.returnRoom}
   questExit(ray:Vector3){
@@ -153,8 +158,28 @@ export class Pilot {
       if(cosine<.198)continue
       const d=trial.subVectors(center,this.position)
       const depth=d.dot(normal)/cosine
-      if(depth>0&&d.addScaledVector(ray,-depth).length()<.555)return side
+      if(depth<=0||d.addScaledVector(ray,-depth).length()>=.555)continue
+      const cabin=this.fixtures.get('poisk')
+      if(cabin){
+        // The key, pull and blind stand proud of the plug. Reject a
+        // line of sight through a suit or rack in front of those parts.
+        const range=depth-.29/cosine
+        if((range>0&&cabin.raycast(this.position,ray,range))||!poiskDeparture(this.position,side,cabin))continue
+      }
+      return side
     }
+  }
+  poiskEntry(ray:Vector3,hit?:Vector3){
+    const side=this.poiskSide
+    const {normal,center}=poiskPorts[side>0?1:0]
+    if(hit&&hit.distanceTo(center)<.597)return side
+    // With the plug withdrawn a pick ray can reach the opposite wall.
+    // Only select that empty space where it crosses the clear opening.
+    const slope=ray.dot(normal)
+    if(side!==this.openPoisk||slope>=-.001)return
+    const d=trial.subVectors(center,this.position)
+    const depth=d.dot(normal)/slope
+    if(depth>0&&(!hit||hit.distanceTo(this.position)>depth)&&d.addScaledVector(ray,-depth).length()<.49)return side
   }
   enter(id:RoomId){
     this.inside=true
@@ -193,8 +218,8 @@ export class Pilot {
       this.position.copy(room.world(-.073,.085,-1.127))
       look=room.world(.066,-.146,1.142)
     }else if(id==='poisk'){
-      this.position.copy(room.world(.054,-.314,-.322))
-      look=room.world(-.063,1.21,.343)
+      this.position.copy(room.world(.04,-.348,-.265))
+      look=room.world(0,1.218,.364)
     }else if(id==='prichal'){
       this.position.copy(room.world(.083,.035,-.57))
       look=room.world(-.53,-.132,.781)
@@ -498,8 +523,8 @@ export class Pilot {
   clip(look:Vector3=this.forward,selected?:Vector3){
     const contact=this.hull.contact(this.position,look,25)
     if(!contact||selected&&selected.distanceToSquared(contact.point)>.11**2)return false
-    const dome=contact.mesh.userData.fixedDome||contact.mesh.userData.shutterCover
-    let target=!requiresSupport(contact.mesh)?contact:dome?
+    const guarded=contact.mesh.userData.fixedDome||contact.mesh.userData.shutterCover||contact.mesh.parent?.userData.part==='Thermal cover'
+    let target=!requiresSupport(contact.mesh)?contact:guarded?
       this.handrails.anchor(this.position,this.hull,24)??this.hull.support(this.position,contact):
       this.hull.support(this.position,contact)
     if(target&&this.grip){
@@ -540,6 +565,18 @@ export class Pilot {
         if(this.distance>25.98){
           this.hull.resolve(this.position,this.velocity)
           this.tether.constrain(this.position,this.velocity)
+        }
+        if(this.openPoisk){
+          // Stop a free drift at the open sill. Enter Poisk takes over
+          // here to bring the pack through and secure the hatch.
+          const {outside,normal}=poiskPorts[this.openPoisk>0?1:0]
+          if(this.position.distanceToSquared(outside)<.52**2){
+            const d=trial.subVectors(this.position,outside).dot(normal)
+            if(d<.146){
+              this.position.addScaledVector(normal,.146-d)
+              this.velocity.addScaledVector(normal,-Math.min(0,this.velocity.dot(normal)))
+            }
+          }
         }
         // After contact the rest of this step follows the slide along
         // the surface, never the unconstrained approach.

@@ -175,13 +175,15 @@ export function russianPort(b:Build,r:Random,open:boolean,name:string,index=0,or
       }
     }
   })))
-  if(!open){
-    revolve(b,[[.4945,.0862],[.4945,.0925],[.49,.0932],[.47,.0932]],0xc0c3bf,'machined')
-    b.disc([0,0,.05],.49,.085,0xc0c3bf,'paint',96)
-    b.hoop([0,0,.118],.459,.036,light,'paint',96)
-    b.hoop([0,0,.139],.451,.018,0xbec2c2,'metal',96)
-    blanket(b,r,orange)
-  }
+  if(!open)russianPlug(b,r,orange)
+}
+
+export function russianPlug(b:Build,r:Random,probe=false){
+  revolve(b,[[.4945,.0862],[.4945,.0925],[.49,.0932],[.47,.0932]],0xc0c3bf,'machined')
+  b.disc([0,0,.05],.49,.085,0xc0c3bf,'paint',96)
+  b.hoop([0,0,.118],.459,.036,light,'paint',96)
+  b.hoop([0,0,.139],.451,.018,0xbec2c2,'metal',96)
+  blanket(b,r,probe)
 }
 
 // One sixth of a sphere from the circular flange to the four edges of a

@@ -169,3 +169,81 @@ export function hatchLeaf(b:Build,at:XYZ,r:number,{name,shaded=false,color=0x9c9
     })
   })
 }
+
+// The other face of the common hatch, viewed from the isolated Quest
+// crew lock. Eight cams connect to a lightened ring around the port.
+// See Operating an Outpost, ch. 3, fig. 17.
+export function commonHatch(b:Build){
+  const frame=0xa7a6a0,gold=0xdeaa26
+  b.at([0,0,.01],()=>porthole(b,true))
+  annulus(b,[0,0,.026],.153,.141,.019,m.tungsten,'metal',72)
+  annulus(b,[0,0,.037],.161,.149,.013,m.iron,'metal',72)
+  annulus(b,[0,0,.037],.214,.203,.013,m.iron,'metal',72)
+  for(let i=0;i<24;i++)b.at([0,0,0],()=>{
+    cover(b,[.182,0,.037],.048,.012,.013,m.iron,'metal',.003)
+    if(i%3===0)screw(b,.186,0,.037,.004)
+  },[0,0,i*TAU/24])
+
+  // Cross ribs bridge the channel between the inner and outer seals.
+  for(let i=0;i<4;i++)b.at([0,0,0],()=>{
+    for(const s of pair){
+      for(const y of [.048,.141,.243,.315]){
+        const setBack=y>.3?.011:y>.2?.003:0
+        cover(b,[.461-setBack,s*y,.035],.055,.012,.04,m.nickel,'metal',.002)
+      }
+      cover(b,[.463,s*.094,.027],.033,.071,.033,m.aluminum,'metal')
+      screw(b,.461,s*.094,.027,.005)
+    }
+  },[0,0,i*TAU/4])
+  for(let i=0;i<8;i++){
+    const angle=i*TAU/8
+    // Shallow radial webs cast into the pressure plate.
+    b.at([0,0,0],()=>{
+      const end=i%2?.541:.455
+      cover(b,[(.143+end)/2,0,.021],end-.143,.029,.027,frame,'metal')
+      if(i%2)screw(b,end-.034,0,.021,.005)
+    },[0,0,angle])
+    b.at([0,0,0],()=>{
+      // Clevis at the drive ring, threaded rod, jam nuts, and the
+      // saddle carrying the outer latch. Each pin goes through a fork.
+      cover(b,[.36,0,.022],.237,.057,.028,frame,'metal')
+      for(const s of pair){
+        b.box([.349,s*.032,.019],[.257,.007,.041],m.nickel,'metal')
+        b.box([.376,s*.023,.045],[.082,.009,.044],m.tungsten,'metal')
+        b.box([.484,s*.019,.048],[.066,.01,.04],m.aluminum,'metal')
+      }
+      b.rod([.179,-.017,.048],[.477,0,.048],.006,m.silver,'metal',10)
+      b.rod([.194,-.016,.048],[.245,-.013,.048],.012,m.aluminum,'metal',12)
+      for(const x of [.254,.288,.423]){
+        const y=(x-.477)*.057
+        b.rod([x-.007,y-.0004,.048],[x+.007,y+.0004,.048],.0095,m.nickel,'metal',6)
+      }
+      cover(b,[.376,0,.069],.083,.052,.006,m.aluminum,'metal')
+      cover(b,[.376,0,.07],.061,.041,.002,0xc0bdb4,'paint')
+      for(const s of pair)screw(b,.376+s*.033,0,.069,.003)
+      b.disc([.178,-.017,.044],.013,.016,m.nickel,'metal',14)
+      screw(b,.178,-.017,.052,.006)
+      b.rod([.476,-.032,.049],[.476,.032,.049],.009,m.iron,'metal',12)
+      b.rod([.49,0,.049],[.526,0,.036],.012,m.nickel,'metal')
+      b.rod([.527,-.016,.035],[.527,.016,.035],.011,m.tungsten,'metal',12)
+      for(const s of pair)screw(b,.461,s*.019,.068,.004)
+    },[0,0,angle+TAU/16])
+  }
+  for(const side of pair){
+    for(const s of pair){
+      const x=s*.091,y=side*.342
+      cover(b,[x,y,.014],.036,.07,.02,gold,'anodized')
+      for(const k of pair)screw(b,x,y+k*.025,.014,.0038)
+      b.rod([x,y,.01],[.086*s,y,.081],.014,gold,'anodized',14)
+      b.rod([x,y,.015],[x,y,.02],.015,m.tungsten,'metal')
+    }
+    b.rod([-.094,side*.342,.081],[.094,side*.342,.081],.0125,gold,'anodized',16)
+    cover(b,[0,.458*side,.041],.046,.056,.026,m.nickel,'metal')
+    b.rod([-.024,side*.459,.045],[.024,side*.459,.045],.008,m.iron,'metal',12)
+    for(const k of pair)screw(b,k*.014,side*.442,.041,.004)
+  }
+  cover(b,[-.296,0,.023],.213,.075,.032,m.aluminum,'metal')
+  crank(b,[-.29,0,.023])
+  cover(b,[-.249,-.316,.019],.109,.113,.024,m.tungsten,'metal')
+  equalizer(b,[-.249,-.316,.019])
+}

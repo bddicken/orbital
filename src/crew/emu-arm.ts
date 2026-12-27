@@ -34,7 +34,7 @@ export class PressureArm {
   private inverse:Quaternion
   private reach:Reach
   private length:number
-  private contact=new HandContact()
+  readonly contact=new HandContact()
   private tuck=0
   private swivel=0
   private held?:RailGrip

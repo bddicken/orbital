@@ -13,7 +13,9 @@ const glyphs:Record<string,number[]>={
   ':':[0,4,4,0,4,4,0],E:[31,16,16,30,16,16,31],
   V:[17,17,17,17,17,10,4],A:[14,17,17,31,17,17,17],
 }
-const width=74*4,height=11*4
+// Twelve positions plus the normally dark malfunction indicator at
+// the right of the display (EMU Hardware Data Book, section 2.1.7.4).
+const width=(13*6+2)*4,height=11*4
 const digits=(v:number)=>String(Math.floor(v)).padStart(2,'0')
 
 export class ChestDisplay {
@@ -27,8 +29,24 @@ export class ChestDisplay {
     face.magFilter=LinearFilter
     face.generateMipmaps=true
     face.anisotropy=4
-    const m=new MeshStandardMaterial({map:face,emissiveMap:face,emissive:0x9cb5a2,
-      emissiveIntensity:.59,roughness:.28,metalness:.08})
+    const m=new MeshStandardMaterial({map:face,roughness:.357})
+    // The LCD and its backlight share the same mask. The front
+    // polarizer loses contrast at oblique angles. Keep the moving
+    // glint of the Sun on the cover separate from the bright cells.
+    m.customProgramCacheKey=()=>'EMU chest display'
+    m.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <emissivemap_fragment>',`
+          float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+          float transmission=smoothstep(.04,.46,facing)*(.76+.24*facing);
+          totalEmissiveRadiance=diffuseColor.rgb*vec3(.207,.286,.224)*transmission;
+          diffuseColor.rgb*=.53*transmission;
+        `)
+        .replace('#include <opaque_fragment>',`
+          outgoingLight=totalEmissiveRadiance+totalDiffuse+mix(.71,.195,facing)*totalSpecular;
+          #include <opaque_fragment>
+        `)
+    }
     this.mesh=new Mesh(new PlaneGeometry(.141,.029),m)
     this.mesh.receiveShadow=true
     this.mesh.rotation.x=-Math.PI/2
@@ -43,8 +61,9 @@ export class ChestDisplay {
     for(let y=0,k=0;y<height;y++)for(let x=0;x<width;x++,k+=4){
       const column=(x>>2)-1,row=8-(y>>2)
       const bits=glyphs[label[Math.floor(column/6)]]?.[row]??0
+      const cell=column>=0&&column<78&&column%6<5&&row>=0&&row<7
       const on=bits&(16>>(column%6))
-      const value=on?(x%4===0||y%4===0?.48:1):0
+      const value=cell?(on?1:.016)*(x%4===0||y%4===0?.48:1):0
       this.pixels[k]=4+151*value
       this.pixels[k+1]=10+207*value
       this.pixels[k+2]=9+114*value

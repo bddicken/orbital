@@ -15,12 +15,13 @@ import {poiskGlass,poiskShade} from '../src/station/poisk'
 import {keyPitch,keys as lightKeys} from '../src/station/ssla'
 import {Shutters,shutterIndices} from '../src/station/cupola'
 import {spindles} from '../src/station/shutter-controls'
-import {questOffset} from '../src/station/quest'
+import {questOffset,withinOpening} from '../src/station/quest'
 import {cabins, modules, bodyRadius,deckWindows,transferRing,labPitch,accessible,poiskPorts,poiskHatchZ} from '../src/station/layout'
 import {windowIds,windows} from '../src/station/viewpoints'
 import {hatchX,hatchY,leaves,quarterWidth,quarterZ} from '../src/station/berths'
-import {Hull} from '../src/flight/collision'
+import {evaClearance,Hull} from '../src/flight/collision'
 import {Passage} from '../src/flight/airlock'
+import {PoiskPassage} from '../src/flight/poisk-passage'
 import {cabinTravel} from './astronaut'
 import {cabinAssets} from './cabin-assets'
 import {Pilot} from '../src/flight/pilot'
@@ -369,6 +370,53 @@ test('both Poisk hatches look outside and start a spacewalk on the selected side
   }
 })
 
+test('a Poisk crossing clears the suit, keeps the opposite seal and exposes only the chosen opening',()=>{
+  const hull=pilot.fixtures.get('poisk')!,room=modules.poisk
+  for(const {normal,side,center} of poiskPorts){
+    pilot.enter('poisk')
+    const p=pilot.position
+    assert.equal(pilot.poiskExit(center.clone().sub(p).normalize()),side)
+    const route=new PoiskPassage(true,side,p,pilot.attitude)
+    const move=(path:PoiskPassage)=>{
+      for(let i=0;i<=144;i++){
+        path.sample(path.duration*i/144)
+        interior.isolate(path.pressure,0,path.lever,true,side)
+        interior.cabins.get('poisk')!.updateWorldMatrix(true,true)
+        hull.update()
+        assert.ok(!hull.near(path.position,evaClearance),'helmet clearance at '+path.elapsed)
+      }
+    }
+    move(route)
+    const eye=room.world(0,0,poiskHatchZ)
+    assert.ok(!hull.raycast(eye,normal,1.5))
+    assert.ok(hull.raycast(eye,normal.clone().negate(),1.5))
+    assert.ok(interior.poiskInboard.visible)
+    assert.equal(interior.lighting.daylight.poisk.clear,1)
+    pilot.exit('poisk',side)
+    pilot.openPoisk=side
+    p.copy(route.position)
+    const ray=center.clone().sub(p).normalize()
+    assert.equal(pilot.poiskEntry(ray),side)
+    assert.equal(pilot.poiskEntry(room.axis),undefined)
+    assert.equal(pilot.poiskEntry(ray,p.clone().addScaledVector(ray,.5)),undefined)
+    const camera=new PerspectiveCamera(73,1.5,.046,200)
+    camera.position.copy(p)
+    for(const sign of [1,-1]){
+      camera.lookAt(p.clone().addScaledVector(ray,sign))
+      camera.updateMatrixWorld()
+      assert.equal(interior.sightlines.fromPoisk(camera,side),sign===1)
+    }
+    pilot.openPoisk=0
+    const home=new PoiskPassage(false,side,p,route.attitude,1,true)
+    assert.equal(home.pressure,1)
+    move(home)
+    assert.equal(home.pressure,0)
+    assert.ok(hull.raycast(eye,normal,1.5))
+    interior.isolate(0,0,0,false,side)
+    assert.equal(interior.poiskInboard.visible,false)
+  }
+})
+
 test('both Poisk shades can be reached, reverse mid-stroke and park clear of the glass',()=>{
   const room=modules.poisk,hull=pilot.fixtures.get('poisk')!
   const {mechanisms,lighting}=interior
@@ -636,10 +684,11 @@ test('only a ray through the D-shaped EVA hatch can leave Quest by touch',()=>{
 
 test('the Quest hinge turns on its pin without sweeping into the seal, controls or suit hoses',async()=>{
   const hull=pilot.fixtures.get('crewlock')!,cabin=interior.cabins.get('crewlock')!
-  const lever=hull.surfaces.filter(s=>interior.lever.getObjectById(s.mesh.id))
-  const moving=hull.surfaces.filter(s=>interior.pressureDoor.getObjectById(s.mesh.id))
+  const lever=hull.surfaces.filter(s=>interior.hatch.lever.getObjectById(s.mesh.id))
+  const moving=hull.surfaces.filter(s=>interior.hatch.door.getObjectById(s.mesh.id))
   const leaf=moving.filter(s=>!lever.includes(s))
   const fixed=hull.surfaces.filter(s=>!moving.includes(s))
+  const hardware=moving.filter(s=>lever.includes(s)||interior.hatch.back.getObjectById(s.mesh.id))
   const plug=new Hull(),meshes:Mesh[]=[]
   interior.inboard.traverse(o=>{if(o instanceof Mesh)meshes.push(o)})
   assert.ok(lever.length&&leaf.length&&fixed.length&&meshes.length)
@@ -663,15 +712,88 @@ test('the Quest hinge turns on its pin without sweeping into the seal, controls 
     // This temporary hatch is absent from the navigation hull.
     await plug.prepare(meshes)
     clear(fixed,plug.surfaces,'inboard hatch or ventilation duct')
-    for(let i=0;i<=24;i++){
-      pose(0,i/24)
+    // One full turn plus 80 degrees. Check both knobs against the
+    // fittings, and the retracting cams against the fixed coaming.
+    for(let i=0;i<=88;i++){
+      pose(0,i/88)
       clear(lever,leaf,'lock lever at '+i)
-      pose(i/24,1)
+      clear(hardware,fixed,'latch at '+i)
+    }
+    for(let i=0;i<=36;i++){
+      pose(i/36,1)
       clear(moving,fixed,'pressure hatch at '+i)
     }
   }finally{
     pose(0,0,false)
     plug.release()
+  }
+})
+
+test('the Quest crank drives all six latches clear and the open door receives cabin light',()=>{
+  const {door,lever,back}=interior.hatch
+  const cranks=back.children.filter(group=>group.children[0].userData.hatch.bearing)
+  const rods=back.children.filter(group=>group.children[0].userData.hatch.throw)
+  assert.equal(cranks.length,13)
+  assert.equal(rods.length,13)
+  const point=new Vector3(),toDoor=new Matrix4()
+  // Check the delivered mesh, including the rollers on the latch tips.
+  const engaged=()=>{
+    door.updateWorldMatrix(true,true)
+    toDoor.copy(back.matrixWorld).invert()
+    return cranks.filter(group=>{
+      let overlaps=false
+      group.traverse(mesh=>{
+        if(!(mesh instanceof Mesh))return
+        const position=mesh.geometry.getAttribute('position')
+        const frame=toDoor.clone().multiply(mesh.matrixWorld)
+        for(let i=0;i<position.count;i++){
+          point.fromBufferAttribute(position,i).applyMatrix4(frame)
+          if(!withinOpening(point.x,point.z-questOffset)){
+            overlaps=true
+            break
+          }
+        }
+      })
+      return overlaps
+    }).length
+  }
+  const readings=()=>{
+    const values:number[]=[]
+    back.traverse(mesh=>{
+      if(!(mesh instanceof Mesh))return
+      const light=mesh.geometry.getAttribute('_irradiance')
+      for(let i=0;i<light.count;i++)values.push(light.getY(i))
+    })
+    return values
+  }
+  try{
+    interior.isolate(0,0,0,true)
+    assert.equal(engaged(),6)
+    assert.equal(back.visible,false)
+    const shut=readings()
+    for(let i=1;i<=16;i++){
+      interior.isolate(0,0,i/16,true)
+      assert.ok(Math.abs(lever.rotation.y*180/Math.PI-440*i/16)<1e-6)
+      for(const group of rods){
+        // The bar and the end of either parallel crank must describe
+        // the same arc. The bar itself never rotates or changes length.
+        const [x,y]=group.children[0].userData.hatch.throw
+        const pin=new Vector3(x,0,-y)
+        const eye=pin.clone().add(group.position)
+        for(const bearing of cranks)assert.ok(point.copy(pin).applyQuaternion(bearing.quaternion).distanceTo(eye)<1e-7)
+      }
+    }
+    assert.equal(engaged(),0)
+    interior.isolate(1,0,1,true)
+    assert.ok(back.visible)
+    assert.equal(engaged(),0)
+    const lit=readings()
+    assert.ok(lit.filter((v,i)=>v>shut[i]+.02).length>lit.length*.2)
+    interior.isolate(0,0,0,true)
+    assert.deepEqual(readings(),shut)
+  }finally{
+    interior.isolate(0,0,0,false)
+    door.updateWorldMatrix(true,true)
   }
 })
 
@@ -686,6 +808,8 @@ test('the Quest passage stays clear of the actual pressure leaf, lever and frame
       let crossings=0,inside=!route.outside
       for(let i=0;i<=320;i++){
         route.sample(route.duration*i/320)
+        if(route.pressure>0)assert.equal(route.lever,1,'swing only with latches retracted')
+        if(route.cover>0)assert.equal(route.pressure,1,'blanket moves clear of the open leaf')
         if(route.outside===inside){
           assert.equal(route.pressure,1)
           assert.equal(route.cover,1)
@@ -704,8 +828,8 @@ test('the Quest passage stays clear of the actual pressure leaf, lever and frame
       }
       assert.equal(crossings,1)
       assert.equal(route.outside,outward)
-      assert.equal(route.lever,0)
-      assert.equal(route.pressure,0)
+      assert.equal(route.lever,Number(outward))
+      assert.equal(route.pressure,Number(outward))
       assert.equal(route.cover,0)
       if(!outward){
         pilot.enter('crewlock')

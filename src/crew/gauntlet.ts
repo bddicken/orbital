@@ -35,7 +35,9 @@ export function gloveProfile(model:Object3D){
   return {aperture,outline}
 }
 
-function cut(mesh:Mesh){
+// Cut in the glove's own frame, before attaching it to either wrist.
+// The detail baker uses this same index list to identify the worn cuff.
+export function fittedCuff(mesh:Mesh){
   const source=mesh.geometry,index=source.index!
   const p=source.attributes.position
   const include=new Uint8Array(p.count)
@@ -53,7 +55,7 @@ function cut(mesh:Mesh){
   geometry.attributes={...source.attributes}
   geometry.morphAttributes=source.morphAttributes
   geometry.morphTargetsRelative=source.morphTargetsRelative
-  mesh.geometry=geometry
+  return geometry
 }
 
 export class Gauntlet {
@@ -74,7 +76,7 @@ export class Gauntlet {
       if(!(o instanceof Mesh))return
       const mat:MeshStandardMaterial=o.material=o.material.clone()
       if(mat.name==='glove-soft'){
-        cut(o)
+        o.geometry=fittedCuff(o)
         fabricSurface(mat,cloth,'pressure')
       }
       o.frustumCulled=false

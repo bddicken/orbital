@@ -34,17 +34,21 @@ export function closure(b:Build,r:Random,room:Room,side:number){
   const end=room.length*.5*side
   const name=start?(lock?'ЗВЕЗДА':'ЗАРЯ'):(lock?'ПРОГРЕСС 96':'ПРОГРЕСС 97')
   b.face([0,0,end],Z.clone().multiplyScalar(-side),Y,()=>{
-    const rim=lock?.867:.904
-    b.strip(circle(rim,-.011),circle(.608,0),lock?0xcfc7ab:0xb3b9b5)
-    b.hoop([0,0,.029],rim-.049,.018,steel,'metal',56)
-    b.hoop([0,0,.036],.693,.041,start?0xc27a29:0x434949,'soft',54)
-    russianPort(b,r,start,name,0,!start&&!lock,start)
-    for(const t of [-1,1]){
+    const drogue=lock&&!start
+    const rim=drogue?.801:lock?.739:.904
+    // Allow for the docking cone. Its tip reaches 337 mm inboard
+    // of the nominal end plane at the centre of the pressure plate.
+    const land=drogue?.361:0,shoulder=drogue?.278:0
+    b.strip(circle(rim,shoulder-.011),circle(.608,land),lock?0xcfc7ab:0xb3b9b5)
+    b.hoop([0,0,shoulder+(lock&&start?.127:.029)],lock?.752:rim-.049,.018,steel,'metal',56)
+    b.hoop([0,0,shoulder+(drogue?.087:.036)],.693,.041,start?0xc27a29:0x434949,'soft',54)
+    b.at([0,0,land],()=>russianPort(b,r,start,name,0,!start&&!lock,start))
+    for(const t of [-1,1])b.at([0,0,lock&&start?.138:shoulder],()=>{
       b.box([t*.407,.609,.084],[.223,.116,.125],0xb9b7a6,'metal',.015)
       b.box([t*.407,.609,.149],[.187,.091,.017],0xfff8ed,'lamp',.005)
       b.diffuser([t*.407,.609,.159],.18,.086,lock?.739:.415,lock?[1,.953,.846]:[.968,.99,1])
       handle(b,t*.749,-.007,.07,.327,p.bolt,true)
-    }
+    })
   })
 }
 

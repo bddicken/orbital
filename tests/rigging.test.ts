@@ -20,6 +20,36 @@ import {CargoNet} from '../tools/interior/fittings/cargo-net'
 import {hygiene} from '../tools/interior/fittings/hygiene'
 import {annulus} from '../tools/interior/fittings/rings'
 import {manometer} from '../tools/interior/fittings/minilab'
+import {orlan} from '../tools/interior/orlan'
+import {connections} from './attachments'
+
+test('both Orlan suits have seated gloves, controls and outward-facing gold visors',()=>{
+  for(const side of [-1,1]){
+    const suit=new Build(true)
+    orlan(suit,new Random(8207+side),side)
+    const positions:number[]=[],indices:number[]=[]
+    for(const part of suit.allBatches()){
+      // Printed ink and the anti-glare covers sit just above their faces.
+      if(['print','instrumentGlass','lamp'].includes(part.finish))continue
+      const start=positions.length/3
+      for(const p of part.positions)positions.push(p)
+      for(const i of part.indices)indices.push(start+i)
+    }
+    const root=connections(positions,indices)
+    assert.equal(new Set(indices.map(root)).size,1)
+
+    // Exclude the mirrors on the wrists. A double-sided material still
+    // renders if inverted, but the bake would trace into the helmet.
+    const visor=suit.batch('visor')
+    let facing=0,samples=0
+    for(const i of new Set(visor.indices)){
+      if(visor.positions[i*3+1]<.3)continue
+      facing+=visor.normals[i*3+2]
+      samples++
+    }
+    assert.ok(samples>0&&facing/samples>.5)
+  }
+})
 
 test('the overhead carrier stays connected and takes up the slide travel without stretching',()=>{
   const fixed=new Vector3(.141,.198,-.139),moving=new Vector3(-.021,.198,-.404)

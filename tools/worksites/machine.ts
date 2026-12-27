@@ -1,6 +1,6 @@
 // Units are metres in the IGOAL frame. Fixtures are drawn with the face
 // in XY and outward along +Z, then mounted on the appropriate structure.
-import {BufferGeometry,Float32BufferAttribute,Matrix4,Quaternion} from 'three'
+import {BufferGeometry,Float32BufferAttribute,Matrix4,Quaternion,type Vector3} from 'three'
 import {Build,V,X,Y,Z,type XYZ,type Paint,type Finish} from '../interior/mesh'
 import {marking,type Mark} from './markings'
 
@@ -15,6 +15,8 @@ export const tau=Math.PI*2
 export class Fixture extends Build {
   readonly seats:number[][]=[]
   readonly spans:number[][]=[]
+  readonly gripAxes:(number[]|null)[]=[]
+  readonly pathAxes:(number[]|null)[]=[]
   readonly gripPaths:number[][]=[]
   readonly trim=new Build()
   private extraPass=false
@@ -41,11 +43,13 @@ export class Fixture extends Build {
   }
   // Expose only the straight, unobstructed part of a handle to the
   // glove and tether. Use the same millimetre coordinates as handrails.py.
-  grip(a:XYZ,b:XYZ){
+  grip(a:XYZ,b:XYZ,wide?:Vector3){
     this.spans.push([...this.point(a),...this.point(b)].map(x=>Math.round(x*1000)))
+    this.gripAxes.push(wide?[...wide.clone().transformDirection(this.matrix).toArray(),.01]:null)
   }
   // One uninterrupted hold, sampled along the bend between two clamps.
-  gripPath(path:XYZ[]){
+  gripPath(path:XYZ[],wide?:Vector3,depth=.01){
+    this.pathAxes.push(wide?[...wide.clone().transformDirection(this.matrix).toArray(),depth]:null)
     this.gripPaths.push(path.flatMap(p=>this.point(p).toArray().map(x=>Math.round(x*1000))))
   }
   tag(p:XYZ,w:number,h:number,text:string,style:Mark='stencil',angle=0){
@@ -176,7 +180,7 @@ export class Fixture extends Build {
 
 export class Worksite {
   readonly fixtures:Fixture[]=[]
-  constructor(readonly name:string){}
+  constructor(readonly name:string,readonly poiskSide?:number){}
   add(id:number,fn:(f:Fixture)=>void){
     const b=new Fixture(id)
     fn(b)

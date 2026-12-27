@@ -85,6 +85,8 @@ class WindowLight {
   private selected?:Portal|typeof kibo
   private changed=-1
   private occupied=false
+  private exit=-1
+  private travel=0
   private lids?:Group
   private lidsChanged=false
   private revision=-1
@@ -171,7 +173,9 @@ class WindowLight {
     this.bounce.position.copy(nearest.dome?this.centroid:nearest.origin)
     if(nearest.dome)this.bounce.position.addScaledVector(nearest.normal,.165)
     const bounced=nearest.dome?this.throughput:nearest.id==='poisk'?this.poisk.transmission(nearest.pane):1
-    this.bounce.intensity=strength*nearest.bounce*bounced*(.012+.87*earth+(nearest.dome?.17:.07)*frame.illumination)
+    const fill=nearest.id==='poisk'&&nearest.pane===this.poisk.pane?
+      MathUtils.lerp(nearest.bounce*bounced,lock.bounce,this.poisk.clear):nearest.bounce*bounced
+    this.bounce.intensity=strength*fill*(.012+.87*earth+(nearest.dome?.17:.07)*frame.illumination)
     // The small fill follows the nearby pane. A shaft of sunlight can
     // reach the other end of the module, independent of eye position.
     // Poisk's windows face opposite directions, so follow the lit one.
@@ -186,10 +190,12 @@ class WindowLight {
     if(!this.beam.intensity)return
     this.beam.color.copy(sunWhite).multiply(light.color)
     const travel=this.direction.distanceToSquared(light.direction)
-    const recast=source!==this.selected||travel>.000025||
+    const exit=source.id==='poisk'?this.poisk.pane:-1
+    const recast=source!==this.selected||this.exit!==exit||travel>.000025||
       now-this.changed>57&&(travel>.0000005||this.outside?.moved===true)
     if(recast){
       this.selected=source
+      this.exit=exit
       this.direction.copy(light.direction)
       this.beam.position.copy(origin).addScaledVector(light.direction,sunDistance)
       this.beam.target.position.copy(origin)
@@ -198,8 +204,8 @@ class WindowLight {
     }
     const changed=recast||dome&&this.lidsChanged
     if(changed){
-      this.mask.align(source.id,origin,this.direction,dome?this.covers?.open:undefined)
-      if(recast)this.outside?.update(source.id,this.mask,this.beam,light)
+      this.mask.align(source.id,origin,this.direction,dome?this.covers?.open:undefined,exit)
+      if(recast)this.outside?.update(source.id,this.mask,this.beam,light,exit)
       if(dome&&this.covers)this.outside?.shutters(this.covers,recast)
       this.lidsChanged=false
     }
@@ -209,7 +215,8 @@ class WindowLight {
     if(!apertures.length||shade&&apertures.every(({pane})=>shade[pane]===0)){
       this.beam.intensity=0
       if(this.lids)this.lids.visible=false
-    }else if(changed||source===lock)this.beam.shadow.needsUpdate=true
+    }else if(changed||source===lock||this.travel!==this.poisk.travel)this.beam.shadow.needsUpdate=true
+    this.travel=this.poisk.travel
     return this.outside
   }
 }

@@ -520,7 +520,7 @@ export class Hud {
     const id=tracking?'watch/'+tracking.pass.target.name:sim.passage?'crossing':eva?'eva/'+sim.sortie+(p.ride?'/riding':''):quarters||p.room.id
     if(id!==this.lastStatus){
       this.lastStatus=id
-      text('local-title',tracking?tracking.pass.target.name:sim.passage?'Quest':eva?hardwareName(sim.label):quarters?quarters+' quarters':hardwareName(p.room.name))
+      text('local-title',tracking?tracking.pass.target.name:sim.passage?(sim.passage.side?'Poisk':'Quest'):eva?hardwareName(sim.label):quarters?quarters+' quarters':hardwareName(p.room.name))
     }
     // With assist on, letting go already stops you. Level is more useful
     // there, and Brake takes its place when drifting freely.

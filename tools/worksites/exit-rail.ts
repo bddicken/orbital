@@ -2,7 +2,7 @@
 // standoffs and the mean radius of the short straight chords between them.
 import {ExtrudeGeometry,Matrix4,Shape} from 'three'
 import {questOrigin} from '../../src/station/quest'
-import {quarter} from '../../src/station/rail-section'
+import {railOutline} from '../../src/station/rail-section'
 import {Fixture,Worksite,V,Y,Z,tau,aluminum,steel,seal,type XYZ} from './machine'
 
 const radius=.768,height=1.0925
@@ -10,18 +10,23 @@ const radius=.768,height=1.0925
 function extrusion(b:Fixture){
   // Sweep the same dog-bone cross section as the straight handholds.
   // Here the 38 mm wide face runs perpendicular to the plane of the hatch.
-  const ring:number[][]=[]
-  for(const [x,y] of [[1,1],[1,-1],[-1,-1],[-1,1]]){
-    const edge=x===y?quarter:[...quarter].reverse()
-    for(const [w,h] of edge.slice(0,-1))ring.push([radius+h*y*.00125,height+w*x*.001])
-  }
-  ring.reverse()
+  const ring=railOutline.map(([w,h])=>[radius+h*1.25,height+w]).reverse()
   const rows:XYZ[][]=[]
   for(let i=-60;i<=60;i++){
     const a=i*tau/180
     rows.push(ring.map(([r,h])=>[r*Math.sin(a),-r*Math.cos(a),h]))
   }
   b.loft(rows,0xd8ae5a,'anodized')
+  // Four exposed arcs. The diagonal tie occupies the first five
+  // degrees past the fourth clamp. Keep the hand and hook off it.
+  for(let i=-2;i<2;i++){
+    const start=i*tau/6+.046+(i===1?tau/72:0),end=(i+1)*tau/6-.046
+    const path=Array.from({length:31},(_,k):XYZ=>{
+      const a=start+(end-start)*k/30
+      return [radius*Math.sin(a),-radius*Math.cos(a),height]
+    })
+    b.gripPath(path,Z,.0125)
+  }
 }
 
 function standoff(b:Fixture,end:number){

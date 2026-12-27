@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Mesh,PerspectiveCamera,Texture,Vector2,Vector3,WebGLCubeRenderTarget,type WebGLRenderer} from 'three'
+import {Mesh,PerspectiveCamera,ShaderLib,Texture,Vector2,Vector3,WebGLCubeRenderTarget,
+  type WebGLProgramParametersWithUniforms,type WebGLRenderer} from 'three'
 import {Hull} from '../src/flight/collision'
 import {Orbit} from '../src/orbit'
 import {geometryBuffers} from '../src/render/cabin-buffers'
@@ -303,6 +304,23 @@ test('airlocks capture the finished cabin once per visor pair and graphics conte
     draw()
     assert.ok(!inside.needsVisor(id))
     assert.equal(captures,before+1)
+    // Installing a local capture must preserve the cabin shaders. A
+    // cloned standard material can have the right map but lose both
+    // occlusion and the light coming through the two Poisk windows.
+    let found=false
+    inside.cabins.get(id)!.traverse(o=>{
+      if(!(o instanceof Mesh)||o.material.name!=='visor')return
+      const shader={uniforms:{},defines:{},vertexShader:ShaderLib.standard.vertexShader,
+        fragmentShader:ShaderLib.standard.fragmentShader} as unknown as WebGLProgramParametersWithUniforms
+      o.material.onBeforeCompile(shader,renderer)
+      assert.ok(o.material.envMap&&shader.uniforms.uProbeWhite)
+      assert.ok(shader.uniforms.uCabinTint&&shader.uniforms.uPanelDepth)
+      assert.ok(id==='poisk'?shader.uniforms.uViewLight:shader.uniforms.uDisplay)
+      assert.equal(shader.uniforms.cabinFromWorld.value,modules[id].inverse)
+      assert.ok(shader.uniforms.cabinProbe.value.length()>0)
+      found=true
+    })
+    assert.ok(found)
   }
   inside.resetGraphics()
   assert.equal(disposed,2)

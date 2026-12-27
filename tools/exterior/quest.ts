@@ -1,9 +1,9 @@
-import {BufferGeometry,Float32BufferAttribute,MathUtils,Matrix4,Shape,ShapeGeometry,Vector2} from 'three'
+import {BufferGeometry,Color,Float32BufferAttribute,MathUtils,Matrix4,Shape,ShapeGeometry,Vector2} from 'three'
 import type {Fixture} from '../worksites/machine'
 import {Build,V,Y,Z,outline,palette as p,type XYZ} from '../interior/mesh'
 import {blanketPivot,questOrigin,cutDepth} from '../../src/station/quest'
 import {label} from './graphics'
-import {bearing,lockRails} from './lock-rails.mjs'
+import {bearing,lockRails,collarRails} from './lock-rails.mjs'
 
 const barrel=.901
 const steel=0xbcc0c2
@@ -168,7 +168,7 @@ function panel(b:Fixture,i:number,j:number,y0:number,y1:number){
   for(const x of [w-.018,.018-w])for(const y of [h-.018,.018-h]){
     b.bolt(...surface(x,y,-.0001),.0066,V(radial(mid+x/barrel,0,1)))
   }
-  if((i+2*j)%4===1)b.face(surface(0,.51*h,-.0065),V(radial(mid,0)),Y,()=>{
+  if(j>=0&&(i+2*j)%4===1)b.face(surface(0,.51*h,-.0065),V(radial(mid,0)),Y,()=>{
     // Back the marker with a shallow carrier. A flat decal by itself
     // would lift more than 2 mm clear of the round surface at the ends.
     b.box([0,0,0],[.138,.037,.0054],0xaaa79e,'metal',.0015)
@@ -176,8 +176,8 @@ function panel(b:Fixture,i:number,j:number,y0:number,y1:number){
   })
 }
 
-function mountingPlates(b:Fixture){
-  for(const {angle,start,end,eye} of lockRails){
+function mountingPlates(b:Fixture,rails=lockRails){
+  for(const {angle,start,end,eye} of rails){
     const outward=V(radial(angle,0,1))
     for(const sign of [1,-1]){
       const z=sign>0?start:end
@@ -249,13 +249,29 @@ function threshold(b:Fixture){
     [.534,1.037,0xd7cba8],[.527,1.033,0xe6e0d3],[.519,1.011,0xd0c7ae],
     [.519,.969,0xc8c5b4],[.51,.963,0x70665d],[.51,.951,p.alum],
     [.512,.902,0x9b9c98],[.516,.898,p.bolt],[.518,.877,p.silver],
-    [.518,.72,0xbcb8ab],[.511,.714,0x4d5559],[.509,.663,0xb5b6b2],[.507,.656,p.gray],
-    [.503,.656,0x77756d],
+    // The last step meets the crew-lock coaming. Recess the barrel
+    // behind the latch rollers and end before the sweep of the door.
+    [.518,.812,0xbcb8ab],[.521,.807,0x4d5559],[.521,.791,0xb5b6b2],
+    [.535,.78,p.gray],[.535,.746,0x66635f],[.531,.742,p.alum],
+    [.5055,.742,0x858683],[.5055,.738,0x7f807e],[.509,.736,steel],
   ]
   for(let i=1;i<sections.length;i++){
     const [r0,z0]=sections[i-1],[r,z,c]=sections[i]
     b.loft([D(r0,z0),D(r,z)],c,'metal')
   }
+  // A striker on either side of the roller. The flat at the hinge
+  // is inset by the same amount as the D-shaped opening.
+  for(let i=0;i<6;i++)b.at([0,0,0],()=>{
+    const r=.523-(i===3?cutDepth:0)
+    b.box([r,0,.739],[.033,.092,.008],0xafa99c,'metal')
+    b.box([r+.008,0,.758],[.008,.089,.04],0x7e7973,'metal')
+    b.box([r,0,.789],[.029,.087,.028],p.alum,'metal',.004)
+    b.box([r-.004,0,.7735],[.019,.049,.004],0x858179,'metal')
+    for(const s of [-1,1]){
+      b.bolt(r-.005,s*.032,.775,.0048,Z.clone().negate())
+      b.box([r-.010,s*.032,.818],[.011,.014,.053],0xaaa9a3,'metal',.002)
+    }
+  },[0,0,(i/3-.5)*Math.PI])
   for(const [k,[x,y]] of D(.593,1.041).entries())if(k%2===0){
     b.bolt(x,y,1.039,.0085)
   }
@@ -290,6 +306,15 @@ function threshold(b:Fixture){
       radial(a,.772,.9018),0xffffff,'print',[u+w*j/12,v,w/12,h])
   }
 }
+// Continue the same pressed shield stock across the inboard bay. The
+// hatched part of the barrel is a separate mesh with a moving blanket.
+export function inboardShields(b:Fixture){
+  b.face(questOrigin.toArray(),Y.clone().negate(),Z,()=>{
+    mountingPlates(b,collarRails)
+    for(let i=0;i<12;i++)panel(b,i,-1,-1.471,first)
+  })
+}
+
 export function crewBarrel(b:Fixture){
   b.face(questOrigin.toArray(),Y.clone().negate(),Z,()=>{
     threshold(b)
@@ -331,28 +356,32 @@ function surface(x:number,y:number,face:number):XYZ {
 function sewing(b:Build,face:number){
   for(const side of [-1,1]){
     const x=side*.132
-    const w=.032
+    const w=face>0?.018:.021
     const length=.397
-    const p=(x:number,y:number):XYZ=>{
+    const p=(x:number,y:number,lift=.0028):XYZ=>{
       const [u,v,z]=surface(x,y,face)
-      return [u,v,z+face*.0028]
+      return [u,v,z+face*lift]
+    }
+    const strip=(a:number,d:number,lo:number,hi:number,lift:number,color:number)=>{
+      const l=face>0?a:d,r=face>0?d:a
+      b.quad(p(l,lo,lift),p(r,lo,lift),p(r,hi,lift),p(l,hi,lift),color,'soft')
     }
     for(let i=0;i<66;i++){
       const lo=-length+2*length*i/66
       const hi=lo+2*length/66
       for(let j=-2;j<2;j++){
         const a=x+w*j/2,d=a+w/2
-        b.quad(p(a,lo),p(d,lo),p(d,hi),p(a,hi),face===1?0xdcd9ce:0xd5cbbb,'soft')
+        strip(a,d,lo,hi,.0028,face===1?0xd3ccbe:0xe0d9c9)
       }
       for(const s of [-1,1]){
         const sx=x+s*(w-.005)
-        b.rod(p(sx,lo),p(sx,hi-.0025),.00068,0xaca58f,'soft',4)
+        strip(sx-.0007,sx+.0007,lo,hi-.0025,.0034,0xaca58f)
       }
     }
     for(const s of [-1,1]){
       const y=s*.387
       const [,,z]=surface(x,y,face)
-      b.box([x,y,z+.003*face],[.064,.01,.005],0xc4beb0,'soft',.002)
+      b.box([x,y,z+.003*face],[2*w,.01,.005],0xc4beb0,'soft',.002)
     }
   }
   for(const t of [.98,.93]){
@@ -377,22 +406,109 @@ function patches(b:Fixture){
   }
 }
 
+// The silver frame and folding pull are visible from inside Quest.
+// Seat the inner lip against the arched edge of the padded blanket.
+function innerCover(b:Fixture){
+  const frame=0xa4a49c
+  const section=[[.589,1.058],[.589,1.047],[.585,1.043],[.519,1.043],[.515,1.047],[.515,1.06]]
+  for(let i=1;i<section.length;i++){
+    const [r,d]=section[i-1],[u,z]=section[i]
+    b.strip(D(u,z),D(r,d),i===3?frame:steel,'metal')
+  }
+  for(const [k,[x,y]] of D(.556,1.043).entries())if(k%5===0){
+    b.disc([x,y,1.043],.006,.002,0x656564,'metal',10)
+    b.disc([x,y,1.0416],.0038,.002,steel,'metal',6)
+  }
+  for(const side of [-1,1])b.at([side*.491,0,1.044],()=>{
+    b.box([0,0,0],[.068,.084,.008],0xb09e85,'metal',.003)
+    b.rod([-.019,0,-.006],[.013,0,-.006],.007,0x777671)
+    for(const s of [-1,1])b.disc([.021,s*.031,-.005],.004,.003,p.bolt,'metal',6)
+  },[0,0,side*.047])
+  // Reinforced tab spanning the hook-and-loop fastener. The grip
+  // folds down inside the clear bore, away from the sealing surfaces.
+  b.face([0,-.415,1.045],Z.clone().negate(),V([0,-1,0]),()=>{
+    b.box([0,.025,0],[.116,.162,.014],0xa6a5a1,'soft',.005)
+    b.box([0,0,.009],[.117,.053,.009],0x91918d,'metal',.003)
+    for(const s of [-1,1]){
+      b.box([s*.042,0,.025],[.018,.026,.031],steel,'metal',.003)
+      b.rod([s*.031,0,.029],[s*.054,0,.029],.007,p.bolt)
+      b.rod([s*.042,0,.029],[s*.055,-.061,.058],.007,steel)
+      for(const k of [-1,1])b.disc([s*.05,.019*k,.014],.0045,.003,p.bolt,'metal',6)
+    }
+    b.rod([-.059,-.061,.058],[.059,-.061,.058],.011,0x736443,'rubber',14)
+    b.box([0,.053,.009],[.082,.034,.005],0xd9d4c6,'soft')
+    b.decal([0,.053,.012],.068,.02,label('A/L','#ece1ca','#443428'))
+  })
+}
+
+// Soft grab loops, abrasion patches and eyelets around the outer binding.
+function binding(b:Fixture){
+  for(let j=0;j<96;j++){
+    const a=(j+.5)*Math.PI/48,c=Math.cos(a),s=Math.sin(a)
+    const x=.571*c,y=.571*s
+    if(y>.461)continue
+    const z=surface(x,y,1)[2]
+    b.disc([x,y,z+.0018],.007,.003,0xb9af99,'soft',10)
+    b.disc([x,y,z+.0036],.0035,.0018,0x898373,'metal',7)
+  }
+  for(const sign of [-1,1])b.at([.457*sign,-.177,1.087],()=>{
+    for(const s of [-1,1]){
+      b.box([0,.083*s,0],[.036,.061,.012],0xc0b69d,'soft',.003)
+      b.disc([0,.099*s,.007],.006,.003,0x908477,'metal',8)
+    }
+    const rows=Array.from({length:27},(_,i)=>{
+      const t=i/26,y=-.079+.158*t,z=.005+.058*Math.sin(Math.PI*t)**.76
+      const x=.015*sign*Math.sin(Math.PI*2*t)
+      return [[x-.011,y,z],[x+.011,y,z],[x+.011,y,z-.0035],[x-.011,y,z-.0035]] as XYZ[]
+    })
+    b.loft(rows,0xe5e2cf)
+  },[0,0,-sign*.37])
+}
+
+// Six triangular sectors, with one additional sample on each edge
+// per ring. Keeping the stitches near 15 mm apart avoids slivers and
+// a pinwheel of competing normals at the centre of the blanket.
+function padding(b:Build,face:number){
+  const rings=40,positions=surface(0,0,face),indices:number[]=[],rim:XYZ[]=[]
+  const canvas=new Color(0xe6e4dd),edge=new Color(0xddd8cc)
+  const colors:number[]=canvas.toArray()
+  const triangle=(a:number,c:number,d:number)=>face>0?indices.push(a,c,d):indices.push(a,d,c)
+  const at=(r:number,k:number)=>r?1+3*r*(r-1)+k%(6*r):0
+  for(let r=1;r<=rings;r++){
+    const t=r/rings
+    const color=canvas.clone().lerp(edge,MathUtils.smoothstep(r,rings-3,rings-2))
+    for(let i=0;i<6*r;i++){
+      const a=Math.PI*i/(3*r)
+      const x=.598*t*Math.cos(a),y=.598*Math.sin(a)
+      // Blend the flattened side into the round centre without
+      // collapsing entire rows at the straight edge of the coaming.
+      const xyz=surface(x,t*y-t*t*Math.max(0,y-(.598-cutDepth)),face)
+      positions.push(...xyz)
+      colors.push(...color.toArray())
+      if(r===rings)rim.push(xyz)
+      const sector=Math.floor(i/r),inside=i-sector
+      triangle(at(r-1,inside),at(r,i),at(r,i+1))
+      if(i%r<r-1)triangle(at(r-1,inside),at(r,i+1),at(r-1,inside+1))
+    }
+  }
+  const cloth=new BufferGeometry()
+  cloth.setAttribute('position',new Float32BufferAttribute(positions,3))
+  cloth.setAttribute('color',new Float32BufferAttribute(colors,3))
+  cloth.setIndex(indices)
+  cloth.computeVertexNormals()
+  b.piece(cloth,new Matrix4(),0xffffff,'soft')
+  cloth.dispose()
+  sewing(b,face)
+  return rim
+}
+
 export function thermalCover(b:Fixture){
   b.face(questOrigin.toArray(),Y.clone().negate(),Z,()=>{
-    let outside:XYZ[][]=[]
-    for(const face of [1,-1]){
-      const rows:XYZ[][]=[]
-      for(let j=0;j<=47;j++){
-        const k=1-j/47
-        const row=D(.598,0).map(([x,y])=>surface(x*k,y*k,face))
-        rows.push(face===1?row:row.reverse())
-      }
-      b.loft(rows,i=>i<3?0xddd8cc:0xe6e4dd)
-      outside.push(rows[0])
-      sewing(b,face)
-    }
-    b.strip(outside[0],outside[1].reverse(),0xaca693,'soft')
+    const outside=padding(b,1),inside=padding(b,-1)
+    b.strip(inside,outside,0xaca693,'soft')
     patches(b)
+    innerCover(b)
+    binding(b)
     b.box([.036,.315,surface(.036,.315,1)[2]+.001],[.023,.052,.005],0xbd9552,'soft',.002)
     b.box([0,-.486,1.094],[.119,.202,.012],p.padded,'soft',.005)
     b.box([0,-.496,1.105],[.095,.053,.012],0xb6ad98,'soft',.003)

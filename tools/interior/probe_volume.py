@@ -19,6 +19,7 @@ from embreex import rtcore_scene
 from embreex.mesh_construction import TriangleMesh
 
 from radiance import read
+from radiance.motion import resting_faces
 from screen_light import tiles,decode
 
 
@@ -116,6 +117,7 @@ def direct(scene,points,world,pieces,kind):
 
 def fields(path,grid):
     p,_,_,rho,solid=read(path,True)
+    solid=resting_faces(solid,json.loads(path.with_suffix('.parts').read_text()))
     lamps=json.loads(path.with_suffix('.json').read_text())
     has_board=any(l.get('independent') or l['rgb'][1]<.24 for l in lamps)
     panes=grid['panes']
@@ -324,7 +326,7 @@ def bake(path,force=False):
     digest.update(Path(__file__).with_name('screen_light.py').read_bytes())
     for source in inputs:
         for extension in ['.bin','.rgb','.ao','.grid','.json','.powered','.displays',
-                          '.screens','.panes','.sky']:
+                          '.screens','.panes','.sky','.parts']:
             f=source.with_suffix(extension)
             if f.exists():
                 digest.update(f.read_bytes())

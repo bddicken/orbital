@@ -1,33 +1,15 @@
-import {Build,TAU,type XYZ,type Finish,type Paint} from '../interior/mesh'
+import {Build,TAU,type Finish,type Paint} from '../interior/mesh'
+import {ring,wrinkle} from './arm-blanket'
+export {ring,wrinkle,blanket} from './arm-blanket'
 import {armInsignia} from './graphics'
 
 const {canada,badge}=armInsignia()
 export {badge}
 export const cover=0xd7d4c8,hem=0xc6c2b5,cloth=0xe3e0d7
 export const black=0x211f1e,bronze=0x997341,ti=0xaaa395,ink=0x443c34
-export const ring=(a:number,r:number,z:number):XYZ=>[r*Math.cos(a),r*Math.sin(a),z]
-
 export function film(b:Build,profile:number[][],paint:Paint,finish:Finish='metal',sides=32){
   const circle=([z,r]:number[])=>Array.from({length:sides},(_,j)=>ring(j*TAU/sides,r,z))
   for(let i=1;i<profile.length;i++)b.strip(circle(profile[i-1]),circle(profile[i]),paint,finish)
-}
-
-// Crinkles come from tension in the blanket, not a changing bump map.
-// A pair of diagonal waves models the compression around tie-down seams.
-export function wrinkle(a:number,z:number,seed:number){
-  const t=z*19.24+seed
-  const m=2*a+1.5*Math.sin(3*a+seed)
-  const fold=.5+.5*Math.sin(6*a+t+Math.sin(5*a-.23*t))
-  return .0034*Math.cos(4*a+seed-.48*t)+.0032*Math.sin(m-1.6*t)
-    +.0016*Math.sin(11*a-.32*t+Math.cos(14*a+t))-.0049*fold**8
-}
-
-export function blanket(b:Build,profile:number[][],color:Paint,seed=0,n=32){
-  const rows=profile.map(([z,r,k=1])=>Array.from({length:n},(_,j)=>{
-    const a=j*TAU/n
-    return ring(a,r+k*wrinkle(a,z,seed),z+k*.004*Math.sin(a*4+seed))
-  }))
-  b.loft(rows,color)
 }
 
 export function stitches(b:Build,from:number,to:number,angle:number,r:number,seed:number){

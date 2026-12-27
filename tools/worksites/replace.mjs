@@ -11,6 +11,10 @@ const range=(i,j)=>Array.from({length:j-i+1},(_,k)=>i+k)
 const feet=first=>Array.from({length:4},(_,i)=>[0,1,2,3,5,6].map(j=>first+7*i+j)).flat()
 const swaps=new Map([
   ...grappleSwaps,
+  // Quest's five insulated pressure vessels and two toolbox pairs.
+  // The handholds, including the toolbox handles, stay in the rail bank.
+  ['1/ELC_Payloads_03',[30,range(0,29)]],
+  ['1/Airlock',[12,[8,9]]],
   // CETA decks, cargo restraints, extendible handles and their bearings.
   ['273/Truss',[251,[...feet(23),127,128,...range(139,154),181,182,184,185,
     ...range(190,193),199,200,...range(206,217),...range(220,224),226,...range(230,242)]]],
@@ -31,6 +35,7 @@ const swaps=new Map([
   ['194/JEM_EF.Payload',[1,[0]]],
   ['194/JEM_EF_Payload03',[12,[2,3,8,10,11]]],
   ['208/STP-H9',[44,[36,38,39,43]]],
+  ['186/ISS_iSEEP2',[9,[0]]],
   ['188/ISS_iSEEP2',[9,[0]]],
   // The spare radiator: printed edges on a closed box.
   ['115/ELC4_Payloads',[20,[5,6,10,13,14,18]]],

@@ -64,7 +64,7 @@ def change(parts,p,n,chart,selected,moving):
     posed=chart.copy()
     active=np.zeros(len(chart),bool)
     for part in parts:
-        if part['inside']!=moving:continue
+        if part.get('transit') or part['inside']!=moving:continue
         span=slice(part['first'],part['first']+part['n'])
         q[span]=transform(part,q[span],True)
         normal[span]=transform(part,normal[span])

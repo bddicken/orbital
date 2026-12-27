@@ -161,7 +161,7 @@ export class Sightlines {
     }
   }
   private reversed=false
-  update(room:Room,camera:Camera){
+  private begin(room:Room,camera:Camera){
     this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     this.tick++
     this.eye.setFromMatrixPosition(camera.matrixWorld)
@@ -171,12 +171,27 @@ export class Sightlines {
     this.lens.setFromProjectionMatrix(this.projection,camera.coordinateSystem,this.reversed)
     this.visible.clear()
     this.areas.clear()
+    this.aperture=undefined
+  }
+  // Outside the open airlock the entire cabin is seen through one
+  // pressure ring. Reuse through-hatch culling without admitting Zvezda.
+  fromPoisk(camera:Camera,side:number){
+    this.begin(modules.poisk,camera)
+    const {normal,center}=poiskPorts[side>0?1:0]
+    if(toEye.subVectors(this.eye,center).dot(normal)<=0)return false
+    const area=this.through(full,center,normal,.505)
+    if(!area)return false
+    this.visible.add('poisk')
+    this.restrict('poisk',area)
+    return true
+  }
+  update(room:Room,camera:Camera){
+    this.begin(room,camera)
     const tube=transitAt(this.eye)
     if(tube){
       this.walk(tube.from,tube.to,full)
       this.walk(tube.to,tube.from,full)
     }else this.walk(room,undefined,full)
-    this.aperture=undefined
     const cap=this.areas.get('cupola')
     if(cap)for(const port of dome)this.include('cupola',this.through(cap,port.center,port.normal,port.halfWidth,port.halfHeight))
     const airlock=this.areas.get('poisk')

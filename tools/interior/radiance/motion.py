@@ -20,6 +20,16 @@ def encode(light):
     return np.rint(np.sqrt(np.clip(light,0,4))*127.5).astype(np.uint8)
 
 
+def resting_faces(faces,parts):
+    # The inboard airlock hatch is installed only during EVA transfer.
+    # All three corners of a face belong to the same primitive.
+    for part in parts:
+        if part.get('transit'):
+            start = part['first']
+            faces = faces[(faces[:,0]<start) | (faces[:,0]>=start+part['n'])]
+    return faces
+
+
 def covered_vertices(P,parts):
     # Associate fixed geometry with the smallest cover shielding it.
     # Covers sit in the rack plane. Restrict tracing to their footprints
@@ -105,20 +115,28 @@ def slide_sources(lights):
 class Motion:
     def __init__(self,base,parts):
         self.closed=base
-        self.parts=parts
-        self.owner=covered_vertices(base.p,parts)
+        self.parts=[p for p in parts if not p.get('transit')]
+        self.owner=covered_vertices(base.p,self.parts)
         self.part=np.zeros(len(base.p),np.int32)
         self.inner=np.zeros(len(base.p),bool)
-        for i,k in enumerate(parts):
+        for i,k in enumerate(self.parts):
             which=slice(k['first'],k['first']+k['n'])
             self.part[which]=i+1
             self.inner[which]=k['inside']
+        # Negative IDs are fixed pieces seen only in the transfer pose.
+        # They take part in that solve but need just one set of samples.
+        for part in parts:
+            if part.get('transit'):
+                which=slice(part['first'],part['first']+part['n'])
+                self.part[which]=-1
+                self.owner[which]=0
         self.opened=None
         self.extended=None
 
     def solve(self,f,albedo,lights,independent):
         lights,independent=slide_sources(lights),slide_sources(independent)
         self.sources=lights
+        self.casting=f
         def pose(initial,inserts,active):
             x,y=initial.p.copy(),initial.n.copy()
             for part in self.parts:
@@ -131,16 +149,21 @@ class Motion:
         # Solve only vertices that can move or become exposed. All other
         # vertices still bounce their resting radiance into the cavity.
         self.opened=pose(self.closed,False,(self.part!=0)|(self.owner!=0))
+        transit=self.part<0
+        if transit.any():
+            self.closed.light[transit]=self.opened.light[transit]
+            if self.closed.board is not None:
+                self.closed.board[transit]=self.opened.board[transit]
         if self.inner.any():
             self.extended=pose(self.opened,True,self.inner)
 
-    def views(self,faces):
+    def views(self):
         for state,active in [(self.opened,(self.part!=0)|(self.owner!=0)),
                              (self.extended,self.inner)]:
             if state is None:
                 continue
             scene=rtcore_scene.EmbreeScene()
-            geo=TriangleMesh(scene,state.p,faces)
+            geo=TriangleMesh(scene,state.p,self.casting)
             yield scene,state.p,state.n,active
             del scene,geo
 

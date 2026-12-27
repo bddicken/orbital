@@ -43,8 +43,28 @@ const rawMeshes=root.listMeshes()
 const rawNodes=root.listNodes()
 if(rawNodes.length!==588||rawNodes[534].getName()!=='USLab_Details_Antennas')
   throw Error('Station part identifiers need to be checked against this IGOAL revision')
+// Keep the independently posed joints, including the two optical axes
+// at the ends of the pressurised module. The replacements in worksites
+// use these same frames for the visible geometry, picking and collision.
+const kiboFrames={
+  176:'JEM_EF_Details_AftTilt',177:'JEM_EF_Details_AftPan',
+  179:'JEM_EF_Details_ForwardTilt',180:'JEM_EF_Details_ForwardPan',
+  197:'SFA_WR',198:'SFA_WY',199:'SFA_WP',200:'SFA_EP',201:'SFA_SP',202:'SFA_SR',
+  210:'JEM_PM_Details_Camera_Aft_Tilt',211:'JEM_PM_Details_Camera_Aft_Pan',
+  212:'JEM_PM_Details_Camera_Fwd_Tilt',213:'JEM_PM_Details_Camera_Fwd_Pan',
+  221:'JEM_ELP_PAN',222:'JEM_ELP_TILT',225:'JEM_WR_CAM_PAN',227:'JEM_WR_CAM_TILT',
+  230:'JEM_WR_ROT',231:'JEM_WRY',233:'JEM_WRP',235:'JEM_ELP',237:'JEM_SHP',239:'JEM_SHY',
+}
+const poses={}
+for(const [id,name] of Object.entries(kiboFrames)){
+  const node=rawNodes[id]
+  if(!node.getMesh()||node.getName()!==name)throw Error('Unexpected Kibo assembly '+id)
+  poses[id]=node.getWorldMatrix()
+}
+fs.writeFileSync('.work/kibo-poses.json',JSON.stringify(poses))
 for (const [nodeId,node] of rawNodes.entries()){
   if (!node.getMesh())continue
+  if(nodeId in kiboFrames)continue
   // The seven lids move independently of the crew volume. Their
   // frames and closed poses are generated in exterior/cupola.ts.
   if(nodeId>=21&&nodeId<=27){
@@ -112,7 +132,7 @@ for (const [nodeId,node] of rawNodes.entries()){
         plate.add(i)
         if(positions[3*i]<-3.6)positions[3*i]+=.058
       }
-      const drum=i=>!plate.has(i)&&positions[3*i+2]>5.64&&Math.abs(positions[3*i]+4.45)<1.121&&
+      const drum=i=>!plate.has(i)&&positions[3*i+2]>4.75&&Math.abs(positions[3*i]+4.45)<1.121&&
         Math.abs(positions[3*i+1]+4.85)<1.128
       for(let j=0;j<idx.length;j+=3){
         if(drum(idx[j])&&drum(idx[j+1])&&drum(idx[j+2]))continue

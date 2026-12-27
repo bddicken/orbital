@@ -1,7 +1,7 @@
 import {MathUtils,Vector3} from 'three'
 import type {ProbeSource,ProbeVolume} from './probe-volume'
 import type {Profile} from '../flight/profile'
-import type {CrewRig} from '../crew/rig'
+import type {Occupant} from './occupant-light'
 
 export const projectors=4
 class Source {
@@ -34,7 +34,7 @@ export class CrewEmitters {
   private sampled=new Float32Array(72)
   readonly center=new Vector3()
   fill=0
-  update(fields:ProbeVolume[],profile:Profile,rig:CrewRig){
+  update(fields:ProbeVolume[],profile:Profile,rig:Occupant){
     for(const s of this.sources)s.power=0
     let weight=0,mean=0
     profile.midpoint(this.center)
@@ -45,7 +45,7 @@ export class CrewEmitters {
       field.incident(profile.center,values,.32)
       field.incident(profile.head,values,.23)
       field.incident(this.center,values,.15)
-      for(const limb of rig.limbs){
+      if('limbs' in rig)for(const limb of rig.limbs){
         field.incident(rig.world(limb.hand,joint),values,.079)
         field.incident(rig.world(limb.knee,joint),values,.071)
       }

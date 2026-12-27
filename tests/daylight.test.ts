@@ -141,6 +141,27 @@ test('the sunlit Poisk hatch keeps casting across the aisle until its own shade 
     lights.daylight.poisk.move(i,1)
     lights.update(farEye,direct,250)
     assert.equal(beam.intensity,0)
+    // The blind leaves with the plug. The shadow pass must follow
+    // the wider shaft, then go idle again under a stationary Sun.
+    const mask=new SunMask()
+    const span=(exit:number)=>{
+      mask.align('poisk',port.center,port.normal,undefined,exit)
+      const {outline}=mask.apertures.find(a=>a.pane===i)!
+      return 2*Math.max(...outline.map(v=>v.length()))
+    }
+    near(span(-1),poiskGlass.radius*2,.005)
+    near(span(i),.98,.02)
+    for(const t of [.2,.64,1,1]){
+      const moved=lights.daylight.poisk.travel!==t
+      beam.shadow.needsUpdate=false
+      lights.daylight.poisk.exit(port.side,t)
+      lights.update(farEye,direct,300+t*200)
+      near(beam.intensity,energy)
+      assert.equal(beam.shadow.needsUpdate,moved)
+    }
+    lights.daylight.poisk.exit(port.side,0)
+    lights.update(farEye,direct,550)
+    assert.equal(beam.intensity,0)
   }
 })
 

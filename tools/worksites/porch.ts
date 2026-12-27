@@ -457,30 +457,30 @@ function sensors(site:Worksite){
   })
 }
 
-// The adapter for small experiments between OCO-3 and STP-H9: a soft cover
-// over the equipment and a bare tray below it. Its fittings are the source's.
+// i-SEEP on the side between OCO-3 and STP-H9, and the second unit on
+// the upper deck. Both retain the original attachment and connector banks.
 function adapter(site:Worksite){
-  site.add(188,b=>{
-    const size:XYZ=[.603,.472,.894],body=new Blanket({size,round:.045,puff:.01,crease:.014,seed:63.7,step:.085,seams:[[],[-.02],[-.15,.15]],warp:p=>{
+  site.add(188,b=>b.at([14.193,-6.846,-16.4965],()=>unit(b,63.7)))
+  site.add(186,b=>b.face([12.918,-5.139,-16.4883],V([0,0,-1]),X,()=>unit(b,27.1)))
+  function unit(b:Fixture,seed:number){
+    const size:XYZ=[.603,.472,.894],body=new Blanket({size,round:.045,puff:.01,crease:.014,seed,step:.085,seams:[[],[-.02],[-.15,.15]],warp:p=>{
       // The upper edge falls away over the last third.
       const t=Math.max(0,(-.118-p.z)/.329)
       if(p.y>0)p.y-=.1*t*p.y/.236
     }})
-    b.at([14.193,-6.846,-16.4965],()=>{
-      body.draw(b)
-      body.finish(b,0,1,{studs:.15,skip:(u,v)=>u>-.23&&u<.05&&Math.abs(v)<.18})
-      body.finish(b,1,1,{studs:.15,skip:(_z,x)=>x<-.03})
-      for(const s of both)body.finish(b,2,s,{studs:.15,skip:x=>x<-.1})
-      body.seat(b,0,1,-.09,0,()=>cooler(b,.23,.3))
-      const wall=(y:number,z:number)=>body.at(0,1,y,z,.011).p.toArray()
-      harness(b,[wall(.12,-.33),wall(.12,.05),wall(.12,.36)],X,[0xdedbd1,0xb9b3a2],.006)
-    })
-    b.face([14.193,-7.208,-16.49],V([0,-1,0]),X,()=>{
+    body.draw(b)
+    body.finish(b,0,1,{studs:.15,skip:(u,v)=>u>-.23&&u<.05&&Math.abs(v)<.18})
+    body.finish(b,1,1,{studs:.15,skip:(_z,x)=>x<-.03})
+    for(const s of both)body.finish(b,2,s,{studs:.15,skip:x=>x<-.1})
+    body.seat(b,0,1,-.09,0,()=>cooler(b,.23,.3))
+    const wall=(y:number,z:number)=>body.at(0,1,y,z,.011).p.toArray()
+    harness(b,[wall(.12,-.33),wall(.12,.05),wall(.12,.36)],X,[0xdedbd1,0xb9b3a2],.006)
+    b.face([0,-.362,.0065],V([0,-1,0]),X,()=>{
       b.panel([0,0,-.066],[.7,.58,.13],aluminum,.02,.003,'metal')
       slab(b,chamfer(-.36,.36,-.301,.301,.03),0,.012,0xbcbfbe,{bevel:.002,holes:[chamfer(-.32,-.02,-.26,.26,.03).reverse(),chamfer(.02,.32,-.26,.26,.03).reverse()]})
       b.detail(()=>{for(const s of both)for(let i=0;i<6;i++){b.bolt(.135*(i-2.5),s*.281,.012,.005);b.bolt(s*.34,.1*(i-2.5),.012,.005)}})
     })
-  })
+  }
 }
 
 // Body of the small external platform. Its upper side slopes with the

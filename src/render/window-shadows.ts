@@ -75,7 +75,7 @@ export class WindowShadows {
       Math.abs(radiators.angles.P1-this.gamma.P1)>.001||Math.abs(radiators.angles.S1-this.gamma.S1)>.001||
       this.feet.distanceToSquared(arm.feet)>.012**2||Math.abs(this.swivel-arm.swivel)>.02
   }
-  update(id:RoomId,mask:SunMask,beam:SpotLight,sun:ApparentDisc){
+  update(id:RoomId,mask:SunMask,beam:SpotLight,sun:ApparentDisc,exit=-1){
     this.revision++
     this.transmission.fill(1)
     this.covers.length=0
@@ -126,8 +126,12 @@ export class WindowShadows {
       if(direction.dot(n)<=.001)continue
       const offset=cut?Math.max(0,-cut.distanceToPoint(center)):0
       const gap=point.subVectors(beam.position,center).dot(n)
+      // The cabin shadow camera follows the plug in real time. Baking
+      // the moving outer cap into this stationary map at first lift
+      // would leave its silhouette across the opening until the Sun moves.
+      const moving=id==='poisk'&&exit===pane
       const candidates=windowBlockers(this.hull,id,center,direction,1.27)
-        .filter(({mesh})=>!mesh.userData.shutterCover)
+        .filter(({mesh})=>!mesh.userData.shutterCover&&!(moving&&mesh.userData.poiskSide===(pane?1:-1)))
       const port=this.includesLids?this.openings[pane]:undefined
       if(!candidates.length&&!port)continue
       // At grazing incidence a few texels cover the whole bore.

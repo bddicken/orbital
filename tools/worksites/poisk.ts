@@ -30,7 +30,10 @@ function cuff(b:Fixture,side:number){
   b.loft(rows,i=>i===5?0xb5ac95:i===4?strip:cloth,'soft')
   b.turn([0,0,0],[[.541,1.131],[.524,1.161],[.524,1.17],[.509,1.17],
     [.506,1.166],[.506,1.139],[.499,1.139]],0x9b927b,96,'anodized')
-  b.turn([0,0,0],[[.507,1.158],[.504,1.16],[.491,1.16],[.491,1.143]],seal,96,'rubber')
+  // A short annular stop bears on the flange from the outside. The
+  // narrower quilted cap passes through it when the plug withdraws.
+  b.turn([0,0,0],[[.51,1.11],[.51,1.166],[.49,1.166],[.49,1.16035],
+    [.501,1.16035],[.501,1.11]],seal,96,'rubber')
   b.detail(()=>{
     for(const s of both)for(const t of both){
       b.at([0,0,0],()=>{
@@ -46,13 +49,13 @@ function cuff(b:Fixture,side:number){
 function lid(b:Fixture,side:number){
   const number=poiskHatchNumber(side)
   // Dark reveal on the right and left of the moving pressure door.
-  b.turn([0,0,0],[[.486,1.141],[.497,1.141],[.497,1.166],[.492,1.17],
-    [.479,1.17],[.479,1.158]],charcoal,96,'anodized')
-  b.hoop([0,0,1.167],.49,.0045,0xad9363,'anodized',96)
+  b.turn([0,0,0],[[.485,1.143],[.496,1.143],[.496,1.16],[.488,1.16],
+    [.484,1.168],[.479,1.168],[.479,1.147]],charcoal,96,'anodized')
+  b.hoop([0,0,1.165],.485,.0024,0xad9363,'anodized',96)
   // A shallow, padded convex shoulder, including the folded hems on
   // the outer rim. Leave flat lands for the stencils and handles.
   const profile=[
-    [.488,1.16,0],[.488,1.169,.1],[.484,1.177,.56],[.477,1.181,1],
+    [.486,1.16,0],[.486,1.169,.1],[.484,1.177,.56],[.477,1.181,1],
     [.472,1.18,.7],[.469,1.176,.4],[.465,1.18,.58],[.451,1.188,1],
     [.421,1.201,.9],[.394,1.207,.46],[.374,1.209,0],[.345,1.209,0],
     [.303,1.209,0],[.268,1.209,0],[.192,1.209,0],[.178,1.211,.24],
@@ -94,17 +97,15 @@ function lid(b:Fixture,side:number){
 }
 
 // The 228 mm clear aperture coincides with the interior window. The
-// exterior optical disc and the deep gasket disappear from inside. The
-// remaining metal and fabric have a real opening through their centres.
+// dark disc is only a stand-in for the cabin when seen from outside.
 function window(b:Fixture){
-  const {radius:r,front}=poiskGlass
+  const {radius:r}=poiskGlass
   b.turn([0,0,0],[[.172,1.196],[.168,1.216],[.161,1.221],[.153,1.221],
     [.151,1.219],[.148,1.219],[.148,1.226],[.143,1.231],[.123,1.231],
     [.121,1.228],[.117,1.228],[.117,1.193],[.169,1.193]],0xc8c5b6,96,'machined')
   b.turn([0,0,0],[[.121,1.223],[.121,1.23],[.118,1.233],[r,1.233],
     [r,1.213],[.118,1.213]],0x3e352d,96,'rubber')
   b.hoop([0,0,1.221],.15,.0022,0x80725f,'metal',96)
-  b.disc([0,0,front-.005],r+.002,.01,0x131922,'window',96)
   spokes(20,a=>{
     const x=.133*Math.cos(a),y=.133*Math.sin(a)
     b.disc([x,y,1.232],.0048,.0024,0x514b44,'metal',10)
@@ -220,18 +221,25 @@ function brace(b:Fixture){
 }
 
 export function poisk(){
-  const cover=new Worksite('Poisk hatches'),panes=new Worksite('Poisk viewports')
+  const cover=new Worksite('Poisk hatches')
+  const doors:Worksite[]=[]
   const center=modules.poisk.world(0,0,poiskHatchZ).toArray()
   for(const {normal,side} of poiskPorts){
     const mount=(b:Fixture,draw:()=>void)=>b.face(center,normal,Y,draw)
-    cover.add(272,b=>mount(b,()=>{
-      cuff(b,side)
+    cover.add(272,b=>mount(b,()=>cuff(b,side)))
+    const door=new Worksite('Poisk pressure hatch '+poiskHatchNumber(side),side)
+    doors.push(door)
+    door.add(272,b=>mount(b,()=>{
       lid(b,side)
+      window(b)
     }))
     cover.add(265,b=>mount(b,()=>guards(b,side)))
     cover.add(266,b=>mount(b,()=>paddle(b,side)))
     if(side>0)cover.add(270,b=>mount(b,()=>brace(b)))
-    panes.add(272,b=>mount(b,()=>window(b)))
+    const panes=new Worksite('Poisk viewports',side)
+    doors.push(panes)
+    panes.add(272,b=>mount(b,()=>b.disc([0,0,poiskGlass.front-.005],
+      poiskGlass.radius+.002,.01,0x131922,'window',96)))
   }
-  return [cover,panes]
+  return [cover,...doors]
 }

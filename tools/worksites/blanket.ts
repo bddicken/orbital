@@ -17,7 +17,7 @@ export interface Cut {
 }
 // Tape lies on the cloth. It has its own finish so the occlusion bake can
 // leave it out instead of drawing a dark line under every seam.
-const tapeFinish='tape' as Finish
+export const tapeFinish='tape' as Finish
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 const ease=(t:number)=>{const x=Math.min(1,Math.max(0,t));return x*x*(3-2*x)}
 function hash(x:number,y:number,z:number){

@@ -1,4 +1,4 @@
-import {DoubleSide,MeshDepthMaterial,RepeatWrapping,type MeshStandardMaterial,type Texture,type Quaternion,type Vector3} from 'three'
+import {DoubleSide,MeshDepthMaterial,RepeatWrapping,type MeshStandardMaterial,type ShaderMaterial,type Texture,type Quaternion,type Vector3} from 'three'
 
 const attributes=`
 varying vec3 vSurface;
@@ -63,7 +63,7 @@ const pressureCloth=`
   normal=normalize(normal-slope/max(abs(det)+6.*length(slope),1e-10));
 `
 
-interface Sleeve {
+export interface Sleeve {
   rotation:Quaternion
   pivot:Vector3
   scale:number
@@ -77,8 +77,7 @@ const armFunction=`
   }
 `
 
-export function sleeveDepth(glove:Sleeve){
-  const depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
+export function bendSleeve(depth:MeshDepthMaterial|ShaderMaterial,glove:Sleeve){
   depth.onBeforeCompile=shader=>{
     shader.uniforms.uWrist={value:glove.rotation}
     shader.uniforms.uPivot={value:glove.pivot}
@@ -91,6 +90,11 @@ export function sleeveDepth(glove:Sleeve){
       transformed=uPivot+applyWrist(wrist,armPoint);
     `)
   }
+}
+
+export function sleeveDepth(glove:Sleeve){
+  const depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
+  bendSleeve(depth,glove)
   return depth
 }
 

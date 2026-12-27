@@ -19,14 +19,15 @@ import {castSections,ExteriorLevels,stationProjection} from '../render/levels'
 import {PayloadDetail} from '../render/payload-detail'
 import {InstanceView} from '../render/instances'
 import {mastView} from '../render/mast'
-import {blanketPivot} from './quest'
+import {movePoiskSkin} from './poisk-door'
+import {blanketPivot,blanketTravel,hatchWeights} from './quest'
 import type {JointAngles} from './angles'
 import {installCoolers} from './pvr'
 import {Radiators} from './thermal'
 import {ArrayDrive} from './arrays'
 import {BlanketGuides} from './blanket-guides'
 import {domePower,Shutters} from './cupola'
-import type {LuminaireControls} from './ssla'
+import type {CabinLighting} from './lighting'
 import {Canadarm} from './canadarm'
 import {RailProfiles} from './rail-profile'
 import {ShieldHardware,shields} from './shield-hardware'
@@ -77,7 +78,8 @@ export class Exterior {
   readonly cover=new Group()
   readonly arm=new Canadarm()
   readonly shutters=new Shutters()
-  cabin?:LuminaireControls
+  cabin?:CabinLighting
+  private readonly hatchLight=new Vector4(0,0,0,0)
   private readonly cabinPower=new Vector4()
   private shutterState=-1
   markings!:Texture
@@ -98,6 +100,8 @@ export class Exterior {
   // The IGOAL shell and the pane inserts are separate primitives and
   // can share a material name after compression. Suppress both from inside.
   private poisk:Mesh[]=[]
+  private openPoisk=0
+  readonly poiskSkins=[new Group(),new Group()]
   private hidePoisk=false
   private cupola?:Object3D
   private hideCupola=false
@@ -153,9 +157,9 @@ export class Exterior {
     const finish=this.hardware
     const payloads=new PayloadDetail(this.limited)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      model('station',32),model('visitors',4),new TextureLoader().loadAsync('./models/hardware.webp?rev=4'),
-      model('hardware',3),new TextureLoader().loadAsync('./models/markings.webp?rev=4'),
-      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',7),model('cooling',2),model('pvr'),model('service',2),model('cupola',2),model('worksites',15),
+      model('station',33),model('visitors',5),new TextureLoader().loadAsync('./models/hardware.webp?rev=5'),
+      model('hardware',4),new TextureLoader().loadAsync('./models/markings.webp?rev=4'),
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',7),model('cooling',2),model('pvr'),model('service',2),model('cupola',2),model('worksites',16),
       finish.load(this.filtering,this.limited),this.levels.load(),this.nearby.bounced.load(this.limited),this.nearby.work.load(),
     ])
     hardware.flipY=false
@@ -199,6 +203,7 @@ export class Exterior {
         mat.depthWrite=true
         finish.finish(mat)
         if(o.geometry.attributes._visibility)finish.visibility(mat)
+        if(o.geometry.attributes._hatch&&this.cabin)finish.hatch(mat,this.hatchLight,this.cabin.transport)
         if(o.geometry.attributes._cabin)finish.cabin(mat,this.cabinPower)
         payloads.add(mat)
         this.nearby.receive(mat)
@@ -217,6 +222,16 @@ export class Exterior {
       part.castShadow=false
       if(part.userData.layer==='lettering')this.nearby.cast(part,transparent)
     })
+    // The inscriptions, quilt and window surround are separate draws.
+    // Keep their decoded coordinates in the same frame as the grips.
+    for(const item of [...worksites.scene.children]){
+      const side=item.userData.poiskSide
+      if(side)this.poiskSkins[side>0?1:0].add(item)
+    }
+    for(const skin of this.poiskSkins){
+      skin.matrixAutoUpdate=false
+      worksites.scene.add(skin)
+    }
     this.station.add(worksites.scene)
     gltf.scene.traverse(prepare)
     vehicles.scene.traverse(prepare)
@@ -323,8 +338,16 @@ export class Exterior {
     this.arrays.point(frame.sun,sample,frame.when)
     this.radiators.point(frame,sample)
   }
+  poiskHatch(side:number,pressure:number){
+    this.openPoisk=pressure>0?side:0
+    movePoiskSkin(this.poiskSkins[side>0?1:0],side,pressure)
+  }
+  hatch(pressure:number,cover:number){
+    this.cover.rotation.x=-blanketTravel*cover
+    hatchWeights(this.hatchLight,pressure,cover)
+  }
   light(frame:OrbitFrame,now:number,insideCupola=false,insidePoisk=false){
-    for(const piece of this.poisk)piece.visible=!insidePoisk
+    for(const piece of this.poisk)piece.visible=!insidePoisk&&piece.userData.poiskSide!==this.openPoisk
     if(this.cupola)this.cupola.visible=!insideCupola
     this.shutters.base.visible=!insideCupola
     const {source,color,intensity,work,adaptation,shadows}=exteriorLight(frame)

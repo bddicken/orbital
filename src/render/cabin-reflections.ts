@@ -48,15 +48,31 @@ async function loadLight(id:RoomId){
 // Intersect the reflected ray with the cabin's interior faces, in the
 // local frame of the probe. This keeps the light bars and end hatches
 // on the correct side as the observer moves past a curved instrument.
+export const helmetProbe=(room:Room)=>room.id==='quest'?new Vector3(0,.286,-.62):new Vector3(0,.25,.486)
+function extent(room:Room,out=new Vector3()){
+  return out.set(room.radius*.921,room.radius*.925,room.length*.488)
+}
 const boxProjection=`
   uniform mat4 cabinFromWorld;
   uniform vec3 cabinExtent;
   varying vec3 vRackPosition;
+  #ifdef AIRLOCK_PROBE
+    uniform vec3 cabinProbe;
+  #endif
   vec3 localReflection(vec3 direction){
+    // The baked panoramas are centred on the room and use its axes.
+    // A live PMREM is in world axes, offset between the two helmets.
+    #ifdef AIRLOCK_PROBE
+      direction=mat3(cabinFromWorld)*direction;
+    #endif
     vec3 origin=clamp((cabinFromWorld*vec4(vRackPosition,1.)).xyz,-.96*cabinExtent,.96*cabinExtent);
     vec3 distance=(cabinExtent-sign(direction)*origin)/max(abs(direction),vec3(.0001));
     float t=min(distance.x,min(distance.y,distance.z));
-    return normalize(origin+t*direction);
+    vec3 hit=origin+t*direction;
+    #ifdef AIRLOCK_PROBE
+      hit=transpose(mat3(cabinFromWorld))*(hit-cabinProbe);
+    #endif
+    return normalize(hit);
   }
 `
 // The panoramas are traced under neutral lights. Tint only this source
@@ -106,23 +122,26 @@ export class CabinReflections {
     this.original=scene.environment
   }
   register(id:RoomId){this.available.add(id)}
-  apply(material:MeshStandardMaterial,projected=true){
+  apply(material:MeshStandardMaterial,airlock?:Room){
     const setup=material.onBeforeCompile.bind(material)
     const key=material.customProgramCacheKey()
-    material.customProgramCacheKey=()=>key+(projected?' local reflections':' visor reflections')
+    // Keep the capture frame with its own material, also when a helmet
+    // is seen through a hatch from the neighbouring room.
+    const inverse=airlock?{value:airlock.inverse}:this.inverse
+    const box=airlock?{value:extent(airlock)}:this.box
+    material.customProgramCacheKey=()=>key+(airlock?' visor reflections':' local reflections')
     material.onBeforeCompile=(shader,renderer)=>{
       setup(shader,renderer)
       shader.uniforms.uProbeWhite={value:this.white}
-      shader.fragmentShader='uniform vec3 uProbeWhite;\n'+shader.fragmentShader.replace(
-        '#include <envmap_physical_pars_fragment>',projected?indirect:balanced)
-      if(!projected)return
-      shader.uniforms.cabinFromWorld=this.inverse
-      shader.uniforms.cabinExtent=this.box
+      shader.uniforms.cabinFromWorld=inverse
+      shader.uniforms.cabinExtent=box
+      if(airlock)shader.uniforms.cabinProbe={value:helmetProbe(airlock)}
+      shader.fragmentShader=(airlock?'#define AIRLOCK_PROBE\n':'')+boxProjection+
+        'uniform vec3 uProbeWhite;\n'+shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>',indirect)
       shader.vertexShader='varying vec3 vRackPosition;\n'+shader.vertexShader.replace('#include <project_vertex>',`
         #include <project_vertex>
         vRackPosition=(modelMatrix*vec4(transformed,1.)).xyz;
       `)
-      shader.fragmentShader=boxProjection+shader.fragmentShader
     }
   }
   // Capture directly into the shared HDR convolution pass. A separate
@@ -193,7 +212,7 @@ export class CabinReflections {
     this.scene.environment=probe.target.texture
     this.scene.environmentRotation.setFromQuaternion(room.rotation)
     this.inverse.value.copy(room.inverse)
-    this.box.value.set(room.radius*.921,room.radius*.925,room.length*.488)
+    extent(room,this.box.value)
     this.offset=now
   }
   adjust(now:number,brightness:number){

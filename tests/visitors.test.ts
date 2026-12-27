@@ -264,6 +264,30 @@ test('a pick on a visiting solar array clips to the frame of the same spacecraft
   }
 })
 
+test('the docked reflector booms and drums leave both parabolic faces clear',async()=>{
+  const scene=await vehicles
+  for(const ship of visiting.filter(s=>s.id==='soyuz'||s.id.startsWith('progress'))){
+    const model=scene.getObjectByName(ship.id)!
+    const axis=new Vector3(...ship.axis),up=new Vector3(...ship.vertical),x=up.clone().cross(axis)
+    for(const bottom of [false,true]){
+      const out=bottom?up.clone().negate():x,across=bottom?x:up
+      const center=new Vector3(...ship.origin).addScaledVector(out,bottom?1.57:1.729)
+      const z=bottom?1.06:1.158
+      // Include the inboard edge directly over the boom. Avoid the
+      // narrow bridge which stands across the front of the aperture.
+      for(const radius of [.066,.143,.198,.224,.243])for(let i=0;i<12;i++){
+        if(i===3||i===9)continue
+        const a=i*Math.PI/6
+        const eye=center.clone().addScaledVector(out,radius*Math.cos(a)).addScaledVector(across,radius*Math.sin(a))
+        const hit=new Raycaster(eye,axis,0,1.4).intersectObject(model,true)[0]
+        assert.equal(((hit?.object as Mesh)?.material as Material)?.name,'craft-print',ship.id+' obscured reflector')
+        const expected=z+.116*(1-(radius/.248)**2)
+        assert.ok(Math.abs(hit.distance-expected)<.0015,ship.id+' reflector profile')
+      }
+    }
+  }
+})
+
 test('Soyuz and Progress markings replace the blanket on both sides of the vessel',async()=>{
   const scene=await vehicles
   for(const ship of visiting.filter(s=>s.id==='soyuz'||s.id.startsWith('progress'))){
@@ -272,8 +296,10 @@ test('Soyuz and Progress markings replace the blanket on both sides of the vesse
     const axis=new Vector3(...ship.axis),up=new Vector3(...ship.vertical),x=up.clone().cross(axis)
     for(const side of [-1,1]){
       const surface=(z:number,offset:number,name:string)=>{
-        const eye=new Vector3(...ship.origin).addScaledVector(axis,z).addScaledVector(x,offset).addScaledVector(up,side*2)
-        const ray=new Raycaster(eye,up.clone().multiplyScalar(-side),0,2)
+        // Cast from just above the blanket, underneath the projecting
+        // reflector. Count every layer between the eye and the axis.
+        const eye=new Vector3(...ship.origin).addScaledVector(axis,z).addScaledVector(x,offset).addScaledVector(up,side*1.24)
+        const ray=new Raycaster(eye,up.clone().multiplyScalar(-side),0,1.24)
         const hits=ray.intersectObject(model,true)
         assert.equal(hits.length,1,ship.id+' behind '+name+' at '+z)
         assert.equal(((hits[0].object as Mesh).material as Material).name,'craft-'+name)

@@ -1,0 +1,133 @@
+// Check the decoded sounds and their synchronization with the actual
+// mechanisms. Run with npm run test:audio [-- chromium|webkit].
+import {chromium,webkit} from 'playwright'
+import assert from 'node:assert/strict'
+import {packaged} from './packaged.mjs'
+
+const serve=await packaged()
+const host='http://localhost/'
+for(const target of process.argv.length>2?process.argv.slice(2):['chromium','webkit']){
+  const browser=await (target==='chromium'?chromium.launch({channel:'chromium',args:['--enable-gpu']}):webkit.launch())
+  try{
+    const page=await browser.newPage({viewport:{width:928,height:612}})
+    const errors=[],audio=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.route(/^https?:/,route=>{
+      const url=route.request().url()
+      if(url.includes('/audio/'))audio.push(url)
+      return url.startsWith(host)?serve(route):route.abort()
+    })
+    await page.addInitScript(()=>{
+      localStorage.setItem('orbital.preferences.1',JSON.stringify({quality:'fast'}))
+      window.cues=[]
+      const start=AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start=function(when,offset){
+        if(this.buffer===window.sim?.audio.contacts)window.cues.push(Math.floor(offset))
+        return start.apply(this,arguments)
+      }
+    })
+    const wait=fn=>page.waitForFunction(fn,null,{timeout:60000})
+    const cues=()=>page.evaluate(()=>window.cues.splice(0))
+    await page.goto(host+'?renderer='+(target==='chromium'?'webgpu':'webgl'))
+    await wait(()=>window.ready)
+    assert.equal(audio.length,0,'sound requires opt-in')
+    await page.keyboard.press('v')
+    await wait(()=>sim.audio.contacts&&sim.audio.cabin&&sim.audio.suit)
+    assert.ok(await page.evaluate(()=>{
+      const buffer=sim.audio.contacts
+      const samples=buffer.getChannelData(0),rate=buffer.sampleRate
+      for(let i=0;i<32;i++){
+        if(!samples.subarray(rate*i,rate*(i+1)).some(x=>Math.abs(x)>.05))return false
+      }
+      return true
+    }),'all 32 cues decode')
+    await page.evaluate(()=>sim.go('cupola'))
+    await wait(()=>!sim.waiting&&sim.mode==='inside'&&sim.interior.ready('cupola'))
+    await page.evaluate(()=>sim.exterior.shutters.all(1,true))
+    assert.deepEqual(await cues(),[],'window presets')
+    await page.evaluate(()=>sim.exterior.shutters.toggle(0))
+    await wait(()=>sim.exterior.shutters.open[0]===0&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[14,15,16],'shutter release, rotation and stop')
+    await page.evaluate(()=>sim.exterior.shutters.set(1,.55))
+    await wait(()=>sim.exterior.shutters.open[1]===.55&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[14,15],'partial rotation has no stop')
+    await page.evaluate(()=>sim.go('harmony'))
+    await wait(()=>!sim.waiting&&sim.interior.ready('harmony'))
+    assert.ok(await page.evaluate(()=>{
+      const quarters=sim.interior.quarters
+      return quarters.doors.some(d=>!d.open&&d.toggle(sim.pilot.position))
+    }))
+    await wait(()=>sim.interior.quarters.doors.every(d=>!d.moving)&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[17,18,23],'quarter door opens')
+    await page.evaluate(()=>sim.go('crewlock'))
+    for(const [dest,expected] of [['eva/quest',[24,8,0,11,1,9,25,2,26,3,13,4,5,10]],['crewlock',[4,5,3,24,25,6,26,8,12,7,9]]]){
+      const {begin,duration}=await page.evaluate(async dest=>{
+        await sim.go(dest,1,true)
+        return {begin:sim.suit.elapsed,duration:sim.passage.duration}
+      },dest)
+      await wait(()=>!sim.waiting&&!sim.passage)
+      const elapsed=await page.evaluate(()=>sim.suit.elapsed)
+      assert.ok(elapsed>=begin+duration,'the suit clock covers the whole passage')
+      assert.ok(await page.evaluate(()=>sim.suit.astronaut.display.last===Math.floor(sim.suit.elapsed)))
+      assert.deepEqual(await cues(),expected,dest)
+      assert.ok(await page.evaluate(()=>sim.mode===sim.audio.mode&&!sim.audio.playing.size))
+    }
+    await page.evaluate(async()=>{await sim.go('eva/quest',1,true);sim.skipPassage()})
+    await wait(()=>!sim.passage&&sim.mode==='eva')
+    assert.deepEqual(await cues(),[],'skipping cannot play queued impacts')
+    assert.ok(await page.evaluate(()=>sim.suit.elapsed<1),'a new departure resets the timer and skips only the animation')
+    await page.evaluate(()=>sim.go('poisk'))
+    await wait(()=>!sim.waiting&&sim.interior.ready('poisk'))
+    const side=target==='chromium'?1:-1
+    assert.equal(await page.evaluate(side=>{
+      const p=sim.pilot,r=p.room
+      p.attitude.setFromRotationMatrix(r.transform.clone().lookAt(p.position,r.world(side*1.123,0,-.356),r.up))
+      p.target.copy(p.attitude)
+      return sim.action
+    },side),'Begin spacewalk')
+    await page.evaluate(()=>sim.interact())
+    await wait(()=>!sim.waiting&&!sim.passage&&sim.mode==='eva')
+    assert.deepEqual(await cues(),[24,8,27,28,9,25,29,26,10],'Poisk key, rollers, handle, plug and hook')
+    assert.deepEqual(await page.evaluate(()=>[sim.pilot.openPoisk,sim.pilot.tether.onRail,sim.interior.poiskInboard.visible,sim.action]),
+      [side,true,true,'Enter Poisk'])
+    await page.evaluate(()=>sim.interact())
+    await wait(()=>!sim.waiting&&!sim.passage&&sim.mode==='inside')
+    assert.deepEqual(await cues(),[24,25,30,26,8,31,9],'Poisk gasket seats before securing the key')
+    assert.deepEqual(await page.evaluate(()=>[sim.pilot.openPoisk,sim.interior.poiskInboard.visible,sim.audio.mode]),[0,false,'inside'])
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await page.evaluate(side=>sim.go('eva/poisk',side,true),side)
+    assert.ok(await page.evaluate(()=>!sim.passage&&sim.mode==='eva'&&!sim.pilot.openPoisk))
+    assert.deepEqual(await cues(),[],'reduced motion bypasses the latch sequence')
+    await page.emulateMedia({reducedMotion:'no-preference'})
+    await page.evaluate(()=>sim.go('eva/rail'))
+    await wait(()=>!sim.waiting&&sim.audio.left===false&&sim.pilot.handrailAt(sim.pilot.forward))
+    await page.evaluate(()=>sim.pilot.grab())
+    await wait(()=>sim.suit.squeeze(0)>.9&&sim.suit.squeeze(1)>.9)
+    assert.deepEqual(await cues(),[8,8],'one contact per glove')
+    await page.evaluate(()=>{
+      const clip=sim.pilot.clip
+      sim.pilot.clip=()=>false
+      sim.attach()
+      sim.pilot.clip=clip
+    })
+    assert.deepEqual(await cues(),[],'failed attachment')
+    await page.evaluate(()=>sim.attach())
+    assert.deepEqual(await cues(),[10],'hook closes')
+    await page.evaluate(()=>sim.pilot.pushOff())
+    await wait(()=>!sim.suit.squeeze(0)&&!sim.suit.squeeze(1))
+    assert.deepEqual(await cues(),[9,9],'both gloves release')
+    await page.keyboard.press('v')
+    assert.ok(await page.evaluate(()=>!sim.audio.enabled&&!sim.audio.playing.size))
+    const riding=await page.evaluate(async()=>{
+      const before=sim.suit.elapsed
+      await sim.go('eva/arm')
+      return sim.sortie==='arm'&&sim.suit.elapsed>=before
+    })
+    assert.ok(riding,'boarding the arm preserves time in the suit')
+    await page.evaluate(async()=>{await sim.go('crewlock');await sim.go('eva/quest',1,true)})
+    await wait(()=>sim.passage?.pressure>.1)
+    assert.deepEqual(await cues(),[],'muted passage')
+    assert.deepEqual(errors,[])
+    console.log(target,'Cupola, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
+  }finally{await browser.close()}
+}

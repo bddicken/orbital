@@ -87,7 +87,11 @@ export class Tether {
     const hit=this.hull.contact(position,axis.normalize(),d+.18)
     const safe=hit&&requiresSupport(hit.mesh)?
       this.rails?.anchor(position,this.hull,24)??this.hull.support(position,hit):hit
-    this.attach(position,safe?.point??(hit?requested:surface),safe)
+    // A preset may specify a centreline station. An oblique sightline
+    // strikes the near lip several millimetres along the bar. Preserve
+    // the station when the actual hit confirms this section is exposed.
+    const centred=safe&&safe===hit&&safe.point.distanceToSquared(requested)<.035**2&&this.rails?.shaft(requested,.001)
+    this.attach(position,centred?requested:safe?.point??(hit?requested:surface),safe)
   }
 
   // When a previously visible span hits an edge, find the farthest

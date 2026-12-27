@@ -245,9 +245,15 @@ export class Handrails {
     this.banks.length=0
     root.updateMatrixWorld(true)
     root.traverse(node=>{
-      const {spans,gripPaths}=node.userData
-      if(gripPaths?.length)this.banks.push(new Bank(node,[...(spans??[]),...gripPaths]))
-      else if(Array.isArray(spans)&&spans.length)this.banks.push(new Bank(node,spans))
+      const {spans,gripPaths,gripAxes}=node.userData
+      const holds=gripPaths?.length?[...(spans??[]),...gripPaths]:spans
+      if(!holds?.length)return
+      // Some rails are already modeled at full resolution in the
+      // fittings. They have no cutout for RailProfiles to measure.
+      if(gripAxes)for(const [i,axis] of gripAxes.entries()){
+        if(axis)sections.set(holds[i],{wide:new Vector3().fromArray(axis),width:.019,depth:axis[3]})
+      }
+      this.banks.push(new Bank(node,holds))
     })
   }
   // Centre the large tether hook around the shaft. A surface ray by

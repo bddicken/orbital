@@ -4,9 +4,9 @@ import {
   type Texture,type WebGLRenderer,
 } from 'three'
 import {CrewEmitters,projectors} from './crew-emitters'
-import type {CrewRig} from '../crew/rig'
+import {bendSleeve} from './surfaces'
 import type {Profile} from '../flight/profile'
-import type {OccupantLight} from './occupant-light'
+import type {Occupant,OccupantLight} from './occupant-light'
 
 function pool<T>(create:()=>T){
   return {value:Array.from({length:projectors},create)}
@@ -51,7 +51,7 @@ export class CrewShadow {
   private eye=new PerspectiveCamera(76,1,.022,8)
   private mid={value:0}
   private depth=new ShaderMaterial({vertexShader,fragmentShader,side:DoubleSide,uniforms:{uMiddle:this.mid}})
-  private proxy=new WeakMap<CrewRig,{scene:Scene;update:()=>void}>()
+  private proxy=new WeakMap<Occupant,{scene:Scene;update:()=>void}>()
   private old=new Color()
   private y=new Vector3()
   private z=new Vector3()
@@ -61,13 +61,19 @@ export class CrewShadow {
     this.uniforms.uCaster.value=this.target.texture
   }
 
-  model(rig:CrewRig){
+  model(rig:Occupant){
     const existing=this.proxy.get(rig)
     if(existing)return existing
     const scene=new Scene()
     const casters=rig.meshes.filter(m=>m.castShadow).map(source=>{
       const proxy=source.clone(false)
       proxy.material=this.depth
+      if('sleeve' in rig&&rig.sleeve?.mesh===source){
+        const drape=this.depth.clone()
+        drape.uniforms.uMiddle=this.mid
+        bendSleeve(drape,rig.sleeve)
+        proxy.material=drape
+      }
       proxy.matrixAutoUpdate=false
       proxy.morphTargetInfluences=source.morphTargetInfluences
       scene.add(proxy)
@@ -91,7 +97,7 @@ export class CrewShadow {
     lens:new Matrix4(),x:new Vector3(),y:new Vector3(),z:new Vector3(),middle:new Vector3(),distance:0,half:0,
   }))
   private turn=0
-  private subject?:CrewRig
+  private subject?:Occupant
 
   private aim(i:number){
     const {eye,emitters,y,z}=this,cell=this.cells[i]
@@ -105,7 +111,8 @@ export class CrewShadow {
     eye.up.copy(y).normalize()
     eye.lookAt(emitters.center)
     eye.updateMatrixWorld()
-    const tangent=MathUtils.clamp(1.13/Math.sqrt(Math.max(.024,distance*distance-.712)),.18,2.23)
+    const close=this.subject&&'sleeve' in this.subject
+    const tangent=MathUtils.clamp((close?.53:1.13)/Math.sqrt(Math.max(.024,distance*distance-(close?.182:.712))),.18,2.23)
     eye.fov=MathUtils.radToDeg(2*Math.atan(tangent))
     eye.updateProjectionMatrix()
     this.mid.value=distance
@@ -134,7 +141,7 @@ export class CrewShadow {
     u.uCone.value[i].set(offset.x,offset.y,offset.z,Math.max(.15,-z.dot(source.normal)))
     u.uPower.value[i].set(source.power,source.strength,.5*(i%2),.5*(i>>1))
   }
-  capture(renderer:WebGLRenderer,view:PerspectiveCamera,rig:CrewRig,profile:Profile,light:OccupantLight){
+  capture(renderer:WebGLRenderer,view:PerspectiveCamera,rig:Occupant,profile:Profile,light:OccupantLight){
     const {target,uniforms:u,emitters,cells}=this
     const count=emitters.update(light.active,profile,rig)
     u.uSources.value=count
@@ -147,7 +154,9 @@ export class CrewShadow {
     // or the figure has drifted from where the cell saw it, and otherwise
     // one cell a frame in turn, two while the figure is travelling.
     const due:number[]=[]
-    const fresh=this.subject!==rig
+    // During a crank stroke the fingers move several centimetres per
+    // frame. Refresh both crew-lock fixtures together to keep contact.
+    const fresh=this.subject!==rig||'sleeve' in rig
     this.subject=rig
     let drift=0
     for(let i=0;i<count;i++){
