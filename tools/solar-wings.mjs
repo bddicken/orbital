@@ -189,6 +189,7 @@ export function solarWings(doc,parts,pivots){
   for(const [joint,batches] of parts){
     if(!joint.includes('BETA_ROT'))continue
     const pivot=pivots.get(joint),hardware=solarHardware(doc,pivot)
+    const wing=(Number(joint.at(-2))-1)*2+Number(joint.endsWith('B'))
     const lid=[]
     removeBase(batches,joint,pivot)
     count++
@@ -200,7 +201,16 @@ export function solarWings(doc,parts,pivots){
       }
       if(panels.length!==2)throw Error('Unexpected blanket count at '+joint+' '+match+' '+panels.length)
       batches.set(mat.getName(),panels.map(sheet=>{
-        if(rolled)return mesh(doc,mat,flexible(pivot,sheet))
+        // Give each of the 32 sheets a permanent coating pattern. The
+        // compressed positions are relative to a moving assembly, and
+        // the same material is shared by every wing of a type.
+        const id=4*wing+2*Number(rolled)+Number(sheet.lo[1]>0)
+        const membrane=surface=>{
+          const count=surface.points.length/3
+          return mesh(doc,mat,surface).setAttribute('_SHEET',doc.createAccessor().setBuffer(doc.getRoot().listBuffers()[0])
+            .setType(Accessor.Type.SCALAR).setArray(new Uint8Array(count).fill(id)))
+        }
+        if(rolled)return membrane(flexible(pivot,sheet))
         const repair=joint==='PORT_BETA_ROT_4B'&&sheet.hi[1]<0
         const surface=accordion(sheet,pivot,tabs,lidPosition(lid),repair?repairColumns:undefined)
         if(repair){
@@ -213,7 +223,7 @@ export function solarWings(doc,parts,pivots){
           batches.set(straps.getName(),[clips])
           repairs++
         }
-        return mesh(doc,mat,surface)
+        return membrane(surface)
       }))
       if(rolled)attachments.set(joint,{rollout:hardware.build(panels,6),lid:lidPosition(lid)})
     }

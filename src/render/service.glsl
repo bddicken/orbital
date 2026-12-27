@@ -91,5 +91,5 @@ PVSurface serviceSheet(){
   vec3 through=vec3(.0029,.0016,.001)*glass*(.87+.26*tile)+vec3(.108,.081,.056)*open;
   float smoothness=front*glass;
   float rough=mix(.487-.088*weave,.136+.034*tile+.038*film.r+.014*strip,smoothness);
-  return PVSurface(max(color,vec3(.001)),through,smoothness,rough,tilt,mix(vec3(1.),tint,smoothness));
+  return PVSurface(max(color,vec3(.001)),through,smoothness,rough,tilt,mix(vec3(1.),tint,smoothness),vec3(0.),vec3(0.));
 }

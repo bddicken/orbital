@@ -2,6 +2,28 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 
+test('the silicon coating table keeps separate cover and wafer reflections across the limb',async()=>{
+  const {data,info}=await sharp('public/models/glass.webp').raw().toBuffer({resolveWithObject:true})
+  assert.deepEqual([info.width,info.height,info.channels],[128,130,3])
+  const power=(x:number,y:number,c:number)=>(data[3*(y*info.width+x)+c]/255)**2
+  for(let c=0;c<3;c++){
+    // The cover reflects all incident light at grazing incidence.
+    // At normal incidence the coated glass reflects about 1–2%.
+    assert.equal(power(0,0,c),1)
+    assert.ok(power(127,0,c)>.01&&power(127,0,c)<.02)
+    for(let y=1;y<info.height;y++){
+      assert.equal(power(0,y,c),0)
+      for(let x=1;x<info.width;x++){
+        assert.ok(power(x,0,c)+power(x,y,c)<=1)
+        assert.ok(Math.abs(power(x,y,c)-power(x-1,y,c))<.005)
+      }
+    }
+  }
+  // At nominal thickness the top of the wafer returns more blue.
+  assert.ok(power(127,65,2)>2*power(127,65,0))
+  assert.ok(power(127,1,2)<power(127,1,0))
+})
+
 test('silicon collector pairs register the front fingers and rear pads with all four through contacts',async()=>{
   const {data,info:{width,height,channels}}=await sharp('public/models/collectors.webp').raw().toBuffer({resolveWithObject:true})
   assert.equal(height,2*width)

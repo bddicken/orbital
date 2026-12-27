@@ -1,5 +1,5 @@
 import type {TextureFiltering} from './graphics'
-import {RepeatWrapping,SRGBColorSpace,TextureLoader,MeshStandardMaterial,MeshDepthMaterial,DoubleSide,Vector2,Vector4,type Texture} from 'three'
+import {LinearFilter,RepeatWrapping,SRGBColorSpace,TextureLoader,MeshStandardMaterial,MeshDepthMaterial,DoubleSide,Vector2,Vector4,type Texture} from 'three'
 import {shields as panels} from '../station/shield-hardware'
 import {maxSigns,printLayout,printRect,printAsset,printGrid} from '../station/hull-markings'
 import {logisticsAxis,logisticsRings,pmmColumns,pmmRows} from '../station/pressure-plates'
@@ -72,6 +72,7 @@ export class Hardware {
   private foil!:Texture
   private cloth!:Texture
   private collectors!:Texture
+  private glass!:Texture
   private codes!:Texture
   private node?:Texture
   private printed=false
@@ -132,13 +133,16 @@ export class Hardware {
       shader.uniforms.uEarthshine={value:this.earthshine}
       shader.uniforms.uSolarWear={value:this.grain}
       shader.uniforms.uSolarCollectors={value:this.collectors}
+      shader.uniforms.uCellGlass={value:this.glass}
+      shader.uniforms.uFoil={value:this.foil}
       if(roll)shader.defines!.ROLL_OUT=1
       shader.vertexShader=`varying vec2 vBlanket;
+        ${russian?'':'attribute float _sheet;'}
         varying float vWing;
       `+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vBlanket=uv;
-        vWing=3.+sign(position.y)*12.5+sign(normal.z)*1.3;
+        vWing=${russian?'0.':'_sheet'};
       `)
       shader.fragmentShader=shader.fragmentShader
         .replace('void main() {',earthReflection+throughFilm+launchPins+photovoltaic+(russian?mullions+service:'')+'\nvoid main() {')
@@ -150,18 +154,22 @@ export class Hardware {
         `)
         .replace('#include <normal_fragment_maps>',`
           #include <normal_fragment_maps>
-          normal=glassNormal(normal,sheet.tilt);
+          vec3 alongWing;
+          normal=glassNormal(normal,sheet.tilt,alongWing);
           roughnessFactor=sheet.roughness;
           metalnessFactor=.04+.14*sheet.glass;
         `)
         .replace('#include <lights_fragment_end>',`
           #include <lights_fragment_end>
-          reflectedLight.directSpecular*=(.33+.23*sheet.glass)*sheet.specularTint;
+          ${russian?'reflectedLight.directSpecular*=(.33+.23*sheet.glass)*sheet.specularTint;':`
+            reflectedLight.directSpecular*=.33*(1.-.98*sheet.glass);
+            reflectedLight.directSpecular+=coverGlint(normal,alongWing,sheet);
+          `}
           reflectedLight.indirectSpecular*=.53-.32*sheet.glass;
           totalEmissiveRadiance+=throughFilm(normal,sheet.transmitted);
         `)
         .replace('#include <emissivemap_fragment>',`
-          totalEmissiveRadiance+=earthReflection(normal,sheet.glass,sheet.roughness)*sheet.specularTint;
+          totalEmissiveRadiance+=${russian?'earthReflection(normal,sheet.glass,sheet.roughness)*sheet.specularTint':'coverEarth(normal,sheet)'};
         `)
     }
   }
@@ -372,8 +380,9 @@ export class Hardware {
     // The original panel atlas is a complete fallback. Combining both
     // sheets keeps the highest detail node material at 16 samplers.
     const asset=printAsset(limited)
-    const [maps,node,codes]=await Promise.all([
+    const [maps,glass,node,codes]=await Promise.all([
       Promise.all(['grain','plates','foil','insulation','collectors'].map(key=>loader.loadAsync('./models/'+key+'.webp'))),
+      loader.loadAsync('./models/glass.webp'),
       loader.loadAsync('./models/node-shield.webp').catch(()=>undefined),
       loader.loadAsync(asset.url).then(map=>{
         if(map.image.width!==asset.width||map.image.height!==asset.height){
@@ -389,6 +398,10 @@ export class Hardware {
       node.flipY=false
       this.node=node
     }
+    this.glass=glass
+    this.glass.flipY=false
+    this.glass.generateMipmaps=false
+    this.glass.minFilter=LinearFilter
     for(const map of maps){
       map.flipY=false
       filtering.add(map,4)

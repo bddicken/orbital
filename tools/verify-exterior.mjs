@@ -49,7 +49,7 @@ for(const target of targets){
       camera.near=.085
       camera.updateProjectionMatrix()
       const {arrays,scene,station,sun,nearby}=exterior
-      const rows=[],shadows=[],wide=[]
+      const rows=[],shadows=[],wide=[],reflections=[]
       const a=new Uint8Array(width*height*4),b=new Uint8Array(a.length)
       const changedFraction=()=>{
         let changed=0
@@ -63,14 +63,15 @@ for(const target of targets){
         const sign=Math.sign(group.position.x)
         const point=group.position.clone()
         const eye=point.clone()
-        const draw=async(ms,front,close,x=26,y=2.84)=>{
+        const draw=async(ms,front,close,x=26,y=2.84,normalRange=0)=>{
           const frame=orbit.frame(start+ms)
           exterior.point(frame)
           exterior.light(frame,ms)
           station.updateMatrixWorld(true)
           point.set(sign*x,y,0)
           const z=-Math.sign(group.position.z)*(front?1:-1)
-          eye.set(3.8,1,z*9).multiplyScalar(close?.267:1).add(point)
+          if(normalRange)eye.set(0,0,z*normalRange).add(point)
+          else eye.set(3.8,1,z*9).multiplyScalar(close?.267:1).add(point)
           camera.position.copy(eye).applyMatrix4(group.matrixWorld)
           camera.up.set(0,1,0).transformDirection(group.matrixWorld)
           camera.lookAt(point.applyMatrix4(group.matrixWorld))
@@ -108,6 +109,21 @@ for(const target of targets){
           rollout.castShadow=true
           shadows.push({wing,covered,clear})
         }
+        // A face-on view sees two streaks, one from each slope of the
+        // folds. At this distance several cells contribute to a pixel.
+        // Blending glass and tape roughness whites out the centre too.
+        await draw(0,true,false,25.4,3.55,74)
+        const f=height*.5*camera.projectionMatrix.elements[5]
+        const r=Math.round(.014*f),offset=Math.round(.082*f)
+        const patch=x=>{
+          let total=0
+          for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+            const k=4*(((h>>1)+j)*w+(w>>1)+x+i)
+            total+=.299*data[k]+.587*data[k+1]+.114*data[k+2]
+          }
+          return total/(2*r+1)**2
+        }
+        reflections.push({wing,left:patch(-offset),center:patch(0),right:patch(offset)})
         // Stress the moving receiver transform independently of the
         // refresh policy. Hold a map long enough for the original bug
         // to darken a whole wing, then compare with a fresh projection.
@@ -288,7 +304,7 @@ for(const target of targets){
         const dark=await illuminate(0),lit=await illuminate(strength)
         if(!(lit>dark+5))throw Error('No lamp after graphics reset '+JSON.stringify({dark,lit,strength}))
       }
-      return {rows,shadows,wide,arm,glints,lamps,mismatch,alignment,error:gl.getError()}
+      return {rows,shadows,wide,arm,glints,lamps,mismatch,alignment,reflections,error:gl.getError()}
     })
     console.log(target,report.rows.length,'wing views, peak luminance range',
       Math.max(...report.rows.map(r=>r.high-r.low)).toFixed(3),
@@ -299,6 +315,10 @@ for(const target of targets){
     assert.equal(report.rows.length,32)
     assert.equal(report.shadows.length,8)
     assert.equal(report.wide.length,16)
+    assert.equal(report.reflections.length,8)
+    for(const row of report.reflections)
+      assert.ok(row.center>25&&Math.min(row.left,row.right)>row.center+55,
+        'Lost the paired reflections from opposite folds '+JSON.stringify(row))
     for(const row of report.arm)
       assert.ok(row.area>0&&row.area<.05&&row.motion>.001&&row.fraction<.001,
         'Arm shadow differs from a full redraw '+JSON.stringify(row))

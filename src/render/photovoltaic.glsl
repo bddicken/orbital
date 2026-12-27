@@ -2,6 +2,8 @@ varying vec2 vBlanket;
 varying float vWing;
 uniform sampler2D uSolarWear;
 uniform sampler2D uSolarCollectors;
+uniform sampler2D uCellGlass;
+uniform sampler2D uFoil;
 struct PVSurface {
   vec3 color;
   vec3 transmitted;
@@ -9,6 +11,8 @@ struct PVSurface {
   float roughness;
   vec2 tilt;
   vec3 specularTint;
+  vec3 cover;
+  vec3 folds; // coverage of even folds, unsigned slope, slope variance
 };
 
 // Convolve both neighbouring strips with a tent. Unlike box coverage,
@@ -45,6 +49,7 @@ float pvSpot(vec2 p,float radius,float width){
 
 PVSurface pvSheet(){
   vec2 uv=vBlanket;
+  vec2 key=vec2(11.,7.)*floor(vWing+.5);
   vec2 width=max(fwidth(uv),vec2(.000002));
   float front=gl_FrontFacing?1.:0.;
   #ifdef ROLL_OUT
@@ -81,27 +86,27 @@ PVSurface pvSheet(){
     float edge=max(pvBorder(uv.y,.028,width.y),pvBorder(uv.x,1./84.,width.x));
     float crease=sin(g.x*6.28318);
   #endif
-  vec3 wear=texture2D(uSolarWear,g*vec2(1.28,1.41)).rgb-.5;
-  vec3 patina=texture2D(uSolarWear,g.yx*vec2(.704,.538)).rgb-.5;
+  vec2 offset=fract(key*vec2(.2171,.5628));
+  vec3 wear=texture2D(uSolarWear,g*vec2(1.28,1.41)+offset).rgb-.5;
+  vec3 patina=texture2D(uSolarWear,g.yx*vec2(.704,.538)-offset.yx).rgb-.5;
   float wx=max(span.x,span.y);
   float close=1.-smoothstep(.091,.553,wx);
   float pads=1.-smoothstep(.047,.334,wx);
   float folds=1.-smoothstep(.217,.754,max(dw.x,dw.y));
   vec2 id=floor(cell);
   vec2 p=fract(cell)-.5;
-  float phase=pvRand(id+vWing);
-  float variant=pvRand(floor(g)+vWing);
-  float weather=pvRand(vec2(floor(g.x),id.y)+vWing);
+  float phase=pvRand(id+key);
+  float variant=pvRand(floor(g)+key);
+  float weather=pvRand(vec2(floor(g.x),id.y)+key);
   float blend=1.-smoothstep(.5-.67*wx,.5,max(abs(p.x),abs(p.y)));
   float detail=close*(phase-.5)*blend;
-  float delta=(variant-.5)*folds;
+  float patchWidth=max(dw.x,dw.y);
+  vec2 patchEdge=abs(fract(g)-.5);
+  float variation=1.-smoothstep(.5-.64*patchWidth,.5,max(patchEdge.x,patchEdge.y));
+  float delta=(variant-.5)*folds*variation;
   // Vary the anti-reflection coating with angle and between cells.
-  // Keep the mean cool reflection as the individual cells disappear.
   vec3 plane=cross(dFdx(vViewPosition),dFdy(vViewPosition));
   float incidence=abs(dot(normalize(plane),normalize(vViewPosition)));
-  float filmPath=sqrt(.55+.45*incidence*incidence);
-  float path=filmPath*(1040.+262.*detail+103.*delta+94.*wear.r+37.*patina.y);
-  vec3 coating=vec3(.936,.992,1.106)+.267*close*cos(vec3(.01013,.01164,.01372)*path);
   // Cover glass has clipped corners, small contacts and current
   // collecting traces. The white bars have recessed attachment holes.
   #ifdef ROLL_OUT
@@ -111,25 +116,51 @@ PVSurface pvSheet(){
     float gap=max(pvLine(cell.x,.045,span.x),pvLine(warp,.03,span.y+.172*span.x));
     vec2 pad=abs(p)-vec2(.458,.27);
     float contact=mix(.0137,pvSpot(pad,.033,wx),pads);
+    float filmPath=sqrt(.55+.45*incidence*incidence);
+    float path=filmPath*(1040.+262.*detail+103.*delta+94.*wear.r+37.*patina.y);
+    vec3 coating=vec3(.936,.992,1.106)+.267*close*cos(vec3(.01013,.01164,.01372)*path);
+    vec3 cover=coating*(.023+.72*pow(1.-min(1.,incidence),5.));
   #else
     float corners=pvPatch(1.-abs(p.x)-abs(p.y),.119,wx*1.151);
     float gap=max(pvLine(cell.x,.019,span.x),pvLine(cell.y,.017,span.y));
     gap=mix(.057,max(gap,corners),close);
     vec2 pad=abs(p)-.25;
     float contact=mix(.0154,pvSpot(pad,.035,wx),pads);
+    // The first row stores the MgF2 cover slide. The remaining rows
+    // store the two buried oxide layers, seen through that slide.
+    // Uneven reflections group along a string but stop at the edges
+    // of each cover slide. Keep gradients continuous across that cut.
+    vec2 shape=vec2(.267,.18);
+    vec2 tile=cell*shape+vec2(phase,weather)+offset;
+    vec2 ripple=2.*textureGrad(uFoil,tile,dFdx(uv)*panelRepeat*density*shape,
+      dFdy(uv)*panelRepeat*density*shape).rg-1.;
+    float island=smoothstep(.482,.728,.48*weather+.23*phase+.11*variant+.09+.37*wear.r+
+      dot(ripple,vec2(.126,.157))+.091*patina.g);
+    float column=(.5+127.*incidence)/128.;
+    float row=.5+.447*detail+.127*delta+.19*wear.r+.123*ripple.x*close;
+    vec3 slide=textureLod(uCellGlass,vec2(column,.5/130.),0.).rgb;
+    vec3 wafer=textureLod(uCellGlass,vec2(column,(1.5+128.*row)/130.),0.).rgb;
+    wafer*=wafer;
+    vec3 cover=slide*slide+.43*wafer;
   #endif
   float line=band+ribbon-band*ribbon;
   float onGlass=(1.-edge)*(1.-line)*(1.-gap);
   float stain=1.+wear.r*.42+wear.g*.28+wear.b*.22;
   vec3 tape=vec3(.18,.043,.008)*stain;
   vec3 silver=vec3(.479,.508,.541)*(stain+.54*patina.y);
-  vec3 cellTint=vec3(.0084,.0114,.0246)*(1.+detail*.34+delta*.24);
   float aged=smoothstep(.22,.79,weather+.91*wear.r+.272*patina.z);
-  cellTint+=vec3(.016,.024,.031)*(aged-.32)*close;
-  cellTint.b+=.007*detail;
+  #ifdef ROLL_OUT
+    vec3 cellTint=vec3(.0084,.0114,.0246)*(1.+detail*.34+delta*.24);
+    cellTint+=vec3(.016,.024,.031)*(aged-.32)*close;
+    cellTint.b+=.007*detail;
+    cellTint*=coating;
+  #else
+    vec3 cellTint=wafer*(.27+.114*detail+.084*delta)+vec3(.0017,.0023,.0043);
+    vec3 flash=vec3(.016,.028,.032)+vec3(.008,-.007,.011)*ripple.x;
+    cellTint+=mix(.27*flash,flash*island,close);
+  #endif
   float resolved=1.-smoothstep(.013,.062,wx);
   float solder=pvSpot(pad,.021,wx)*resolved;
-  cellTint*=coating;
   cellTint+=(contact-.48*solder)*vec3(.109,.112,.12);
   cellTint*=1.+wear.b*.48+patina.r*.18;
   #ifdef ROLL_OUT
@@ -173,9 +204,10 @@ PVSurface pvSheet(){
     // finer than a pixel even at arm's length. The blue channel stores
     // integrated wire coverage, including where the fingers branch.
     cellTint+=collector.b*vec3(.082,.093,.102);
-    vec3 frontFace=mix(cellTint,tape*.71,gap);
-    frontFace=mix(frontFace,tape*(.61+.36*delta),band);
-    frontFace=mix(frontFace,silver*.62,pvLine(panel.x,.038,dp.x));
+    vec3 frontFace=mix(cellTint,tape*.53,gap);
+    frontFace=mix(frontFace,tape*(.45+.26*delta),band);
+    frontFace=mix(frontFace,silver*.48,pvLine(panel.x,.053,dp.x));
+    frontFace*=1.-.75*clamp(slot,0.,1.);
     frontFace=mix(frontFace,silver,ribbon*.89);
     frontFace*=1.-.955*holes-.272*ring;
     // On the reverse the foil outlines each cell and has a pair of
@@ -224,25 +256,34 @@ PVSurface pvSheet(){
   #endif
   #ifdef ROLL_OUT
     vec2 tilt=vec2(.007*crease+.009*delta,.049*sin(g.y*6.28318)+.013*crease);
+    float even=1.,slope=0.;
   #else
-    vec2 tilt=vec2(.043*crease+.011*delta,.015*cos(31.5*uv.y)+.006*detail)+lip;
+    // Adjacent panels lean in opposite directions. Integrate how much
+    // of each one falls inside this pixel, even when both disappear.
+    float even=pvLine(g.x-.25,.5,dw.x);
+    float resolvedFold=1.-smoothstep(.026,.225,patchWidth);
+    float slope=.041+(.006*abs(crease)-.003+.009*delta)*resolvedFold;
+    vec2 tilt=vec2(.008*delta*resolvedFold,.012*cos(31.5*uv.y)+.006*detail)+lip;
+    tilt+=ripple*(.002+.007*island)*close*onGlass*front;
   #endif
-  tilt+=vec2(.032,.015)*detail+(wear.rg+patina.gb)*.014;
+  tilt+=vec2(.028,.016)*detail+(wear.rg+patina.gb)*.014;
   tilt+=sign(p)*pad*(7.4*resolved*contact*front*onGlass);
-  tilt*=.18+.82*folds;
+  tilt*=1.-.91*smoothstep(.064,.347,patchWidth);
+  tilt.x+=slope*(2.*even-1.);
   float gloss=front*onGlass*(1.-.63*contact*resolved);
-  float rough=mix(.521+.094*delta,.116+.021*detail+.019*delta+.033*wear.r,
-                  mix(gloss,sqrt(max(0.,gloss)),close));
-  vec3 specular=mix(vec3(1.),coating,gloss);
+  float rough=.521+.094*delta;
+  float widthGlass=.008+.0028*detail+.0021*delta*close+.004*wear.r;
+  float variance=widthGlass*widthGlass+.000073*(1.-close)+.000056*(1.-folds);
+  vec3 specular=vec3(1.);
   #ifndef ROLL_OUT
     tilt=mix(tilt,(wear.rg+patina.gb)*.081,border);
     rough=mix(rough,.309+.064*delta+.091*patina.r-.091*retainer,border);
     specular=mix(specular,vec3(1.32,.888,.67),border);
   #endif
-  return PVSurface(max(color,vec3(.001)),through*(1.-front),gloss,rough,tilt,specular);
+  return PVSurface(max(color,vec3(.001)),through*(1.-front),gloss,rough,tilt,specular,cover,vec3(even,slope,variance));
 }
 
-vec3 glassNormal(vec3 n,vec2 tilt){
+vec3 glassNormal(vec3 n,vec2 tilt,out vec3 axis){
   vec2 u=dFdx(vBlanket),v=dFdy(vBlanket);
   float flip=sign(u.x*v.y-u.y*v.x);
   vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition);
@@ -250,5 +291,36 @@ vec3 glassNormal(vec3 n,vec2 tilt){
   vec3 bitangent=b*u.x-a*v.x;
   tangent*=inversesqrt(max(1e-25,dot(tangent,tangent)));
   bitangent*=inversesqrt(max(1e-25,dot(bitangent,bitangent)));
+  axis=flip*tangent;
   return normalize(n+flip*(tangent*tilt.x+bitangent*tilt.y));
+}
+
+// Reflect the Sun from the two populations of cover slides. Mixing
+// roughness with the surrounding tape instead makes a broad false
+// highlight that grows with distance and flares along every bus bar.
+vec3 coverGlint(vec3 n,vec3 axis,PVSurface sheet){
+  #if NUM_DIR_LIGHTS > 0
+    if(sheet.glass<=0.)return vec3(0.);
+    vec3 light=directionalLights[0].direction;
+    vec3 eye=normalize(vViewPosition);
+    vec3 offset=normalize(light+eye)-n;
+    float x=dot(offset,axis);
+    float even=sheet.folds.x;
+    vec2 u=x-2.*sheet.folds.y*vec2(1.-even,-even);
+    vec2 d=(u*u+max(dot(offset,offset)-x*x,0.))/sheet.folds.z;
+    // A narrow Gaussian core and a weaker, longer GGX tail.
+    vec2 tail=1./(1.+d);
+    vec2 lobe=.87*exp(-d)+.13*tail*tail;
+    float density=mix(lobe.y,lobe.x,even)/(4.*PI*sheet.folds.z);
+    vec3 reflection=sheet.cover*(density*sheet.glass);
+    return throughFilm(-n,reflection);
+  #else
+    return vec3(0.);
+  #endif
+}
+
+vec3 coverEarth(vec3 n,PVSurface sheet){
+  float blur=mix(sheet.roughness,.124,sheet.glass);
+  vec3 tape=sheet.specularTint*(.11*earthFresnel(n));
+  return earthRadiance(n,blur)*mix(tape,sheet.cover,sheet.glass);
 }
