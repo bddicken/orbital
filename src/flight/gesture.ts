@@ -66,7 +66,7 @@ export class Gesture {
     // while the knuckles stay parallel to the bar, even during a roll.
     grip.hand(side,palm)
     local.copy(palm).applyMatrix4(camera.matrixWorldInverse)
-    x.copy(grip.axis).transformDirection(camera.matrixWorldInverse)
+    x.copy(grip.handAxis(side)).transformDirection(camera.matrixWorldInverse)
     y.subVectors(camera.position,palm).transformDirection(camera.matrixWorldInverse)
     z.crossVectors(x,y).normalize()
     if(z.lengthSq()<.1)return curl

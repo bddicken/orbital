@@ -50,8 +50,8 @@ function stretch(eye:Vector3,pose:Quaternion,grip:RailGrip){
     if(!grip.twoHands&&grip.side!==s)continue
     grip.hand(s,palm)
     offset.set(s*.264,-.279,.111).applyQuaternion(pose).add(eye).sub(palm)
-    const along=offset.dot(grip.axis)
-    const normal=offset.addScaledVector(grip.axis,-along).length()-projected
+    const axis=grip.handAxis(s),along=offset.dot(axis)
+    const normal=offset.addScaledVector(axis,-along).length()-projected
     excess=Math.max(excess,Math.sqrt(along*along+normal*normal)-.654)
   }
   return excess

@@ -1,5 +1,6 @@
 import {Box3,MathUtils,Matrix4,Object3D,Quaternion,Ray,Vector3} from 'three'
 import {GripFit,sections} from '../station/rail-section'
+import {Rail} from './rail'
 import {evaClearance,requiresSupport,type Hull} from './collision'
 
 const delta=new Vector3(),near=new Vector3(),onAxis=new Vector3()
@@ -15,19 +16,6 @@ function key(x:number,y:number,z:number){
   return (x*1024+y)*1024+z
 }
 interface Shaft {point:Vector3;axis:Vector3}
-
-class Rail {
-  a=new Vector3()
-  b=new Vector3()
-  direction=new Vector3()
-  length:number
-  constructor(readonly mm:number[]){
-    this.a.fromArray(mm).multiplyScalar(.001)
-    this.b.fromArray(mm,3).multiplyScalar(.001)
-    this.length=this.a.distanceTo(this.b)
-    this.direction.subVectors(this.b,this.a).normalize()
-  }
-}
 
 // Coordinates in the GLB are millimetres in the unarticulated station.
 // Cancel the mesh compressor's translation and scale before applying
@@ -46,9 +34,9 @@ class Bank {
     // single cell lookup for each glove. Keep span order for tied picks.
     const box=new Box3()
     for(const rail of this.rails){
-      this.bounds.expandByPoint(rail.a).expandByPoint(rail.b)
+      rail.expand(this.bounds)
       if(this.rails.length<32)continue
-      box.makeEmpty().expandByPoint(rail.a).expandByPoint(rail.b).expandByScalar(reach)
+      rail.expand(box.makeEmpty()).expandByScalar(reach)
       const lo=box.min.divideScalar(cellSize).floor(),hi=box.max.divideScalar(cellSize).floor()
       for(let x=lo.x;x<=hi.x;x++)for(let y=lo.y;y<=hi.y;y++)for(let z=lo.z;z<=hi.z;z++){
         const id=key(x,y,z),list=this.cells.get(id)
@@ -84,6 +72,7 @@ export class RailGrip {
   private posture=new Quaternion()
   private at=new Vector3()
   private along=new Vector3()
+  private hands?:{at:Vector3;along:Vector3;point:Vector3;axis:Vector3}[]
   private bank:Bank
   readonly side:number
   readonly twoHands:boolean
@@ -93,7 +82,7 @@ export class RailGrip {
     if(section)this.fit=new GripFit(section)
     const orientation=attitude.clone().invert()
     const matrix=bank.transform()
-    this.at.copy(rail.a).addScaledVector(rail.direction,distance)
+    rail.at(distance,this.at,this.along)
     this.point.copy(this.at).applyMatrix4(matrix)
     this.offset.subVectors(eye,this.point)
     this.initial.setFromRotationMatrix(matrix).invert()
@@ -104,12 +93,21 @@ export class RailGrip {
     this.posture.setFromRotationMatrix(local.lookAt(eye,this.point,up))
     const screen=this.offset.clone().negate().applyQuaternion(orientation)
     this.side=screen.x<-.02?-1:1
-    const projected=rail.direction.clone().transformDirection(matrix).applyQuaternion(orientation)
+    const projected=this.along.clone().transformDirection(matrix).applyQuaternion(orientation)
     const room=Math.min(distance,rail.length-distance)
     this.twoHands=room>.201&&Math.abs(screen.x)<.143&&Math.abs(projected.x)>.724
     // Once the grip is set, rolling the helmet must not flip the hand.
     const sign=Math.abs(projected.x)>.6?Math.sign(projected.x):Math.sign(projected.y)*this.side
-    this.along.copy(rail.direction).multiplyScalar(sign||1)
+    this.along.multiplyScalar(sign||1)
+    // The two palms straddle the selected point. On a curved bar each
+    // wrist has its own tangent and the palms sit inside the centre tangent.
+    if(this.twoHands&&rail.curved){
+      this.hands=[-1,1].map(side=>{
+        const at=new Vector3(),along=new Vector3()
+        rail.at(distance+.112*side*(sign||1),at,along)
+        return {at,along:along.multiplyScalar(sign||1),point:new Vector3(),axis:new Vector3()}
+      })
+    }
     this.follow()
     this.collar.set(0,1,0).applyQuaternion(this.facing)
   }
@@ -186,10 +184,16 @@ export class RailGrip {
     this.facing.multiplyQuaternions(rotation,this.posture)
     this.point.copy(near)
     this.axis.copy(onAxis)
+    if(this.hands)for(const hand of this.hands){
+      hand.point.copy(hand.at).applyMatrix4(matrix)
+      hand.axis.copy(hand.along).transformDirection(matrix)
+    }
     if(this.fit)this.wide.copy(this.fit.section.wide).transformDirection(matrix)
     return true
   }
+  handAxis(side:number){return this.hands?this.hands[side<0?0:1].axis:this.axis}
   hand(side:number,target:Vector3){
+    if(this.hands)return target.copy(this.hands[side<0?0:1].point)
     target.copy(this.point)
     if(this.twoHands)target.addScaledVector(this.axis,side*.112)
     return target
@@ -203,8 +207,9 @@ export class Handrails {
     this.banks.length=0
     root.updateMatrixWorld(true)
     root.traverse(node=>{
-      const spans=node.userData.spans
-      if(Array.isArray(spans)&&spans.length)this.banks.push(new Bank(node,spans))
+      const {spans,gripPaths}=node.userData
+      if(gripPaths?.length)this.banks.push(new Bank(node,[...(spans??[]),...gripPaths]))
+      else if(Array.isArray(spans)&&spans.length)this.banks.push(new Bank(node,spans))
     })
   }
   // Centre the large tether hook around the shaft. A surface ray by
@@ -220,15 +225,16 @@ export class Handrails {
       if(bank.bounds.distanceToPoint(test)>range)continue
       for(const rail of bank.nearby(test,range)){
         if(test.distanceToSquared(rail.a)>(rail.length+range)**2)continue
-        const u=delta.subVectors(test,rail.a).dot(rail.direction)
+        const u=rail.project(test)
         if(u<margin||u>rail.length-margin)continue
-        onAxis.copy(rail.a).addScaledVector(rail.direction,u)
+        rail.at(u,onAxis)
         const d=onAxis.distanceToSquared(test)
         if(d>=best)continue
         best=d
         found??=reuse??{point:new Vector3(),axis:new Vector3()}
-        found.point.copy(onAxis).applyMatrix4(matrix)
-        found.axis.copy(rail.direction).transformDirection(matrix)
+        rail.at(u,found.point,found.axis)
+        found.point.applyMatrix4(matrix)
+        found.axis.transformDirection(matrix)
       }
     }
     return found
@@ -246,8 +252,8 @@ export class Handrails {
       if(bank.bounds.distanceToPoint(test)>max)continue
       for(const rail of bank.rails){
         if(test.distanceToSquared(rail.a)>(max+rail.length)**2)continue
-        const distance=MathUtils.clamp(delta.subVectors(test,rail.a).dot(rail.direction),gripWidth,rail.length-gripWidth)
-        onAxis.copy(rail.a).addScaledVector(rail.direction,distance)
+        const distance=MathUtils.clamp(rail.project(test),gripWidth,rail.length-gripWidth)
+        rail.at(distance,onAxis)
         const cost=test.distanceTo(onAxis)
         if(cost<max)candidates.push({cost,point:onAxis.clone().applyMatrix4(matrix)})
       }
@@ -272,9 +278,10 @@ export class Handrails {
       ray.direction.copy(look).transformDirection(local)
       for(const rail of bank.nearby(ray.origin,reach)){
         if(ray.origin.distanceToSquared(rail.a)>(rail.length+reach)**2)continue
-        if(ray.distanceSqToSegment(rail.a,rail.b,near,onAxis)>.118**2)continue
-        const s=MathUtils.clamp(delta.subVectors(onAxis,rail.a).dot(rail.direction),gripWidth,rail.length-gripWidth)
-        test.copy(rail.a).addScaledVector(rail.direction,s)
+        const distanceAlong=rail.aim(ray,.118)
+        if(distanceAlong===undefined)continue
+        const s=MathUtils.clamp(distanceAlong,gripWidth,rail.length-gripWidth)
+        rail.at(s,test)
         const range=delta.subVectors(test,ray.origin).length()
         if(range>reach||delta.dot(ray.direction)<.185)continue
         const miss=ray.distanceToPoint(test)

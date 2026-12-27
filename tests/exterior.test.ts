@@ -14,6 +14,7 @@ import {inspectEquipment} from '../src/flight/inspection'
 import {frameModel} from '../src/flight/framing'
 import {offsetForShip,shipCenter,visiting} from '../src/station/visitors'
 import {Site} from '../src/flight/site'
+import {Tether} from '../src/flight/tether'
 import {flexible,requiresSupport} from '../src/flight/collision'
 import {accessible,modules,poiskPorts} from '../src/station/layout'
 import {poiskGlass} from '../src/station/poisk'
@@ -148,7 +149,7 @@ for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
     }
   }
 }
-assert.equal(pilot.handrails.count,2034)
+assert.equal(pilot.handrails.count,2042)
 function checkGrip(span:number[],normal:Vector3,cover:Mesh){
   const inward=normal.clone().negate()
   const mid=new Vector3().fromArray(span).add(new Vector3().fromArray(span,3)).multiplyScalar(.0005)
@@ -167,6 +168,36 @@ await t.test('both checker-striped grips beside the forward docking target accep
   const spans:number[][]=carrier.userData.spans
   assert.equal(spans.length,2)
   for(const span of spans)checkGrip(span,new Vector3(.9816,0,-.1907).normalize(),carrier)
+})
+await t.test('one or both palms seat on the curved rails and the hook turns with the tube',()=>{
+  const frame=meshes.find(m=>m.userData.worksite==='Poisk hatches')!
+  const curves:number[][]=frame.userData.gripPaths
+  assert.equal(curves.length,8)
+  const line=new Tether(hull,pilot.handrails)
+  for(const path of curves){
+    const n=path.length/3-1
+    const point=(i:number)=>new Vector3().fromArray(path,3*i).multiplyScalar(.001)
+    const {normal}=poiskPorts.find(p=>p.outside.distanceTo(point(0))<.72)!
+    const look=normal.clone().negate()
+    for(const f of [.25,.5,.75]){
+      const i=Math.round(f*n),mid=point(i),eye=mid.clone().addScaledVector(normal,.55)
+      const attitude=pilot.attitude.clone().setFromRotationMatrix(new Matrix4().lookAt(eye,mid,modules.poisk.axis))
+      const grip=pilot.handrails.pick(eye,look,attitude,hull)
+      assert.ok(grip&&grip.point.distanceTo(mid)<.001)
+      assert.equal(grip.twoHands,f===.5)
+      for(const side of grip.twoHands?[-1,1]:[grip.side]){
+        const palm=grip.hand(side,new Vector3())
+        const hit=hull.contact(palm.clone().addScaledVector(normal,.05),look,.085)
+        assert.ok(hit?.mesh===frame&&hit.element===265)
+        assert.ok(Math.abs(hit.point.distanceTo(palm)-.0127)<.0012)
+        assert.ok(!hull.obstruction(palm.clone().addScaledVector(look,.024),palm.clone().addScaledVector(look,.061),.006))
+      }
+      const hit=hull.contact(eye,look,.56)!
+      line.attach(eye,hit.point,hit)
+      assert.ok(line.onRail&&line.anchor.distanceTo(mid)<.0016)
+      assert.ok(Math.abs(line.bar.dot(point(i+1).sub(point(i-1)).normalize()))>.999)
+    }
+  }
 })
 await t.test('Poisk has two complete pressure doors with clear windows and reachable grips',()=>{
   const cover=meshes.find(m=>m.userData.worksite==='Poisk hatches')!

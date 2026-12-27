@@ -82,7 +82,7 @@ export class PressureArm {
     const {side}=this
     frame.copy(model.quaternion).invert()
     grip.hand(side,palm)
-    x.copy(grip.axis).applyQuaternion(frame)
+    x.copy(grip.handAxis(side)).applyQuaternion(frame)
     y.subVectors(grip.point,palm).add(grip.offset).applyQuaternion(frame).normalize()
     palm.sub(model.position).applyQuaternion(frame)
     z.crossVectors(x,y).normalize()

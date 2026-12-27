@@ -2,6 +2,7 @@
 // and Z measures distance from the module axis. Dimensions at the pressure
 // shell, handholds and standoffs follow IGOAL elements 265 and 272.
 import {poiskHatchNumber,poiskHatchZ,modules,poiskPorts} from '../../src/station/layout'
+import {rail,hold,type Run} from './russian-rails'
 import {poiskGlass} from '../../src/station/poisk'
 import {Fixture,Worksite,Y,aluminum,brass,champagne,charcoal,seal,silver,steel,tau,type XYZ} from './machine'
 
@@ -146,11 +147,13 @@ function guards(b:Fixture,side:number){
         })
       },[0,0,(s<0?Math.PI:0)+k*phi])
     }
-    const line:XYZ[]=Array.from({length:29},(_,i)=>{
-      const a=phi*(i/14-1)
-      return [.659*Math.sin(a),s*.659*Math.cos(a),1.256]
-    })
-    b.cable(line,.0138,blackened,'anodized',30,12)
+    const r=.659,half=r*phi
+    const arc:Run={length:half*2,outward:[0,0,1],point:d=>{
+      const a=d/r-phi
+      return [r*Math.sin(a),s*r*Math.cos(a),1.256]
+    }}
+    rail(b,arc,[.062,half-.066,half+.066,half*2-.062])
+    for(const d of [0,half])hold(b,arc,d+.026,d+half-.026)
   }
 }
 

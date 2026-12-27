@@ -107,7 +107,9 @@ function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mou
     }
   }else{
     const runs=layer==='solid'?site.fixtures.flatMap(b=>b.spans):[]
-    scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({worksite:site.name,layer,fittings,spans:runs.length?runs:undefined}))
+    const curves=layer==='solid'?site.fixtures.flatMap(b=>b.gripPaths):[]
+    scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({worksite:site.name,layer,fittings,
+      spans:runs.length?runs:undefined,gripPaths:curves.length?curves:undefined}))
   }
   const pos=prim.getAttribute('POSITION')!,normal=prim.getAttribute('NORMAL')!,idx=prim.getIndices()!
   console.log(name,idx.getCount()/3,'triangles',fittings?.length??0,'sockets')

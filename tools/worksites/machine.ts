@@ -15,6 +15,7 @@ export const tau=Math.PI*2
 export class Fixture extends Build {
   readonly seats:number[][]=[]
   readonly spans:number[][]=[]
+  readonly gripPaths:number[][]=[]
   readonly trim=new Build()
   private extraPass=false
   constructor(readonly element:number){
@@ -42,6 +43,10 @@ export class Fixture extends Build {
   // glove and tether. Use the same millimetre coordinates as handrails.py.
   grip(a:XYZ,b:XYZ){
     this.spans.push([...this.point(a),...this.point(b)].map(x=>Math.round(x*1000)))
+  }
+  // One uninterrupted hold, sampled along the bend between two clamps.
+  gripPath(path:XYZ[]){
+    this.gripPaths.push(path.flatMap(p=>this.point(p).toArray().map(x=>Math.round(x*1000))))
   }
   tag(p:XYZ,w:number,h:number,text:string,style:Mark='stencil',angle=0){
     // One atlas draw spans several metres. Allow for rounding each

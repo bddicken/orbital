@@ -31,7 +31,7 @@ export class HandClearance {
     local.copy(model.quaternion).invert()
     if(grip){
       this.center.copy(palm)
-      this.axis.copy(grip.axis).applyQuaternion(local)
+      this.axis.copy(grip.handAxis(this.side)).applyQuaternion(local)
       return true
     }
     // In free flight use the closest real shaft, including its ends.

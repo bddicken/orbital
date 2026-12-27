@@ -67,6 +67,44 @@ test('a glove sees the ends of rotating bars across cell boundaries while a hook
  }
 })
 
+test('hands and hook follow the curve between clamps, including after the rail turns',()=>{
+ const {handrails:rails,hull,attitude}=new Pilot(),bank=new Group()
+ const r=.659
+ const at=(a:number)=>new Vector3(r*Math.sin(a),0,-.62+r*(Math.cos(a)-1))
+ const tangent=(a:number)=>new Vector3(Math.cos(a),0,-Math.sin(a))
+ // Both ends are beyond arm's reach. Only the arc between them is close.
+ const path=Array.from({length:41},(_,i)=>at((i-20)*.05))
+ bank.userData.gripPaths=[path.flatMap(p=>p.toArray().map(n=>Math.round(n*1000)))]
+ // Exercise spatial cells as well as the bank's outer bounds.
+ bank.userData.spans=Array.from({length:32},(_,i)=>[-400,0,-3000-i*500,400,0,-3000-i*500])
+ rails.load(bank)
+ const hold=rails.pick(new Vector3(),forward,attitude,hull)
+ assert.ok(hold?.twoHands)
+ assert.ok(!rails.shaft(at(.98)))
+ assert.ok(rails.shaft(at(.98),.038,.01))
+ assert.ok(!rails.shaft(at(1.04)))
+ assert.ok(rails.shaft(at(1.04),.038,-.042))
+ for(const angle of [0,.08,.165]){
+   bank.rotation.y=angle
+   bank.updateMatrixWorld(true)
+   assert.ok(hold.follow())
+   for(const s of [-1,1]){
+     const a=s*.112/r
+     const point=at(a).applyMatrix4(bank.matrixWorld)
+     const axis=tangent(a).transformDirection(bank.matrixWorld)
+     assert.ok(hold.hand(s,new Vector3()).distanceTo(point)<.001)
+     assert.ok(hold.handAxis(s).dot(axis)>.9998)
+     const hook=rails.shaft(point)
+     assert.ok(hook&&hook.point.distanceTo(point)<.001&&hook.axis.dot(axis)>.9998)
+   }
+ }
+ const resting=hold.hand(-1,new Vector3()),axis=hold.handAxis(-1).clone()
+ bank.position.x+=.27
+ bank.updateMatrixWorld(true)
+ assert.ok(!hold.follow())
+ assert.ok(hold.hand(-1,new Vector3()).equals(resting)&&hold.handAxis(-1).equals(axis))
+})
+
 test('holding cancels residual drift, follows slow articulation and lets go on a large jump',async()=>{
  const {pilot,group}=await setup()
  pilot.velocity.set(.5,-.1,.2)
