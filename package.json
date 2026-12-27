@@ -8,6 +8,7 @@
     "test": "tsx --test tests/*.test.ts",
     "test:renderers": "node --import tsx tools/verify-renderers.mjs",
     "test:stability": "node --import tsx tools/verify-stability.mjs",
+    "test:mobile": "node tools/verify-mobile.mjs",
     "test:play": "node --import tsx tools/verify-play.mjs",
     "bench:render": "node tools/benchmark-render.mjs",
     "dev": "vite",

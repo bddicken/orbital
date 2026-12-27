@@ -100,6 +100,8 @@ test('compact streaming follows motion and a requested hatch without loading bot
   const source={indexCabin:async(id:RoomId)=>{calls.push(id)}}
   const stream=new CabinStream(source,fixtures)
   stream.update(room,eye,undefined,0,eye)
+  assert.deepEqual(calls,[],'do not fetch the room behind a stationary arrival')
+  stream.update(room,eye,undefined,100,room.start)
   // The automatic queue releases its slot in a completion callback.
   await new Promise<void>(resolve=>setImmediate(resolve))
   assert.ok(fixtures.has('unity'))
@@ -112,6 +114,39 @@ test('compact streaming follows motion and a requested hatch without loading bot
   stream.update(room,eye,'harmony',750,eye)
   assert.deepEqual(calls,['unity','harmony','harmony'])
   await stream.require('harmony')
+})
+
+test('a phone passing through Harmony does not load both side labs or repeatedly fetch an evicted lab',async()=>{
+  const room=modules.harmony
+  const calls:RoomId[]=[]
+  const fixtures=new Map<RoomId,Hull>()
+  const stream=new CabinStream({
+    indexCabin:async id=>{calls.push(id)},cost:()=>50,release:()=>true,
+  },fixtures,()=>{},43)
+  await stream.require('harmony')
+  let now=performance.now()
+  const fly=async(eye:Vector3,ahead:Vector3,target?:RoomId)=>{
+    stream.update(room,eye,target,now+=300,ahead)
+    await new Promise<void>(resolve=>setImmediate(resolve))
+  }
+  const junction=room.sides[0].axisPoint
+  for(let i=-3;i<=1.7;i+=.2){
+    const eye=junction.clone().addScaledVector(room.axis,i)
+    await fly(eye,eye.clone().addScaledVector(room.axis,2))
+  }
+  assert.deepEqual(calls,['harmony'])
+  const kibo=room.openings.find(h=>h.destination.id==='kibo')!
+  for(let i=0;i<8;i++)await fly(junction,kibo.center)
+  assert.deepEqual(calls,['harmony','kibo'],'the selected door stays first after its download completes')
+  const wall=room.world(-.5,0,2.7)
+  for(let i=0;i<25;i++)await fly(wall,wall.clone().addScaledVector(kibo.normal,.4*(i%2)))
+  assert.ok(!fixtures.has('kibo'))
+  assert.deepEqual(calls,['harmony','kibo'],'sliding at a wall cannot restart a download')
+  await fly(wall,wall,'columbus')
+  assert.deepEqual(calls,['harmony','kibo','columbus'])
+  stream.waiting('kibo')
+  await stream.require('kibo')
+  assert.ok(fixtures.has('kibo'),'actual crossings always take priority')
 })
 
 test('a compact cache can evict a distant neighbour but keeps both sides of every transfer tunnel',async()=>{

@@ -1,7 +1,7 @@
-import type {Vector3} from 'three'
+import {Vector3} from 'three'
 import {Hull} from '../flight/collision'
 import type {Interior} from './interior'
-import {modules,type Room,type RoomId} from './layout'
+import {modules,transitAt,type Room,type RoomId} from './layout'
 
 type CabinSource=Pick<Interior,'indexCabin'> & Partial<Pick<Interior,'cost'|'release'|'crossing'>>
 
@@ -24,8 +24,28 @@ export async function assembleCabin(steps:Iterable<void>){
 export function nearHatch(hatch:Vector3,eye:Vector3){
   return eye.distanceToSquared(hatch)<=2.4**2
 }
-function inReach(hatch:Vector3,eye:Vector3,ahead?:Vector3){
-  return !ahead||nearHatch(hatch,eye)||nearHatch(hatch,ahead)
+// At a junction several side labs can all be within 2.4 m. Pick one
+// door *before* consulting the cache, or finishing the first download
+// will immediately start the next one. Ignore small corrections and
+// movement parallel to the door, but always prepare the hatch itself.
+const course=new Vector3(),toDoor=new Vector3()
+function approaching(room:Room,eye:Vector3,ahead:Vector3){
+  course.subVectors(ahead,eye)
+  const minimum=Math.max(.15,course.length()*.65)
+  let best=Infinity,next:RoomId|undefined
+  for(const {center,normal,destination,connection} of room.openings){
+    const distance=toDoor.subVectors(center,eye).lengthSq()
+    if(distance>.7**2){
+      const outward=course.dot(normal)
+      if(outward<minimum||!nearHatch(center,ahead)&&!nearHatch(center,eye))continue
+      // Sliding along a bulkhead can point the remaining velocity at a
+      // wall beside the hatch. Check where the course meets its plane.
+      const t=toDoor.dot(normal)/outward
+      if(t<0||toDoor.addScaledVector(course,-t).lengthSq()>(connection.radius+.4)**2)continue
+    }
+    if(distance<best){best=distance;next=destination.id}
+  }
+  return next
 }
 
 // Publish a hull only when the last triangle of the cabin is indexed.
@@ -92,17 +112,21 @@ export class CabinStream {
     // A chosen hatch takes priority over speculative work, including
     // when another adjacent lab is already being fetched.
     if(target&&!this.approach(target))this.prefetch(target,now)
+    const crossing=ahead&&transitAt(eye)
+    const nextRoom=target??(ahead&&!crossing?approaching(room,eye,ahead):undefined)
     if(now-this.touched>190){
       this.touched=now
       this.used.set(room.id,now)
-      for(const {destination,center} of room.openings)
-        if(inReach(center,eye,ahead)&&this.fixtures.has(destination.id))this.used.set(destination.id,now)
-      if(target)this.used.set(target,now)
+      for(const {destination,center,connection} of room.openings)
+        if((!ahead||connection===crossing||nearHatch(center,eye))&&this.fixtures.has(destination.id))
+          this.used.set(destination.id,now)
+      if(nextRoom)this.used.set(nextRoom,now)
       // A busy junction can temporarily exceed the budget. Protect
       // nearby rooms, the Cupola reflection surface and any room being
       // prepared for a crossing.
       if(this.size>this.capacity&&this.source.release){
-        const old=[...this.used].filter(([id,last])=>id!=='cupola'&&now-last>2310&&!this.tasks.has(id)&&this.fixtures.has(id))
+        const grace=ahead?800:2310
+        const old=[...this.used].filter(([id,last])=>id!=='cupola'&&now-last>grace&&!this.tasks.has(id)&&this.fixtures.has(id))
         old.sort((a,b)=>a[1]-b[1])
         for(const [id] of old){
           const bytes=this.source.cost?.(id)??0
@@ -116,11 +140,14 @@ export class CabinStream {
       }
     }
     if(this.busy)return
+    if(ahead){
+      if(nextRoom)this.prefetch(nextRoom,now)
+      return
+    }
     let best=Infinity,next:RoomId|undefined
     for(const {destination,center} of room.openings){
       const id=destination.id
       if(this.fixtures.has(id)||this.tasks.has(id)||now<(this.retry.get(id)??0))continue
-      if(!inReach(center,eye,ahead))continue
       const distance=center.distanceToSquared(eye)
       if(distance<best){next=id;best=distance}
     }

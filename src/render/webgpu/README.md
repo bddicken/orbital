@@ -1,7 +1,9 @@
 # Orbital rendering
 
-Orbital tries WebGPU when the browser exposes it. The Graphics panel shows
-the active API. Use `?renderer=webgl` to select the original WebGL 2 path
+Orbital tries WebGPU when the browser exposes it on desktop. Devices with a
+coarse primary pointer prefer WebGL 2 to keep cabin memory lower and allow
+context restoration in place. The Graphics panel shows the active API.
+Use `?renderer=webgl` to select the original WebGL 2 path
 or `?renderer=webgpu` to require WebGPU while debugging. Serve the app
 over HTTPS or localhost for WebGPU.
 
@@ -76,6 +78,7 @@ the project root without a dev server.
 ```sh
 npm test
 npm run build
+npm run test:mobile
 npm run test:renderers
 ALL_VIEWS=1 npm run test:renderers
 QUALITY=ultra SCALE=150 npm run test:renderers -- ship/dragon eva/arrays eva/arm kibo destiny
