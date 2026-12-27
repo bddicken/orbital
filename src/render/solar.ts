@@ -1,6 +1,7 @@
 import {Color,MathUtils,Vector3} from 'three'
 import type {OrbitFrame} from '../orbit'
-import {aerosol,ozone,R,rayleigh} from './air'
+import {boundaryScale,loftedScale,loftedFraction,ozone,R,rayleigh,sulfateDepth,sulfatePeak,sulfateWidth} from './air'
+import {clearDepth} from '../weather/source'
 
 export interface Sunlight {
   direction:Vector3
@@ -33,15 +34,42 @@ function rayHeight(alpha:number,dip:number,r:number){
   return (low+high)*.5
 }
 
-// Integrate the triangular ozone layer along both halves of a parabolic
+// Integrate a triangular layer along both halves of a parabolic
 // approximation to the grazing path. Clipped ramps avoid sampling steps.
-function ozonePath(h:number){
+function layerPath(h:number,peak:number,width:number){
   const ramp=(top:number)=>Math.pow(Math.max(0,top-h),1.5)
-  return 4/45*Math.sqrt(2*(R+h))*(ramp(40)-2*ramp(25)+ramp(10))
+  return 4/(3*width)*Math.sqrt(2*(R+h))*(ramp(peak+width)-2*ramp(peak)+ramp(peak-width))
+}
+function aerosolPath(h:number,scale:number){
+  return Math.sqrt(2*Math.PI*(R+h)/scale)*Math.exp(-h/scale)
+}
+
+type Column=(lat:number,lon:number)=>number
+// Near the tangent the height rises by s²/(2R), so each exponential
+// layer samples a Gaussian swath of weather. Integrate the two swaths
+// separately. At this resolution the solar disc can share their centre.
+function tangentColumns(frame:OrbitFrame,depth:Column){
+  const pos=frame.position.clone(),ray=frame.sun.clone().applyMatrix3(frame.worldToEarth)
+  pos.z*=1.00336409
+  ray.z*=1.00336409
+  ray.normalize()
+  pos.addScaledVector(ray,-pos.dot(ray))
+  let low=0,high=0,wLow=0,wHigh=0
+  for(let s=-480;s<=480;s+=24){
+    const x=pos.x+s*ray.x,y=pos.y+s*ray.y,z=(pos.z+s*ray.z)*1.00336409
+    const tau=depth(Math.atan2(z,Math.hypot(x,y))*180/Math.PI,Math.atan2(y,x)*180/Math.PI)
+    const h=s*s/(2*R)
+    const a=Math.exp(-h/boundaryScale),b=Math.exp(-h/loftedScale)
+    low+=tau*a
+    high+=tau*b
+    wLow+=a
+    wHigh+=b
+  }
+  return [low/wLow,high/wHigh]
 }
 
 const cache=new WeakMap<OrbitFrame,Sunlight>()
-export function stationSun(frame:OrbitFrame):Sunlight{
+export function stationSun(frame:OrbitFrame,depth?:Column):Sunlight{
   const cached=cache.get(frame)
   if(cached)return cached
   const {sun,solarElevation:alt,sunRadius}=frame
@@ -59,6 +87,8 @@ export function stationSun(frame:OrbitFrame):Sunlight{
   const c=state.color
   let offset=0
   const alpha=alt*Math.PI/180
+  const clear=clearDepth-sulfateDepth
+  const [low,high]=depth?tangentColumns(frame,depth):[clear,clear]
   for(let i=0;i<bands;i++){
     const da=((2*i+1)/bands-1)*sunRadius
     const h=rayHeight(alpha+da,dip,r)
@@ -69,8 +99,9 @@ export function stationSun(frame:OrbitFrame):Sunlight{
     const derivative=(1+refractivity*density*(1-(R+h)/heightScale))/Math.sqrt(r*r-b*b)
     const distortion=derivative/(derivative+bend/heightScale)
     const path=Math.sqrt(2*Math.PI*(R+h)*heightScale)*density
-    const haze=Math.sqrt(2*Math.PI*(R+h)*1.2)*Math.exp(-h/1.2)*aerosol
-    const O=ozonePath(h)
+    const haze=low*(1-loftedFraction)*aerosolPath(h,boundaryScale)+
+      high*loftedFraction*aerosolPath(h,loftedScale)+sulfateDepth/sulfateWidth*layerPath(h,sulfatePeak,sulfateWidth)
+    const O=layerPath(h,25,15)
     const w=weights[i]*distortion/sum
     const channel=(k:number)=>w*Math.exp(-rayleigh[k]*path-haze-ozone[k]*O)
     const red=channel(0),green=channel(1),blue=channel(2)

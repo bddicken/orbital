@@ -1,5 +1,3 @@
-uniform sampler2D uWind;
-
 // Unpolarized Fresnel reflection of air at a water surface.
 float waterFresnel(float cosine){
   const float water=1.334;
@@ -29,7 +27,7 @@ float glitter(vec3 n,vec3 ray,vec3 light,vec3 downwind,vec2 mss,float view){
 vec3 sea(vec3 n,vec3 ray,vec3 sun,vec2 uv,vec3 algae,vec3 direct,vec3 diffuse,float footprint,float moon){
   float mu=dot(n,sun);
   float view=max(.018,-dot(n,ray));
-  vec2 wind=(textureLod(uWind,uv,.51).rg*255.-128.)/3.;
+  vec2 wind=(surfaceWeather(uv,.51).rg*255.-128.)/3.;
   vec3 breeze=textureLod(uNoise,uv*vec2(49.,24.5),max(0.,log2(footprint*1.3))).rgb-.5;
   vec3 wave=textureLod(uNoise,uv*vec2(251.,125.5)+.15*breeze.xy,max(0.,log2(footprint*5.54))).rgb-.5;
   wind+=breeze.xy*3.68+wave.xy*1.47;

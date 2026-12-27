@@ -9,17 +9,19 @@ import {Aurora} from './aurora'
 import {Earthshine} from './earthshine'
 import {SkyCache} from './sky-cache'
 import {stationSun} from './solar'
-import {aerosol,aerosolAlbedo,loadAir,rayleigh,ozone} from './air'
+import {aerosolAlbedo,boundaryScale,loadAir,loftedFraction,loftedScale,rayleigh,ozone,pathScale,
+  sulfateDepth,sulfatePeak,sulfateWidth} from './air'
 import {raster} from '../raster'
-import {loadRelief} from './relief'
+import {loadRelief,modelHeight} from './relief'
 import reliefSource from './relief.glsl?raw'
+import weatherSource from './weather.glsl?raw'
 import atmosphereSource from './atmosphere.glsl?raw'
 import {Celestial} from './celestial'
 import {CloudField} from './cloud-field'
 import seaSource from './sea.glsl?raw'
 import airglowSource from './airglow.glsl?raw'
 import cloudSource from './clouds.glsl?raw'
-import {Weather} from '../weather/weather'
+import {opticalDepth,Weather} from '../weather/weather'
 import { Terrain } from './terrain'
 import {Regional} from './regional'
 import {sightPoint} from '../earth'
@@ -32,8 +34,15 @@ import reproject from './reproject.frag?raw'
 const atmosphere=`
 const vec3 bRay=vec3(${rayleigh});
 const vec3 bOzone=vec3(${ozone});
-const float bAerosol=${aerosol};
+const float pathScale=${pathScale}.;
+const float sulfateDepth=${sulfateDepth};
+const float sulfatePeak=${sulfatePeak}.;
+const float sulfateWidth=${sulfateWidth}.;
+const float boundaryScale=${boundaryScale};
+const float loftedScale=${loftedScale};
+const float loftedFraction=${loftedFraction};
 const float aerosolAlbedo=${aerosolAlbedo};
+${weatherSource}
 ${atmosphereSource}`
 
 // Everything the planet's shader reads that changes from frame to frame.
@@ -89,6 +98,15 @@ export class Space {
   readonly celestial=new Celestial()
   private readonly renderer:WebGLRenderer
   readonly clouds:Weather
+  private column=(lat:number,lon:number)=>{
+    const tau=opticalDepth(this.clouds.current.wind.image.data!,lat,lon)
+    const h=modelHeight(this.material.uniforms.uRelief.value,lat,lon)
+    const above=(1-loftedFraction)*Math.exp(-h/boundaryScale)+loftedFraction*Math.exp(-h/loftedScale)
+    return Math.max(0,tau-sulfateDepth)/Math.max(.04,above)
+  }
+  // Seed the shared per-frame sunlight before the cabin or exterior
+  // requests it. The glare, shadow and background passes reuse it.
+  sunlight(frame:OrbitFrame){return stationSun(frame,this.column)}
   readonly aurora:Aurora
   private field:CloudField
   get weather(){return this.clouds.enabled}
@@ -176,7 +194,7 @@ export class Space {
     u.uWind.value=this.clouds.current.wind
     u.uDetailed.value=this.detail
     u.uMonitor.value=monitor
-    const lighting=stationSun(frame)
+    const lighting=this.sunlight(frame)
     const night=lighting.night
     u.uSunRadius.value=frame.sunRadius
     u.uAppSun.value=lighting.direction

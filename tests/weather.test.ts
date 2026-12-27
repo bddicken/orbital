@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {DataTexture} from 'three'
-import {bundledTime,interval,nx,ny,observationTime,pack,runFor,thermalUrl} from '../src/weather/source'
-import {ranges} from '../src/weather/forecast'
+import {bundledTime,clearDepth,hazeByte,interval,nx,ny,observationTime,pack,packHaze,runFor,thermalUrl} from '../src/weather/source'
+import {hazeData,hazeRange,ranges} from '../src/weather/forecast'
 import {longitudeDelta,origin} from '../src/weather/projection'
-import {Weather,unpackForecast} from '../src/weather/weather'
+import {Weather,opticalDepth,surfaceData,unpackForecast} from '../src/weather/weather'
+import {modelHeight} from '../src/render/relief'
+import {restoreRows} from '../src/raster'
 import {readFileSync} from 'node:fs'
 import {inflateSync} from 'node:zlib'
 
@@ -33,6 +35,7 @@ test('forecast cycle and lead time match the observation, including new year',()
   const start=Date.parse('2027-01-01T00:00:00Z')
   assert.ok(runFor(start).url.endsWith('gfs.20261231/18/atmos/gfs.t18z.pgrb2.0p25.f006'))
   assert.ok(runFor(start+interval).url.endsWith('gfs.20261231/18/atmos/gfs.t18z.pgrb2.0p25.f009'))
+  assert.ok(runFor(start).chemistry.endsWith('gefs.20261231/18/chem/pgrb2ap25/gefs.chem.t18z.a2d_0p25.f006.grib2'))
   for(let i=-73;i<=73;i++){
     const t=start+i*interval
     const {cycle,lead}=runFor(t)
@@ -67,6 +70,82 @@ test('range selection excludes averaged fields, incomplete lengths and oversized
   assert.throws(()=>ranges(index.replace('UGRD','DUMMY'),nine))
   assert.throws(()=>ranges(index.slice(0,index.lastIndexOf('635:')),nine))
   assert.throws(()=>ranges(index.replace('409785534','413785534'),nine))
+})
+
+test('only matching total visible optical depth reaches the atmosphere',()=>{
+  const row=':d=2026122400:AOTK:entire atmosphere:9 hour fcst:aerosol=Total aerosol:aerosol_size <2e-05:aerosol_wavelength '
+  const visible='>=5.45e-07,<=5.65e-07'
+  const idx=['4:3418047'+row+'>=4.3e-07,<=4.5e-07','5:4346102'+row+visible,
+    '6:5385430'+row.replace('AOTK','SCTAOTK')+visible].join('\n')
+  assert.equal(hazeRange(idx,nine).length,1039328)
+  assert.throws(()=>hazeRange(idx,nine-interval))
+  assert.throws(()=>hazeRange(idx.replaceAll('Total aerosol','Dust dry'),nine))
+  assert.throws(()=>hazeRange(idx.replace('5385430','9538430'),nine))
+
+  // Real 00Z grid and template 4.48 header, with a constant 0.125 in
+  // simple packing instead of the 1 MB spatially varying payload.
+  const message=Buffer.from('475249420000000200000000000000cb00000015010007000002010107ea0c180000000001'+
+    '000000480300000fd7a00000000006000000000000000000000000000000000005a0000002d100000000ffffffff055d4a80'+
+    '0000000030855d4a80157159700003d0900003d09000'+
+    '0000003a04000000301466f2300006000000140000000000070900000221090000023502006000000001000000090a0000000000ff0000000000'+
+    '0000001505000fd7a000003e0000000000000000000000000606ff000000050737373737','hex')
+  const packed=hazeData(message,nine)
+  assert.equal(packed.length,nx*ny)
+  assert.ok(packed.every(v=>v===hazeByte(.125)))
+  assert.throws(()=>hazeData(message,nine-interval))
+  assert.throws(()=>hazeData(message,nine+2*interval))
+  for(const byte of [11,29,34,41,46]){
+    const wrong=Buffer.from(message)
+    wrong[109+byte]^=1
+    assert.throws(()=>hazeData(wrong,nine))
+  }
+})
+
+test('the aerosol grid wraps across Greenwich and its strips filter across all latitude boundaries',()=>{
+  const grid=new Float64Array(nx*(ny+1))
+  for(let y=0;y<=ny;y++){
+    grid[y*nx]=.12
+    grid[y*nx+nx-1]=.08
+    grid[y*nx+nx/2]=y*.001
+  }
+  const haze=packHaze(grid)
+  assert.equal(haze[nx/2-1],hazeByte(.1))
+  assert.equal(haze[nx/2],hazeByte(.06))
+  assert.equal(haze[nx*ny-1],hazeByte(.35975))
+  grid[0]=NaN
+  assert.throws(()=>packHaze(grid))
+  const wind=new Uint8Array(4*nx*ny).fill(121)
+  const surface=surfaceData(wind,haze)
+  assert.deepEqual(surface.subarray(0,wind.length),wind)
+  for(let c=0;c<4;c++)for(let y=-1;y<=ny/4;y++){
+    const source=nx*Math.min(ny-1,Math.max(0,c*ny/4+y))
+    for(const x of [0,nx/2-1,nx/2,nx-1])
+      assert.equal(surface[4*(nx*(ny+y+1)+x)+c],haze[source+x])
+  }
+  for(const absent of [undefined,new Uint8Array(29)])
+    assert.ok(surfaceData(wind,absent).subarray(wind.length).every(v=>v===hazeByte(clearDepth)))
+})
+
+test('the bundled aerosol map retains clean ocean, continental haze and dense plumes',()=>{
+  const bytes=restoreRows(inflateSync(readFileSync('public/earth/aerosol.bin')),nx,ny)
+  const surface=surfaceData(new Uint8Array(4*nx*ny),bytes)
+  for(const [lat,lon,depth] of [[0,-120,.03928],[-32,-68,.02566],[21,65,.13254],[31,121,.75305],[27,78,.29586]]){
+    const x=(180+lon)*4,y=(90-lat)*4
+    const value=(2**(8*bytes[nx*y+x]/255)-1)/32
+    assert.ok(Math.abs(opticalDepth(surface,lat-.125,lon+.125)-value)<1e-12)
+    assert.ok(Math.abs(value-depth)<.011*(depth+1/32))
+  }
+  for(const lat of [-90,-45,0,45,90]){
+    const value=opticalDepth(surface,lat,180)
+    assert.equal(opticalDepth(surface,lat,-180),value)
+    const north=Math.min(ny-1,Math.max(0,(90-lat)*4-1)),south=Math.min(ny-1,(90-lat)*4)
+    const b=bytes[north*nx]+bytes[north*nx+nx-1]+bytes[south*nx]+bytes[south*nx+nx-1]
+    assert.ok(Math.abs(value-(2**(2*b/255)-1)/32)<1e-7)
+  }
+  const field=new DataTexture(new Uint8Array(8*4).fill(255),8,4)
+  assert.ok(Math.abs(modelHeight(field,-90,180)-8.96)<1e-6)
+  field.image.data!.fill(0)
+  assert.equal(modelHeight(field,90,-180),0)
 })
 
 test('packed grids are north up, centred on Greenwich and continuous across both meridians',()=>{
@@ -150,6 +229,7 @@ test('a stale, incomplete or cancelled weather pair never replaces the last comp
     assert.equal(weather.time,bundledTime)
     weather.active=true
     assert.ok(weather.current.wind instanceof DataTexture)
+    assert.equal(weather.current.aerosol,false)
     assert.ok(weather.current.layers instanceof DataTexture)
     assert.ok(weather.current.ir instanceof DataTexture)
     assert.equal(weather.current.wind.image.width,nx)

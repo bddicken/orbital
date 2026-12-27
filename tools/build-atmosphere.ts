@@ -3,10 +3,13 @@
 // separately and never baked into this table.
 import {writeFileSync} from 'node:fs'
 import {DataUtils} from 'three'
-import {R,top,rayleigh,ozone,aerosol,aerosolAlbedo,directWidth as W,directHeight as H,
+import {R,top,rayleigh,ozone,aerosolProfile,aerosolAlbedo,sulfate,sulfateDepth,pathScale,directWidth as W,directHeight as H,
   diffuseWidth as dw,diffuseHeight as dh,size,direction,horizontal} from '../src/render/air'
+import {clearDepth} from '../src/weather/source'
 
 const table=new Float64Array(size)
+const reference=new Float64Array(W*H*4)
+const column=clearDepth-sulfateDepth
 const albedo=[.109,.126,.142]
 const sq=(x:number)=>x*x
 const radius=R+top
@@ -17,17 +20,22 @@ function direct(h:number,mu:number,index:number,weight:number){
   const r=R+h,b=r*mu
   if(b<0&&sq(r)-sq(b)<sq(R))return
   const length=Math.sqrt(Math.max(0,sq(b)+(radius-r)*(radius+r)))-b
-  let ray=0,aer=0,o=0
+  let ray=0,aer=0,high=0,o=0
   for(let i=0;i<samples;i++){
     const f=(i+.5)/samples
     const s=length*f*f,ds=2*f*length/samples
     const z=Math.max(0,Math.sqrt(s*(s+2*b)+sq(r))-R)
     ray+=ds*Math.exp(-z/8)
-    aer+=ds*Math.exp(-z/1.2)
+    aer+=ds*aerosolProfile(z)
+    high+=ds*sulfate(z)
     o+=ds*ozoneDensity(z)
   }
-  for(let c=0;c<3;c++)table[index+c]+=weight*Math.exp(-(rayleigh[c]*ray+aerosol*aer+ozone[c]*o))
-  table[index+3]+=weight
+  const trans=Math.exp(-aer*column)
+  for(let c=0;c<3;c++){
+    const light=weight*Math.exp(-(rayleigh[c]*ray+high+ozone[c]*o))
+    table[index+c]+=light
+    reference[index+c]+=light*trans
+  }
 }
 for(let i=0;i<H;i++)for(let j=0;j<W;j++){
   const h=top*sq(i/(H-1)),mu=direction(h,j/(W-1))
@@ -35,6 +43,10 @@ for(let i=0;i<H;i++)for(let j=0;j<W;j++){
   const dip=Math.sqrt(h*(2*R+h))/(R+h)
   if(Math.abs(mu+dip)>.085)direct(h,mu,index,1)
   else for(const [d,w] of disc)direct(h,mu+d*.00465*Math.sqrt(1-mu*mu),index,w)
+  // Alpha holds the effective slant column. Weight the partially visible
+  // Sun by transmitted red light, which survives deepest into twilight.
+  // Derive it from the two disc integrals before rounding to half floats.
+  if(table[index]>0)table[index+3]=Math.log(table[index]/reference[index])/(column*pathScale)
 }
 
 const sun=[0,0,0]
@@ -45,8 +57,8 @@ function sunlight(h:number,mu:number){
   const dx=x%1,dy=y%1,index=4*(Math.floor(x)+W*Math.floor(y))
   for(let c=0;c<3;c++){
     const i=index+c
-    const a=table[i]*(1-dx)+table[i+4]*dx
-    const b=table[i+4*W]*(1-dx)+table[i+4*W+4]*dx
+    const a=reference[i]*(1-dx)+reference[i+4]*dx
+    const b=reference[i+4*W]*(1-dx)+reference[i+4*W+4]*dx
     sun[c]=a*(1-dy)+b*dy
   }
 }
@@ -89,7 +101,7 @@ function ambient(h:number,mu:number,index:number){
         const localR=Math.sqrt(s*(s+2*b)+sq(r))
         const alt=Math.max(0,localR-R)
         const dens=Math.exp(-alt*.125)
-        const m=aerosol*Math.exp(-alt/1.2),o=ozoneDensity(alt)
+        const m=column*aerosolProfile(alt)+sulfate(alt),o=ozoneDensity(alt)
         const incidence=(r*mu+cosine*s)/localR
         sunlight(alt,incidence)
         for(let c=0;c<3;c++){
@@ -130,7 +142,9 @@ for(let i=0;i<dh;i++){
   const h=top*sq(i/(dh-1))
   for(let j=0;j<dw;j++){
     const mu=direction(h,j/(dw-1))
-    if(mu>-.44)ambient(h,mu,4*(W*(H+i)+j))
+    const index=4*(W*(H+i)+j)
+    table[index+3]=aerosolProfile(h)
+    if(mu>-.44)ambient(h,mu,index)
   }
 }
 if(!table.every(x=>Number.isFinite(x)&&x>=0&&x<1.5))throw Error('Nonphysical optical depth')

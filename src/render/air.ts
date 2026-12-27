@@ -8,7 +8,19 @@ export const R=6378.137, top=112
 // actual absorption spectrum extends into blue wavelengths.
 export const rayleigh=[.0060181,.0125274,.0290902]
 export const ozone=[.0026846,.0016212,0]
-export const aerosol=.00444,aerosolAlbedo=.9
+// Split the column between the boundary layer, transported particles
+// and a thin background layer above the weather. Each profile has unit
+// vertical integral. The forecast supplies the optical depth, not height.
+export const boundaryScale=1.2,loftedScale=3.8,loftedFraction=.2
+export const sulfatePeak=20,sulfateWidth=8,sulfateDepth=.003
+export const aerosolAlbedo=.9,pathScale=256
+export function aerosolProfile(h:number){
+  return (1-loftedFraction)/boundaryScale*Math.exp(-h/boundaryScale)+
+    loftedFraction/loftedScale*Math.exp(-h/loftedScale)
+}
+export function sulfate(h:number){
+  return sulfateDepth/sulfateWidth*Math.max(0,1-Math.abs(h-sulfatePeak)/sulfateWidth)
+}
 export const directWidth=384,directHeight=176
 export const diffuseWidth=directWidth/2,diffuseHeight=directHeight/2
 export const width=directWidth,height=directHeight+diffuseHeight
@@ -29,7 +41,7 @@ export function horizontal(h:number,mu:number){
 }
 
 export async function loadAir(){
-  const response=await fetch('./data/atmosphere.bin?rev=2')
+  const response=await fetch('./data/atmosphere.bin?rev=3')
   const bytes=await response.arrayBuffer()
   if(!response.ok||bytes.byteLength!==size*2)throw Error('Atmosphere tables are missing')
   const map=new DataTexture(new Uint16Array(bytes),width,height,RGBAFormat,HalfFloatType)

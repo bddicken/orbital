@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs'
 import {DataUtils,PerspectiveCamera,Vector2,Vector3} from 'three'
 import {Orbit} from '../src/orbit'
 import {activity,bins,bundledForecast,charts,columns,oval,parseAurora,rows} from '../src/weather/aurora'
-import {R,top,rayleigh,ozone,aerosol,size,directWidth as W,directHeight as H,horizontal,direction} from '../src/render/air'
+import {R,top,rayleigh,ozone,pathScale,sulfateDepth,size,directWidth as W,directHeight as H,horizontal,direction} from '../src/render/air'
+import {clearDepth} from '../src/weather/source'
 import {stationSun} from '../src/render/solar'
 import {findAurora} from '../src/flight/skywatch'
 import {Overview} from '../src/flight/overview'
@@ -72,10 +73,12 @@ test('the air table resolves the curved horizon, vertical attenuation and total 
   assert.ok(table.every(v=>Number.isFinite(v)&&v>=0&&v<1.5))
   const direct=(h:number,mu:number)=>{
     const j=mu===1?W-1:Math.round(horizontal(h,mu)*(W-1)),i=Math.round(Math.sqrt(h/top)*(H-1))
-    return table.subarray(4*(i*W+j),4*(i*W+j)+3)
+    const k=4*(i*W+j)
+    const trans=Math.exp(-table[k+3]*pathScale*(clearDepth-sulfateDepth))
+    return table.slice(k,k+3).map(v=>v*trans)
   }
   for(let i=0;i<3;i++){
-    assert.ok(Math.abs(direct(0,1)[i]-Math.exp(-8*rayleigh[i]-1.2*aerosol-15*ozone[i]))<.00055)
+    assert.ok(Math.abs(direct(0,1)[i]-Math.exp(-8*rayleigh[i]-clearDepth-15*ozone[i]))<.00055)
     assert.equal(direct(0,-1)[i],0)
     assert.equal(direct(top,1)[i],1)
   }
@@ -86,25 +89,46 @@ test('the air table resolves the curved horizon, vertical attenuation and total 
   }
 })
 
+test('the slant column and the local extinction profile integrate to the same aerosol depth',()=>{
+  const table=Float32Array.from(new Uint16Array(bytes('atmosphere.bin')),DataUtils.fromHalfFloat)
+  for(let i=0;i<H;i++){
+    const h=top*(i/(H-1))**2
+    const column=pathScale*table[4*(i*W+W-1)+3]
+    assert.ok(Math.abs(column-(.8*Math.exp(-h/1.2)+.2*Math.exp(-h/3.8)))<.0008)
+  }
+  let total=0
+  for(let i=1;i<H/2;i++){
+    const hi=4*((H+i)*W)+3,lo=hi-4*W
+    const dz=top*(2*i-1)/(H/2-1)**2
+    assert.equal(table[hi],table[hi+4*(W/2-1)])
+    total+=dz*(table[hi]+table[lo])*.5
+  }
+  assert.ok(Math.abs(total-1)<.005)
+})
+
 test('grazing sunlight passes from amber to blue through the ozone layer',()=>{
   // Independent spectral integration at 1 nm, averaged over 301 chords
   // of the solar disc. Sample the packed table at the actual tangent
   // height. Comparing only vertical paths misses a large red bias here.
   const table=Float32Array.from(new Uint16Array(bytes('atmosphere.bin')),DataUtils.fromHalfFloat)
   for(const [h,r,g,b] of [
-    [8,.0898,.0349,.0058],
-    [12,.1209,.0790,.0401],
-    [19,.1346,.1764,.2302],
-    [24,.1829,.2765,.4407],
-    [33,.5832,.6553,.7633],
+    [8,.0704,.0283,.0049],
+    [12,.1001,.0655,.0332],
+    [19,.1147,.1514,.1991],
+    [24,.1734,.2618,.4176],
+    [33,.5831,.6552,.7632],
     [42,.9743,.9580,.9131],
   ]){
     const mu=-Math.sqrt((top-h)*(2*R+top+h))/(R+top)
     const x=horizontal(top,mu)*(W-1)
     const first=4*((H-1)*W+Math.floor(x))
-    for(const [channel,target] of [r,g,b].entries()){
+    const value=(channel:number)=>{
       const i=first+channel
-      const sample=table[i]+(table[i+4]-table[i])*(x%1)
+      return table[i]+(table[i+4]-table[i])*(x%1)
+    }
+    const trans=Math.exp(-value(3)*pathScale*(clearDepth-sulfateDepth))
+    for(const [channel,target] of [r,g,b].entries()){
+      const sample=value(channel)*trans
       assert.ok(Math.abs(sample-target)<.023,`Tangent ${h} km, channel ${channel} gave ${sample}`)
     }
   }
@@ -114,6 +138,32 @@ test('grazing sunlight passes from amber to blue through the ozone layer',()=>{
   frame.sunRadius=.00465
   const {color}=stationSun(frame)
   assert.ok(color.r<color.g&&color.g<color.b)
+})
+
+test('station hardware sees the same aerosol swath as the rising Sun',()=>{
+  const orbit=new Orbit()
+  const t=orbit.crossing(start,true)!
+  const frame=orbit.frame(t)
+  const samples:number[][]=[]
+  const beam=stationSun(frame,(lat,lon)=>{
+    samples.push([lat,lon])
+    return clearDepth-sulfateDepth
+  })
+  assert.equal(stationSun(frame),beam)
+  assert.ok(Math.abs(beam.mean-stationSun(orbit.frame(t)).mean)<1e-12)
+  // The middle sample is on the grazing ray. It is well beyond the
+  // station's subpoint. Compare with the ellipsoidal projection.
+  const ro=frame.position.clone(),sun=frame.sun.clone().applyMatrix3(frame.worldToEarth)
+  ro.z*=1.00336409
+  sun.z*=1.00336409
+  sun.normalize()
+  ro.addScaledVector(sun,-ro.dot(sun))
+  const [lat,lon]=samples[(samples.length-1)/2]
+  assert.ok(Math.abs(lon-Math.atan2(ro.y,ro.x)*180/Math.PI)<1e-8)
+  assert.ok(Math.abs(lat-Math.atan2(ro.z*1.00336409,Math.hypot(ro.x,ro.y))*180/Math.PI)<1e-8)
+  assert.ok(stationSun(orbit.frame(t),()=>.35).mean<beam.mean*.85)
+  const high=orbit.frame(t+120_000)
+  assert.equal(stationSun(high,()=>assert.fail('daylight should skip the weather swath')).mean,1)
 })
 
 test('light near the geometric limb reddens and falls smoothly in an eclipse',()=>{

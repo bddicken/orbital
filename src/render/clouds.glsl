@@ -70,7 +70,7 @@ float cloudShade(vec3 p,vec3 sun,float footprint,float mu,float h){
 // follows a concentric shell, so its length naturally grows at the limb.
 // Direct sunlight is attenuated inside each bank and by the clouds beyond.
 void clouds(vec3 ro,vec3 ray,vec3 sun,float along,float perp2,
-            float footprint,bool ground,inout vec3 color,inout float stop){
+            float footprint,bool ground,float haze,inout vec3 color,inout float stop){
   if(uClear||perp2>=sq(R+16.916))return;
   float midDist=shell(along,perp2,6.).x;
   vec3 p=ro+ray*midDist;
@@ -100,8 +100,8 @@ void clouds(vec3 ro,vec3 ray,vec3 sun,float along,float perp2,
   float twilight=smoothstep(-.146,-.039,mu);
   vec3 nightSky=vec3(.0015,.00245,.0043)+moon*vec3(.0105,.0132,.0172);
   vec3 sky=mix(nightSky,vec3(.046,.074,.116),day)+diffuseAt(airUV(2.,mu))*.691;
-  vec3 directLo=solar(1.93,mu);
-  vec3 directHi=solar(10.8,mu);
+  vec3 directLo=solar(1.93,mu,haze);
+  vec3 directHi=solar(10.8,mu,haze);
   float lod=log2(footprint/uTexelKm)-.25;
   vec3 result=vec3(0.);
   float transmission=1.;
@@ -172,7 +172,7 @@ void clouds(vec3 ro,vec3 ray,vec3 sun,float along,float perp2,
     float body=mix(q.r,q.b,smoothstep(1.624,3.22,h));
     float bounce=.115+.157*body+.038*backward;
     float flux=(.287+.713*max(cosSun,0.))*(bounce+(.638+.216*face)*illum)+silver;
-    vec3 sunlit=abs(cosSun)<.117?solar(h,cosSun):
+    vec3 sunlit=abs(cosSun)<.117?solar(h,cosSun,haze):
       mix(directLo,directHi,smoothstep(1.,10.8,h));
     vec3 cloud=sky*(.61+.58*illum)+sunlit*flux;
     cloud*=mix(vec3(.779,.885,1.016),vec3(.991,1.,1.025),.78*illum+.16*dusk);

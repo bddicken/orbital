@@ -374,6 +374,7 @@ export class Simulation {
       this.exterior.load().then(()=>signal('Assembling station',42)),
     ])
     this.frame=this.orbit.frame(this.time.read())
+    this.space.sunlight(this.frame)
     this.overview.home(this.frame)
     this.pilot.handrails.load(this.exterior.station)
     this.exterior.point(this.frame,this.measured)
@@ -759,6 +760,7 @@ export class Simulation {
       if(aurora){
         this.time.seek(aurora.when,this.time.rate===0?0:1)
         this.frame=this.orbit.frame(aurora.when)
+        this.space.sunlight(this.frame)
       }
       if(mode==='eva'){
         this.exterior.point(this.frame,this.measured)
@@ -1293,6 +1295,7 @@ export class Simulation {
       return
     }
     const frame=this.frame=this.orbit.frame(this.time.read())
+    this.space.sunlight(frame)
     exterior.shutters.tick(dt)
     if(this.interior.shutterControls.update(exterior.shutters)){
       this.refresh.wake()

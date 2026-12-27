@@ -1,19 +1,19 @@
-import {downloadForecast} from './forecast'
+import {downloadForecast,downloadHaze} from './forecast'
 import {nx,ny,observationTime,service,thermalUrl} from './source'
 
-async function analysis(time:number){
-  // Single entry per origin. HTTP ranges have no portable browser cache.
+async function analysis(time:number,haze=false){
+  // One entry per field. HTTP ranges have no portable browser cache.
   let storage:Cache|undefined
-  const key=new URL('./orbital-weather.bin',self.location.href).href
+  const key=new URL(haze?'./orbital-haze.bin':'./orbital-weather.bin',self.location.href).href
   try{
     storage=await caches.open('orbital-gfs-v3')
     const saved=await storage.match(key)
     if(saved&&Number(saved.headers.get('X-Valid-Time'))===time){
       const data=new Uint8Array(await saved.arrayBuffer())
-      if(data.length===nx*ny*8)return data
+      if(data.length===nx*ny*(haze?1:8))return data
     }
   }catch{/* Storage is optional in private windows. */}
-  const data=await downloadForecast(time)
+  const data=await (haze?downloadHaze(time):downloadForecast(time))
   try{
     await storage?.put(key,new Response(data.slice().buffer,{headers:{'X-Valid-Time':String(time)}}))
   }catch{/* Foreground memory is sufficient. */}
@@ -53,8 +53,14 @@ self.onmessage=async({data}:{data:{after:number;side:number}})=>{
     if(!capabilities.ok)throw Error('No weather catalogue')
     const time=observationTime(await capabilities.text())
     if(time<=data.after){self.postMessage({time});return}
+    // GEFS can be late even when both main weather sources are ready.
+    // Give it a short grace period and never mix in an older forecast.
+    const pending=analysis(time,true).catch(()=>undefined)
     const [layers,ir]=await Promise.all([analysis(time),mosaic(time,data.side)])
-    self.postMessage({time,layers,ir},{transfer:[layers.buffer,ir.buffer]})
+    const haze=await Promise.race([pending,new Promise<undefined>(resolve=>setTimeout(resolve,1200))])
+    const transfer=[layers.buffer,ir.buffer]
+    if(haze)transfer.push(haze.buffer)
+    self.postMessage({time,layers,ir,haze},{transfer})
   }catch{self.postMessage({time:0})}
 }
 

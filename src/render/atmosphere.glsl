@@ -5,23 +5,24 @@ vec2 airUV(float h,float mu){
   float d=mu+sqrt(h*(2.*R+h))/(R+h);
   return clamp(vec2((d/(abs(d)+.114)+.8125)/1.75,sqrt(h/112.)),0.,1.);
 }
-vec3 sunlightAt(vec2 uv){
-  return textureLod(uAir,(.5+vec2(383.,175.)*uv)/vec2(384.,264.),0.).rgb;
+vec3 sunlightAt(vec2 uv,float haze){
+  vec4 beam=textureLod(uAir,(.5+vec2(383.,175.)*uv)/vec2(384.,264.),0.);
+  return beam.rgb*exp(-haze*pathScale*beam.a);
 }
-vec3 ambientAt(vec2 uv){
-  return textureLod(uAir,(vec2(.5,176.5)+vec2(191.,87.)*uv)/vec2(384.,264.),0.).rgb;
+vec4 ambientAt(vec2 uv){
+  return textureLod(uAir,(vec2(.5,176.5)+vec2(191.,87.)*uv)/vec2(384.,264.),0.);
 }
 vec3 diffuseAt(vec2 uv){
   return textureLod(uAir,(vec2(192.5,176.5)+vec2(191.,87.)*uv)/vec2(384.,264.),0.).rgb;
 }
-vec3 solar(float h,float mu){
-  return sunlightAt(airUV(h,mu));
+vec3 solar(float h,float mu,float haze){
+  return sunlightAt(airUV(h,mu),haze);
 }
 
 // Each leg terminates at the surface, a cloud or a tangent point. Set the
 // interval lengths in distance from that low point. The quadratic change of
 // variables concentrates samples in the optically dense bottom kilometres.
-void atmosphere(vec3 ro,vec3 ray,vec3 sun,float low,float high,bool farLeg,
+void atmosphere(vec3 ro,vec3 ray,vec3 sun,float low,float high,bool farLeg,float haze,
                 inout vec3 radiance,inout vec3 visibility) {
   float c=dot(ray,sun);
   float phaseR=.1875*(1.+c*c);
@@ -54,14 +55,19 @@ void atmosphere(vec3 ro,vec3 ray,vec3 sun,float low,float high,bool farLeg,
     float h=clamp(r-R,.0,112.);
     float mu=dot(p,sun)/r;
     vec2 uv=airUV(h,mu);
-    vec3 light=sunlightAt(uv);
-    vec3 ambient=ambientAt(uv);
+    // A tangent can traverse several hundred kilometres before leaving
+    // the aerosol layer. Resolve changes along that chord. In steeper
+    // views the visible lower atmosphere fits inside a single grid cell.
+    float local=haze;
+    if(slant>0.&&h<20.)local=mix(haze,hazeAt(lonLat(p)),slant*(1.-smoothstep(12.,20.,h)));
+    vec3 light=sunlightAt(uv,mix(haze,local,smoothstep(-.03,.01,mu)));
+    vec4 ambient=ambientAt(uv);
     vec3 a=bRay*exp(-h*.125);
-    float m=bAerosol*exp(-h*.8333333);
+    float m=local*ambient.a+sulfateDepth/sulfateWidth*max(0.,1.-abs(h-sulfatePeak)/sulfateWidth);
     vec3 o=bOzone*max(0.,1.-abs(h-25.)/15.);
     vec3 extinction=a+m+o;
     vec3 atten=exp(-extinction*ds);
-    vec3 indirect=ambient+horizon+moonlit*max(0.,dot(p,moon)/r)*.314;
+    vec3 indirect=ambient.rgb+horizon+moonlit*max(0.,dot(p,moon)/r)*.314;
     vec3 src=(a*phaseR+m*aerosolAlbedo*phaseM)*light+(a+aerosolAlbedo*m)*indirect;
     // Closed integral for constant coefficients within each short segment.
     radiance=mix(src/extinction,radiance,atten);

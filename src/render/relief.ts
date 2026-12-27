@@ -6,6 +6,20 @@ import {raster,restoreRows} from '../raster'
 export const reliefPage=1352
 export const standardPage=677
 
+// Approximate the GPU's quarter-degree mip footprint at the Sun's
+// tangent. Four posts suffice for the broad swath used by stationSun.
+export function modelHeight(map:DataTexture,lat:number,lon:number){
+  const {data,width,height}=map.image
+  const post=(x:number,y:number)=>{
+    const i=Math.floor(width*(.5+(lon+x)/360))
+    const j=Math.max(0,Math.min(height-1,Math.floor(height*(.5-(lat+y)/180))))
+    return data![j*width+(i+width)%width]
+  }
+  const d=.0625
+  const code=.25*(post(-d,-d)+post(-d,d)+post(d,-d)+post(d,d))
+  return code<=20?0:(.2+2.8*(code-20)/235)**2-.04
+}
+
 export async function elevationField(path:string,width:number,height=width){
   const data=await raster(path)
   if(width===reliefPage&&data.length===standardPage**2)return restoreRows(data,standardPage,standardPage)

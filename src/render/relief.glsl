@@ -1,11 +1,4 @@
-uniform sampler2D uRelief,uHeights;
-
-// Decode 20..255 to kilometres. A shifted square root gives low hills
-// more precision. Keep negative values for continental-shelf color.
-float metresToKm(float code){
-  float q=(code*255.-20.)/235.;
-  return q<0.?-.5*sq(q*11.75):sq(.2+2.8*q)-.04;
-}
+uniform sampler2D uHeights;
 
 float reliefAt(vec2 uv,float footprint){
   float level=max(0.,log2(max(.001,footprint*.18)));
@@ -124,7 +117,7 @@ float ridgeShadow(vec3 n,vec2 uv,float h,vec3 sun,float footprint,float mu){
 // Modulate the quarter-degree field by local altitude and surface type.
 // Tree cover and bare cliffs darken a snowy mountain from orbit.
 vec3 winterCover(vec3 ground,vec3 reflectance,vec2 uv,float h,float slope,float footprint,inout float water){
-  vec2 cover=textureLod(uWind,uv,.0).ba;
+  vec2 cover=surfaceWeather(uv,.0).ba;
   if(max(cover.r,cover.g)<.009)return ground;
   float lod=log2(footprint);
   vec3 zone=textureLod(uNoise,uv*vec2(103.,51.5),max(.0,lod+1.27)).rgb-.5;

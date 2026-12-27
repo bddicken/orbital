@@ -1,22 +1,24 @@
 import {
   DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,RepeatWrapping,Texture,TextureLoader,
 } from 'three'
-import {bundledTime,interval,nx,ny} from './source'
+import {bundledTime,clearDepth,hazeByte,interval,nx,ny} from './source'
 import {raster,restoreRows} from '../raster'
 
 interface Observation {
   time:number
   ir:Texture
   layers:Texture
-  wind:Texture
+  wind:DataTexture
+  aerosol:boolean
 }
 interface Result{
   time:number
   ir?:Uint8Array<ArrayBuffer>
   layers?:Uint8Array<ArrayBuffer>
+  haze?:Uint8Array<ArrayBuffer>
 }
 
-function prepare(map:Texture){
+function prepare<T extends Texture>(map:T){
   map.wrapS=RepeatWrapping
   map.flipY=false
   map.generateMipmaps=true
@@ -37,10 +39,42 @@ export function unpackForecast(data:Uint8Array){
   return pixels
 }
 
-function observation(time:number,ir:Texture,levels:Uint8Array<ArrayBuffer>):Observation{
-  return {time,ir:prepare(ir),
-    layers:prepare(new DataTexture(levels.subarray(0,nx*ny*4),nx,ny)),
-    wind:prepare(new DataTexture(levels.subarray(nx*ny*4),nx,ny))}
+// Both renderers may have only sixteen fragment samplers. Share one
+// between the surface fields and four 45° latitude bands of aerosol
+// depth. Each band has a neighbouring row on both sides for filtering.
+const strip=ny/4
+export function surfaceData(wind:Uint8Array,haze?:Uint8Array){
+  const pixels=new Uint8Array(4*nx*(ny+strip+2))
+  pixels.set(wind)
+  if(haze?.length!==nx*ny)return pixels.fill(hazeByte(clearDepth),4*nx*ny)
+  for(let c=0;c<4;c++)for(let y=0;y<strip+2;y++){
+    const row=Math.max(0,Math.min(ny-1,c*strip+y-1))*nx
+    const start=(ny+y)*4*nx+c
+    for(let i=0;i<nx;i++)pixels[start+4*i]=haze[row+i]
+  }
+  return pixels
+}
+
+// Match the sampler's bilinear interpolation in log space. Only the
+// short sunrise and sunset intervals need this readback on the CPU.
+export function opticalDepth(surface:ArrayLike<number>,lat:number,lon:number){
+  const x=nx*(.5+lon/360)-.5,y=ny*(.5-lat/180)
+  const band=Math.min(3,Math.max(0,Math.floor(y/strip)))
+  const row=y-band*strip+.5
+  const i=Math.floor(x),j=ny+Math.floor(row)
+  const a=4*((i+nx)%nx)+band,b=4*((i+1+nx)%nx)+band
+  const horizontal=(r:number)=>{
+    const k=r*4*nx
+    return surface[k+a]+(surface[k+b]-surface[k+a])*(x-i)
+  }
+  const value=horizontal(j)*(1-row%1)+horizontal(j+1)*(row%1)
+  return (2**(value*(8/255))-1)/32
+}
+function observation(time:number,ir:Texture,levels:Uint8Array<ArrayBuffer>,haze?:Uint8Array):Observation{
+  const surface=surfaceData(levels.subarray(nx*ny*4),haze)
+  return {time,ir:prepare(ir),aerosol:haze?.length===nx*ny,
+    layers:prepare(new DataTexture(levels.slice(0,nx*ny*4),nx,ny)),
+    wind:prepare(new DataTexture(surface,nx,ny+strip+2))}
 }
 
 // Swap the matched forecast and satellite image atomically. Keep the dated
@@ -70,17 +104,18 @@ export class Weather {
   }
   get recent(){return this.enabled&&this.time===this.verified&&this.time>=Date.now()-2*interval}
   get source(){
-    if(this.recent)return 'EUMETSAT + GFS'
+    if(this.recent)return this.current.aerosol?'EUMETSAT + GFS + GEFS':'EUMETSAT + GFS'
     return this.enabled&&this.online?'Saved weather':'Bundled weather'
   }
   async init(){
     const loader=new TextureLoader()
-    const [ir,levels]=await Promise.all([
+    const [ir,levels,haze]=await Promise.all([
       loader.loadAsync('./earth/'+(this.limited?'small/':'')+'thermal.jpg'),
       raster('forecast').then(unpackForecast),
+      raster('aerosol').then(bytes=>restoreRows(bytes,nx,ny)).catch(()=>undefined),
     ])
     ir.format=RedFormat
-    this.local=observation(bundledTime,ir,levels)
+    this.local=observation(bundledTime,ir,levels,haze)
   }
   refresh(){
     const now=Date.now()
@@ -98,7 +133,7 @@ export class Weather {
       worker.onmessage=({data}:{data:Result})=>{
         if(worker!==this.worker)return
         stop()
-        const {time,ir,layers}=data
+        const {time,ir,layers,haze}=data
         if(time<this.time||!time)return
         if(time===this.time){
           this.verified=time
@@ -107,7 +142,7 @@ export class Weather {
         }
         if(!ir||!layers||ir.length!==side*side*2||layers.length!==nx*ny*8)return
         const old=this.online
-        this.online=observation(time,new DataTexture(ir,side*2,side,RedFormat),layers)
+        this.online=observation(time,new DataTexture(ir,side*2,side,RedFormat),layers,haze)
         this.verified=time
         this.nextCheck=Math.max(this.nextCheck,time+interval+25*60_000)
         old?.ir.dispose()

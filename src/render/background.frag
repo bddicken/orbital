@@ -171,7 +171,7 @@ float lunarLight(vec3 n){
 // SEA
 // RELIEF
 
-vec3 groundColor(vec3 p,vec3 ray,vec3 sun,float footprint,float elevation) {
+vec3 groundColor(vec3 p,vec3 ray,vec3 sun,float footprint,float elevation,float haze) {
   vec3 n=normalize(p*polarScale);
   float mu=dot(n,sun);
   vec2 uv=lonLat(p);
@@ -200,7 +200,7 @@ vec3 groundColor(vec3 p,vec3 ray,vec3 sun,float footprint,float elevation) {
   }
   float night=1.-smoothstep(-.16,.05,mu);
   vec2 optics=airUV(h,mu);
-  vec3 sunlight=sunlightAt(optics);
+  vec3 sunlight=sunlightAt(optics,haze);
   float shade=cloudShade(p,sun,footprint,mu,h);
   float incidence=mu;
   float ambient=1.;
@@ -276,18 +276,19 @@ void main(){
   if(along<0. && perp2<sq(R+112.)){
     vec2 air=shell(along,perp2,112.);
     float stop=ground?shell(along,perp2,0.).x:-along;
-    float closest=ground?stop:-along;
     vec3 pc=ro+ray*shell(along,perp2,6.).x;
     vec3 n=normalize(pc);
     float viewCos=max(.04,-dot(n,ray));
-    float footprint=max(.08,width*closest/sqrt(viewCos));
+    float footprint=max(.08,width*stop/sqrt(viewCos));
+    float elevation=0.;
+    if(ground)elevation=raiseGround(ro,ray,footprint,stop);
+    float haze=hazeAt(lonLat(ro+ray*stop));
     if(ground){
-      float elevation=raiseGround(ro,ray,footprint,stop);
-      color=groundColor(ro+ray*stop,ray,sun,footprint,elevation);
+      color=groundColor(ro+ray*stop,ray,sun,footprint,elevation,haze);
     }
-    else atmosphere(ro,ray,sun,-along,air.y,true,color,backdrop);
-    clouds(ro,ray,sun,along,perp2,footprint,ground,color,stop);
-    atmosphere(ro,ray,sun,stop,air.x,false,color,backdrop);
+    else atmosphere(ro,ray,sun,-along,air.y,true,haze,color,backdrop);
+    clouds(ro,ray,sun,along,perp2,footprint,ground,haze,color,stop);
+    atmosphere(ro,ray,sun,stop,air.x,false,haze,color,backdrop);
   }
   if(along<0.&&perp2<sq(R+334.)){
     color+=airglow(ro,ray,sun,along,perp2,backdrop);

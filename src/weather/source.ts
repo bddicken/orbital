@@ -26,7 +26,25 @@ export function runFor(t:number){
   const day=d.slice(0,10).replaceAll('-','')
   const hour=d.slice(11,13)
   const url=`https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.${day}/${hour}/atmos/gfs.t${hour}z.pgrb2.0p25.f00${lead}`
-  return {cycle,lead,url}
+  const chemistry=`https://noaa-gefs-pds.s3.amazonaws.com/gefs.${day}/${hour}/chem/pgrb2ap25/gefs.chem.t${hour}z.a2d_0p25.f00${lead}.grib2`
+  return {cycle,lead,url,chemistry}
+}
+
+// Same orientation and cell centres as the GFS fields. A logarithmic
+// byte keeps fine steps in clear air while leaving room for dust and smoke.
+export const clearDepth=.05
+export function hazeByte(depth:number){
+  return Math.min(255,Math.round(Math.log2(1+32*depth)*(255/8)))
+}
+export function packHaze(values:Float64Array){
+  if(values.length!==nx*(ny+1)||!values.every(v=>v>=0&&v<=32))throw Error('Invalid aerosol grid')
+  const data=new Uint8Array(nx*ny)
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+    const i=(x+nx/2)%nx
+    const j=y*nx+i,k=y*nx+(i+1)%nx
+    data[y*nx+x]=hazeByte((values[j]+values[k]+values[j+nx]+values[k+nx])*.25)
+  }
+  return data
 }
 
 // Paired meteorological data are either both available or neither is used.
