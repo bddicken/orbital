@@ -106,20 +106,28 @@ void clouds(vec3 ro,vec3 ray,vec3 sun,float along,float perp2,
   vec3 result=vec3(0.);
   float transmission=1.;
   float depth=0.;
-  #ifdef LOW
-    const int N=10;
-  #else
-    const int N=18;
-  #endif
   float extent=sqrt(sq(R+16.916)-perp2);
   float start=-along-extent;
+  // Equal height steps leave stripes along steep cloud walls in a
+  // grazing view. Shorten them as the chord length grows, especially
+  // when a pixel spans less than a kilometre across the viewing plane.
+  float view=max(.0,-dot(n,ray));
+  float slant=1.-smoothstep(.15,.52,view);
+  float detail=1.-smoothstep(.43,1.73,footprint*sqrt(max(.04,view)));
+  float scale=uReflection?0.:.25+.75*smoothstep(-.148,-.041,mu);
+  #ifdef LOW
+    float count=10.+scale*(4.*detail+slant*mix(6.,30.,detail));
+  #else
+    float count=18.+scale*(4.*detail+slant*mix(11.,58.,detail));
+  #endif
   // Subtract successive chord distances. dz / cos(view) overestimates
   // the path at a tangent and clips off the rising side of the shell.
-  // For rays missing the ground, straddle the tangent with equal steps.
-  int steps=ground?N:N*2;
+  // Keep the spacing continuous when panning or zooming. Only the last
+  // interval gets clipped to the boundary when count is fractional.
+  int steps=int(ceil(count*(ground?1.:2.)));
   for(int i=0;i<steps;i++){
     if(transmission<.005)break;
-    float u=1.-float(i+1)/float(N);
+    float u=max(ground?0.:-1.,1.-float(i+1)/count);
     float bottom=.376+16.54*u*(.68*u+.32);
     float end=ground?min(stop,-along-sqrt(max(0.,sq(R+bottom)-perp2))):
       -along-extent*u;
