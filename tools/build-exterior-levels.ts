@@ -237,7 +237,7 @@ const stabilizers={
   minimum:(t:number)=>2*t,
 }
 
-function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false,opaque?:Opacity){
+function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false,opaque?:Opacity,housing=false){
   const {position:p,normal:n,uv,color}=geometry.attributes
   const orig=new Uint32Array(geometry.index!.array)
   // Small fittings need just one conservative reduction for the whole-
@@ -253,6 +253,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   // The extra distant level is restricted to small hardware. Even
   // subpixel displacements can change long solar or radiator edges.
   const tolerances=shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:
+    housing?[.004,.0082,.0135]:
     rail?[.0055,.009,.015,.025]:suit?[.00124,.0034]:fixture?[.0018,.0059,.011,.022,.026]:
     small?[.008]:service?[.006,.015]:hardware?[.0052,.011,.022,.033]:[.0052,.011,.022]
 
@@ -276,7 +277,8 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
   const stride=weights.length
   const pos=new Float32Array(p.count*3),attrs=new Float32Array(p.count*stride)
   const roll=mat==='IROSA'
-  const lock=shared||roll?new Uint8Array(p.count):null
+  const laminate=mat==='exterior-laminate'
+  const lock=shared||roll||laminate?new Uint8Array(p.count):null
   let highest=-Infinity
   for(let j=0;j<p.count;j++){
     const i=j*stride
@@ -290,6 +292,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     if(paint)attrs[i+5]=color.getY(j)
     if(hull)attrs[i+6]=color.getW(j)
     if(ao)attrs[i+(rail?4:5)]=ao.getX(j)
+    // Keep a triangular section on the tension springs. Dropping the
+    // entire bank opens a 4 m slit between the clamp and the blanket.
+    if(laminate&&lock&&uv.getX(j)>5.5&&uv.getX(j)<7.5&&Math.round(uv.getY(j)*6)%2===0)lock[j]=1
     if(fixture){
       // Worksite fittings carry albedo plus visibility in vertex alpha.
       attrs[i+(shared?5:6)]=.24*color.getX(j)+.67*color.getY(j)+.09*color.getZ(j)
@@ -387,7 +392,7 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
       const data=encoder.encodeIndexBuffer(new Uint8Array(idx.buffer,idx.byteOffset,idx.byteLength),idx.length,4)
       // Even a low-error bevel can change the appearance of a curved
       // surface. Wait until the entire fitting occupies very few pixels.
-      const minimum=profile?profile.minimum(tolerance):hull?Math.max(.0068,1.24*tolerance):
+      const minimum=profile?profile.minimum(tolerance):housing?1.31*tolerance:hull?Math.max(.0068,1.24*tolerance):
         shared?0:small?(hardware?.019:.031):distant?.038:0
       levels.push({count:idx.length,error:Math.max(minimum,Math.ceil(error*1e6)/1e6),offset:bytes,bytes:data.byteLength})
       chunks.push(Buffer.from(data))
@@ -400,8 +405,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
 const inputs=['station','worksites']
 if(process.argv.includes('--stage-hardware'))inputs.push('hardware')
 if(process.argv.includes('--stage-visitors'))inputs.push('visitors')
+if(process.argv.includes('--stage-truss'))inputs.push('truss')
 const staging=process.argv.includes('--stage')
-for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove']){
+for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove','truss']){
   const suit=file==='crew/emu'||file==='eva-glove'
   const root=staging&&inputs.includes(file)?'.work/':'public/models/'
   const {scene}=await loader.parseAsync(new Uint8Array(await readFile(root+file+'.glb')).buffer,'')
@@ -410,6 +416,10 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
   const seen=new Set<BufferGeometry>()
   scene.traverse(o=>{
     if(!(o instanceof Mesh)||o.geometry.index!.count<(suit?21000:minIndices))return
+    // The narrow lattice already changes to strokes in mastView.
+    // Each stationary base and travelling lid shares its levels across
+    // all eight gimbals. Their small fittings are culled independently.
+    if(file==='truss'&&!['Blanket base','Blanket lid'].includes(o.parent?.userData.part))return
     if(file==='worksites'&&o.userData.layer==='lettering')return
     const mat=o.material.name
     if(['emu-visor','exterior-ceramic','Lettering_1'].includes(mat))return
@@ -427,7 +437,8 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     const seam=sleeve?materialSeam(o,pair):file==='visitors'?materialSeam(o):backing(o,marks)
     const ship=o.parent?.userData.craft
     const wrapped=ship==='soyuz'||ship?.startsWith('progress')
-    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,o.material.userData.uvScale,shared,seam,wrapped,masks.get(o.material.userData.index))
+    const parts=build(o.geometry,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,
+      o.material.userData.uvScale,shared,seam,wrapped,masks.get(o.material.userData.index),file==='truss')
     if(parts.length===1&&!parts[0].levels.length)return
     manifest[key]=parts
     total+=parts.length

@@ -1,5 +1,6 @@
-// The chart starts at zero for the reflector, two for the painted lid
-// and four for the binding. Y always runs across the parked blanket.
+// The chart starts at zero for the reflector, two for the painted lid,
+// four for the binding, six for springs, eight for conduits and ten
+// for the bronze floor. The curled foil margins start at twelve.
 varying vec2 vBox;
 varying vec3 vWidth;
 varying vec3 vSunward;
@@ -35,7 +36,7 @@ void boxSurface(inout vec3 base,inout vec3 n,inout float rough,inout float metal
     base*=1.+dot(grain,vec3(.17,.13,.09))-.27*stud;
     rough=.536+.27*grain.r-.24*head;
     metal=.21+.41*stud;
-  }else{
+  }else if(p.y<5.5){
     // A twisted amber braid over the alternating bright tabs on the
     // edge binding. Fade to its mean colour at subpixel pitches.
     float y=p.y-4.,x=p.x*96.;
@@ -50,6 +51,47 @@ void boxSurface(inout vec3 base,inout vec3 n,inout float rough,inout float metal
     n=applyRelief(n,.00068*tab+.0011*twist*cord+.0016*cord);
     rough=.397-.118*cord;
     metal=.53-.24*cord;
+  }else if(p.y<7.5){
+    // The relief on a spring is only reliable while neighbouring
+    // coils can be resolved separately. Keep the cylindrical silhouette.
+    float phase=(vBox.x-6.)*28.;
+    float fade=1.-smoothstep(.143,.526,fwidth(phase));
+    float spring=fade*cos(phase*6.283185);
+    float ferrule=1.-smoothstep(.056,.083,min(vBox.x-6.,7.-vBox.x));
+    n=applyRelief(n,.000225*spring);
+    base*=1.+.46*spring;
+    base=mix(base,vec3(.41,.407,.396),ferrule);
+    rough=.353-.049*spring;
+    metal=.705;
+  }else if(p.y<9.5){
+    float phase=vBox.y*215.;
+    float fade=1.-smoothstep(.135,.524,fwidth(phase));
+    float rib=fade*cos(phase*6.283185);
+    n=applyRelief(n,.00041*rib);
+    base*=1.+.318*rib;
+    rough=.413-.127*rib;
+    metal=.433+.164*rib;
+  }else if(p.y<11.5){
+    // Rolled film in the base is amber and much less wrinkled than
+    // the silver lining of the moving lid. Narrow pressed ribs hold
+    // its edges. The centre takes a broad reflection of Earth.
+    p.y=(p.y-10.)*.366;
+    vec3 foil=2.*texture2D(uFoil,p*1.411+.211).rgb-1.;
+    vec3 grain=texture2D(uMetalGrain,p*1.01).rgb-.5;
+    float seam=1.-smoothstep(.005,.011,min(p.y,.366-p.y));
+    float smoothness=clamp(dot(foil,foil),0.,1.);
+    vec2 tilt=foil.xy*.084+grain.xy*.022;
+    n=normalize(n+tilt.x*vWidth-tilt.y*vSunward);
+    n=applyRelief(n,.0011*seam);
+    base*=1.+.169*grain.g-.191*seam;
+    rough=.351-.145*smoothness+.098*grain.r;
+    metal=.623+.081*smoothness;
+  }else{
+    vec3 film=texture2D(uFoil,vBox*4.219).rgb*2.-1.;
+    vec2 slope=film.xy*(.79/max(.46,film.z));
+    n=reliefNormal(n,vec2(dot(slope,dFdx(vBox)),dot(slope,dFdy(vBox))));
+    rough=clamp(sqrt(.039+.35*max(0.,1.-dot(film,film))),.196,.439);
+    metal=.67;
   }
 }
 
@@ -70,8 +112,8 @@ vec3 linerImage(vec3 n,float rough){
   // alone. Broaden the hinges while preserving the area of bright tape.
   float blur=.011+rough*rough*lengthToSheet*4.+.47*min(.27,length(fwidth(hit)));
   float over=smoothstep(-.02,.04,down)*smoothstep(-blur,blur,min(hit.x,2.25-abs(hit.y)));
-  vec2 panel=vec2((hit.x-.37)/.385,hit.y/.843+.5);
-  vec2 d=abs(fract(panel+.5)-.5)*vec2(.385,.843);
+  vec2 panel=vec2((hit.x-.37)/.38,hit.y/.843+.5);
+  vec2 d=abs(fract(panel+.5)-.5)*vec2(.38,.843);
   float rib=(1.-smoothstep(.004,.022+blur,d.y))*.032/(.026+blur);
   float hinge=(1.-smoothstep(.004,.018+blur,d.x))*.021/(.022+blur);
   vec3 tape=vec3(.311,.088,.021);

@@ -1,3 +1,5 @@
+import {lidReach,tensionEdge} from '../src/station/mast-layout.ts'
+
 // Shape the original blanket around the 82 cable retainers in IGOAL.
 // Recover the actual pitch, skew and margin at both ends. The guides
 // land on explicit vertices on every other fold (blanket-guides.ts).
@@ -5,7 +7,7 @@ const {abs,cos,sin,sign,PI}=Math
 const middle=(p,d)=>(p.lo[d]+p.hi[d])*.5
 const lerp=(a,b,t)=>a+(b-a)*t
 
-export function accordion(sheet,pivot,tabs,columns=[.028,.045,.219,.407,.5,.593,.781,.955,.972]){
+export function accordion(sheet,pivot,tabs,lid,columns=[.028,.045,.219,.407,.5,.593,.781,.955,.972]){
   const side=sign(middle(sheet,1)),along=sign(pivot[0]),sunward=-sign(pivot[2])
   const supports=tabs.filter(p=>sign(middle(p,1))===side).sort((a,b)=>middle(a,0)-middle(b,0))
   if(supports.length!==82)throw Error('Expected one cable retainer per active panel')
@@ -17,7 +19,17 @@ export function accordion(sheet,pivot,tabs,columns=[.028,.045,.219,.407,.5,.593,
   if(abs(pitch-.385)>.001||abs(width-4.5)>.02)throw Error('Unexpected solar blanket dimensions')
   const points=[],normals=[],uv=[],faces=[]
   const seed=lo[1]*34+lo[0]*152+pivot[2]*.38
+  // IGOAL extends the sheet all the way to the base. Reserve space
+  // for the suspended distribution bar and its springs (ISS065-E-145092).
+  // Scale the pitch and the retainers together, anchoring the last
+  // fold at the lid. Meet the lower clamp across the entire canted edge.
+  const reach=Math.hypot(...lid)*.001
+  const c=lid[0]/(1000*reach),k=lid[1]/(1000*reach)
+  const start=reach-lidReach+tensionEdge
   function vertex(x,y,z,s,v,dx=0,dy=0){
+    const shift=(start-lo[0]*c-y*k)*(hi[0]-x)/(hi[0]-lo[0])
+    x+=c*shift
+    y+=k*shift
     points.push(pivot[0]+along*x,pivot[1]+y,pivot[2]+sunward*z)
     const len=Math.hypot(1,dx,dy)
     normals.push(-along*dx/len,-dy/len,sunward/len)

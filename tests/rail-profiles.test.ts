@@ -14,6 +14,7 @@ import {sections} from '../src/station/rail-section'
 import {ShieldHardware} from '../src/station/shield-hardware'
 import {ArrayDrive} from '../src/station/arrays'
 import {BlanketGuides} from '../src/station/blanket-guides'
+import {guideOutlet,tensionEdge} from '../src/station/mast-layout'
 
 test('zoom and display density extend close detail even at a fixed eye position',()=>{
   const camera=new PerspectiveCamera(90,1,.02,160)
@@ -31,13 +32,13 @@ test('zoom and display density extend close detail even at a fixed eye position'
   assert.equal(fittingScale(renderer,camera),4)
 })
 
-async function station(){
+async function station(asset='station'){
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   loader.register(parser=>{
     parser.json.materials=parser.json.materials.map((m:{name:string})=>({name:m.name}))
     return {name:'geometryOnly'}
   })
-  const bytes=await readFile('public/models/station.glb')
+  const bytes=await readFile('public/models/'+asset+'.glb')
   const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
   return scene
 }
@@ -292,13 +293,45 @@ test('guidewires follow the alternate rear folds of every rotating silicon blank
         for(let i=0;i<empty.count;i++){
           empty.getMatrixAt(i,instance)
           point.setFromMatrixPosition(instance)
-          assert.ok(point.x< -1.3&&point.x> -14.5&&point.y< -1.2&&point.y> -1.3)
+          assert.ok(Math.abs(-point.x-tensionEdge-i*.76)<.018)
+          assert.ok(Math.abs(point.y+1.25)<.003)
         }
       }else assert.equal(empty,undefined)
       let sheet:Mesh|undefined
       group.traverse(o=>{if(o instanceof Mesh&&o.material.name==='Silicon blanket')sheet=o})
       assert.ok(sheet&&!Array.isArray(sheet.material))
       sheet.material.side=DoubleSide
+      // Below the first hinge the exposed length is visible through
+      // the gap from either direction, including the cell side.
+      const leads=group.getObjectByName('Guidewire outlets')
+      assert.ok(leads instanceof InstancedMesh)
+      const end=new Vector3(),first=new Vector3()
+      const local=new Matrix4().copy(group.matrixWorld).invert().multiply(sheet.matrixWorld)
+      const {uv,position}=sheet.geometry.attributes
+      const anchors:Vector3[]=[]
+      for(let i=0;i<position.count;i++){
+        if(uv.getX(i)>.00001||![45,500,955].includes(Math.round(uv.getY(i)*1000)))continue
+        first.fromBufferAttribute(position,i).applyMatrix4(local)
+        if(repaired&&first.y<0&&first.y>-1.5)continue
+        first.z+=.015*Math.sign(group.position.z)
+        anchors.push(first.clone())
+      }
+      assert.equal(anchors.length,repaired?5:6)
+      for(const face of [-1,1]){
+        guides.update(new Vector3(Math.sign(group.position.x)*1.5,0,face).applyMatrix4(group.matrixWorld))
+        assert.equal(leads.count,anchors.length)
+        const available=anchors.slice()
+        for(let i=0;i<leads.count;i++){
+          leads.getMatrixAt(i,instance)
+          end.set(1,0,0).applyMatrix4(instance)
+          const at=available.findIndex(q=>q.distanceTo(end)<.0001)
+          assert.ok(at>=0,group.name+' unseated guidewire')
+          available.splice(at,1)
+          point.setFromMatrixPosition(instance)
+          assert.ok(Math.abs(Math.abs(point.x)-guideOutlet)<.019)
+          assert.ok(Math.abs(point.z+.062*Math.sign(group.position.z))<.0001)
+        }
+      }
       for(const side of [-1,1]){
         const view=(distance:number)=>new Vector3(23.45*Math.sign(group.position.x),side*3.25,
           Math.sign(group.position.z)*distance).applyMatrix4(group.matrixWorld)
@@ -332,6 +365,64 @@ test('guidewires follow the alternate rear folds of every rotating silicon blank
       }
     }
   }
+})
+
+test('each moving blanket box carries its fasteners on the exposed metal faces',async()=>{
+  const scene=await station(),drive=new ArrayDrive(scene),hardware=new ShieldHardware()
+  for(const child of [...scene.children])if(child.userData.joint)drive.attach(child)
+  drive.fitMasts(await station('truss'),()=>{})
+  hardware.install(scene)
+  const checked=new Set<string>(),ray=new Ray(),local=new Ray(),instance=new Matrix4()
+  const seat=new Vector3(),point=new Vector3()
+  for(const sun of [new Vector3(1,.6,-.31),new Vector3(-.7,.5,.3)]){
+    drive.point(sun.normalize())
+    scene.updateMatrixWorld(true)
+    let banks=0
+    for(const {group} of drive.betas)group.traverse(detail=>{
+      const name=detail.userData.part
+      if(name!=='Blanket base fittings'&&name!=='Blanket lid fittings')return
+      const mount=detail.parent!,rows=detail.userData.fittings as number[][]
+      assert.ok(rows.length>150)
+      if(!checked.has(name)){
+        const frame=mount.matrixWorld.clone().invert()
+        const surfaces:{tree:MeshBVH;from:Matrix4;to:Matrix4}[]=[]
+        const body=mount.parent!.children.find(o=>o.userData.part===name.replace(' fittings',''))!
+        for(const part of [body,detail])part.traverse(o=>{
+          if(!(o instanceof Mesh))return
+          const from=frame.clone().multiply(o.matrixWorld)
+          surfaces.push({tree:new MeshBVH(o.geometry,{indirect:true}),from,to:from.clone().invert()})
+        })
+        // Cast from the outside to catch both buried and floating
+        // heads. Both boxes and their contact lists are shared.
+        for(const row of rows){
+          seat.fromArray(row).multiplyScalar(.0001)
+          ray.direction.fromArray(row,3).normalize().negate()
+          ray.origin.copy(seat).addScaledVector(ray.direction,-.03)
+          let nearest=Infinity
+          for(const {tree,from,to} of surfaces){
+            const hit=tree.raycastFirst(local.copy(ray).applyMatrix4(to),DoubleSide)
+            if(hit)nearest=Math.min(nearest,hit.point.applyMatrix4(from).distanceTo(ray.origin))
+          }
+          assert.ok(Math.abs(nearest-.03)<.00065,name+' seat '+row)
+        }
+        checked.add(name)
+      }
+      const eye=seat.fromArray(rows[0]).multiplyScalar(.0001).applyMatrix4(mount.matrixWorld)
+      hardware.update(eye)
+      assert.ok(mount.children.some(o=>{
+        if(!(o instanceof InstancedMesh)||!o.visible)return false
+        for(let i=0;i<o.count;i++){
+          o.getMatrixAt(i,instance)
+          point.setFromMatrixPosition(instance).applyMatrix4(o.matrixWorld)
+          if(point.distanceTo(eye)<.0002)return true
+        }
+        return false
+      }),group.name+' lost '+name)
+      banks++
+    })
+    assert.equal(banks,16)
+  }
+  assert.equal(checked.size,2)
 })
 
 test('nearby shield sockets fit all four hulls and leave the view outside working range',async()=>{

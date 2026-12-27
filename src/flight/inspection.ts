@@ -1,5 +1,6 @@
 import {Vector3,type Object3D} from 'three'
 import {pvrPitch,pvrTilt,perforation} from '../station/pvr'
+import {repairCenter} from '../station/mast-layout'
 import {isServiceTarget,type ServiceTarget,type ServiceWing} from '../station/service-arrays'
 import {isWing,isRadiator,type Joint} from '../station/angles'
 import type {ArrayDrive} from '../station/arrays'
@@ -46,7 +47,7 @@ export function inspectEquipment(
     frame=arrays.betas.find(b=>b.wing==='4B')!.group
     // The loop on stiffener 3 stays visible from behind the blanket.
     // An oblique view separates the wire pairs from the ribbons below.
-    target.set(-15.58,-2.879,0)
+    target.set(-repairCenter,-2.879,0)
     axis.set(0,0,-1)
     // The other four fasteners extend 2.58 m toward one edge and
     // 1.74 m toward the other. Keep the long span across a wide

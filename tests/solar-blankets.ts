@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {DoubleSide,Group,Matrix4,Mesh,PerspectiveCamera,Raycaster,Vector2,Vector3,type Intersection,type Object3D} from 'three'
-import {bay,bays,faceHalf} from '../src/station/mast-layout'
+import {bay,bays,faceHalf,guideOutlet,tensionEdge} from '../src/station/mast-layout'
 import {requiresSupport} from '../src/flight/collision'
 import {identify} from '../src/station/components'
 import {Overview} from '../src/flight/overview'
@@ -51,6 +51,35 @@ export function checkAccordion(mesh:Mesh,group:Group){
   const points=Array.from({length:position.count},(_,i)=>
     new Vector3().fromBufferAttribute(position,i).applyMatrix4(frame))
   const front=-Math.sign(group.position.z)
+  let base:Object3D|undefined
+  group.traverse(o=>{if(o.userData.part==='Blanket base')base=o})
+  assert.ok(base)
+  // Probe both faces of the clamped edge. Check the free run behind
+  // the bar right up to the outlet, in the packed, canted assembly.
+  const probe=new Raycaster(),normal=new Vector3(0,0,front).transformDirection(group.matrixWorld)
+  let seats=0,channels=0
+  for(const [i,p] of points.entries()){
+    if(uv.getX(i)>.00001)continue
+    const anchor=p.clone().applyMatrix4(group.matrixWorld)
+    for(const s of [-1,1]){
+      probe.set(anchor.clone().addScaledVector(normal,s*.03),normal.clone().multiplyScalar(-s))
+      const hit:Intersection|undefined=probe.intersectObject(base,true)[0]
+      assert.ok(hit&&hit.distance<.03,group.name+' loose end '+p.y)
+    }
+    seats++
+    if(![45,500,955].includes(Math.round(uv.getY(i)*1000)))continue
+    const outlet=p.clone()
+    outlet.x-=Math.sign(p.x)*(tensionEdge-guideOutlet)
+    outlet.z=front*.062
+    outlet.applyMatrix4(group.matrixWorld)
+    anchor.addScaledVector(normal,-.015)
+    probe.set(anchor,outlet.clone().sub(anchor).normalize())
+    const hit:Intersection|undefined=probe.intersectObject(base,true)[0]
+    assert.ok(hit&&Math.abs(hit.distance-.449)<.01,group.name+' guide channel '+p.y+' length '+hit?.distance)
+    channels++
+  }
+  assert.ok(seats>=22)
+  assert.equal(channels,6)
   const indices=mesh.geometry.index!
   for(let i=0;i<indices.count;i+=3){
     const a=points[indices.getX(i)],b=points[indices.getX(i+1)],c=points[indices.getX(i+2)]
@@ -71,7 +100,7 @@ export function checkAccordion(mesh:Mesh,group:Group){
     for(let i=1;i<=82;i++){
       assert.ok(tabs.has(i))
       const pitch=folds.get(i)!.distanceTo(folds.get(i+1)!)
-      assert.ok(Math.abs(pitch-.385)<.003)
+      assert.ok(Math.abs(pitch-.38)<.003)
     }
   }
   let clips:Mesh|undefined

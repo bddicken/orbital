@@ -38,6 +38,45 @@ function completeManifest(parts,pivots){
   }
 }
 
+// Replace both skirts, the folded-box mechanisms and the slotted
+// outriggers with their deployed counterparts. The two barrel skins
+// in the source coincide. Keep the separate rail and drive assemblies.
+function motorCover(lo,hi,insulated){
+  const x=(lo[0]+hi[0])*.5,y=Math.abs(lo[1]+hi[1])*.5,z=(lo[2]+hi[2])*.5
+  if(y>.48||z>-.48)return false
+  if(insulated)return x>.5&&x<.66&&z<-.7
+  const dx=hi[0]-lo[0],dz=hi[2]-lo[2]
+  // The two flat cable ends and the original boxes are on all eight
+  // wings. Only some include the internal cleats or the last elbow.
+  return x>-.176&&x<-.149&&y>.12&&dx<.006&&z<-.65||
+    x>.245&&x<.318&&y>.14&&y<.23&&dz>.29&&dz<.35||
+    x>.84&&x<.89&&y>.2&&y<.26&&dz>.29&&dz<.35||
+    x>.36&&x<.45&&y>.27&&y<.35&&z<-.7&&dx>.13&&dx<.16
+}
+
+function removeBase(batches,joint,pivot){
+  let box=0,barrel=0,cover=0
+  for(const [key,list] of batches){
+    if(!key.startsWith('Truss/')&&!key.startsWith('MLI.Generic/'))continue
+    for(const p of list){
+      const keep=[]
+      for(const {lo,hi,vertices} of components(p,pivot)){
+        if(lo[0]>-.96&&hi[0]<1.27&&hi[1]-lo[1]>1.15&&hi[2]-lo[2]>1.13)barrel++
+        else if(lo[0]>.85&&hi[0]<1.7&&Math.abs(lo[1]+hi[1])>1.64)box++
+        else if(motorCover(lo,hi,key.startsWith('MLI.')))cover++
+        else for(const i of vertices)keep.push(i)
+      }
+      if(keep.length!==p.getIndices().getCount()){
+        p.setIndices(p.getIndices().clone().setArray(new Uint32Array(keep)))
+        compactPrimitive(p)
+      }
+    }
+  }
+  // 4A carries three additional faces of the same latches.
+  if(box!==(joint.endsWith('4A')?122:119)||barrel!==7||cover!==(/(4A|2B|3B)$/.test(joint)?4:8))
+    throw Error('Unexpected blanket base on '+joint+': '+box+' parts, '+barrel+' skins, '+cover+' cover parts')
+}
+
 function strip(p,pivot,rolled,panels,hardware,tabs,lid){
   let lattice=0
   const keep=[]
@@ -151,6 +190,7 @@ export function solarWings(doc,parts,pivots){
     if(!joint.includes('BETA_ROT'))continue
     const pivot=pivots.get(joint),hardware=solarHardware(doc,pivot)
     const lid=[]
+    removeBase(batches,joint,pivot)
     count++
     for(const [match,mat,rolled] of [['Truss/',original,false],['IROSA/',rollout,true]]){
       const panels=[],tabs=[]
@@ -162,7 +202,7 @@ export function solarWings(doc,parts,pivots){
       batches.set(mat.getName(),panels.map(sheet=>{
         if(rolled)return mesh(doc,mat,flexible(pivot,sheet))
         const repair=joint==='PORT_BETA_ROT_4B'&&sheet.hi[1]<0
-        const surface=accordion(sheet,pivot,tabs,repair?repairColumns:undefined)
+        const surface=accordion(sheet,pivot,tabs,lidPosition(lid),repair?repairColumns:undefined)
         if(repair){
           const {positions:points,normals,uv,indices:faces,colors}=stabilize(surface)
           const straps=doc.createMaterial('Hinge stabilizers').setDoubleSided(true).setMetallicFactor(.31)

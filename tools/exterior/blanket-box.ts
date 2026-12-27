@@ -1,5 +1,6 @@
 import {Matrix4,Quaternion,Vector3} from 'three'
 import {Build,type Finish,type XYZ} from '../interior/mesh'
+import {Fixture} from '../worksites/machine'
 import {faceHalf} from '../../src/station/mast-layout'
 
 // End of the deployable mast. X points out along the mast, Y across
@@ -12,7 +13,7 @@ const pale=0xd1d3ce,edge=0xaaa79c,amber=0xb16629,foil=0xeee4d0
 const rotation=new Quaternion(),across=new Vector3(0,1,0)
 const sides=[-1,1]
 
-function bar(b:Build,a:XYZ,c:XYZ,w:number,h:number,paint:number,f:Finish='metal'){
+export function bar(b:Build,a:XYZ,c:XYZ,w:number,h:number,paint:number,f:Finish='metal'){
   const d=new Vector3(...c).sub(new Vector3(...a)),span=d.length()
   rotation.setFromUnitVectors(across,d.normalize())
   const m=new Matrix4().makeRotationFromQuaternion(rotation).setPosition(new Vector3(...a).lerp(new Vector3(...c),.5))
@@ -174,10 +175,9 @@ export function blanketLid(){
 // Much smaller than the grips. Batch these together at the centre of
 // the travelling lid and omit them in the distant view.
 export function lidFittings(){
-  const b=new Build()
+  const b=new Fixture(0)
   function screw(x:number,y:number,z:number,face=1,r=.007){
-    b.rod([x-face*.001,y,z],[x+face*.002,y,z],r*1.4,steel,'metal',9)
-    b.rod([x+face*.002,y,z],[x+face*.007,y,z],r,pale,'metal',6)
+    b.bolt(x,y,z,r*1.28,new Vector3(face,0,0))
   }
   for(let i=0;i<40;i++){
     const a=2*PI*(i+.5)/40,y=.624*cos(a),z=.624*sin(a)-.139
@@ -187,10 +187,10 @@ export function lidFittings(){
   for(let k=0;k<4;k++)b.at([0,0,-.139],()=>{
     const h=faceHalf
     b.rod([-.304,-.045,h],[-.304,.045,h],.015,rim,'metal',10)
-    screw(-.319,0,h,-1,.008)
+    screw(-.31825,0,h,-1,.008)
     for(const j of sides){
-      screw(-.292,h+j*.05,h,-1)
-      screw(-.292,h,h+j*.05,-1)
+      screw(-.293,h+j*.05,h,-1)
+      screw(-.293,h,h+j*.05,-1)
     }
     // Gusset attached to the radial rib under the square end bay.
     const corners:XYZ[]=[[-.293,h-.099,h],[-.293,h,h+.062],[-.293,h+.062,h],[-.293,h,h-.099]]
@@ -199,9 +199,9 @@ export function lidFittings(){
   for(const s of sides){
     const at=(y:number)=>s*y
     const bearing=(x:number,y:number,z:number)=>{
-      b.rod([x-.007,y,z],[x+.007,y,z],.023,edge,'metal',12)
-      screw(x+.007,y,z)
-      screw(x-.007,y,z,-1)
+      const side=x<-.1?-1:1
+      b.rod([x-.013,y,z],[x+.013,y,z],.023,edge,'metal',12)
+      screw(side>0&&Math.abs(y)<.6?.0185:x+.013*side,y,z,side)
     }
     for(const x of [-.217,-.003]){
       for(const h of [.064,.282,.459])bearing(x,at(1.009),h)

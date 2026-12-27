@@ -3,7 +3,7 @@ import {Group, LOD, MathUtils, Mesh, type Object3D, type Vector3} from 'three'
 import {ServiceArrays} from './service-arrays'
 import type {PVR} from './pvr'
 import {radians,type JointAngles,type Wing} from './angles'
-import {bay,bays,hingesPerBlock} from './mast-layout'
+import {bay,bays,hingesPerBlock,lidReach} from './mast-layout'
 export {bay,faceHalf,hingesPerBlock} from './mast-layout'
 
 // A solar alpha rotary joint turns the outboard truss at each end of
@@ -50,8 +50,7 @@ export class ArrayDrive {
   fitMasts(source:Group,prepare:(mesh:Mesh,solid?:boolean)=>void,
            display?:(base:Group,lattice:Object3D)=>void){
     const part=(name:string)=>source.children.find(o=>o.userData.part===name)!
-    const fittings=part('FAST fittings'),mast=part('FAST mast'),cap=part('Blanket lid')
-    const fasteners=part('Blanket lid fittings')
+    const fittings=part('FAST fittings'),mast=part('FAST mast')
     for(const {group,side,lid:[x,y]} of this.betas){
       // The two plate centres in the source are up to 21 mm off the
       // nominal beta axis. Carry this small angle through the lattice,
@@ -62,17 +61,24 @@ export class ArrayDrive {
       if(side<0)axis.rotateX(Math.PI)
       group.add(axis)
       const end=Math.hypot(x,y)*.001
-      const lid=cap.clone()
-      lid.position.x+=end
-      axis.add(lid)
-      lid.traverse(o=>{if(o instanceof Mesh)prepare(o)})
-      const trim=new LOD()
-      const locks=fasteners.clone()
-      locks.traverse(o=>{if(o instanceof Mesh)prepare(o,false)})
-      trim.position.x=end
-      trim.addLevel(locks,0)
-      trim.addLevel(new Group(),14,.08)
-      axis.add(trim)
+      const mount=(name:string,x:number)=>{
+        const body=part(name).clone()
+        body.position.x+=x
+        axis.add(body)
+        body.traverse(o=>{if(o instanceof Mesh)prepare(o)})
+        const trim=new LOD()
+        const detail=part(name+' fittings').clone()
+        // Socket placements are in the local frame of each end of
+        // the wing. Let ShieldHardware track the rotating parent.
+        if(detail.userData.fittings)detail.userData.joint=group.name
+        detail.traverse(o=>{if(o instanceof Mesh)prepare(o,false)})
+        trim.position.x=x
+        trim.addLevel(detail,0)
+        trim.addLevel(new Group(),14,.08)
+        axis.add(trim)
+      }
+      mount('Blanket base',end-lidReach)
+      mount('Blanket lid',end)
       const base=new Group()
       base.position.set(end-.303-bays*bay,0,-.139)
       base.rotateX(.164)

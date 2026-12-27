@@ -12,6 +12,7 @@ import {castSections,ExteriorLevels,meshKey,stationProjection,type Manifest} fro
 import {Radiators} from '../src/station/thermal'
 import {InstanceView} from '../src/render/instances'
 import {mastView} from '../src/render/mast'
+import {repairCenter} from '../src/station/mast-layout'
 
 test('small monitor and visor renders cannot lower the next exterior view’s detail',async()=>{
   await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready])
@@ -208,7 +209,7 @@ test('all five 4B wire pairs keep their projected area when the cross section be
     for(let i=0;i<draw.length;i+=3){
       const a=v[draw[i]],b=v[draw[i+1]],c=v[draw[i+2]]
       const rib=Math.round((a.y+5.4)/.844)
-      const dx=Math.abs((a.x+b.x+c.x)/3+15.58)
+      const dx=Math.abs((a.x+b.x+c.x)/3+repairCenter)
       if(dx<.068||dx>(rib===1||rib===4?.37:.76))continue
       area[rib]+=Math.abs((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))*.5
     }
@@ -339,6 +340,29 @@ test('the perimeter of every flag and name patch stays sewn to the Russian therm
   }
 })
 
+// The two long strips of springs are visible between the raised bar
+// and the base of each blanket even after individual coils disappear.
+function checkSprings(mesh:Mesh,indices:Uint32Array){
+  const {position,uv}=mesh.geometry.attributes
+  const chart=(i:number)=>Math.floor((uv.getX(i)+.5)*.5)
+  const p=new Vector3(),spans=new Map<number,number>()
+  for(let i=0;i<indices.length;i+=3){
+    const region=chart(indices[i])
+    assert.equal(chart(indices[i+1]),region)
+    assert.equal(chart(indices[i+2]),region)
+    if(region!==3)continue
+    for(let k=i;k<i+3;k++){
+      p.fromBufferAttribute(position,indices[k]).applyMatrix4(mesh.matrixWorld)
+      const col=Math.sign(p.y)*Math.round((Math.abs(p.y)-1.204)*30/.843+.5)
+      assert.ok(Math.abs(col)>=1&&Math.abs(col)<=150)
+      const flag=p.x<1.676?1:p.x>1.767?2:0
+      spans.set(col,(spans.get(col)??0)|flag)
+    }
+  }
+  assert.equal(spans.size,300)
+  for(const [col,both] of spans)assert.equal(both,3,'unseated spring '+col)
+}
+
 test('all exterior index sets match their source and restore full geometry after drawing',async()=>{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   loader.register(parser=>{
@@ -362,9 +386,9 @@ test('all exterior index sets match their source and restore full geometry after
   const sunlight=new OrthographicCamera(-68,68,68,-68,20,205)
   sunlight.layers.enable(castSections)
   const batches=new Map<Mesh,Mesh[]>()
-  let full=0,far=0,grips=0
+  let full=0,far=0,grips=0,springs=0
   let sample:Mesh|undefined
-  for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove']){
+  for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove','truss']){
     const buffer=new Uint8Array(await readFile('public/models/'+file+'.glb'))
     const {scene}=await loader.parseAsync(buffer.buffer,'')
     const sources:Mesh[]=[]
@@ -406,6 +430,10 @@ test('all exterior index sets match their source and restore full geometry after
           MeshoptDecoder.decodeIndexBuffer(new Uint8Array(reduced.buffer),count,4,pack.subarray(start,start+bytes))
           assert.ok(reduced.every(i=>i<source.attributes.position.count))
           assert.ok(count<index.count)
+          if(file==='truss'&&!Array.isArray(mesh.material)&&mesh.material.name==='exterior-laminate'){
+            checkSprings(mesh,reduced)
+            springs++
+          }
           // At intermediate distances simplify the mounting feet first.
           // The long edges of a grip can still span hundreds of pixels.
           const mount=g.attributes._mount
@@ -440,6 +468,7 @@ test('all exterior index sets match their source and restore full geometry after
   }
   assert.equal(pending.size,0)
   assert.ok(grips>0)
+  assert.ok(springs>0)
   assert.ok(full>3e6&&far<full*.58)
   // A distant colour pass is the concatenation of the same triangles.
   // The directional light always sees the sections, never a second copy.

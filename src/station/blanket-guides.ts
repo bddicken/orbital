@@ -4,12 +4,13 @@ import {
 } from 'three'
 import {updateInstances} from '../render/instances'
 import type {ArrayDrive} from './arrays'
+import {guideOutlet,tensionEdge} from './mast-layout'
 
 // On the back of each accordion blanket three guidewires pass through
 // grommets on alternate hinges. Model the punched tab, lip and cable
 // together. Only the repaired wing also has empty eyelets.
 const height=.015
-function guide(wire=true){
+function guide(kind:'wire'|'empty'|'lead'){
   const pos:number[]=[],rgb:number[]=[],idx:number[]=[]
   function strip(start:number,r1:number,end:number,r2:number,tint:number,tab1=false,tab2=false){
     const n=16,base=pos.length/3,color=new Color(tint)
@@ -24,15 +25,17 @@ function guide(wire=true){
     }
   }
   // The through-hole is clear around the wire, even at grazing angles.
-  if(wire)strip(0,.00108,1,.00108,0xa9a99b)
-  strip(.0014,0,-.0014,0,0x686056,true,true)
-  for(const s of [-1,1]){
-    strip(-s*.0014,0,-s*.0014,.0055,0xd2cdbe,true)
-    strip(-s*.0014,.0055,-s*.0021,.0047,0xacaea7)
-    strip(-s*.0021,.0047,-s*.0021,.0027,0xe1dfd1)
-    strip(-s*.0021,.0027,-s*.0014,.00216,0x918d7d)
+  if(kind!=='empty')strip(0,.00108,1,.00108,0xa9a99b)
+  if(kind!=='lead'){
+    strip(.0014,0,-.0014,0,0x686056,true,true)
+    for(const s of [-1,1]){
+      strip(-s*.0014,0,-s*.0014,.0055,0xd2cdbe,true)
+      strip(-s*.0014,.0055,-s*.0021,.0047,0xacaea7)
+      strip(-s*.0021,.0047,-s*.0021,.0027,0xe1dfd1)
+      strip(-s*.0021,.0027,-s*.0014,.00216,0x918d7d)
+    }
+    strip(-.0014,.00216,.0014,.00216,0x50483b)
   }
-  strip(-.0014,.00216,.0014,.00216,0x50483b)
   const geometry=new BufferGeometry()
   geometry.setAttribute('position',new BufferAttribute(new Float32Array(pos),3))
   geometry.setAttribute('color',new BufferAttribute(new Float32Array(rgb),3))
@@ -49,7 +52,7 @@ const reach=6.5
 // Recover the hinge line in the beta joint's metric frame. Read the
 // compressed positions and UVs, independent of meshopt vertex order.
 // Both ends of every wire segment share the same deformed contact.
-function spans(group:Group,mesh:Mesh,empty:Section[]){
+function spans(group:Group,mesh:Mesh,empty:Section[],leads:Section[]){
   const {uv,position}=mesh.geometry.attributes
   if(!uv)return []
   const local=new Matrix4().copy(group.matrixWorld).invert().multiply(mesh.matrixWorld)
@@ -64,6 +67,13 @@ function spans(group:Group,mesh:Mesh,empty:Section[]){
     rows[(p.y<0?0:43)+u/2].set(v,p.clone())
   }
   const pieces:Section[]=[]
+  const span=(a:Vector3,b:Vector3)=>{
+    x.subVectors(b,a)
+    y.crossVectors(back,x).normalize()
+    z.crossVectors(x,y).normalize()
+    const frame=new Matrix4().makeBasis(x,y,z).setPosition(a)
+    return {center:a.clone().lerp(b,.5),frame}
+  }
   for(const side of [0,43])for(const col of [45,500,955]){
     // During STS-120 the inboard wire was cut at the torn hinge.
     // Its lower run wound back onto the reel, leaving the tabs in
@@ -75,12 +85,15 @@ function spans(group:Group,mesh:Mesh,empty:Section[]){
       if(!start)return []
       const point=start.addScaledVector(back,height)
       if(previous){
-        x.subVectors(point,previous)
-        y.crossVectors(back,x).normalize()
-        z.crossVectors(x,y).normalize()
-        const frame=new Matrix4().makeBasis(x,y,z).setPosition(previous)
-        if(!cut||i>19)pieces.push({center:previous.clone().lerp(point,.5),frame})
-        else if(i<19)empty.push({center:previous,frame})
+        if(!cut||i>19)pieces.push(span(previous,point))
+        else if(i<19)empty.push(span(previous,point))
+      }else if(!cut){
+        // Continue through the suspended bar to the outlet on the
+        // box. This last run is exposed from both sides of the wing.
+        const outlet=point.clone()
+        outlet.x-=Math.sign(group.position.x)*(tensionEdge-guideOutlet)
+        outlet.z=-back.z*.062
+        leads.push(span(outlet,point))
       }
       previous=point
     }
@@ -92,23 +105,24 @@ export class BlanketGuides {
   readonly material=new MeshStandardMaterial({name:'Guidewire',side:DoubleSide,vertexColors:true,metalness:.58,roughness:.381})
   private banks:{mesh:InstancedMesh;bounds:Box3;pieces:Section[];last:Vector3;scale:number;back:number}[]=[]
   install(arrays:ArrayDrive){
-    const geometry=guide(),tab=guide(false)
+    const geometry=guide('wire'),tab=guide('empty'),lead=guide('lead')
     for(const {group} of arrays.betas){
       let sheet:Mesh|undefined
       group.traverse(o=>{if(o instanceof Mesh&&o.material.name==='Silicon blanket')sheet=o})
       if(!sheet)continue
       group.updateWorldMatrix(true,true)
-      const empty:Section[]=[]
-      for(const pieces of [spans(group,sheet,empty),empty]){
+      const empty:Section[]=[],leads:Section[]=[]
+      for(const pieces of [spans(group,sheet,empty,leads),empty,leads]){
         if(!pieces.length)continue
-        const mesh=new InstancedMesh(pieces===empty?tab:geometry,this.material,pieces.length)
-        mesh.name=pieces===empty?'Empty 4B eyelets':'Solar blanket guidewires'
+        const mesh=new InstancedMesh(pieces===empty?tab:pieces===leads?lead:geometry,this.material,pieces.length)
+        mesh.name=pieces===empty?'Empty 4B eyelets':pieces===leads?'Guidewire outlets':'Solar blanket guidewires'
         mesh.visible=false
         mesh.receiveShadow=true
         mesh.instanceMatrix.setUsage(DynamicDrawUsage)
         group.add(mesh)
         const bounds=new Box3().setFromPoints(pieces.map(s=>s.center))
-        this.banks.push({mesh,bounds,pieces,last:new Vector3(Infinity,0,0),scale:0,back:Math.sign(group.position.z)})
+        const back=pieces===leads?0:Math.sign(group.position.z)
+        this.banks.push({mesh,bounds,pieces,last:new Vector3(Infinity,0,0),scale:0,back})
       }
     }
   }
