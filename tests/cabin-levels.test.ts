@@ -270,6 +270,39 @@ test('neither half of the Nauka sleeve opens at the exposed docking joint',async
   }
 })
 
+test('the ARED load scales and the index bands on the lift bar survive every detail level',async()=>{
+  const scene=await model('rooms/tranquility'),{levels}=await baked('rooms/tranquility')
+  const room=modules.tranquility,offset=room.openings.find(h=>h.destination.id==='cupola')!.offset
+  const overhead=(x:number,y:number,z:number)=>new Vector3(x,room.radius-z,offset+y)
+  const across=new Vector3(1,0,0),eye=new Vector3(-.053,-.164,1.07),ray=new Raycaster()
+  ray.firstHitOnly=true
+  const finishes=['metal','paint','grip','rubber','machined','anodized','soft','polymer']
+  for(const {tier,solids} of surfaces(scene,levels,finishes)){
+    const probe=(from:Vector3,point:Vector3,finish:string)=>{
+      ray.set(from,point.clone().sub(from).normalize())
+      const [hit]=ray.intersectObjects(solids,false)
+      assert.ok(hit?.object instanceof Mesh)
+      assert.equal(hit.object.material.name,finish,`tier ${tier} at ${point.toArray()}`)
+      return hit.point.distanceTo(point)
+    }
+    for(const side of [-1,1]){
+      // Look down the full length of both scale strips past the cylinders.
+      for(const y of [-.1,-.083,-.04,.036,.13,.1735]){
+        const q=new Vector3(side*.068,y,.0016).applyAxisAngle(across,.526)
+        assert.ok(probe(eye,overhead(q.x,.417+q.y,.68+q.z),'paint')<.001)
+      }
+      // Sample the narrow steel band and the wrap immediately to either side.
+      for(const [x,finish] of [[.136,'machined'],[.191,'grip'],[.242,'grip'],[.248,'metal'],
+        [.254,'grip'],[.288,'grip'],[.336,'grip'],[.451,'machined']] as const){
+        const q=new Vector3(side*x,.18,.052).applyAxisAngle(across,.177)
+        const center=overhead(q.x,-.386+q.y,.585+q.z)
+        const radius=probe(center.clone().add(new Vector3(0,-.14,0)),center,finish)
+        assert.ok(radius>.011&&radius<.019)
+      }
+    }
+  }
+})
+
 test('T2 slats retain their pitch, lighting and clearance over a full stroke at every tier',async()=>{
   const room=await model('rooms/tranquility'),{levels}=await baked('rooms/tranquility')
   room.updateMatrixWorld()

@@ -12,7 +12,7 @@
       "permanent": false
     },
     {
-      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(zvezda[.-].*|kibo[.-].*)",
+      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(zvezda[.-].*|kibo[.-].*|tranquility[.-].*|cupola[.-].*)",
       "has": [{ "type": "query", "key": "rev", "value": "1" }],
       "destination": "/orbital/interior/legacy/v1/:folder/:file",
       "permanent": false
@@ -105,6 +105,12 @@
       "source": "/:app(orbital|iss)/interior/cabins.glb",
       "has": [{ "type": "query", "key": "rev", "value": "17" }],
       "destination": "/orbital/interior/legacy/cabins-v17.glb",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/cabins.glb",
+      "has": [{ "type": "query", "key": "rev", "value": "18" }],
+      "destination": "/orbital/interior/legacy/cabins-v18.glb",
       "permanent": false
     },
     {

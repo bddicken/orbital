@@ -1,8 +1,7 @@
-import {Build,Random,palette as p,type XYZ} from './mesh'
-import {label} from './atlas'
+import {Build,Random,palette as p} from './mesh'
 import {controls} from './fittings/controls'
 import {bag,handle,laptop,vent} from './equipment'
-import {coiled,distribution,loom,terminal} from './harness'
+import {coiled,distribution,loom} from './harness'
 import {stowage} from './textiles'
 import {Restraints} from './fittings/cargo-strap'
 import {frame} from './labs'
@@ -11,108 +10,17 @@ import {plate} from './instruments'
 import {hygiene} from './fittings/hygiene'
 import {hygieneShell} from './fittings/hygiene-sides'
 import {treadmill} from './fittings/treadmill'
-import {ringBolts,turned} from './fittings/rings'
-import {cover,led,metal as m,screw} from './fittings/mechanical'
+import {cover,metal as m} from './fittings/mechanical'
 import {document} from './fittings/papers'
 import {hooks} from './fittings/node-panel'
 import {oxygenBay,rackDoor,scrubberBay} from './fittings/air-racks'
 import {converter,fabricDoor,tapeNote} from './fittings/node-stowage'
 import {line} from './fittings/lines'
 import {port} from './fittings/ports'
-import {write} from './fittings/thread'
 
-const blue=0x0e5d89,gold=0xb68b42
+export {resistance} from './fittings/ared'
 
-function railBolt(b:Build,x:number,y:number,z:number,rad=.011){
-  b.disc([x,y,z],rad,.007,p.silver,'metal',9)
-  b.disc([x,y,z+.004],rad*.52,.004,p.dark,'metal',6)
-}
-
-export function resistance(b:Build,r:Random,w:number,h:number){
-  b.box([0,0,-.037],[w,h,.091],0xb4b3a9,'metal')
-  b.box([0,0,.039],[w-.038,h-.042,.086],0xc8c4ba,'paint',.018)
-  for(const s of [-1,1]){
-    b.box([s*.679,-.051,.113],[.467,1.556,.132],0xd8d8cf,'soft',.026)
-    bag(b,r,[s*.77,.417,.183],.234,.519,.173)
-    b.box([0,s*.829,.089],[1.589,.086,.094],0x495157,'metal',.012)
-    handle(b,0,s*.831,.142,.994,blue,false,.02)
-    for(let j=-1;j<=1;j++)b.box([s*.69,j*.307,.181],[.048,.051,.008],p.gray,'soft')
-  }
-  // Resilient supports and the two independently loaded foot plates.
-  for(const s of [-1,1]){
-    const x=s*.259
-    b.box([x,-.116,.175],[.498,1.209,.16],0x0b507b,'metal',.037)
-    b.box([x,-.207,.259],[.488,.924,.062],0x353a42,'rubber',.016)
-    b.box([x,-.207,.293],[.479,.917,.027],gold,'metal',.008)
-    for(const i of [-1,1]){
-      b.box([x+i*.22,-.207,.307],[.008,.882,.004],0x76582f,'metal')
-      for(let j=0;j<7;j++)railBolt(b,x+i*.213,.196-.129*j,.308,.006)
-    }
-    for(let i=0;i<8;i++)for(let j=0;j<11;j++){
-      const y=.147-j*.072
-      b.disc([x+(i-3.5)*.047,y,.308],.005,.005,0x745a37,'metal',6)
-    }
-    b.box([x,.526,.219],[.481,.449,.163],0x174b72,'metal',.024)
-    b.decal([x,.478,.306],.27,.061,label('ARED   '+(s<0?'A':'B'),'#195783','#e8eef2',187,38))
-    b.rod([x,.365,.252],[x,.569,.497],.062,p.gray,'metal',26)
-    // Flywheels and the pivots for the two compression cylinders.
-    const unit=s*.429
-    b.rod([unit-.074,.552,.39],[unit+.074,.552,.39],.156,p.blue,'metal',34)
-    b.rod([unit-.088,.552,.39],[unit+.088,.552,.39],.126,0x102e45,'metal',34)
-    b.rod([unit-.094,.552,.39],[unit+.094,.552,.39],.069,p.alum,'metal',24)
-    b.rod([unit-.107,.552,.39],[unit+.107,.552,.39],.031,p.black,'metal',18)
-    const pivot:XYZ=[s*.486,.558,.401]
-    const tip:XYZ=[s*.486,-.314,.534]
-    b.rod(pivot,tip,.048,0x164974,'metal',28)
-    const start:XYZ=[s*.536,.499,.289]
-    const piston:XYZ=[s*.536,.203,.338]
-    const end:XYZ=[s*.537,-.355,.432]
-    b.rod(start,piston,.027,0xbcc3c8,'metal',19)
-    b.rod(piston,end,.042,0x151c25,'metal',22)
-    for(const q of [piston,end])b.rod([q[0],q[1]-.027,q[2]],q,.044,p.alum,'metal',19)
-    b.cable([[s*.539,-.355,.431],[s*.527,-.364,.357],[s*.56,-.141,.239],[s*.541,.451,.199]],.005,p.black)
-    b.box([s*.49,-.336,.471],[.121,.138,.204],0x174871,'metal',.019)
-    b.box([s*.497,-.315,.66],[.069,.084,.38],blue,'metal',.006)
-    b.box([s*.497,-.358,.664],[.038,.009,.347],p.alum,'metal')
-    for(let i=0;i<7;i++)b.rod([s*.497,-.367,.539+i*.042],[s*.497,-.36,.539+i*.042],.007,p.black,'rubber',7)
-    b.box([s*.497,-.311,.831],[.097,.112,.107],gold,'metal',.006)
-    b.box([s*.497,-.376,.832],[.059,.03,.029],p.black,'rubber')
-    b.rod([s*.54,-.319,.846],[s*.411,-.319,.846],.032,p.gray,'metal',16)
-    b.at([s*.521,.154,.457],()=>{
-      b.box([0,0,0],[.108,.156,.071],0x175177,'metal',.014)
-      b.fitting('Exercise log',[0,0,.036],.1,.13,()=>document(b,[0,.004,.0004],.088,.12,s<0?'ARED LOG':'LOAD GUIDE',s<0?['MARA  SQUAT 140','JON   DEADLIFT 165','AIKO  HEEL 190','LENA  BENCH 70']:['SQUAT  1.0 X BW','DEADLIFT  1.1','HEEL RAISE  1.4','BENCH  0.5'],{hold:'clip'}))
-    },[-.15,0,.042])
-  }
-  b.box([0,.476,.345],[.514,.246,.096],0x143e62,'metal',.02)
-  b.fitting('Load display',[0,.495,.394],.44,.17,()=>{
-    // The crew turns this crank to set the load, and reads it here.
-    cover(b,[0,0,.006],.42,.15,.006,0x2a2f34,'anodized',.01)
-    cover(b,[-.095,.012,.0085],.17,.062,.003,0x12161a,'polymer',.004)
-    b.box([-.095,.012,.0089],[.156,.05,.001],0x9bab98,'polymer')
-    turned(b,[.125,-.004,.006],[[.05,0],[.05,.008],[.044,.012],[.02,.012],[.018,.03],[0,.03],[0,0]],0xb2b6b5,'metal',36)
-    cover(b,[.145,-.004,.041],.07,.018,.01,0xc9ccca,'metal',.008);b.disc([.171,-.004,.052],.009,.024,0x17191c,'rubber',18)
-    b.detail(()=>{
-      write(b,[-.115,.012,.0097],.034,'145',0x1d2520,{weight:.12,lift:.0001});write(b,[-.05,.004,.0097],.014,'LB',0x1d2520,{lift:.0001})
-      write(b,[-.095,.057,.0064],.0088,'ADJUSTED LOAD',0xd9ddd9,{lift:.0001});write(b,[.125,.06,.0064],.0088,'LOAD CRANK',0xd9ddd9,{lift:.0001})
-      for(let i=0;i<4;i++){b.disc([-.155+i*.04,-.043,.008],.0075,.006,[0x3f7a54,0x6a7277,0x6a7277,0xa83a2c][i],'polymer',14);write(b,[-.155+i*.04,-.061,.0064],.0056,['ON','SET','REPS','ZERO'][i],0xd9ddd9,{lift:.0001})}
-      ringBolts(b,[.125,-.004,.0175],.034,6,.003);led(b,.03,.03,.006,true)
-      for(const s of [-1,1])for(const t of [-1,1])screw(b,s*.2,t*.065,.006,.0038)
-    })
-  })
-  b.rod([-.531,-.321,.845],[.531,-.321,.845],.021,p.alum,'metal',18)
-  for(const s of [-1,1]){
-    b.rod([s*.101,-.321,.845],[s*.366,-.321,.845],.025,0x24272a,'rubber',15)
-    b.rod([s*.187,-.321,.845],[s*.209,-.321,.845],.026,0x333a43,'rubber',12)
-  }
-  b.box([0,-.813,.178],[.44,.086,.027],p.gray,'metal')
-  b.decal([0,-.813,.194],.396,.063,label('A R E D','#1a3e5d','#f0efe6',223,32))
-  b.rod([.814,-.624,.155],[.752,-.607,.516],.018,p.gray)
-  laptop(b,[.719,-.591,.566],[.189,-.511,-.107],{pin:[.765,-.624,.468]},2,.805,-.818)
-  coiled(b,r,[-.699,-.517,.233],.08,0xd7d7c8,5)
-  terminal(b,[-.751,-.792,.142],.019)
-  b.cable([[-.752,-.793,.198],[-.794,-.711,.226],[-.763,-.624,.282],[-.711,-.559,.213]],.008,p.dark)
-  b.light([-.321,-.441,.924],.401,[.944,.982,1])
-}
+const blue=0x0e5d89
 
 // Aft wall, as seen from the treadmill. Oxygen generation in bay 5,
 // air revitalization in bay 4. Each rack has its left door on and its

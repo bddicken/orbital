@@ -32,6 +32,8 @@ import {Observation,PassFinder} from '../src/flight/observation'
 import landmarks from '../src/flight/landmarks.json'
 import type {VideoControl} from '../src/station/video-bank'
 import type {ConsoleLocation} from '../src/station/workstations'
+import {WorkLight} from '../src/station/work-light'
+import {ScreenLight} from '../src/render/screen-meter'
 import type {Controls} from '../src/flight/controls'
 
 const pilot=new Pilot()
@@ -884,6 +886,26 @@ test('the T2 console faces the runner and is reachable past the rail from the ai
       const reach=ray.length()
       assert.ok(reach<1.1&&!hull.raycast(eye,ray.normalize(),reach-.01))
     }
+  }
+})
+
+test('the ARED lamp is reachable from the aisle and lights both foot pads past the lift bar',()=>{
+  const room=modules.tranquility,hull=pilot.fixtures.get(room.id)!
+  const model=interior.cabins.get(room.id)!.children[0]
+  const [source]=model.userData.work as ConsoleLocation[]
+  const lamp=new WorkLight(source,new ScreenLight(source.channel,source.work))
+  lamp.housing.applyMatrix4(room.transform)
+  lamp.housing.updateMatrixWorld(true)
+  const center=room.world(...source.at),normal=new Vector3(...source.normal).applyQuaternion(room.rotation)
+  for(const eye of [room.world(0,-.135,1.075),room.world(.343,0,1.28),room.world(-.417,.011,.799)]){
+    assert.ok(accessible(eye)&&!hull.near(eye,bodyRadius))
+    const pick=new Raycaster(eye,center.clone().sub(eye).normalize(),.002,1.46)
+    assert.ok(lamp.hit(pick,hull))
+  }
+  for(const x of [-.316,.316]){
+    const pad=room.world(x,.994,.826),ray=pad.clone().sub(center).normalize()
+    const hit=hull.contact(center,ray,2)
+    assert.ok(ray.dot(normal)>.87&&hit&&hit.point.distanceTo(pad)<.001)
   }
 })
 
