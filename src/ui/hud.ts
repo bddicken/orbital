@@ -121,8 +121,10 @@ export class Hud {
       button.addEventListener('pointercancel',release)
       button.addEventListener('pointerup',release)
     }
-    el('panel').addEventListener('mouseover',this.describe)
-    el('panel').addEventListener('focusin',this.describe)
+    const panel=el('panel')
+    panel.addEventListener('mouseover',this.describe)
+    panel.addEventListener('focusin',this.describe)
+    panel.addEventListener('scroll',()=>panel.classList.toggle('scrolled',panel.scrollTop>0))
     this.enter()
   }
   private describe=(e:Event)=>{
@@ -652,7 +654,8 @@ export class Hud {
       if(this.active==='track')this.trackPanel(place)
       if(Math.abs(frame.when-this.mapTime)>(this.active==='track'?420:1700)||time.rate>30&&frame.when!==this.mapTime){
         this.mapTime=frame.when
-        this.track.draw(el<HTMLCanvasElement>(this.active==='track'?'large-map':'minimap'),frame,this.active==='track')
+        const large=this.active==='track'
+        this.track.draw(el<HTMLCanvasElement>(large?'large-map':'minimap'),frame,large?'panel':'mini')
       }
     }
     if(this.active==='shutters'){

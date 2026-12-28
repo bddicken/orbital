@@ -2,7 +2,7 @@ import {windowIds,windows} from '../station/viewpoints'
 import {configurationDate,visiting} from '../station/visitors'
 import {cabins,modules,passages,findPath,type RoomId} from '../station/layout'
 import {sorties} from '../flight/pilot'
-import {tool} from './icons'
+import {icon,tool} from './icons'
 import {hardwareName} from './labels'
 import type {Simulation} from '../simulation'
 
@@ -27,7 +27,6 @@ const plan:Record<RoomId,[number,number,number,number]>={
   quest:[48,70,13,14.5],crewlock:[48,90,15,13],
   kibo:[88,30,16.5,16],logistics:[88,10.5,14.5,14],columbus:[88,70,15,15.5],
 }
-const upright=new Set<RoomId>(['poisk','nauka','rassvet','tranquility','bishop','quest','crewlock','kibo','logistics','columbus'])
 const image=(id:RoomId)=>`<img src="./views/cabin-${id}.webp" alt="" width="190" height="106">`
 
 function deck(glide:boolean,here?:RoomId){
@@ -39,15 +38,14 @@ function deck(glide:boolean,here?:RoomId){
     const selected=here===r.id
     const [x,y,w,h]=plan[r.id]
     const title=r.id==='crewlock'?'Crew lock':r.id==='logistics'?'Logistics':r.name
-    const shape=!w?'round':upright.has(r.id)?'upright':'level'
-    return `<button data-place="${r.id}" data-room="${r.id}" class="${shape}" style="--x:${x}%;--y:${y}%;--w:${w}%;--h:${h}%"
+    return `<button data-place="${r.id}" data-room="${r.id}"${w?'':' class="round"'} style="--x:${x}%;--y:${y}%;--w:${w}%;--h:${h}%"
       aria-current="${selected?'location':'false'}" aria-label="${roomName(r.id)}">
       <span class="hull">${image(r.id)}</span>
-      <span class="module-name">${title}</span>
+      <span class="module-name">${title}</span>${selected?icon('MapPin',20):''}
     </button>`
   }).join('')
   return `<div class="deck"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-    ${tunnels('tunnel')}${tunnels('bore')}${tunnels('route',true)}</svg>${rooms}</div>
+    ${tunnels('tunnel')}${tunnels('route',true)}</svg>${rooms}</div>
     <div class="deck-bar"><div id="room-detail">${here?roomDetail(here,here):''}</div>
     ${here?`<div class="chooser">${choose('direct','Jump',!glide)}${choose('glide','Glide',glide)}</div>`:''}</div>`
 }

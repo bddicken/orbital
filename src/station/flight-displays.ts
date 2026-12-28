@@ -137,7 +137,7 @@ export class FlightDisplays {
       c.translate(i%2*512,(i>>1)*320)
       base(c,i,f)
       if(i===0){
-        this.track.draw(this.world,f,true)
+        this.track.draw(this.world,f,'monitor')
         c.drawImage(this.world,12,31,488,237)
         type(c,coords(f,3),14,288,15,green)
         type(c,f.source.toUpperCase(),394,288,15,white)
