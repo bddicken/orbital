@@ -304,7 +304,26 @@ test('Russian wings have one cell sheet per leaf, two faces and gaps between the
       const [dx,dy]=mat.userData.reverseUV,{x:u,y:v}=leaf[0].uv!
       assert.ok(Math.hypot(dx,dy)>.17)
       assert.ok(u+dx>0&&u+dx<1&&v+dy>0&&v+dy<1)
-      if(i<3)for(const h of [.277,-.858])assert.equal(hits(center+s*.462,h).length,0)
+      const [left,top,w,h]=mat.userData.leafUV
+      assert.ok(Math.abs((u-left)/w-.5-.112/.838)<.001)
+      assert.ok(Math.abs((v-top)/h-.5-.277/1.696)<.001)
+      // A single quad samples the occlusion bake only inside the rails,
+      // making the entire panel as dark as its four corners.
+      const {a,b,c,normal:face}=leaf[0].face!
+      const color=mesh.geometry.attributes.color
+      assert.ok(Math.min(...[a,b,c].map(i=>color.getX(i)))>.55,ship.id+' shaded across the open sheet')
+      assert.ok(face.clone().transformDirection(mesh.matrixWorld).dot(normal)>.999)
+      if(i<3){
+        const joint=center+s*.462
+        for(const offset of [-.015,0,.015])assert.equal(hits(joint+offset,.277).length,0)
+        assert.equal(hits(joint,-.858).length,0)
+        for(const end of [-.833,.833])assert.ok(hits(joint,end).length>0,ship.id+' missing hinge')
+      }
+      // The outer junction moves off the middle harness to the corner.
+      const housing=(x:number,z:number)=>hits(center-s*x,z).some(hit=>
+        hit.object instanceof Mesh&&hit.object.material.name==='craft-hull')
+      assert.equal(housing(.259,.047),i<3)
+      assert.equal(housing(.382,-.7),i===3)
     }
   }
 })

@@ -63,7 +63,7 @@ for(const ship of visiting){
         .setRoughnessFactor(key==='soft'?.75:key==='visor'?.117:.68)
     if(array){
       const [a,b]=cover==='fan'?[front,back]:[active,foil]
-      material.setExtras({reverseUV:[b[0]-a[0],b[1]-a[1]]})
+      material.setExtras({reverseUV:[b[0]-a[0],b[1]-a[1]],...(cover==='wing'?{leafUV:a}:{})})
     }
     const prim=doc.createPrimitive().setMaterial(material)
       .setAttribute('POSITION',attr('VEC3',data.positions))

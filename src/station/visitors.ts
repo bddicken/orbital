@@ -27,8 +27,11 @@ export function offsetForShip(ship:Ship,solarX:number):XYZ{
     // From aft, the Progress arrays at Rassvet cross this sightline.
     case 'cygnus':return [9.43,-12.41,-5.5]
     case 'progress95':return [-5,14,4]
-    case 'progress96':return face>0?[11,9.5,-6]:[-14,5,6]
-    case 'progress97':return face>0?[8,-11,5.5]:[-13,-3.7,7.4]
-    default:return [face*15,-3,4]
+    // Look down past Poisk or up past Rassvet so the tilted leaves
+    // stay broadside and clear of the other ships, even in portrait.
+    case 'progress96':return face>0?[6.3,11.3,-5.3]:[-8.6,10.4,-3.8]
+    case 'progress97':return face>0?[7,-11.3,-4.4]:[-10.9,-8.2,3.1]
+    // On Soyuz at Prichal, keep the hinges against the Earth or open sky.
+    default:return face>0?[12.3,5.7,-3.5]:[-11.6,-2.9,-7.3]
   }
 }

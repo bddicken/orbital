@@ -15,23 +15,6 @@ struct PVSurface {
   vec3 glint; // footprint, surface slope, unresolved variance
 };
 
-// Convolve both neighbouring strips with a tent. Unlike box coverage,
-// this has a continuous slope as a wire crosses a pixel centre. Above
-// the useful sampling frequency, preserve the mean area of metal.
-float pvLine(float s,float fraction,float footprint){
-  float w=max(1.09*footprint,.00013);
-  float d=abs(fract(s+.5)-.5);
-  vec4 x=(vec4(fraction*.5)*vec4(1.,1.,-1.,-1.)-vec2(d,1.-d).xyxy)/w;
-  x=clamp(x,-1.,1.);
-  x*=2.-abs(x);
-  float area=.5*dot(x,vec4(1.,1.,-1.,-1.));
-  return mix(max(area,0.),fraction,smoothstep(.24,.67,w));
-}
-float pvRand(vec2 p){
-  vec3 a=fract(p.xyx*vec3(.10991,.10381,.10247));
-  a+=dot(a,a.yzx+31.78);
-  return fract((a.x+a.y)*a.z);
-}
 float pvBorder(float s,float fraction,float width){
   float d=min(s,1.-s);
   return 1.-smoothstep(fraction-.55*width,fraction+.55*width,d);
@@ -308,23 +291,6 @@ PVSurface pvSheet(){
     specular=mix(specular,vec3(1.32,.888,.67),border);
   #endif
   return PVSurface(max(color,vec3(.001)),through*(1.-front),gloss,rough,tilt,specular,cover,glint);
-}
-
-vec3 glassNormal(vec3 n,vec2 tilt,out vec3 axis){
-  vec2 u=dFdx(vBlanket),v=dFdy(vBlanket);
-  float flip=sign(u.x*v.y-u.y*v.x);
-  vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition);
-  vec3 tangent=a*v.y-b*u.y;
-  vec3 bitangent=b*u.x-a*v.x;
-  tangent*=inversesqrt(max(1e-25,dot(tangent,tangent)));
-  bitangent*=inversesqrt(max(1e-25,dot(bitangent,bitangent)));
-  #ifdef ROLL_OUT
-    axis=flip*bitangent;
-  #else
-    axis=flip*tangent;
-  #endif
-  if(!gl_FrontFacing)tilt=-tilt;
-  return normalize(n+flip*(tangent*tilt.x+bitangent*tilt.y));
 }
 
 // Reflect the Sun from the glass independently of the surrounding

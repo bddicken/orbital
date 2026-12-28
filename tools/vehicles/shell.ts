@@ -80,34 +80,77 @@ export function trunkCells(fin=false){
     c.strokeStyle='#484f5c';c.lineWidth=3;c.strokeRect(2,2,width-4,700)
   })
 }
-// Opposite faces of the four-leaf Russian arrays share a single
-// membrane. Cell boundaries on one face line up with the rear lattice.
+// The two faces line up through the same thin sheet. The spacing of
+// the ribbons and transverse joints follows ISS072-E-838106. Preserve
+// the separate strips of metal and film at the ends of the strings.
 export function wingSheet(reverse=false){
   const w=360,h=704
   return tile(reverse?'backing':'cells',w,h,c=>{
-    const rng=new Random(17656)
-    c.fillStyle=reverse?'#b49f71':'#a09989'
-    c.fillRect(0,0,w,h)
-    for(let i=0;i<4;i++)for(let j=0;j<2;j++){
-      const x=i*90+3,y=j*352+6
-      c.fillStyle=reverse?'#766348':'#59535b'
-      c.fillRect(x,y,84,340)
-      for(let u=0;u<4;u++)for(let v=0;v<14;v++){
-        const left=x+1+u*20.8,top=y+1+v*24.2
-        c.fillStyle=reverse?rng.pick(['#715c42','#655543','#79664f','#6b5744']):
-          rng.pick(['#181d30','#23223b','#2b283a','#252135'])
-        c.fillRect(left,top,19.9,23.5)
-        c.fillStyle=reverse?'#eee3be46':'#b6b5c55c'
-        c.fillRect(left+9,top,.95,23.5)
-        for(let k=0;k<4;k++)c.fillRect(left,top+3.5+k*5,20,.63)
+    const random=new Random(17656)
+    const metal=reverse?'#cec2ac':'#b3afa3'
+    const strip=(x:number,y:number,dx:number,dy:number,color:string)=>{
+      c.fillStyle=color
+      c.fillRect(x,y,dx,dy)
+    }
+    strip(0,0,w,h,reverse?'#887244':'#645544')
+    const pitch=w/16,step=h/51
+    const colors=reverse?['#574939','#675541','#554c45','#5d5041','#594e44']:
+      ['#152438','#242338','#18293e','#1f2840','#212134','#2f2c3b']
+    for(let bank=0;bank<2;bank++){
+      const y=(bank*25.5+.75)*step
+      for(let i=0;i<16;i++){
+        const x=i*pitch,margin=i%4===0?2.3:.6
+        for(let j=0;j<24;j++){
+          const top=y+j*step
+          const width=pitch-margin-(i%4===3?2.3:.6)
+          strip(x+margin,top,width,step-.85,random.pick(colors))
+          strip(x+margin,top+step-.91,width,.66,reverse?'#c4bb9d77':'#adb4b968')
+          // Tabs bridge adjacent rows in pairs and terminate on the
+          // wider conductors that join every fourth column.
+          for(const fraction of [.21,.79])
+            strip(x+pitch*fraction-.83,top-.82,1.66,1.52,reverse?'#d5b895b0':'#d3cbb9bf')
+          if(!reverse){
+            strip(x+pitch*.5,top+.1,.64,step-1.5,'#bad1ec57')
+            for(let k=1;k<5;k++)strip(x+margin,top+k*step/5,width,.66,'#dce6f61e')
+          }
+        }
+        strip(x-.63,y,1.26,24*step,reverse?'#aa9b87':'#736955')
+        const end=bank?h-10:0
+        strip(x+1,end,pitch-2,10,reverse?'#b1975f':'#85745e')
+        strip(x+1,end+4,pitch-2,1,'#504635')
+      }
+      for(let i=0;i<=4;i++){
+        const x=i*w/4
+        strip(x-2.9,y,5.8,24*step,'#493c2c')
+        strip(x-1.87,y,3.74,24*step,metal)
+        strip(x-1.84,y,.85,24*step,'#fff8e49c')
+        for(const at of [y,y+24*step-6]){
+          strip(x-6.5,at,13,6,'#d3c7b6')
+          strip(x-4,at+1,8,2.9,'#6b624b')
+        }
       }
     }
-    if(reverse){
-      c.fillStyle='#dac08c'
-      for(const y of [2,h-22])for(let x=1;x<w;x+=45)c.fillRect(x,y,43,20)
-      c.fillStyle='#bab7aa'
-      for(let i=0;i<=4;i++)c.fillRect(i*90-2,0,4,h)
+    strip(0,h/2-9,w,18,reverse?'#59442d':'#393837')
+    for(let i=0;i<16;i++){
+      const x=i*pitch
+      strip(x+.9,h/2-8,pitch-1.8,16,'#99794c')
+      strip(x+1.2,h/2-7,pitch-2.4,14,reverse?'#a08b67':'#665d4e')
     }
+    strip(0,h/2-1.5,w,3,'#514530')
+    // Keep fractional coverage of the gaps in alpha. The same filtered
+    // sample supplies the glass, metal and forward scatter, even on the
+    // half-size atlas. This material remains opaque in the depth pass.
+    c.globalCompositeOperation='destination-out'
+    for(let i=0;i<=16;i++){
+      const bus=i%4===0
+      const span=bus?4.4:1.1
+      strip(i*pitch-span/2,0,span,h,bus?'#000000c8':'#00000070')
+    }
+    for(let j=0;j<2;j++){
+      const y=(j*25.5+.75)*step
+      for(let k=0;k<=24;k++)strip(0,y+k*step-.8,w,.91,'#00000035')
+    }
+    for(const y of [0,h/2,h])strip(0,y-10,w,20,'#0000009f')
   })
 }
 

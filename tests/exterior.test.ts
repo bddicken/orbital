@@ -116,6 +116,12 @@ await t.test('the station clears the solar panels in both visiting vehicle views
       const offset=new Vector3(...offsetForShip(ship,side))
       const {target,distance}=frameModel(model,center,offset,camera)
       const eye=target.addScaledVector(offset,distance/offset.length())
+      if(!Array.isArray(panel.material)&&panel.material.name==='craft-wing'){
+        // A clear sightline alone can leave both tilted wings edge-on.
+        const normal=new Vector3().fromBufferAttribute(panel.geometry.attributes.normal,0).transformDirection(panel.matrixWorld)
+        const base=new Vector3(...ship.origin).addScaledVector(new Vector3(...ship.axis),5.475)
+        assert.ok(Math.abs(normal.dot(ray.subVectors(eye,base).normalize()))>.38,ship.id+' edge-on at '+aspect)
+      }
       // A hull, frame or wing on this vehicle can hide its own cells.
       for(let i=0;i<position.count;i++){
         point.fromBufferAttribute(position,i).applyMatrix4(panel.matrixWorld)

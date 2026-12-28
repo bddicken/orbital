@@ -30,6 +30,8 @@ import adapter from './adapter.glsl?raw'
 import nodeShields from './node-shields.glsl?raw'
 import shields from './shields.glsl?raw'
 import earthReflection from './earth-reflection.glsl?raw'
+import solarGlass from './solar-glass.glsl?raw'
+import ferryWing from './ferry-wing.glsl?raw'
 import photovoltaic from './photovoltaic.glsl?raw'
 import blanketBox from './blanket-box.glsl?raw'
 import canister from './mast-canister.glsl?raw'
@@ -165,7 +167,7 @@ export class Hardware {
         vWing=${russian?'0.':'_sheet'};
       `)
       shader.fragmentShader=shader.fragmentShader
-        .replace('void main() {',earthReflection+throughFilm+launchPins+photovoltaic+(russian?mullions+service:'')+'\nvoid main() {')
+        .replace('void main() {',earthReflection+throughFilm+launchPins+solarGlass+photovoltaic+(russian?mullions+service:'')+'\nvoid main() {')
         .replace('#include <color_fragment>',`
           PVSurface sheet=${russian?'serviceSheet':'pvSheet'}();
           diffuseColor.rgb=sheet.color;
@@ -175,7 +177,7 @@ export class Hardware {
         .replace('#include <normal_fragment_maps>',`
           #include <normal_fragment_maps>
           vec3 alongWing;
-          normal=glassNormal(normal,sheet.tilt,alongWing);
+          normal=glassNormal(vBlanket,normal,sheet.tilt,alongWing);
           roughnessFactor=sheet.roughness;
           metalnessFactor=.04+.14*sheet.glass;
         `)
@@ -268,9 +270,46 @@ export class Hardware {
         `)
     }
   }
+  private ferryWing(material:MeshStandardMaterial){
+    material.customProgramCacheKey=()=>material.name
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.uEarthshine={value:this.earthshine}
+      shader.vertexShader=surfaceCoordinates(shader.vertexShader)
+      shader.uniforms.uWear={value:this.grain}
+      shader.uniforms.uReverseUV={value:new Vector2().fromArray(material.userData.reverseUV)}
+      shader.uniforms.uLeaf={value:new Vector4().fromArray(material.userData.leafUV)}
+      shader.fragmentShader=shader.fragmentShader
+        .replace('void main() {',earthReflection+throughFilm+solarGlass+ferryWing+'\nvoid main() {')
+        .replace('#include <map_fragment>',`
+          vec2 leaf=(vMapUv-uLeaf.xy)/uLeaf.zw;
+          vec2 sideUV=gl_FrontFacing?vec2(0.):uReverseUV;
+          // Resolve a close cover slide at native density. Blend in a
+          // wider footprint as its rows begin to cross pixel centres.
+          vec2 footprint=fwidth(leaf)*vec2(16.,51.);
+          float width=1.+1.28*smoothstep(.041,.149,max(footprint.x,footprint.y));
+          vec4 surface=textureGrad(map,vMapUv+sideUV,width*dFdx(vMapUv),width*dFdy(vMapUv));
+          FerryWing wing=ferryWing(leaf,footprint,surface);
+          diffuseColor.rgb*=wing.color;
+        `)
+        .replace('#include <normal_fragment_maps>',`
+          #include <normal_fragment_maps>
+          vec3 alongWing;
+          normal=glassNormal(leaf,normal,wing.tilt,alongWing);
+          roughnessFactor=wing.roughness;
+          metalnessFactor=.24-.155*wing.gloss;
+        `)
+        .replace('#include <lights_fragment_end>',`
+          #include <lights_fragment_end>
+          reflectedLight.directSpecular*=(.32+.23*wing.gloss)*wing.tint;
+          reflectedLight.indirectSpecular*=.48-.28*wing.gloss;
+          totalEmissiveRadiance+=throughFilm(normal,wing.transmission);
+          totalEmissiveRadiance+=earthReflection(normal,.22+.78*wing.gloss,wing.roughness)*wing.tint*sampleLight.sky.y;
+        `)
+    }
+  }
   private craft(material:MeshStandardMaterial){
-    const fan=material.name==='craft-fan',membrane=fan||material.name==='craft-wing'
-    const cells=membrane||material.name==='craft-cells',glass=material.name==='craft-visor'
+    if(material.name==='craft-wing')return this.ferryWing(material)
+    const fan=material.name==='craft-fan',cells=fan||material.name==='craft-cells',glass=material.name==='craft-visor'
     if(cells||glass){
       // The dark windows have sealed interiors. Reflect the current
       // planet on their front surface and on the cell cover glass.
@@ -290,7 +329,7 @@ export class Hardware {
               'earthReflection(normal,.82-.49*foil,roughnessFactor)':
               'earthReflection(normal,1.,.104)*vec3(.87,1.,1.19)'};
           `)
-        if(membrane){
+        if(fan){
           // Use one membrane for both sides, including shadow tests.
           // The two synchronized atlas tiles have identical extents.
           shader.uniforms.uReverseUV={value:new Vector2().fromArray(material.userData.reverseUV)}
@@ -301,19 +340,13 @@ export class Hardware {
               vec3 cells=texture2D(map,vMapUv+sideUV).rgb;
               diffuseColor.rgb*=cells;
             `)
-            .replace('#include <lights_fragment_end>',fan?`
+            .replace('#include <lights_fragment_end>',`
               #include <lights_fragment_end>
               // The translucent film between the strings transmits
               // direct sunlight even when seen from the active face.
               float amber=gl_FrontFacing?smoothstep(.015,.355,cells.r-cells.b):smoothstep(.175,.376,cells.g);
               amber*=1.-smoothstep(.17,.43,cells.b);
               totalEmissiveRadiance+=throughFilm(normal,vec3(.245,.082,.009)*amber);
-            `:`
-              #include <lights_fragment_end>
-              if(!gl_FrontFacing){
-                float gap=smoothstep(.06,.42,cells.g)*(1.-smoothstep(.08,.34,cells.b));
-                totalEmissiveRadiance+=throughFilm(normal,vec3(.229,.091,.01)*(.124+.876*gap));
-              }
             `)
         }
       }
