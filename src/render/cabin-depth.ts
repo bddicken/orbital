@@ -1,8 +1,15 @@
 import {
   BoxGeometry,DoubleSide,Group,InstancedMesh,LessEqualDepth,Material,Mesh,MeshDepthMaterial,type Camera,type GeometryGroup,type MeshStandardMaterial,
-  type Scene,type WebGLRenderer,
+  type BufferGeometry,type Scene,type WebGLRenderer,
 } from 'three'
 import {batchSections,SectionBatch} from './section-batches'
+
+// A rack and its small fittings often share a material. Mark the vertex
+// streams instead, shared by every draw range and reduction of the fitting.
+const fittings=new WeakSet<BufferGeometry['attributes']>()
+export function markFitting(geometry:BufferGeometry){
+  fittings.add(geometry.attributes)
+}
 
 // Fill depth from the already culled opaque draw list before shading the
 // racks. Submitting a second scene would walk it twice and resolve the
@@ -10,6 +17,7 @@ import {batchSections,SectionBatch} from './section-batches'
 export class CabinDepth {
   private readonly depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
   private camera?:Camera
+  private webgpu=false
   /** For linking in advance. */
   readonly parts=new Group()
   constructor(){
@@ -27,8 +35,9 @@ export class CabinDepth {
     surface.onBeforeRender=this.start
   }
 
-  draw(renderer:WebGLRenderer,scene:Scene,camera:Camera,enabled:boolean){
+  draw(renderer:WebGLRenderer,scene:Scene,camera:Camera,enabled:boolean,webgpu=false){
     this.camera=enabled?camera:undefined
+    this.webgpu=webgpu
     const previous=batchSections(true)
     try{renderer.render(scene,camera)}
     finally{batchSections(previous);this.camera=undefined}
@@ -42,6 +51,10 @@ export class CabinDepth {
     this.camera=undefined
     for(const {object,geometry,material,group} of renderer.renderLists.get(scene,0).opaque){
       if(!geometry||material.onBeforeRender!==this.start||!object.layers.test(camera.layers))continue
+      // Sparse hardware hides little of the cabin. WebGPU gains from
+      // drawing it once, with depth writes in the ordinary colour pass.
+      // Keep label edges in both passes and the full prepass on WebGL.
+      if(this.webgpu&&material.name!=='print'&&fittings.has(geometry.attributes))continue
       object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,object.matrixWorld)
       // This is the geometry's draw range or null. @types/three currently
       // types the render list field as a scene graph Group.

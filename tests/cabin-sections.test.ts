@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,BoxGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three'
+import {ArrayCamera,Box3,BoxGeometry,Frustum,FrustumArray,Group,InstancedMesh,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three'
 import {cabinSections} from '../src/render/cabin-sections'
 import {cabinAssets} from './cabin-assets'
 
@@ -22,6 +22,38 @@ test('moving parts use the current hatch opening and keep their own visibility t
   drawer.position.x=0
   room.updateMatrixWorld()
   assert.equal(drawer.intersectsFrustum(pilot),true)
+})
+
+test('a long rail clears the edge of the hatch until its mounting plate turns into view',()=>{
+  const bracket=new Group(),rail=new Mesh(new BoxGeometry(.023,1.2,.023))
+  bracket.add(rail)
+  bracket.position.set(.88,0,-3)
+  bracket.updateMatrixWorld()
+  const lens=(fov:number)=>new Frustum().setFromProjectionMatrix(new PerspectiveCamera(fov,1,.01,8).projectionMatrix)
+  const camera=lens(76),hatch=lens(15),shadow=lens(65)
+  assert.ok(hatch.intersectsObject(rail),'sphere reaches into opening')
+  cabinSections(bracket,f=>f===camera?hatch:f)
+  assert.equal(rail.intersectsFrustum(camera),false)
+  assert.equal(rail.intersectsFrustum(shadow),true)
+  const pair=new ArrayCamera([new PerspectiveCamera(15,1,.01,8),new PerspectiveCamera(65,1,.01,8)])
+  assert.equal(rail.intersectsFrustum(new FrustumArray().setFromArrayCamera(pair)),true)
+  bracket.rotation.z=Math.PI/2
+  bracket.updateMatrixWorld()
+  assert.equal(rail.intersectsFrustum(camera),true)
+  bracket.position.x=1.2
+  bracket.updateMatrixWorld()
+  assert.equal(rail.intersectsFrustum(camera),false)
+})
+
+test('a repeated link uses the bounds of all instances behind a hatch',()=>{
+  const chain=new InstancedMesh(new BoxGeometry(.05,.01,.01),undefined,2)
+  chain.position.set(3,0,-2)
+  chain.setMatrixAt(0,new Matrix4())
+  chain.setMatrixAt(1,new Matrix4().makeTranslation(-3,0,0))
+  chain.updateMatrixWorld()
+  const lens=new Frustum().setFromProjectionMatrix(new PerspectiveCamera(20,1,.01,8).projectionMatrix)
+  cabinSections(chain,f=>f)
+  assert.equal(chain.intersectsFrustum(lens),true)
 })
 
 test('room and fitting section boxes contain every corner of their indexed triangles',async()=>{

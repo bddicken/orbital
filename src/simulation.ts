@@ -1771,7 +1771,7 @@ export class Simulation {
       // Low, in a long view by a sixth of the frame, although the scene is
       // submitted twice. Phones at Basic detail are left as they were.
       const prepass=lighting>=2||!this.limited||enhanced&&detail>0
-      this.interior.depth.draw(renderer,this.interior.scene,camera,prepass)
+      this.interior.depth.draw(renderer,this.interior.scene,camera,prepass,!!this.backend)
       if(enhanced)this.optics.end(()=>{
         this.clearCabin(shaded)
         if(view)this.throughWindow(view,frame,now)

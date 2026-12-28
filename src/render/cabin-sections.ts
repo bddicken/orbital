@@ -1,4 +1,4 @@
-import {Box3,BufferAttribute,BufferGeometry,Matrix4,Mesh,Vector3,type Frustum,type GeometryGroup,type Object3D} from 'three'
+import {Box3,BufferAttribute,BufferGeometry,Matrix4,Mesh,Vector3,type Frustum,type FrustumArray,type GeometryGroup,type Object3D} from 'three'
 import {sectionBatches} from './section-batches'
 import {minLevelIndices,type CabinLevels,type MeshLevels,type SectionLevel} from './cabin-levels'
 
@@ -37,6 +37,24 @@ function choose(options:(SectionLevel|undefined)[],world:Box3,last:number,budget
   return -1
 }
 
+// The sphere of a long handrail or a thin control panel can reach well
+// past the rim of a hatch. Cache its world box across passes, following
+// moving doors and trays. Bind only this fitting and its view so a door
+// can outlive the room without holding the other meshes in memory.
+function clipped(mesh:Mesh,view?:SectionView,world=new Box3()){
+  const g=mesh.geometry
+  if(!g.boundingBox)g.computeBoundingBox()
+  const model=new Matrix4()
+  return (f:Frustum|FrustumArray)=>{
+    if(view&&'planes' in f)f=view(f)
+    if(world.isEmpty()||!model.equals(mesh.matrixWorld)){
+      model.copy(mesh.matrixWorld)
+      world.copy(g.boundingBox!).applyMatrix4(model).expandByScalar(.0005)
+    }
+    return f.intersectsBox(world)
+  }
+}
+
 function drawMesh(source:Mesh,index:BufferAttribute){
   const full=source.geometry,g=new BufferGeometry()
   g.attributes=full.attributes
@@ -62,7 +80,6 @@ function drawMesh(source:Mesh,index:BufferAttribute){
 function singleDraw(source:Mesh,levels:MeshLevels,view?:SectionView){
   const full=source.geometry,material=source.material
   if(Array.isArray(material)||!full.index)return
-  if(!full.boundingBox)full.computeBoundingBox()
   if(!full.boundingSphere)full.computeBoundingSphere()
   const options:SectionLevel[]=[],indices:BufferAttribute[]=[]
   let count=0,last=full.index.count
@@ -80,19 +97,18 @@ function singleDraw(source:Mesh,levels:MeshLevels,view?:SectionView){
     data.set(indices[i].array,start)
     return {start,count,materialIndex:0}
   })
+  const box=new Box3(),within=clipped(source,view,box)
   const image=drawMesh(source,new BufferAttribute(data,1)),g=image.geometry
   image.name=source.name+' reductions'
-  const box=new Box3()
   let tier=-1,stamp=-1
   source.intersectsFrustum=frustum=>{
     g.groups.length=0
-    if(view&&'planes' in frustum)frustum=view(frustum)
-    if(!frustum.intersectsObject(source))return false
+    if(!within(frustum))return false
     if(stamp!==detail.stamp){
       stamp=detail.stamp
       // A whole instrument can change at once, including its bright
       // hardware. Keep the error smaller than for individual rack cells.
-      tier=choose(options,box.copy(full.boundingBox!).applyMatrix4(source.matrixWorld),tier,detail.allowed*.76)
+      tier=choose(options,box,tier,detail.allowed*.76)
     }
     if(tier<0)return true
     g.groups.push(groups[tier])
@@ -256,9 +272,8 @@ function sectionDraw(source:Mesh,sections:number[],view?:SectionView,levels?:Mes
   }
 }
 
-// Bind only the test and its mesh. Moving parts must not carry the
-// traversal's list of fixed racks across a room eviction.
-function clipped(this:Mesh,view:SectionView,f:Frustum){
+// A single geometry box cannot bound a chain of instances or a skin.
+function dynamic(this:Mesh,view:SectionView,f:Frustum|FrustumArray){
   return ('planes' in f?view(f):f).intersectsObject(this)
 }
 
@@ -269,6 +284,10 @@ export function cabinSections(root:Object3D,view?:SectionView,levels?:CabinLevel
     if(o.geometry.userData.sections||o.intersectsFrustum===Mesh.prototype.intersectsFrustum)sources.push(o)
   })
   for(const mesh of sources){
+    if('boundingSphere' in mesh||mesh.morphTargetInfluences){
+      if(view)mesh.intersectsFrustum=dynamic.bind(mesh,view)
+      continue
+    }
     const sections:number[]=mesh.geometry.userData.sections
     if(sections){
       sectionDraw(mesh,sections,view,levels?.attach(mesh.geometry,sections.length/7))
@@ -277,6 +296,6 @@ export function cabinSections(root:Object3D,view?:SectionView,levels?:CabinLevel
     const reduced=levels&&mesh.geometry.index&&mesh.geometry.index.count>=minLevelIndices
       ?levels.attach(mesh.geometry,1):undefined
     if(reduced)singleDraw(mesh,reduced,view)
-    else if(view)mesh.intersectsFrustum=clipped.bind(mesh,view)
+    else if(view)mesh.intersectsFrustum=clipped(mesh,view)
   }
 }

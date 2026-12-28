@@ -6,6 +6,7 @@ import {modules,type RoomId} from './layout'
 import {lightSurfaces} from './compartment-light'
 import {assembleCabin} from './cabin-stream'
 import {cabinSections,type SectionView} from '../render/cabin-sections'
+import {markFitting} from '../render/cabin-depth'
 import {cabinLevels,type CabinLevels} from '../render/cabin-levels'
 import type {Mechanism} from './mechanisms'
 import type {Quality} from '../simulation'
@@ -175,6 +176,7 @@ export class CabinFittings {
       scene.traverse(o=>{
         if(!(o instanceof Mesh))return
         const key=o.material.name
+        markFitting(o.geometry)
         o.material=this.material(key,id,o.geometry)
         o.castShadow=!this.limited&&key!=='print'&&key!=='lamp'
         o.receiveShadow=!this.limited

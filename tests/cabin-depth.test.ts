@@ -4,7 +4,8 @@ import {
   BoxGeometry,DoubleSide,Group,Matrix4,Mesh,MeshDepthMaterial,MeshStandardMaterial,
   PerspectiveCamera,Plane,Scene,Texture,type WebGLRenderer,
 } from 'three'
-import {CabinDepth} from '../src/render/cabin-depth'
+import {CabinDepth,markFitting} from '../src/render/cabin-depth'
+import {cabinSections} from '../src/render/cabin-sections'
 
 test('cabin depth uses the visible runs once, in the main camera only',()=>{
   const depth=new CabinDepth(),scene=new Scene()
@@ -56,6 +57,35 @@ test('cabin depth uses the visible runs once, in the main camera only',()=>{
   assert.throws(()=>depth.draw(renderer,scene,camera,true),/interrupted/)
   before(camera)
   assert.deepEqual(passes,runs)
+})
+
+test('WebGPU prefills racks and labels while streamed fittings write depth with their colour',()=>{
+  const depth=new CabinDepth(),scene=new Scene(),camera=new PerspectiveCamera()
+  const metal=new MeshStandardMaterial({side:DoubleSide}),ink=new MeshStandardMaterial({side:DoubleSide,name:'print'})
+  const wall=new Mesh(new BoxGeometry(),metal),rail=new Mesh(new BoxGeometry(),metal),label=new Mesh(new BoxGeometry(),ink)
+  scene.add(wall,rail,label)
+  markFitting(rail.geometry)
+  markFitting(label.geometry)
+  rail.geometry.userData.sections=[36,-32767,-32767,-32767,32767,32767,32767]
+  cabinSections(rail)
+  const run=rail.children[0] as Mesh
+  assert.equal(run.geometry.attributes,rail.geometry.attributes)
+  depth.include(metal)
+  depth.include(ink)
+  const opaque=[wall,run,label].map(object=>({object,geometry:object.geometry,material:object===label?ink:metal,group:null}))
+  const passes:unknown[]=[]
+  const direct:WebGLRenderer['renderBufferDirect']=(_view,_scene,_g,_m,object)=>passes.push(object)
+  const renderer={
+    renderLists:{get:()=>({opaque})},renderBufferDirect:direct,
+    render(){metal.onBeforeRender(renderer,scene,camera,wall.geometry,wall,new Group())},
+  } as unknown as WebGLRenderer
+  depth.draw(renderer,scene,camera,true,true)
+  assert.deepEqual(passes,[wall,label])
+  assert.deepEqual(opaque.map(item=>item.object),[wall,run,label])
+  assert.ok(run.visible&&rail.material.depthWrite)
+  passes.length=0
+  depth.draw(renderer,scene,camera,true,false)
+  assert.deepEqual(passes,[wall,run,label])
 })
 
 test('surfaces with different silhouette, depth or render behaviour keep their own path',()=>{
