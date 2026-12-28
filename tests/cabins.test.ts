@@ -524,19 +524,27 @@ test('the inboard Zvezda lid clears the viewing position before travel and retur
 test('the shadow lifts off Zvezda’s felt backing before the cover reaches its seat',async()=>{
   const id='zvezda',room=modules[id],poses=lightPoses[id]!
   const local=new Matrix4(),p=new Vector3(),pixel=new Vector2(),chart=new Box2()
+  const sectors=new Uint16Array(8)
   // Locate the broad strip behind the hinge using the shipped room
   // geometry. Its two outer edges are both beyond the radius of the lid.
   for(const {mesh,pose} of pilot.fixtures.get(id)!.surfaces){
     if(Array.isArray(mesh.material)||mesh.material.name!=='soft')continue
-    const {position,normal,uv1}=mesh.geometry.attributes
+    const {position,normal,uv1,_irradiance:light}=mesh.geometry.attributes
     local.multiplyMatrices(room.inverse,pose)
     for(let i=0;i<position.count;i++){
       p.fromBufferAttribute(position,i).applyMatrix4(local)
-      if(Math.abs(p.y+room.radius-serviceLid.seat)>.0005||Math.abs(Math.abs(p.x)-.4125)>.0005||
-        p.z<deckWindows.zvezda!.offset+.4||p.fromBufferAttribute(normal,i).transformDirection(local).y<.999)continue
+      if(Math.abs(p.y+room.radius-serviceLid.seat)>.0005)continue
+      const x=p.x,z=p.z-deckWindows.zvezda!.offset
+      if(p.fromBufferAttribute(normal,i).transformDirection(local).y<.999)continue
+      // Fast draws the interpolated vertex irradiance. Every sector
+      // needs lit points between the shadowed edges of the two trims.
+      const r=Math.hypot(x,z)
+      if(r>.348&&r<.394&&light.getY(i)>.08)sectors[Math.floor(8+4*Math.atan2(z,x)/Math.PI)%8]++
+      if(Math.abs(Math.abs(x)-.4125)>.0005||z<.415)continue
       chart.expandByPoint(pixel.set(uv1.getX(i),uv1.getY(i)))
     }
   }
+  assert.ok(sectors.every(n=>n>4),'missing vertex lighting on the window liner '+sectors)
   assert.ok(!chart.isEmpty()&&chart.min.x>0&&chart.max.x<1/poses)
   for(const size of ['surfaces','compact']){
     const file=new URL('../public/interior/light/'+id+'-'+size+'.webp',import.meta.url)

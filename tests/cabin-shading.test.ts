@@ -8,6 +8,7 @@ import {CabinPanels,panel,panelBands,panelPixels} from '../src/render/cabin-pane
 import {CabinLightmaps,type LightTexture} from '../src/render/cabin-lightmaps'
 import {modules} from '../src/station/layout'
 import {lightCompartment,openingLight} from '../src/station/compartment-light'
+import {serviceBacking} from '../src/station/service-window'
 
 test('the extended highlight uses the actual diffuser plane including in a rotated module',async()=>{
   const lights=new CabinPanels(),scene=new Scene()
@@ -167,6 +168,20 @@ test('packed cabin lighting respects GLB offsets, padding, unassigned vertices a
   assert.deepEqual([...g.getAttribute('_powered').array],[236,209,173,64,255,128])
   move(0)
   assert.deepEqual(field(),[5,12,76,255,90,79,3,255])
+})
+
+test('Fast can clear a shadow early while the mapped surface still follows the hinge',()=>{
+  const mesh=build(true),g=mesh.geometry
+  g.setAttribute('_irradiance',new Uint8BufferAttribute([10,10,10,255,18,18,18,255],4,true))
+  let move!:(t:number)=>void
+  lightCompartment(mesh,[{backingLight:serviceBacking,onLight(fn){move=fn;return ()=>{}}}])
+  const values=()=>[...g.getAttribute('_irradiance').array].slice(0,4)
+  move(.5)
+  assert.deepEqual(values(),[60,72,56,128])
+  move(.2)
+  assert.deepEqual(values(),[35,41,33,204])
+  move(0)
+  assert.deepEqual(values(),[10,10,10,255])
 })
 
 test('mapped panels and their fixed surrounds switch texture halves only for the right door',()=>{

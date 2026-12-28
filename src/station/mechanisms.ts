@@ -80,6 +80,8 @@ export class Mechanism {
   open=false
   fraction=0
   moving=false
+  /** Light on a fixed backing can return before the hinge reaches its stop. */
+  backingLight?:(fraction:number)=>number
   private relight=new Set<(fraction:number)=>void>()
   private instruments=new Set<(fraction:number)=>void>()
   private cover?:Mechanism

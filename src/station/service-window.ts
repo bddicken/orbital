@@ -1,3 +1,4 @@
+import {MathUtils} from 'three'
 import {deckWindows,modules} from './layout'
 
 // No. 9 has a protective lid inside the well. The glass underneath
@@ -10,6 +11,12 @@ const {catchX,catchY,seat,lift}=serviceLid
 // The deck looks into the room, so its horizontal axis is -room X.
 export const serviceCatch=modules.zvezda.world(-catchX,seat+lift-modules.zvezda.radius,
   deckWindows.zvezda!.offset+catchY)
+
+// Fast has two vertex samples. The 16 traced poses on the felt show
+// that the lid clears almost all of it in the first 40% of the swing.
+export function serviceBacking(closed:number){
+  return MathUtils.smoothstep(closed,0,.4)
+}
 
 // Fallback without an angular light table. Project the circular lid
 // onto the glass along the window normal. For each chord of the pane,

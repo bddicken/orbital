@@ -39,8 +39,14 @@ function glazing(b:Build){
   // The window shader and the actual clear edge coincide even when
   // seen from the side. All the metal stays outside the glass radius.
   b.disc([0,0,-depth],r,.003,0xbfd1de,'window',n)
-  const outlineAt=(z:number)=>outline(.414,.414,z,0,n)
-  b.strip(outlineAt(seat),outline(.278,.278,seat,1,n),felt,'soft')
+  // The trim and flange hide both ends of this cloth. On Fast, shading
+  // comes from the vertices, so put samples out on the visible fabric.
+  const edge=outline(.4125,.414,seat,0,n),flange=outline(rim+.001,rim+.001,seat,1,n)
+  sheet(b,n,8,(u,v)=>{
+    const i=Math.round(u*n)%n,a=edge[i],c=flange[i]
+    return [a[0]+(c[0]-a[0])*v,a[1]+(c[1]-a[1])*v,seat]
+  },felt,'soft')
+  b.strip(flange,outline(.278,.278,seat,1,n),felt,'soft')
   b.strip(outline(.278,.278,seat,1,n),outline(.278,.278,-depth,1,n),sm.brown,'metal')
   b.at([0,0,seat],()=>{
     const back=-depth-seat
@@ -234,7 +240,10 @@ export function observationDeck(b:Build,w:number,start:number,end:number){
     }
     // The liner, gasket and back wall reach the underside of the
     // flange all the way around the well. No flat deck crosses the bore.
-    b.box([0,(.411+aft)/2,seat-.008],[.825,aft-.411,.016],felt,'soft')
+    // Keep the seam between the two felt panels recessed. The old
+    // overlapping top faces sat on exactly the same plane at this join.
+    b.box([0,.415,seat-.005],[.825,.012,.007],sm.pleat,'soft')
+    sheet(b,26,15,(u,v)=>[(u-.5)*.825,.416+v*(aft-.416),seat],felt,'soft')
     for(const s of sides)b.box([0,s*.374,seat],[.002,.076,.002],sm.pleat,'soft')
     footbar(b,[0,first+.111,top+.055],.621,0,2)
     for(const s of sides)footbar(b,[s*.627,1.162,top+.055],.421,Math.PI/2,5)

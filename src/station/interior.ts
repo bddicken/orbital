@@ -30,6 +30,7 @@ import {plantMaterial} from '../render/plants'
 import {machined} from '../render/machined'
 import {coatedOptics} from '../render/coated-optics'
 import {windowsOf} from './window-layout'
+import {serviceBacking} from './service-window'
 import {mirrorRoom} from '../render/room-mirror'
 import type {FineLight} from '../render/fine-light'
 import {CabinPass} from '../render/cabin-pass'
@@ -368,6 +369,7 @@ export class Interior {
         }else if(room.id==='destiny'&&pane===0){
           mechanism.onLight(progress=>this.lighting.daylight.worf.move(progress))
         }else if(room.id==='zvezda'&&pane===0){
+          mechanism.backingLight=serviceBacking
           mechanism.onLight(progress=>this.lighting.daylight.service.move(progress))
         }
         yield

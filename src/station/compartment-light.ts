@@ -83,7 +83,7 @@ export function openingLight(mesh:Mesh){
 
 // Fixed equipment can share a draw while reacting to different doors.
 // Alpha identifies the cover shielding each affected vertex.
-type Covers=Pick<Mechanism,'onLight'>[]
+type Covers=Pick<Mechanism,'onLight'|'backingLight'>[]
 export function* lightSurfaces(root:Object3D,covers:Covers,retained=root){
   if(!covers.length)return
   const meshes:Mesh[]=[]
@@ -139,15 +139,19 @@ export function lightCompartment(mesh:Mesh,covers:Covers){
       return {pixels,color,shut,open,stride}
     })
     let previous=0
-    release.push(covers[owner].onLight(t=>{
+    const cover=covers[owner]
+    release.push(cover.onLight(t=>{
       if(previous===t)return
       previous=t
+      // RGB is the vertex estimate. Alpha always tracks physical travel
+      // so the surface maps can select the actual angle of the hinge.
+      const exposure=cover.backingLight?.(t)??t
       for(const {pixels,color,shut,open,stride} of channels){
         for(let i=0;i<index.length;i++){
           const offset=stride*i,to=index[i]*stride
           for(let c=0;c<stride;c++){
             const k=offset+c
-            pixels[to+c]=Math.round(shut[k]+(open[k]-shut[k])*t)
+            pixels[to+c]=Math.round(shut[k]+(open[k]-shut[k])*(c===3?t:exposure))
           }
         }
         for(let i=0;i<runs.length;i+=2)color.addUpdateRange(runs[i]*stride,runs[i+1]*stride)
