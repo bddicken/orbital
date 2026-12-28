@@ -14,6 +14,7 @@ import {openingArc,Shutters} from '../src/station/cupola'
 import {modules} from '../src/station/layout'
 import type {Motion} from '../src/station/mechanisms'
 import {positionWorf,worf,worfPin} from '../src/station/worf'
+import {jemPorts,jemShield,positionJem} from '../src/station/kibo-shutters'
 import {stationWindows} from '../src/station/window-layout'
 import {windowCut} from '../src/render/window-clip'
 import {lidBytes,lidSteps,paneBytes,transferSide,windowRooms} from '../src/render/window-transfer'
@@ -44,6 +45,7 @@ function geometry(node:Mesh){
 // The six side lids repeat in their own window coordinates. The large
 // circular lid can also cross the sightlines of the two adjacent panes.
 const labCover=new Group()
+const jemCovers=jemPorts.map(()=>new Group())
 async function serviceCover(parts:Buffer[],index:number){
   // The inboard cover travels with the cabin. Use the packed geometry,
   // pivot and travel seen by the pilot, including the lip and pull.
@@ -65,7 +67,7 @@ async function serviceCover(parts:Buffer[],index:number){
   return {pin:pin.applyMatrix4(transform).toArray(),axis:dir.transformDirection(transform).negate().toArray(),
     count:parts.length-start,ports:[index],arc:angle,inward:true}
 }
-async function windowLids(base:string,labIndex:number,serviceIndex:number){
+async function windowLids(base:string,panes:{id:string}[]){
   const bytes=await readFile('public/models/cupola.glb')
   const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
   const dome=new Shutters(),station=new Group()
@@ -80,12 +82,20 @@ async function windowLids(base:string,labIndex:number,serviceIndex:number){
     const axis=new Vector3(0,1,0).transformDirection(hinge.matrixWorld)
     return {pin:pin.toArray(),axis:axis.toArray(),count:parts.length-start,ports:i===0?[0]:[6,2,3],arc:openingArc}
   })
-  const start=parts.length
+  const start=parts.length,labIndex=panes.findIndex(p=>p.id==='destiny')
   positionWorf(labCover,1)
   labCover.traverse(o=>{if(o instanceof Mesh)parts.push(geometry(o))})
   if(parts.length===start||labIndex<0)throw Error('Missing Destiny shutter')
   lids.push({pin:worfPin.toArray(),axis:[0,0,-1],count:parts.length-start,ports:[labIndex],arc:worf.arc})
-  lids.push(await serviceCover(parts,serviceIndex))
+  lids.push(await serviceCover(parts,panes.findIndex(p=>p.id==='zvezda')))
+  const kibo=panes.findIndex(p=>p.id==='kibo')
+  for(const [pane,cover] of jemCovers.entries()){
+    const {pin,axis,lid}=jemPorts[pane],start=parts.length
+    positionJem(cover,pane,1)
+    cover.traverse(o=>{if(o instanceof Mesh)parts.push(geometry(o))})
+    if(parts.length===start||kibo<0||panes[kibo+pane]?.id!=='kibo')throw Error('Missing '+lid)
+    lids.push({pin:pin.toArray(),axis:axis.toArray(),count:parts.length-start,ports:[kibo+pane],arc:jemShield.arc})
+  }
   await writeFile(base+'.lids',Buffer.concat(parts))
   return {lids,steps:lidSteps}
 }
@@ -100,8 +110,10 @@ for(const file of ['station','worksites','visitors','hardware']){
   for(const part of [...scene.children]){
     if(file==='station'&&!['habitat','Cupola'].includes(part.userData.joint))continue
     if(file==='worksites'&&(part.userData.layer!=='solid'||part.userData.joint))continue
-    if(file==='worksites'&&part.userData.shutterCover){
-      labCover.add(part)
+    if(file==='worksites'&&(part.userData.shutterCover||part.userData.jemPane!==undefined)){
+      const pane=part.userData.jemPane
+      const cover=pane===undefined?labCover:jemCovers[pane]
+      cover.add(part)
       continue
     }
     if(file==='hardware'&&part.userData.part!=='Crew lock')continue
@@ -128,7 +140,7 @@ const panes=windowRooms.flatMap(id=>stationWindows(id).map(p=>{
 }))
 if(!only){
   await writeFile(base+'.rgb',Buffer.concat(await Promise.all(colors)))
-  const covers=await windowLids(base,panes.findIndex(p=>p.id==='destiny'),panes.findIndex(p=>p.id==='zvezda'))
+  const covers=await windowLids(base,panes)
   await writeFile(base+'.ports',JSON.stringify({panes,shells,side:transferSide,covers}))
 }
 const lights=workLamps.map(({origin,basis,samples,bounds})=>

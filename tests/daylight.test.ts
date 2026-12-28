@@ -125,6 +125,38 @@ test('the WORF cover progressively shades a paused Earth and clears both open st
   }
 })
 
+test('the two JEM drives shade independent sky and hull returns with time paused',()=>{
+  const transfer=windowTransfers(inflateSync(readFileSync('public/interior/light/exterior.bin')))
+  const fields=new WindowFields(),shutters=fields.kibo
+  const map={when:day.when,epoch:day.epoch,side:64,pixels:new Uint8Array(4*64*64).fill(105)}
+  assert.equal(fields.covers('kibo'),shutters)
+  assert.equal(transfer.get('kibo')!.length,2)
+  for(const hull of [transfer.get('kibo'),undefined]){
+    const room=new Daylight('kibo',true,hull)
+    room.update(day,shutters,map,.86)
+    const full=room.weights.map(w=>w.y)
+    assert.ok(full.every(y=>y>.02))
+    for(const pane of [0,1]){
+      let partial=false
+      for(let i=0;i<=60;i++){
+        shutters.move(pane,i/60)
+        room.update(day,shutters,map,.86)
+        const y=room.weights[pane].y
+        if(y>.1*full[pane]&&y<.9*full[pane])partial=true
+        near(room.weights[1-pane].y,full[1-pane])
+      }
+      assert.ok(partial)
+      assert.equal(room.weights[pane].length(),0)
+      const revision=shutters.revision
+      shutters.move(pane,1)
+      assert.equal(shutters.revision,revision)
+      shutters.move(pane,0)
+      room.update(day,shutters,map,.86)
+      near(room.weights[pane].y,full[pane])
+    }
+  }
+})
+
 test('window No. 9 masks both Earth and reflected light on a paused orbit, including its oblique rays',()=>{
   const transfer=windowTransfers(inflateSync(readFileSync('public/interior/light/exterior.bin')))
   const cover=new WindowFields().service

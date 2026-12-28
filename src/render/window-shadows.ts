@@ -1,4 +1,4 @@
-import {DataTexture,LinearFilter,MathUtils,Vector3,Vector4,type Object3D,type SpotLight,type Vector2} from 'three'
+import {DataTexture,Group,LinearFilter,MathUtils,Mesh,Vector3,Vector4,type Object3D,type SpotLight,type Vector2} from 'three'
 import type {Hull} from '../flight/collision'
 import type {ArrayDrive} from '../station/arrays'
 import type {Canadarm} from '../station/canadarm'
@@ -7,7 +7,7 @@ import type {RoomId} from '../station/layout'
 import type {Radiators} from '../station/thermal'
 import {receivesSun,stationWindows} from '../station/window-layout'
 import {discAxes,type ApparentDisc} from './solar'
-import type {SunMask} from './sun-mask'
+import {sunMaskLayer,type SunMask} from './sun-mask'
 import {outerRayBias,windowBlockers,windowCut} from './window-clip'
 
 const side=128
@@ -57,6 +57,8 @@ export class WindowShadows {
   private feet=new Vector3()
   private swivel=0
   private covers:Hull['surfaces']=[]
+  readonly kiboLids=new Group()
+  private kiboCasters=new Map<Mesh,Mesh>()
   private openings=shutterIndices.map(()=>({
     area:0,count:0,rays:[] as Vector4[],
   }))
@@ -79,6 +81,7 @@ export class WindowShadows {
     this.revision++
     this.transmission.fill(1)
     this.covers.length=0
+    this.kiboLids.visible=false
     if(!receivesSun(id)||!mask.apertures.length){
       if(this.id){
         this.pixels.fill(255)
@@ -99,8 +102,12 @@ export class WindowShadows {
     this.map.needsUpdate=true
     this.station.updateMatrixWorld(true)
     this.hull.update()
-    if(id==='cupola'){
-      for(const part of this.hull.surfaces)if(part.mesh.userData.shutterCover)this.covers.push(part)
+    if(id==='cupola'||id==='kibo'){
+      for(const part of this.hull.surfaces){
+        const {shutterCover,worksite,jemPane}=part.mesh.userData
+        if(!shutterCover)continue
+        if(id==='kibo'?jemPane!==undefined:!worksite)this.covers.push(part)
+      }
       for(const port of this.openings)port.count=port.area=0
     }
     const {direction}=sun
@@ -195,7 +202,31 @@ export class WindowShadows {
       lids.updateWorldMatrix(true,true)
       this.hull.update()
     }
-    for(const i of shutterIndices){
+    this.shade(open)
+  }
+  // The exterior has its own depth buffer. Place just Kibo's two
+  // solid lids into the cabin shadow camera, using the same posed meshes
+  // as the first-bounce rays. The window frames stay in the fixed map.
+  kibo(open:readonly number[],recast:boolean){
+    if(!this.includesLids)return
+    if(!recast)this.hull.update()
+    for(const {mesh} of this.covers){
+      let clone=this.kiboCasters.get(mesh)
+      if(!clone){
+        clone=new Mesh(mesh.geometry,mesh.material)
+        clone.layers.set(sunMaskLayer)
+        clone.matrixAutoUpdate=false
+        clone.castShadow=true
+        this.kiboLids.add(clone)
+        this.kiboCasters.set(mesh,clone)
+      }
+      clone.matrix.copy(mesh.matrixWorld)
+      clone.matrixWorldNeedsUpdate=true
+    }
+    this.shade(open)
+  }
+  private shade(open:readonly number[]){
+    for(let i=0;i<open.length;i++){
       const {rays,count,area}=this.openings[i]
       let clear=0
       if(open[i]>.0001)for(let j=0;j<count;j++){

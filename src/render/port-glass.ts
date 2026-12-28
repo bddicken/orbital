@@ -1,15 +1,16 @@
 import {
-  DataTexture,MathUtils,Matrix4,Vector2,Vector3,Vector4,type MeshBasicMaterial,type Texture,
+  DataTexture,MathUtils,Matrix4,Vector2,Vector3,Vector4,type Camera,type MeshBasicMaterial,type Texture,
 } from 'three'
 import {modules,type RoomId} from '../station/layout'
-import {portFocus,portSampling,windowsOf} from '../station/window-layout'
+import {portFocus,portSampling,stationWindows,windowsOf} from '../station/window-layout'
+import type {LabWindow} from '../station/lab-window'
 import type {CabinLighting} from '../station/lighting'
 import {cabinTexture,discard} from './cabin-texture'
 import {stageTexture} from './staged-upload'
 
 const blank=new DataTexture(new Uint8Array([0,0,0,255]),1,1)
 blank.needsUpdate=true
-const path=(name:string)=>'./interior/optics/'+name+'.webp?rev='+(name==='nauka'||name==='kibo'?2:1)
+const path=(name:string)=>'./interior/optics/'+name+'.webp?rev='+(name==='kibo'?3:name==='nauka'?2:1)
 const coating={value:blank as Texture}
 let loading:Promise<void>|undefined
 function polish(){
@@ -40,21 +41,15 @@ const vertex=`
   bool pane=abs(p.z)<.012&&length(p.xy)<uLens.x+.003;
   vPane=vec4(p.xy,float(second),pane?(nz>.995?1.:-1.):0.);
 `
-const field=`
+// Shared by the inside reflection and the transmitted view from outside.
+export const portLightShader=`
   uniform vec4 uLens;
   uniform sampler2D uPanelImages;
-  uniform vec3 uCabinLamps,uSkyA,uSkyB;
-  #ifdef PORT_FINISH
-    uniform sampler2D uCoating;
-  #endif
-  uniform vec2 uMounted;
-  varying vec4 vPane;
-  varying vec3 vBounce;
   vec3 radianceAt(vec2 uv,vec2 dx,vec2 dy){
     vec3 c=textureGrad(uPanelImages,uv,dx,dy).rgb*2.5;
     return c*c*c;
   }
-  vec3 portLight(vec2 point,vec3 dir){
+  vec3 portLight(vec2 point,vec3 dir,float layer){
     // Two-plane light field. Project onto the opposite racks, then
     // interpolate between the four surrounding sample positions.
     vec3 farPoint=normalize(dir+vec3(point*dir.z/uLens.y,0.));
@@ -65,7 +60,7 @@ const field=`
     vec2 cell=min(floor(key),vec2(1.));
     vec2 blend=key-cell;
     vec2 pitch=vec2(1.,uLens.z)/3.;
-    vec2 uv=(st+cell)*pitch+vec2(0.,vPane.z*uLens.z);
+    vec2 uv=(st+cell)*pitch+vec2(0.,layer*uLens.z);
     // Differentiate the continuous projection, never the jumps from
     // one tile to another at the axes of the sampling grid.
     vec2 dx=dFdx(st)*pitch,dy=dFdy(st)*pitch;
@@ -75,6 +70,15 @@ const field=`
     vec3 v11=radianceAt(uv+pitch,dx,dy);
     return mix(mix(v00,v10,blend.x),mix(v01,v11,blend.x),blend.y);
   }
+`
+const field=portLightShader+`
+  uniform vec3 uCabinLamps,uSkyA,uSkyB;
+  #ifdef PORT_FINISH
+    uniform sampler2D uCoating;
+  #endif
+  uniform vec2 uMounted;
+  varying vec4 vPane;
+  varying vec3 vBounce;
 `
 const finish=`
   // The collider is a thin solid disc. Draw just the near face, including
@@ -100,12 +104,12 @@ const finish=`
     #endif
     vec3 reflected=vec3(0.);
     if(direction.z>0.&&seated>.001&&textureSize(uPanelImages,0).x>1){
-      reflected=portLight(point,direction);
+      reflected=portLight(point,direction,vPane.z);
       #ifdef PORT_FINISH
         // A second, weaker return through the stack separates at
         // oblique angles. Use the refracted angle inside the glass.
         vec2 offset=.052*direction.xy*inversesqrt(1.23+mu*mu);
-        vec3 secondary=portLight(point+offset,direction);
+        vec3 secondary=portLight(point+offset,direction,vPane.z);
         reflected=mix(reflected,secondary,vec3(.233,.212,.243));
       #endif
     }
@@ -118,12 +122,11 @@ const finish=`
 `
 
 export class PortGlass {
-  private image={value:blank as Texture}
+  private readonly images:PortField
+  private polished=false
+  private pending?:Promise<void>
   private mounted=new Vector2(1,1)
   private frames:{view:Matrix4;local:Matrix4}[]
-  private pending?:Promise<void>
-  private generation=0
-  private retry=0
   constructor(private id:RoomId,material:MeshBasicMaterial,lighting:CabinLighting,private limited:boolean){
     const panes=windowsOf(id)
     this.frames=panes.map(({center,outward,up})=>{
@@ -133,12 +136,12 @@ export class PortGlass {
     })
     const [a,b=a]=this.frames
     const [first,second=first]=lighting.daylight.register(id).weights
-    const lens=new Vector4(panes[0].bottom/2,portFocus[id],1/panes.length,portSampling.concentration)
+    this.images=windowField(lighting,id)
     material.name='Pressure window'
     material.customProgramCacheKey=()=>limited?'port glass':'port glass coating'
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,{
-        uPaneA:{value:a.view},uPaneB:{value:b.view},uLens:{value:lens},uPanelImages:this.image,
+        uPaneA:{value:a.view},uPaneB:{value:b.view},uLens:{value:this.images.lens},uPanelImages:this.images.image,
         uSkyA:{value:first},uSkyB:{value:second},uCabinLamps:{value:lighting.lamps},uMounted:{value:this.mounted},
       })
       if(!limited)shader.uniforms.uCoating=coating
@@ -156,11 +159,44 @@ export class PortGlass {
   }
   prepare(load=cabinTexture){
     if(this.pending)return this.pending
+    const images=this.images.prepare(this,load)
+    if(this.limited||this.polished||coating.value!==blank)return images
+    this.polished=true
+    const pending=Promise.all([images,polish()]).then(()=>{
+      if(this.pending===pending)this.pending=undefined
+    })
+    return this.pending=pending
+  }
+  release(){
+    this.pending=undefined
+    this.polished=false
+    this.images.release(this)
+  }
+}
+
+// A lab can be seen from either side. Its two panes and both cameras
+// share one decoded field, including an upload already in flight.
+class PortField {
+  readonly image={value:blank as Texture}
+  readonly lens:Vector4
+  private count:number
+  private pending?:Promise<void>
+  private generation=0
+  private retry=0
+  private users=new Set<object>()
+  constructor(private id:RoomId){
+    const panes=windowsOf(id)
+    this.count=panes.length
+    this.lens=new Vector4(panes[0].bottom/2,portFocus[id],1/this.count,portSampling.concentration)
+  }
+  prepare(user:object,load=cabinTexture){
+    this.users.add(user)
+    if(this.pending)return this.pending
     if(this.image.value!==blank||performance.now()<this.retry)return
     const generation=this.generation
-    const images=load(path(this.id)).then(async map=>{
+    this.pending=load(path(this.id)).then(async map=>{
       const width=3*portSampling.resolution
-      if(this.generation!==generation||map.image?.width!==width||map.image.height!==width*this.frames.length){
+      if(this.generation!==generation||map.image?.width!==width||map.image.height!==width*this.count){
         discard(map)
         if(this.generation===generation)this.retry=performance.now()+30000
         return
@@ -169,16 +205,70 @@ export class PortGlass {
       if(this.generation!==generation){discard(map);return}
       this.image.value=map
     }).catch(()=>{if(this.generation===generation)this.retry=performance.now()+30000})
-    this.pending=Promise.all([images,this.limited?undefined:polish()]).then(()=>{
-      if(generation===this.generation)this.pending=undefined
-    })
+      .finally(()=>{if(this.generation===generation)this.pending=undefined})
     return this.pending
   }
-  release(){
+  release(user:object){
+    if(!this.users.delete(user)||this.users.size)return
     this.generation++
     this.pending=undefined
     this.retry=0
     if(this.image.value!==blank)discard(this.image.value)
     this.image.value=blank
+  }
+}
+
+const fields=new WeakMap<CabinLighting,Map<RoomId,PortField>>()
+function windowField(lighting:CabinLighting,id:RoomId){
+  let rooms=fields.get(lighting)
+  if(!rooms)fields.set(lighting,rooms=new Map())
+  let field=rooms.get(id)
+  if(!field)rooms.set(id,field=new PortField(id))
+  return field
+}
+
+const local=new Vector3()
+
+// The same inward light field is visible through the glass from an EVA.
+// The WORF debris pane lies farther out than its image plane. At Kibo
+// the two planes coincide, and the field includes the complete bore.
+export class PortOptics {
+  readonly power=new Vector4()
+  readonly transmission=new Vector4()
+  readonly bore:Vector4
+  readonly up:Vector4
+  readonly field:PortField
+  private readonly center:Vector3
+  private active=false
+  constructor(lighting:CabinLighting,readonly spec:LabWindow,id:'kibo'|'destiny',index:number){
+    const pane=stationWindows(id)[index]
+    this.center=spec.center.clone().addScaledVector(spec.outward,spec.glass)
+    this.bore=new Vector4(...this.center.toArray(),spec.radius)
+    this.up=new Vector4(...pane.up.toArray(),index)
+    this.transmission.w=local.subVectors(this.center,pane.center).dot(spec.outward)
+    this.field=windowField(lighting,id)
+  }
+  release(){
+    if(!this.active)return
+    this.active=false
+    this.field.release(this)
+    this.transmission.set(0,0,0,this.transmission.w)
+  }
+  update(camera:Camera,height:number,source:Vector4,closed:number){
+    const {radius,outward}=this.spec
+    const distance=local.subVectors(camera.position,this.center).dot(outward)
+    const p=camera.projectionMatrix.elements
+    local.copy(this.center).applyMatrix4(camera.matrixWorldInverse)
+    const pixels=height*Math.abs(p[5])*radius/Math.max(.025,-local.z)
+    // Hysteresis at the threshold keeps the map resident through a pan.
+    const margin=this.active?radius*2:radius
+    const visible=closed<1&&distance>.002&&local.z<radius&&pixels>(this.active?14:24)&&
+      (Math.abs(local.x)-margin)*Math.abs(p[0])< -local.z&&
+      (Math.abs(local.y)-margin)*Math.abs(p[5])< -local.z
+    if(!visible)return this.release()
+    this.active=true
+    if(this.field.image.value===blank)void this.field.prepare(this)
+    const gain=MathUtils.smoothstep(pixels,24,46)
+    this.transmission.set(source.x*gain,source.y*gain,source.z*gain,this.transmission.w)
   }
 }

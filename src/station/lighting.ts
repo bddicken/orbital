@@ -45,7 +45,7 @@ const kibo={id:'kibo' as const,origin:kiboRim(0),
   normal:modules.kibo.axis,cone:.078,dome:false}
 const portals=[
   {id:'cupola' as const,origin:modules.cupola.world(0,0,.428),normal:modules.cupola.axis,bounce:1.99,cone:.102,dome:true},
-  ...[-1,1].map(s=>({id:'kibo' as const,origin:kiboRim(s),
+  ...[-1,1].map((s,pane)=>({id:'kibo' as const,origin:kiboRim(s),pane,
     normal:modules.kibo.axis,bounce:3.71*Math.PI*kiboGlass.radius**2,cone:.113,dome:false})),
   ...poisk,
   ...(['destiny','zvezda','nauka'] as const).map(id=>{
@@ -91,6 +91,7 @@ class WindowLight {
   private lids?:Group
   private lidsChanged=false
   private revision=-1
+  private kiboRevision=-1
   private throughput=1
   private centroid=portals[0].origin.clone()
   private get poisk(){return this.daylight.poisk}
@@ -110,11 +111,15 @@ class WindowLight {
   lowPower(){
     this.beam.castShadow=false
     this.beam.map=null
+    this.outside?.kiboLids.removeFromParent()
     this.outside=undefined
   }
   project(shadow:WindowShadows){
+    this.outside?.kiboLids.removeFromParent()
     this.outside=shadow
+    this.scene.add(shadow.kiboLids)
     this.beam.map=shadow.map
+    this.selected=undefined
   }
   shutters(shutters:Shutters){
     if(this.revision===shutters.revision)return
@@ -148,9 +153,12 @@ class WindowLight {
     this.lidsChanged=true
     if(this.selected?.dome)this.beam.shadow.needsUpdate=true
   }
+  // The cabin shadow camera sees a moving drawer or handwheel. The
+  // exterior silhouette stays valid and the lids have their own revision.
+  cabinMoved(){this.beam.shadow.needsUpdate=true}
   invalidate(){
     this.selected=undefined
-    this.beam.shadow.needsUpdate=true
+    this.cabinMoved()
   }
   occupant(profile:Profile){
     if(!this.occupied&&this.beam.intensity>0&&this.mask.reaches(profile)){
@@ -174,7 +182,7 @@ class WindowLight {
     const earth=smoothstep(frame.sun.y,-.246,.38)
     this.bounce.position.copy(nearest.dome?this.centroid:nearest.origin)
     if(nearest.dome)this.bounce.position.addScaledVector(nearest.normal,.165)
-    const pane=nearest.id==='poisk'?nearest.pane:0
+    const pane='pane' in nearest?nearest.pane:0
     const bounced=nearest.dome?this.throughput:this.daylight.covers(nearest.id)?.transmission(pane)??1
     const fill=nearest.id==='poisk'&&nearest.pane===this.poisk.pane?
       MathUtils.lerp(nearest.bounce*bounced,lock.bounce,this.poisk.clear):nearest.bounce*bounced
@@ -190,7 +198,10 @@ class WindowLight {
     const admitted=source.id==='poisk'?this.poisk.transmission(source.pane)>0:!dome||this.throughput>0
     this.beam.intensity=this.beam.castShadow&&light.mean>.001&&admitted?(active?1:strength)*sun*incidentSun:0
     if(this.lids)this.lids.visible=dome&&this.beam.intensity>0
-    if(!this.beam.intensity)return
+    if(!this.beam.intensity){
+      if(this.outside)this.outside.kiboLids.visible=false
+      return
+    }
     this.beam.color.copy(sunWhite).multiply(light.color)
     const travel=this.direction.distanceToSquared(light.direction)
     const exit=source.id==='poisk'?this.poisk.pane:-1
@@ -205,20 +216,27 @@ class WindowLight {
       this.beam.angle=Math.atan(25*cone/sunDistance)
       this.changed=now
     }
-    const changed=recast||dome&&this.lidsChanged
+    const jem=source.id==='kibo',shutters=this.daylight.kibo
+    const changed=recast||dome&&this.lidsChanged||jem&&shutters.revision!==this.kiboRevision
     if(changed){
-      this.mask.align(source.id,origin,this.direction,dome?this.covers?.open:undefined,exit)
+      if(recast||dome)this.mask.align(source.id,origin,this.direction,dome?this.covers?.open:undefined,exit)
       if(recast)this.outside?.update(source.id,this.mask,this.beam,light,exit)
       if(dome&&this.covers)this.outside?.shutters(this.covers,recast)
+      if(jem){
+        this.outside?.kibo(shutters.open,recast)
+        this.kiboRevision=shutters.revision
+      }
       this.lidsChanged=false
     }
     // Keep the zero transmission for the reflected sunlight table, but
     // skip the cabin shadow pass while solid hardware covers every bore.
     const {apertures}=this.mask,shade=this.outside?.transmission
-    if(!apertures.length||shade&&apertures.every(({pane})=>shade[pane]===0)){
+    if(!apertures.length||apertures.every(({pane})=>shade?.[pane]===0||
+      jem&&shutters.open[pane]===0)){
       this.beam.intensity=0
       if(this.lids)this.lids.visible=false
     }else if(changed||source===lock||this.travel!==this.poisk.travel)this.beam.shadow.needsUpdate=true
+    if(this.outside)this.outside.kiboLids.visible=jem&&this.outside.includesLids&&this.beam.intensity>0
     this.travel=this.poisk.travel
     return this.outside
   }
@@ -302,6 +320,7 @@ export class CabinLighting extends LuminaireControls {
     this.window.lowPower()
   }
   project(shadow:WindowShadows){this.window.project(shadow)}
+  cabinMoved(){this.window.cabinMoved()}
   changed(){this.window.invalidate()}
   occupant(profile:Profile){this.window.occupant(profile)}
   invalidate(){

@@ -12,6 +12,8 @@ import {meshKey,minIndices,type Manifest,type Section} from '../src/render/level
 import {fittedCuff} from '../src/crew/gauntlet'
 import {junction} from '../src/station/mast-layout'
 import {worf,worfPin} from '../src/station/worf'
+import {jemPorts} from '../src/station/kibo-shutters'
+import {kiboGlass} from '../src/station/window-layout'
 import {opaqueRegion} from './hardware-mask'
 import {surfaces} from './surface-indices'
 import {textureSeams} from './texture-seams'
@@ -284,6 +286,22 @@ function labSeams(mesh:Mesh){
     const glass=mesh.userData.worksite===worf.port&&
       Math.abs(Math.hypot(v.x-worf.center.x,v.z-worf.center.z)-worf.radius)<.007
     return +(journal||glass)
+  })
+}
+
+// Each of the two JEM hinge axes runs across the end face at a different
+// angle. Preserve the pin and its bore in the parked and fixed meshes.
+function jemSeams(mesh:Mesh,port:typeof jemPorts[number]){
+  const p=mesh.geometry.attributes.position
+  const {pin,axis,center}=port
+  return Uint8Array.from({length:p.count},(_,i)=>{
+    v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld)
+    const glass=mesh.userData.worksite===port.port&&
+      Math.abs(Math.hypot(v.x-center.x,v.y-center.y)-kiboGlass.radius)<.008
+    v.sub(pin)
+    const along=v.dot(axis)
+    const journal=Math.abs(along)<.05&&v.addScaledVector(axis,-along).lengthSq()<.03**2
+    return +(glass||journal)
   })
 }
 
@@ -565,7 +583,9 @@ for(const file of files){
     // replace faces in the underlying skin. Hold both sides of each seam.
     const pair=['exterior-soft','exterior-print']
     const sleeve=file==='hardware'&&['Shoulder pitch','Elbow pitch'].includes(o.parent?.userData.part)&&pair.includes(mat)
+    const jem=jemPorts.find(p=>o.userData.worksite===p.port||o.userData.worksite===p.lid)
     const seam=sleeve?materialSeam(o,pair):file==='visitors'?materialSeam(o):
+      jem?jemSeams(o,jem):
       o.userData.worksite?.endsWith(' Strela')?craneRails(o):
       o.userData.worksite===worf.port||o.userData.worksite===worf.lid?labSeams(o):
       mat==='EVA handrail'&&o.name.includes('BETA_ROT')?new Uint8Array(o.geometry.attributes.position.count):

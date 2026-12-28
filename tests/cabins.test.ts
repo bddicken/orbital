@@ -484,6 +484,44 @@ test('the Destiny handwheel controls the external shutter without occluding the 
   assert.equal(wheel.parkShade(),false)
 })
 
+test('the red Kibo handwheels can be reached and reversed independently at either window',()=>{
+  const room=modules.kibo,hull=pilot.fixtures.get('kibo')!
+  const {mechanisms,lighting}=interior
+  const shutters=lighting.daylight.kibo
+  const panes=windowsOf(room.id)
+  const wheels=panes.map((_,i)=>mechanisms.rooms.get(room.id)!.find(m=>m.motion.shade===i)!)
+  for(const [i,pane] of panes.entries()){
+    const wheel=wheels[i],name=i?'aft':'forward'
+    const eye=room.world(...windows.lab.eye).addScaledVector(room.across,pane.center.x-panes[0].center.x)
+    const knob=wheel.mount.getWorldPosition(new Vector3())
+    const select=(point:Vector3)=>mechanisms.resolve(room.id,eye,point.clone().sub(eye).normalize(),hull)
+    const tick=(n:number)=>{
+      for(let j=0;j<n;j++)mechanisms.update(room.id,.05,eye,hull)
+    }
+    assert.equal(select(pane.center.clone().applyMatrix4(room.transform)),undefined)
+    assert.equal(select(knob)?.label,'Close '+name+' shutter')
+    assert.ok(wheel.toggle(eye))
+    tick(38)
+    assert.ok(shutters.transmission(i)>0&&shutters.transmission(i)<1)
+    assert.equal(shutters.open[1-i],1-i)
+    assert.ok(wheel.toggle(eye))
+    tick(40)
+    assert.equal(shutters.open[i],1)
+    assert.ok(wheel.toggle(eye))
+    tick(60)
+    assert.equal(shutters.open[i],0)
+    assert.equal(wheel.moving,false)
+    assert.equal(select(knob)?.label,'Open '+name+' shutter')
+  }
+  assert.deepEqual(shutters.open,[0,0])
+  assert.ok(wheels[0].parkShade())
+  assert.deepEqual(shutters.open,[1,0])
+  assert.ok(!wheels[0].parkShade())
+  assert.ok(wheels[1].parkShade())
+  hull.update()
+  assert.deepEqual(shutters.open,[1,1])
+})
+
 test('the inboard Zvezda lid clears the viewing position before travel and returns to its exact stop',()=>{
   const room=modules.zvezda,hull=pilot.fixtures.get('zvezda')!
   const {mechanisms,lighting}=interior

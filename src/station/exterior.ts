@@ -1,5 +1,6 @@
 import {FeedTarget} from '../render/feed-target'
-import {fittingScale} from '../render/display-size'
+import {fittingScale,screenHeight} from '../render/display-size'
+import {PortOptics} from '../render/port-glass'
 import {
   DataTexture, MeshDepthMaterial, FrontSide, DirectionalLight, EquirectangularReflectionMapping, FloatType, Group,
   HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, Object3D, PMREMGenerator, RGBAFormat,
@@ -21,7 +22,9 @@ import {PayloadDetail} from '../render/payload-detail'
 import {InstanceView} from '../render/instances'
 import {mastView} from '../render/mast'
 import {movePoiskSkin} from './poisk-door'
-import {positionWorf,worf} from './worf'
+import {worf} from './worf'
+import {jemPorts} from './kibo-shutters'
+import {positionShield,type LabWindow} from './lab-window'
 import {blanketPivot,blanketTravel,hatchWeights} from './quest'
 import type {JointAngles} from './angles'
 import {installCoolers} from './pvr'
@@ -64,9 +67,12 @@ function environment(renderer:WebGLRenderer) {
   return result.texture
 }
 
-// Only the seated shield and its outer retaining ring are visible
-// through WORF. Keep their light set and material programs at the stop.
+// A seated shield fills the view through a lab window. Keep the same
+// light set and materials for the isolated draw at the closed stop.
 const liningLayer=3
+function labWindow(spec:LabWindow,pane=0){
+  return {spec,pane,optics:undefined as PortOptics|undefined,cover:new Group(),solids:[] as Mesh[],closed:0}
+}
 
 export class Exterior {
   readonly scene=new Scene()
@@ -87,7 +93,6 @@ export class Exterior {
   cabin?:CabinLighting
   private readonly hatchLight=new Vector4(0,0,0,0)
   private readonly cabinPower=new Vector4()
-  private readonly labPower=new Vector4()
   private shutterState=-1
   markings!:Texture
   readonly sun=new DirectionalLight(0xfff6ea,3.15)
@@ -109,9 +114,9 @@ export class Exterior {
   private poisk:Mesh[]=[]
   private openPoisk=0
   readonly poiskSkins=[new Group(),new Group()]
-  readonly labCover=new Group()
-  private labWindow:Mesh[]=[]
-  private labClosed=0
+  private readonly worf=labWindow(worf)
+  private readonly kibo=jemPorts.map(labWindow)
+  private readonly ports=[this.worf,...this.kibo]
   private hidePoisk=false
   private cupola?:Object3D
   private hideCupola=false
@@ -170,10 +175,10 @@ export class Exterior {
     const mobile=this.mobileMaps
     const load=(url:string)=>mobile?mobile.load(url):new TextureLoader().loadAsync(url)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      mobile?stationModel(mobileFile('station.glb')):model('station',36),model('visitors',6),load('./models/hardware.webp?rev=6'),
+      mobile?stationModel(mobileFile('station.glb')):model('station',37),model('visitors',6),load('./models/hardware.webp?rev=6'),
       model('hardware',4),load('./models/markings.webp?rev=4'),
       new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',7),model('cooling',2),model('pvr'),model('service',2),model('cupola',2),
-      mobile?stationModel(mobileFile('worksites.glb')):model('worksites',19),
+      mobile?stationModel(mobileFile('worksites.glb')):model('worksites',20),
       finish.load(this.filtering,this.limited,mobile),this.levels.load(mobile?mobileFile('exterior-levels.bin'):undefined),
       this.nearby.bounced.load(this.limited),this.nearby.work.load(),
     ])
@@ -185,7 +190,7 @@ export class Exterior {
     await mobile?.prepare([gltf,worksites])
     const anisotropy=this.limited?2:8
     const transparent=new MeshDepthMaterial({depthWrite:false,colorWrite:false})
-    let windowFinish:MeshStandardMaterial|undefined
+    const optics=new Map<MeshStandardMaterial,PortOptics>()
     const prepare=(o:Object3D,solid=true)=>{
       if(!(o instanceof Mesh))return
       if(solid)this.meshes.push(o)
@@ -217,7 +222,7 @@ export class Exterior {
         mat.side=glazing?FrontSide:DoubleSide
         mat.transparent=false
         mat.depthWrite=true
-        finish.finish(mat,mat===windowFinish?this.labPower:undefined)
+        finish.finish(mat,optics.get(mat))
         if(o.geometry.attributes._visibility)finish.visibility(mat)
         if(o.geometry.attributes._hatch&&this.cabin)finish.hatch(mat,this.hatchLight,this.cabin.transport)
         if(o.geometry.attributes._cabin)finish.cabin(mat,this.cabinPower)
@@ -227,18 +232,28 @@ export class Exterior {
       }
     }
     worksites.scene.updateMatrixWorld(true)
-    // Keep the extra optical paths local to these two draws. Clone
-    // before prepare installs the renderer hooks on the shared material.
-    for(const part of worksites.scene.children){
-      if(part instanceof Mesh&&part.userData.layer==='solid'&&
-        (part.userData.shutterCover||part.userData.worksite===worf.port)){
-        windowFinish??=part.material.clone()
-        part.material=windowFinish
-        this.labWindow.push(part)
+    // The glass and lining at each opening share uniforms. Clone before
+    // prepare installs renderer hooks on the main fittings material.
+    for(const port of this.ports){
+      let finish:MeshStandardMaterial|undefined
+      for(const part of worksites.scene.children){
+        if(!(part instanceof Mesh)||part.userData.layer!=='solid')continue
+        const site=part.userData.worksite
+        if(site!==port.spec.port&&site!==port.spec.lid)continue
+        finish??=(part.material as MeshStandardMaterial).clone()
+        part.material=finish
+        port.solids.push(part)
+      }
+      if(finish&&this.cabin){
+        port.optics=new PortOptics(this.cabin,port.spec,port===this.worf?'destiny':'kibo',port.pane)
+        optics.set(finish,port.optics)
       }
     }
     worksites.scene.traverse(part=>{
       if(!(part instanceof Mesh))return
+      // Older clients group all exported shutterCover nodes with WORF.
+      // Resolve the separate Kibo hinges here, before collision setup.
+      if(part.userData.jemPane!==undefined)part.userData.shutterCover=true
       const solid=part.userData.layer==='solid'
       prepare(part,solid)
       if(solid)return
@@ -253,13 +268,17 @@ export class Exterior {
     for(const item of [...worksites.scene.children]){
       const side=item.userData.poiskSide
       if(side)this.poiskSkins[side>0?1:0].add(item)
-      else if(item.userData.shutterCover)this.labCover.add(item)
+      else if(item.userData.shutterCover){
+        const pane=item.userData.jemPane
+        const port=pane===undefined?this.worf:this.kibo[pane]
+        port.cover.add(item)
+      }
     }
     for(const skin of this.poiskSkins){
       skin.matrixAutoUpdate=false
       worksites.scene.add(skin)
     }
-    worksites.scene.add(this.labCover)
+    for(const port of this.ports)worksites.scene.add(port.cover)
     this.station.add(worksites.scene)
     gltf.scene.traverse(prepare)
     vehicles.scene.traverse(prepare)
@@ -347,12 +366,22 @@ export class Exterior {
   private closeups=true
   // Keep resident textures while a hatch sweeps past. Let the actual
   // window bounds select close-up imagery when the view settles.
-  lining(renderer:WebGLRenderer,camera:Camera){
+  sealed(id:string){
+    if(!this.cabin)return false
+    const {daylight}=this.cabin
+    if(id==='destiny')return daylight.worf.closed===1&&this.worf.cover.children.length>0
+    return id==='kibo'&&this.kibo.every(({cover},i)=>daylight.kibo.open[i]===0&&cover.children.length>0)
+  }
+  releasePorts(){
+    for(const port of this.ports)port.optics?.release()
+  }
+  lining(renderer:WebGLRenderer,camera:Camera,id:string){
+    const ports=id==='kibo'?this.kibo:[this.worf]
     const {shadowMap}=renderer
     const {autoUpdate,needsUpdate}=shadowMap,mask=camera.layers.mask
     // Use the original solids even if the previous view culled them.
     // Leave pending shadow refreshes for the next exterior view.
-    for(const mesh of this.labWindow)mesh.layers.enable(liningLayer)
+    for(const port of ports)for(const mesh of port.solids)mesh.layers.enable(liningLayer)
     camera.layers.set(liningLayer)
     shadowMap.autoUpdate=shadowMap.needsUpdate=false
     try{renderer.render(this.scene,camera)}
@@ -360,21 +389,25 @@ export class Exterior {
       shadowMap.autoUpdate=autoUpdate
       shadowMap.needsUpdate=needsUpdate
       camera.layers.mask=mask
-      for(const mesh of this.labWindow)mesh.layers.disable(liningLayer)
+      for(const port of ports)for(const mesh of port.solids)mesh.layers.disable(liningLayer)
     }
   }
   window(renderer:WebGLRenderer,camera:Camera,stream:boolean,port?:Sphere){
     this.portShadow.port=port
     this.closeups=stream
-    this.details(camera)
+    this.details(camera,false)
     try{renderer.render(this.scene,camera)}
     finally{
       this.portShadow.port=undefined
       this.closeups=true
     }
   }
-  details(camera:Camera){
+  details(camera:Camera,outside=true){
     const scale=fittingScale(this.renderer,camera)
+    if(outside){
+      const height=screenHeight(this.renderer)
+      for(const port of this.ports)port.optics?.update(camera,height,this.cabinPower,port.closed)
+    }
     this.railProfiles.update(camera.position,scale)
     this.sockets.update(camera.position,scale)
     this.guides.update(camera.position,scale)
@@ -391,19 +424,29 @@ export class Exterior {
     this.cover.rotation.x=-blanketTravel*cover
     hatchWeights(this.hatchLight,pressure,cover)
   }
-  light(frame:OrbitFrame,now:number,insideCupola=false,insidePoisk=false){
-    const closed=this.cabin?.daylight.worf.closed??0
-    if(this.labClosed!==closed){
-      this.labClosed=closed
-      positionWorf(this.labCover,closed)
+  // In the enhanced path the cabin shadow map renders before the view
+  // through the glass. A moving lid needs its new transform in both.
+  positionShields(){
+    if(!this.cabin)return
+    const {daylight}=this.cabin
+    for(const [i,port] of this.ports.entries()){
+      const closed=i===0?daylight.worf.closed:1-daylight.kibo.open[i-1]
+      if(port.closed===closed)continue
+      port.closed=closed
+      positionShield(port.cover,port.spec,closed)
       this.sun.shadow.needsUpdate=true
     }
+  }
+  light(frame:OrbitFrame,now:number,insideCupola=false,insidePoisk=false){
     for(const piece of this.poisk)piece.visible=!insidePoisk&&piece.userData.poiskSide!==this.openPoisk
     if(this.cupola)this.cupola.visible=!insideCupola
     this.shutters.base.visible=!insideCupola
     const {source,color,intensity,work,adaptation,shadows}=exteriorLight(frame)
     domePower(this.cabinPower,this.cabin,adaptation,this.exposure)
-    if(this.cabin)this.cabin.windowReturn(this.labPower,closed)
+    this.positionShields()
+    if(this.cabin)for(const port of this.ports){
+      if(port.optics)this.cabin.windowReturn(port.optics.power,port.closed)
+    }
     const key=source.direction
     lightUp(key,this.sun.shadow.camera.up)
     this.sun.position.copy(key).multiplyScalar(110)

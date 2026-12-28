@@ -6,6 +6,7 @@ import {Group,InstancedMesh,Matrix3,Matrix4,Mesh,PerspectiveCamera,Scene,Vector2
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {ExteriorLevels} from '../src/render/levels'
+import {checkJemSun,checkJemWindows} from './jem-window'
 import {checkLabWindow} from './lab-window'
 import {Hull} from '../src/flight/collision'
 import {ShieldHardware} from '../src/station/shield-hardware'
@@ -30,6 +31,14 @@ const worksites=load()
 
 test('the Destiny shutter clears its pin and seats over the entire optical port',async()=>{
   checkLabWindow((await worksites).solids)
+})
+
+test('the two Kibo lids seat across the whole port and rotate clear of their drives',async()=>{
+  checkJemWindows((await worksites).solids)
+})
+
+test('Kibo projects its moving shutters without retracing the stationary hull',async()=>{
+  await checkJemSun((await worksites).solids)
 })
 
 test('Kibo has an open capture funnel, three separate snares and six unobstructed camera lenses',async()=>{

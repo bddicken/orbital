@@ -56,7 +56,7 @@ export class CabinFoley {
       return
     }
     part.bounds.getCenter(at).applyMatrix4(part.mount.matrixWorld)
-    const wheel=part.id==='destiny'&&part.motion.shade===0
+    const wheel=(part.id==='destiny'||part.id==='kibo')&&part.motion.shade!==undefined
     this.motion(part,wheel?'wheel':part.motion.angle?'hinge':'rollers',from,part.fraction,at,
       wheel?.77:part.motion.shade!==undefined?.49:.83)
   }

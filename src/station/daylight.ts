@@ -3,6 +3,7 @@ import type {OrbitFrame} from '../orbit'
 import {Shutters} from './cupola'
 import {PoiskShades} from './poisk'
 import {WorfShutter} from './worf'
+import {KiboShutters} from './kibo-shutters'
 import {ServiceCover} from './service-window'
 import type {RoomId} from './layout'
 import {WindowGlints} from '../render/window-glints'
@@ -120,7 +121,7 @@ export class Daylight {
       Math.abs(this.altitude-frame.km)<.1)return
     const moved=this.revision!==revision&&this.uncovered.length>0
     if(moved&&this.hull){
-      const lids=shutters instanceof Shutters?shutters.open:undefined
+      const lids=shutters instanceof Shutters||shutters instanceof KiboShutters?shutters.open:undefined
       for(const [i,rays] of this.samples.entries()){
         const opening=shutters instanceof WorfShutter||shutters instanceof ServiceCover?
           1-shutters.closed:lids?.[i]??1
@@ -165,6 +166,7 @@ export class WindowFields {
   shutters?:Shutters
   readonly poisk=new PoiskShades()
   readonly worf=new WorfShutter()
+  readonly kibo=new KiboShutters()
   readonly service=new ServiceCover()
   planet?:EarthSample
   private first?:number
@@ -175,7 +177,7 @@ export class WindowFields {
   get solar(){return this.active}
   async prepare(){
     try{
-      const response=await fetch('./interior/light/exterior.bin?rev=11')
+      const response=await fetch('./interior/light/exterior.bin?rev=12')
       if(response.ok)this.hull=windowTransfers(await inflatedResponse(response))
     }catch{
       // A missed download leaves the unobstructed sky estimate in use.
@@ -222,6 +224,7 @@ export class WindowFields {
       case 'cupola':return this.shutters
       case 'poisk':return this.poisk
       case 'destiny':return this.worf
+      case 'kibo':return this.kibo
       case 'zvezda':return this.service
     }
   }

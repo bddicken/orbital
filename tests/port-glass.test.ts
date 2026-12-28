@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {
-  Matrix4,Mesh,MeshBasicMaterial,Scene,ShaderLib,Texture,Vector3,
+  Matrix4,Mesh,MeshBasicMaterial,PerspectiveCamera,Scene,ShaderLib,Texture,Vector3,Vector4,
   type WebGLProgramParametersWithUniforms,type WebGLRenderer,
 } from 'three'
 import sharp from 'sharp'
-import {PortGlass} from '../src/render/port-glass'
+import {jemPorts} from '../src/station/kibo-shutters'
+import {worf} from '../src/station/worf'
+import {PortGlass,PortOptics} from '../src/render/port-glass'
 import {modules,type RoomId} from '../src/station/layout'
 import {CabinLighting} from '../src/station/lighting'
 import {PoiskDoor} from '../src/station/poisk-door'
@@ -117,7 +119,7 @@ test('the portable shader omits the coating and rejects late or mismatched refle
   assert.equal(disposed,1)
   glass.release()
   await glass.prepare(async file=>{
-    assert.equal(file,'./interior/optics/kibo.webp?rev=2')
+    assert.equal(file,'./interior/optics/kibo.webp?rev=3')
     return current
   })
   resolve(stale)
@@ -129,4 +131,58 @@ test('the portable shader omits the coating and rejects late or mismatched refle
   assert.equal(disposed,3)
   await glass.prepare(async()=>{throw Error('Offline')})
   assert.equal(map.value,blank)
+})
+
+test('both Kibo windows and the cabin share one light field while it is in use',async()=>{
+  const {glass,light,uniforms}=compile('kibo',true)
+  const [a,b]=jemPorts.map((p,i)=>new PortOptics(light,p,'kibo',i))
+  assert.equal(a.field,b.field)
+  assert.equal(a.field.image,uniforms.uPanelImages)
+  assert.equal(a.up.w,0)
+  assert.equal(b.up.w,1)
+  assert.equal(a.transmission.w,0)
+  const lab=new PortOptics(light,worf,'destiny',0)
+  assert.notEqual(lab.field,a.field)
+  assert.ok(Math.abs(lab.transmission.w-.141)<1e-5)
+  const camera=new PerspectiveCamera(72,1,.01,500)
+  const center=jemPorts[0].center.clone().lerp(jemPorts[1].center,.5)
+  const set=(distance:number)=>{
+    camera.position.copy(center).addScaledVector(a.spec.outward,distance)
+    camera.lookAt(center)
+    camera.updateMatrixWorld()
+  }
+  const source=new Vector4(.34,.26,.19,1)
+  const texture=new Texture({width,height:width*2} as HTMLImageElement)
+  let requests=0,disposed=0
+  const load=async()=>{requests++;return texture}
+  texture.addEventListener('dispose',()=>disposed++)
+  const field=a.field,prepare=field.prepare.bind(field)
+  field.prepare=user=>prepare(user,load)
+  // Hidden from the back, distant in orbit, or fully covered.
+  set(-3)
+  a.update(camera,800,source,0)
+  set(75)
+  b.update(camera,800,source,0)
+  set(3)
+  a.update(camera,800,source,1)
+  assert.equal(requests,0)
+  a.update(camera,800,source,0)
+  b.update(camera,800,source,0)
+  await glass.prepare(load)
+  assert.equal(requests,1)
+  assert.deepEqual(a.transmission.toArray(),[.34,.26,.19,0])
+  assert.equal(field.image.value,texture)
+  a.update(camera,800,source,1)
+  assert.equal(a.transmission.length(),0)
+  glass.release()
+  assert.equal(disposed,0)
+  // Retain the map near the cutoff, then relinquish the final reference.
+  set(14)
+  b.update(camera,800,source,0)
+  assert.equal(b.transmission.length(),0)
+  assert.equal(disposed,0)
+  set(75)
+  b.update(camera,800,source,0)
+  assert.equal(disposed,1)
+  assert.notEqual(field.image.value,texture)
 })

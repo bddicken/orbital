@@ -8,8 +8,9 @@ export const skySamples=320,transferSide=32
 export const paneBytes=skySamples+3*transferSide**2
 export const lidSteps=30
 const lidStride=(lidSteps+1)*skySamples
-// Cupola side and crown, two neighbouring bores, Destiny and Zvezda nadir.
-export const lidBytes=6*lidStride
+// Cupola side and crown, two neighbouring bores, Destiny and Zvezda
+// nadir, then Kibo's independently driven forward and aft shutters.
+export const lidBytes=8*lidStride
 
 const a=new Vector3(),b=new Vector3()
 
@@ -92,6 +93,7 @@ export function windowTransfers(bytes:Uint8Array){
     offset+=paneBytes
     const pane=bytes.subarray(start,offset)
     if(id==='cupola')return new WindowTransfer(pane,lid(i===6?1:0),i===2||i===3?lid(i):undefined)
+    if(id==='kibo')return new WindowTransfer(pane,lid(6+i))
     return new WindowTransfer(pane,id==='destiny'?lid(4):id==='zvezda'?lid(5):undefined)
   }))
   if(bytes.length!==offset+lidBytes)throw Error('Invalid exterior window lighting')

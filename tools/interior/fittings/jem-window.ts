@@ -162,16 +162,24 @@ function guard(b:Build,side:number){
 
 function handwheel(b:Build,side:number){
   b.at([side*.274,-.343,.009],()=>{
+    const pane=side>0?0:1,name=pane?'aft':'forward'
     b.disc([0,0,.01],.039,.021,m.iron,'metal',20)
     b.disc([0,0,.032],.017,.039,m.aluminum,'machined',16)
-    b.disc([0,0,.053],.041,.024,0x70464a,'paint',36)
-    b.disc([0,0,.066],.03,.006,0x764d4d,'paint',24)
-    for(let i=0;i<8;i++){
-      const a=TAU*i/8
-      b.disc([.039*Math.cos(a),.039*Math.sin(a),.052],.008,.023,0x855256,'paint',9)
-    }
-    screw(b,0,0,.069,.005)
-    cover(b,[0,.032,.066],.007,.015,.0025,m.ceramic,'paint',.001)
+    annulus(b,[0,0,.036],.023,.016,.006,m.straw,'metal',28)
+    b.part({name:'Kibo '+name+' handwheel',shade:pane,pivot:[0,0,.052],axis:[0,0,1],
+      angle:-1.75*TAU,shift:[0,0,0],seconds:2.8,
+      labels:['Close '+name+' shutter','Open '+name+' shutter']},d=>{
+      // A continuous scalloped edge gives a smooth highlight around
+      // each finger grip as the white index passes the fixed shaft.
+      const ring=[[.031,.041],[.042,.042],[.044,.045],[.044,.061],[.042,.064],[.031,.065]]
+      d.loft(ring.map(([r,z])=>Array.from({length:80},(_,i):XYZ=>{
+        const a=TAU*i/80,rib=r+(r>.04?.003*Math.cos(8*a):0)
+        return [rib*Math.cos(a),rib*Math.sin(a),z]
+      })),i=>i===2?0x824e50:0x744348,'paint',undefined,0x734345,0x613c3f)
+      turned(d,[0,0,0],[[.031,.064],[.03,.068],[.028,.069],[.006,.069],[.006,.064]],0x77494a,'paint',40)
+      screw(d,0,0,.069,.005)
+      cover(d,[0,.034,.066],.006,.016,.0025,m.ceramic,'paint',.001)
+    })
   })
 }
 

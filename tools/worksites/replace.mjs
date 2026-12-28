@@ -37,6 +37,14 @@ const swaps=new Map([
   ['208/STP-H9',[44,[36,38,39,43]]],
   ['186/ISS_iSEEP2',[9,[0]]],
   ['188/ISS_iSEEP2',[9,[0]]],
+  // Kibo's port bulkhead. Keep the pressure shell, berthing mechanism
+  // and all of element 215, including the short grips on the airlock.
+  ['218/ELC_Base',[1,[0]]],
+  ['218/JEM_EF_Diffuse',[1,[0]]],
+  ['219/MLI.Generic',[1,[0]]],
+  ['220/MLI.Generic',[1,[0]]],
+  ['240/MLI.Generic',[31,[12,13]]],
+  ['240/JEM_PM',[11,[0]]],
   // The spare radiator: printed edges on a closed box.
   ['115/ELC4_Payloads',[20,[5,6,10,13,14,18]]],
   // Covered equipment beside the spacewalk routes.

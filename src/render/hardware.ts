@@ -12,7 +12,7 @@ import handhold from './handhold.glsl?raw'
 import relief from './relief-normal.glsl?raw'
 import fittings from './fittings.glsl?raw'
 import labWindow from './lab-window.glsl?raw'
-import {worf} from '../station/worf'
+import {portLightShader,type PortOptics} from './port-glass'
 import wear from './wear.glsl?raw'
 import rigid from './rigid.glsl?raw'
 import insulation from './insulation.glsl?raw'
@@ -346,21 +346,25 @@ export class Hardware {
       }
     }
   }
-  private fittings(material:MeshStandardMaterial,lab?:Vector4){
-    material.customProgramCacheKey=()=>material.name+(lab?' WORF':'')
+  private fittings(material:MeshStandardMaterial,lab?:PortOptics){
+    material.customProgramCacheKey=()=>material.name+(lab?' window':'')
     material.onBeforeCompile=shader=>{
       shader.uniforms.uMetalGrain={value:this.grain}
       shader.uniforms.uShields={value:this.cloth}
       shader.uniforms.uEarthshine={value:this.earthshine}
       if(lab){
-        const {x,y,z}=worf.center
-        shader.uniforms.uLabBore={value:new Vector4(x,y-worf.glass,z,worf.radius)}
-        shader.uniforms.uLabPower={value:lab}
+        shader.uniforms.uLabBore={value:lab.bore}
+        shader.uniforms.uLabNormal={value:lab.spec.outward}
+        shader.uniforms.uLabPower={value:lab.power}
+        shader.uniforms.uLabUp={value:lab.up}
+        shader.uniforms.uThrough={value:lab.transmission}
+        shader.uniforms.uLens={value:lab.field.lens}
+        shader.uniforms.uPanelImages=lab.field.image
       }
       shader.vertexShader='varying vec2 vFinish;\n'+surfaceCoordinates(shader.vertexShader)
         .replace('#include <begin_vertex>','#include <begin_vertex>\n vFinish=uv;')
       shader.fragmentShader=shader.fragmentShader
-        .replace('void main() {',relief+wear+insulation+fittings+earthReflection+(lab?labWindow:'')+'\nvoid main() {')
+        .replace('void main() {',relief+wear+insulation+fittings+earthReflection+(lab?portLightShader+labWindow:'')+'\nvoid main() {')
         .replace('#include <normal_fragment_maps>',`
           fitSurface(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);
           float occlusion=diffuseColor.a;
@@ -532,7 +536,7 @@ export class Hardware {
         `)
     }
   }
-  finish(m:MeshStandardMaterial,lab?:Vector4) {
+  finish(m:MeshStandardMaterial,lab?:PortOptics) {
     const name=m.name
     if(name==='EVA fittings')return this.fittings(m,lab)
     if(name==='EVA stencil'){

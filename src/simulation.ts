@@ -1022,6 +1022,7 @@ export class Simulation {
         this.canvas.focus({preventScroll:true})
         return
       }
+      if(mode==='inside')this.exterior.releasePorts()
       this.mode=this.controls.mode=mode
       this.snap=true
       this.controls.clear()
@@ -1043,12 +1044,12 @@ export class Simulation {
             const shutters=this.exterior.shutters
             if(view===windows.dome)shutters.all(1,true)
             else shutters.view(view===windows.limb?0:view===windows.aft?4:6)
-          }else if(view===windows.hatch||view===windows.worf||view===windows.service){
+          }else if(view===windows.hatch||view===windows.worf||view===windows.service||view===windows.lab){
             const pane=view===windows.hatch?1:0
             const shade=this.interior.mechanisms.rooms.get(room)?.find(m=>m.motion.shade===pane)
             if(shade?.parkShade()){
               this.pilot.fixtures.get(room)?.update()
-              this.interior.lighting.changed()
+              this.interior.lighting.cabinMoved()
             }
           }
         }
@@ -1501,18 +1502,19 @@ export class Simulation {
     this.sunGlare.draw(renderer,camera,frame,this.space.exposure,pilot.hull,{
       coverage:optics.active?optics.coverage:undefined,
       actor:this.mode==='eva'?this.suit.outline:undefined,
-      port:view?{id:view,shutters:view==='cupola'?this.exterior.shutters.open:undefined}:undefined,
+      port:view?{id:view,shutters:view==='cupola'?this.exterior.shutters.open:
+        view==='kibo'?this.interior.lighting.daylight.kibo.open:undefined}:undefined,
       cabin:view?pilot.fixtures.get(view):this.passage?pilot.fixtures.get(this.passage.room):
         pilot.openPoisk?pilot.fixtures.get('poisk'):undefined,
     })
   }
   private covered(view:RoomId){
     if(view==='zvezda')return this.interior.lighting.daylight.service.closed===1
-    return view==='destiny'&&this.interior.lighting.daylight.worf.closed===1&&this.exterior.labCover.children.length>0
+    return this.exterior.sealed(view)
   }
   private throughWindow(view:RoomId,frame:OrbitFrame,now:number){
     // The inboard lid draws with the cabin. Once seated, even the
-    // outer hull is hidden. Destiny's external cover still needs its pass.
+    // outer hull is hidden. External covers still need their lining pass.
     if(view==='zvezda'&&this.covered(view))return
     const {renderer,camera,exterior,interior}=this
     const {z:w,w:h}=renderer.getViewport(this.windowSize)
@@ -1547,7 +1549,7 @@ export class Simulation {
       oblique=!!cuts.length&&this.windowClip.clip(camera,cuts[0])
       renderer.clippingPlanes=oblique?noCut:cuts
       const port=!this.capture&&!this.pilot.tracking&&area<.08?interior.sightlines.singlePort:undefined
-      if(sealed)exterior.lining(renderer,camera)
+      if(sealed)exterior.lining(renderer,camera,view)
       else exterior.window(renderer,camera,stream&&!this.pilot.traveling&&interior.ready(view),port)
     }finally{
       if(oblique)this.windowClip.restore(camera)
@@ -1630,8 +1632,9 @@ export class Simulation {
       const watch=pilot.tracking
       if(inside&&this.interior.mechanisms.update(pilot.room.id,dt,pilot.position,pilot.fixtures.get(pilot.room.id))){
         this.refresh.wake()
-        this.interior.lighting.changed()
+        this.interior.lighting.cabinMoved()
       }
+      if(inside)exterior.positionShields()
       if(inside)this.crew.advance(this.interior,pilot,now,this.limited,
         !this.capture&&!this.waiting&&this.refresh.betweenDraws(now))
       pilot.tick(controls,dt,frame,now)

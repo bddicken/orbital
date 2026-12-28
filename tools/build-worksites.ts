@@ -37,9 +37,14 @@ import {strela} from './worksites/strela'
 import {labHarness} from './worksites/lab-harness'
 import {labWindow} from './worksites/worf'
 import {worf} from '../src/station/worf'
+import {jemAirlock} from './worksites/jem-airlock'
+import {jemWindows} from './worksites/jem-window'
+import {jemPorts} from '../src/station/kibo-shutters'
 
+const jemLids=new Map(jemPorts.map(({lid},i)=>[lid,i]))
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk(),poiskEquipment(),poiskRails(),...strela(),equipmentLock(),gasTanks(),...kibo(),...labWindow(),labHarness()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk(),poiskEquipment(),poiskRails(),...strela(),equipmentLock(),gasTanks(),...kibo(),...labWindow(),labHarness(),
+  jemAirlock(),...jemWindows()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
@@ -118,7 +123,7 @@ function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mou
     const axes=layer==='solid'?[...site.fixtures.flatMap(b=>b.gripAxes),...site.fixtures.flatMap(b=>b.pathAxes)]:[]
     const curves=layer==='solid'?site.fixtures.flatMap(b=>b.gripPaths):[]
     scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({worksite:site.name,layer,fittings,poiskSide:site.poiskSide,
-      shutterCover:site.name===worf.lid||undefined,
+      shutterCover:site.name===worf.lid||undefined,jemPane:jemLids.get(site.name),
       spans:runs.length?runs:undefined,gripAxes:axes.some(Boolean)?axes:undefined,
       gripPaths:curves.length?curves:undefined}))
   }
@@ -147,7 +152,7 @@ const point=new Vector3(),span=new Box3()
 for(const area of work){
   assemble(area,'solid')
   // Keep the trim and ink on each moving part in its own frame.
-  if(area.poiskSide||area.name===worf.lid){
+  if(area.poiskSide||area.name===worf.lid||jemLids.has(area.name)){
     assemble(area,'trim')
     assemble(area,'lettering')
     continue

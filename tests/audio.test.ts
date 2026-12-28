@@ -89,6 +89,41 @@ test('window presets are quiet and a bank of turning spindles makes a single loc
   assert.equal(started.length,4)
 })
 
+test('each Kibo drive has its own wheel and seats just once after a reversal',()=>{
+  const {pilot,foley,started,stopped}=fixture()
+  pilot.enter('kibo')
+  const drives=new CabinMechanisms(),root=new Group(),room=modules.kibo
+  root.applyMatrix4(room.transform)
+  const wheels=[0,1].map(shade=>{
+    const knob=new Mesh(new BoxGeometry(.09,.09,.035))
+    knob.position.x=shade?-.62:.62
+    return drives.mount('kibo',root,knob,{
+      name:'Handwheel',pivot:[knob.position.x,0,0],axis:[0,0,1],angle:-3.5*Math.PI,seconds:2.8,
+      labels:['Close','Open'],shift:[0,0,0],shade,
+    })
+  })
+  root.updateMatrixWorld(true)
+  drives.onTravel=(part,from)=>foley.rack(part,from)
+  const eye=pilot.position.copy(room.world(0,0,-.65))
+  const tick=(n:number)=>{
+    for(let j=0;j<n;j++){
+      drives.update(room.id,1/60,eye,pilot.hull)
+      foley.update()
+    }
+  }
+  for(const wheel of wheels)assert.ok(wheel.toggle(eye))
+  tick(40)
+  assert.ok(wheels[1].toggle(eye))
+  tick(51)
+  assert.deepEqual(started,['pawl','wheel','pawl','wheel','detent'])
+  assert.deepEqual(stopped,['wheel'])
+  tick(90)
+  assert.ok(wheels[0].parkShade())
+  foley.update()
+  assert.deepEqual(started,['pawl','wheel','pawl','wheel','detent','detent'])
+  assert.deepEqual(stopped,['wheel','wheel'])
+})
+
 test('the Zvezda cover latches on closing and reverses without another release',()=>{
   const {pilot,foley,started,stopped}=fixture()
   pilot.enter('zvezda')

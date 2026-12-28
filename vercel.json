@@ -12,7 +12,7 @@
       "permanent": false
     },
     {
-      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(zvezda[.-].*)",
+      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(zvezda[.-].*|kibo[.-].*)",
       "has": [{ "type": "query", "key": "rev", "value": "1" }],
       "destination": "/orbital/interior/legacy/v1/:folder/:file",
       "permanent": false
@@ -60,9 +60,21 @@
       "permanent": false
     },
     {
+      "source": "/:app(orbital|iss)/interior/optics/kibo.webp",
+      "has": [{ "type": "query", "key": "rev", "value": "2" }],
+      "destination": "/orbital/interior/legacy/v2/optics/kibo.webp",
+      "permanent": false
+    },
+    {
       "source": "/:app(orbital|iss)/interior/light/exterior.bin",
       "has": [{ "type": "query", "key": "rev", "value": "10" }],
       "destination": "/orbital/interior/legacy/light/exterior-v10.bin",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/light/exterior.bin",
+      "has": [{ "type": "query", "key": "rev", "value": "11" }],
+      "destination": "/orbital/interior/legacy/light/exterior-v11.bin",
       "permanent": false
     },
     {
@@ -75,6 +87,12 @@
       "source": "/:app(orbital|iss)/interior/cabins.glb",
       "has": [{ "type": "query", "key": "rev", "value": "14" }],
       "destination": "/orbital/interior/legacy/cabins-v14.glb",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/cabins.glb",
+      "has": [{ "type": "query", "key": "rev", "value": "15" }],
+      "destination": "/orbital/interior/legacy/cabins-v15.glb",
       "permanent": false
     },
     {
