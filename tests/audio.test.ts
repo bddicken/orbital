@@ -56,7 +56,7 @@ function fixture(){
     assert.ok(Math.abs(pan)<=1&&rate>0)
     started.push(name)
     const param={setTargetAtTime(){}}
-    if(cycle)return {mix:{gain:param},balance:{pan:param},
+    if(cycle||name==='lift'||name==='lower')return {mix:{gain:param},balance:{pan:param},
       source:{playbackRate:param,context:{currentTime:0},stop:()=>stopped.push(name)}} as unknown as Voice
   })
   return {pilot,foley,started,stopped,sounds}
@@ -291,4 +291,34 @@ test('the furnace only sounds its moving axes and the stops that the carriage ac
   started.length=0
   advance(64)
   assert.deepEqual(started,['stage','clamp','screw','index','stage','jaw','screw','index'])
+})
+
+test('a reversed helmet cover changes rustle without releasing the elastic again',()=>{
+  const {pilot,foley,started,stopped}=fixture()
+  pilot.enter('quest')
+  const drives=new CabinMechanisms(),root=new Group(),room=modules.quest
+  root.applyMatrix4(room.transform)
+  const cover=drives.mount(room.id,root,new Mesh(new BoxGeometry(.3,.34,.12)),{
+    name:'EMU 3006 cover',pivot:[0,0,0],axis:[1,0,0],angle:-.14,seconds:1.12,
+    shift:[0,.42,.064],labels:['Uncover visor','Cover visor'],
+  })
+  drives.onTravel=(part,from)=>foley.rack(part,from)
+  const eye=pilot.position.copy(room.world(0,0,-.69))
+  const move=(frames:number)=>{
+    assert.ok(cover.toggle(eye))
+    for(let n=0;n<frames;n++){
+      drives.update(room.id,.05,eye,pilot.hull)
+      foley.update()
+    }
+  }
+  move(12)
+  assert.deepEqual(started,['hem','lift'])
+  move(6)
+  assert.deepEqual(stopped,['lift'])
+  move(24)
+  assert.equal(cover.fraction,1)
+  assert.deepEqual(started,['hem','lift','lower','lift'])
+  move(24)
+  assert.deepEqual(started,['hem','lift','lower','lift','lower','fit'])
+  assert.deepEqual(stopped,['lift','lower','lift','lower'])
 })

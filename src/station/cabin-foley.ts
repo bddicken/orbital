@@ -12,7 +12,7 @@ import type {QuarterDoor} from './quarters'
 
 export const cabinCues={
   pawl:14,wheel:15,detent:16,catch:17,hinge:18,latch:19,rollers:20,seat:21,switch:22,stop:23,belt:32,
-  curtain:106,curtainReturn:107,
+  curtain:106,curtainReturn:107,hem:108,lift:109,lower:110,fit:111,
   key:33,return:34,membrane:35,selector:36,rocker:37,relay:38,
   screw:39,index:40,jaw:41,clamp:42,fold:43,strip:44,press:45,wheels:46,glide:47,stage:48,basket:49,snap:50,
 }
@@ -36,7 +36,7 @@ const at=new Vector3(),right=new Vector3()
 // Only actual motion reports travel. Selecting a view, preparing a
 // room or trying to open a blocked rack cannot produce contact sounds.
 export class CabinFoley {
-  private running=new Map<object,{voice:Voice;frame:number}>()
+  private running=new Map<object,{voice:Voice;frame:number;lifting?:boolean}>()
   private frame=0
   private operatorTask?:Tasks
   private operatorTime=-Infinity
@@ -82,6 +82,10 @@ export class CabinFoley {
       if(to===0||to===1||from>.5&&to<=.5||from<.5&&to>=.5){
         this.play('selector',.76,pan(this.pilot,at),.91+.16*to,false,undefined,at)
       }
+      return
+    }
+    if(part.id==='quest'&&name.startsWith('EMU ')){
+      this.helmetCover(part,from)
       return
     }
     if(name==='Pump access'){
@@ -139,6 +143,27 @@ export class CabinFoley {
       const rate=1+.057*Math.sin(tip.x*173+tip.y*101)
       this.play(typing?i?'return':'key':'membrane',gain,pan(this.pilot,at),rate,false,undefined,at)
     }
+  }
+  private helmetCover(part:Mechanism,from:number){
+    const to=part.fraction,lifting=to>from
+    const side=pan(this.pilot,at),gain=.83/Math.max(1,.39+.72*at.distanceTo(this.pilot.position))
+    if(from===0)this.play('hem',gain,side,1,false,undefined,at)
+    if(to===0)this.play('fit',gain,side,1,false,undefined,at)
+    if(to===0||to===1)return
+    // One rustle per stroke. Let the elastic come loose before the
+    // cloth moves. Reversing mid-lift fades the previous stroke.
+    const active=this.running.get(part)
+    if(active){
+      if(active.lifting===lifting){
+        active.frame=this.frame
+        return
+      }
+      releaseVoice(active.voice)
+      this.running.delete(part)
+    }else if(lifting?from>=.14:from<=.94)return
+    if(lifting?to<.14:to>.94)return
+    const voice=this.play(lifting?'lift':'lower',gain,side,1,false,undefined,at)
+    if(voice)this.running.set(part,{voice,frame:this.frame,lifting})
   }
   private exchange(part:Mechanism,from:number){
     const to=part.fraction,advance=to>from

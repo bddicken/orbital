@@ -248,7 +248,7 @@ export const exhibits:Exhibit[]=[
   // Quest
   {id:'emu',name:'U.S. spacesuit',topic:'Spacewalk',
     zones:[wall('quest',1,[-1.3,-.02],[-1,1.1],.3),wall('quest',-1,[-1.3,-.02],[-1,1.1],.3)],
-    text:'An EMU is a small spacecraft with legs. It carries oxygen, cooling water, a radio and power for up to about eight hours outside. The hard white shell comes in a few sizes, and gloves are fitted to each person. Tubes of water sewn into the underwear carry away body heat.',
+    text:'An EMU is a small spacecraft with legs. It carries oxygen, cooling water, a radio and power for up to about eight hours outside. The hard white shell comes in a few sizes, and gloves are fitted to each person. The tan cloth protects the visor in storage. Tap the cover to lift it, then tap again to put it back.',
     source:['NASA','https://www.nasa.gov/centers-and-facilities/johnson/spacewalk-spacesuit-basics/']},
   {id:'eva-hatch',name:'EVA hatch',topic:'Spacewalk',
     zones:[{room:'crewlock',min:[-.7,-1,-.62],max:[.7,-.36,.75],face:1}],

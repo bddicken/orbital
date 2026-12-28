@@ -77,12 +77,12 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       const buffer=sim.audio.contacts
       const samples=buffer.getChannelData(0),rate=buffer.sampleRate
       // The bell spans two seconds and each strum spans three.
-      const slots=[...Array(59).keys(),60,61,62,65,68,71,...Array.from({length:34},(_,i)=>74+i)]
+      const slots=[...Array(59).keys(),60,61,62,65,68,71,...Array.from({length:38},(_,i)=>74+i)]
       for(const i of slots){
         if(!samples.subarray(rate*i,rate*(i+1)).some(x=>Math.abs(x)>.05))return false
       }
       return true
-    }),'all 99 cues decode')
+    }),'all 103 cues decode')
     const hits=await page.evaluate(()=>{
       const {contacts}=sim.audio
       const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
@@ -339,6 +339,26 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.equal(await furnace(),'Unload furnace')
     await wait(()=>sim.interior.mechanisms.rooms.get('kibo').find(m=>m.motion.name==='Kobairo exchange').fraction===0)
     assert.deepEqual(await cues(),[35,48,42,39,40,39,40,48,41,39,40],'unlock, lift, return, release and park')
+    await page.evaluate(()=>sim.discovery.visit('emu'))
+    await wait(()=>!sim.waiting&&sim.pilot.room.id==='quest')
+    const visor=()=>page.evaluate(()=>{
+      const {ray}=window.coverTest
+      const action=sim.target(ray,false)
+      action?.perform()
+      return action?.label
+    })
+    await page.evaluate(()=>{
+      const {pilot}=sim
+      const cover=sim.interior.mechanisms.rooms.get('quest').find(p=>p.origin.x>0&&p.motion.name.startsWith('EMU '))
+      const center=cover.bounds.getCenter(pilot.position.clone()).applyMatrix4(cover.mount.matrixWorld)
+      window.coverTest={cover,ray:center.sub(pilot.position).normalize()}
+    })
+    assert.equal(await visor(),'Uncover visor')
+    await wait(()=>coverTest.cover.fraction===1)
+    assert.deepEqual(await cues(),[108,109],'the elastic releases before the cover lifts')
+    assert.equal(await visor(),'Cover visor')
+    await wait(()=>coverTest.cover.fraction===0)
+    assert.deepEqual(await cues(),[110,111],'fabric slides down before seating around the helmet')
     await page.evaluate(()=>sim.discovery.visit('service-fan'))
     await wait(()=>sim.action==='Stop fan'&&sim.audio.systems.tracks.size===2)
     await page.evaluate(()=>{
@@ -570,6 +590,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.audio.context.state==='suspended')
     assert.ok(await page.evaluate(()=>!sim.audio.ventilation.current))
     assert.deepEqual(errors,[])
-    console.log(target,'Zvezda fan, camera shutter, clothing, EMU and Orlan fans, audio suspension, drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
+    console.log(target,'Quest visor covers, Zvezda fan, camera shutter, clothing, EMU and Orlan fans, audio suspension, drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }

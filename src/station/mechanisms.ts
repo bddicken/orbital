@@ -281,6 +281,12 @@ export class CabinMechanisms {
     const first=hull.contact(eye,ray,1.68)
     const item=first&&this.controls.get(first.mesh)
     if(item?.accessible)return item
+    // Keep the exposed visor usable from the same position as its
+    // cover. The first hit must be on this suit, clear of its shoulder.
+    if(first&&id==='quest'&&!Array.isArray(first.mesh.material)&&first.mesh.material.name==='visor'){
+      v.copy(first.point).applyMatrix4(modules.quest.inverse)
+      return parts.find(p=>p.motion.name.startsWith('EMU ')&&p.origin.x*v.x>0)
+    }
     // The switch is a finger wide. Let the first hit on its shroud or
     // grille select it, without reaching through surrounding equipment.
     if(first&&id==='zvezda'&&this.blower){

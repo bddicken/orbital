@@ -9,6 +9,7 @@ import type {Build,Finish} from './mesh'
 import {palette as p} from './mesh'
 import {label} from './atlas'
 import {flag} from './equipment'
+import {helmetCover} from './fittings/helmet-cover'
 import {workstation} from './fittings/suit-room'
 
 const layers:{g:BufferGeometry;color:Color;finish:Finish}[]=[]
@@ -102,6 +103,7 @@ export function suit(b:Build,x:number,y:number,z:number,angle:number) {
   b.at([x,y,z],()=>{
     b.box([0,.087,.079],[.515,.787,.21],0xcfcec7,'soft',.033)
     for(const item of layers)b.piece(item.g,pose,item.color,item.finish)
+    helmetCover(b,angle<0?3006:3015)
     // Protective over-cover, sunshade lip and stitched insulation.
     b.box([0,.548,.317],[.274,.083,.216],0xd5cdbd,'soft',.034)
     b.box([0,.542,.428],[.248,.048,.045],0xc7b99f,'soft',.014)

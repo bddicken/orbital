@@ -126,7 +126,7 @@ export class Ambience {
     this.objects=new KeepsakeSounds(this.pilot,ctx,this.sound.bind(this))
     this.effects=bus()
     this.reflections=new CabinReflections(this.pilot,ctx,this.effects)
-    void load('contact',11).then(buffer=>{this.contacts=buffer}).catch(()=>{})
+    void load('contact',12).then(buffer=>{this.contacts=buffer}).catch(()=>{})
     // Decode only the surroundings we actually visit. Keep the wearer
     // on an independent clock when changing the life support hardware.
     this.loadCabin=()=>{

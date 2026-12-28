@@ -2135,3 +2135,34 @@ test('the local fan coasts behind its grille and keeps the switch position throu
   assert.equal(blade.visible,false)
   assert.equal(control.label,'Stop fan')
 })
+
+test('both Quest helmet covers lift clear of the aisle and return by tapping the exposed visor',()=>{
+  const room=modules.quest,hull=pilot.fixtures.get(room.id)!,{mechanisms}=interior
+  const covers=mechanisms.rooms.get(room.id)!.filter(part=>part.motion.name.startsWith('EMU '))
+  assert.equal(covers.length,2)
+  const eye=room.world(0,.326,-.675)
+  assert.ok(accessible(eye))
+  const move=(part:Mechanism)=>{
+    assert.ok(part.toggle(eye))
+    for(let i=0;i<25&&part.moving;i++){
+      mechanisms.update(room.id,.05,eye,hull)
+      assert.equal(hull.near(eye,bodyRadius),undefined)
+    }
+    assert.ok(!part.moving)
+  }
+  for(const cover of covers){
+    const ray=cover.bounds.getCenter(new Vector3()).applyMatrix4(cover.mount.matrixWorld).sub(eye).normalize()
+    assert.equal(mechanisms.resolve(room.id,eye,ray,hull)?.label,'Uncover visor')
+    move(cover)
+    assert.equal(cover.fraction,1)
+    const hit=hull.contact(eye,ray,1.68)!
+    assert.ok(!Array.isArray(hit.mesh.material)&&hit.mesh.material.name==='visor')
+    assert.equal(mechanisms.resolve(room.id,eye,ray,hull)===cover,true)
+    const raised=cover.bounds.getCenter(new Vector3()).applyMatrix4(cover.mount.matrixWorld).sub(eye).normalize()
+    assert.equal(mechanisms.resolve(room.id,eye,raised,hull)?.label,'Cover visor')
+  }
+  for(const cover of covers){
+    move(cover)
+    assert.equal(cover.fraction,0)
+  }
+})
