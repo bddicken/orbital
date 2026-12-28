@@ -570,7 +570,7 @@ export class Hud {
       const b=el('context')
       b.hidden=!action
       if(action){
-        if(action==='Grab handrail'||action==='Push off'||action.startsWith('Set fan '))glyph='Hand'
+        if(action==='Grab handrail'||action==='Push off'||action.startsWith('Set fan ')||action==='Start fan'||action==='Stop fan')glyph='Hand'
         if(/^(Open|Close) W[1-7]$/.test(action))glyph='Aperture'
         if(action==='Change display')glyph='PanelsTopLeft'
         if(action==='Stop glide')glyph='X'

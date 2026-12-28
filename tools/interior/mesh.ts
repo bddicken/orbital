@@ -10,7 +10,7 @@ import type {WorkSite} from '../../src/crew/station'
 import type {Motion} from '../../src/station/mechanisms'
 export type {XYZ}
 export type Finish='metal'|'anodized'|'spun'|'netting'|'machined'|'paint'|'soft'|'rubber'|'polymer'|'grip'|'lamp'|'print'|'braid'|'tracer'|'leaf'|'fruit'|'growLight'|'instrumentGlass'|'hardware'|'optical'|'film'|'laminate'|'oil'|'screen'|'window'|'visor'|'ceramic'|'core'|'peeled'|'pvr'|'service'|'shield'|'mullion'|'glazing'
-  |'taut'|'tape'|'tautTape'|'tread'
+  |'taut'|'tape'|'tautTape'|'tread'|'impeller'
 export type Rect=[number,number,number,number]
 export type Paint=number|string|Color
 export const V=(a:XYZ)=>new Vector3(...a)
@@ -152,6 +152,10 @@ export class Build {
     const motion:Motion={...spec,pivot:this.point(spec.pivot).toArray(),
       axis:V(spec.axis).transformDirection(this.matrix).toArray(),
       shift:this.point(spec.shift).sub(this.point([0,0,0])).toArray()}
+    if(spec.blower)motion.blower={
+      origin:this.point(spec.blower.origin).toArray(),
+      normal:V(spec.blower.normal).transformDirection(this.matrix).toArray(),
+    }
     if(spec.indicators){
       motion.indicators=spec.indicators.map(lamp=>({...lamp,at:this.point(lamp.at).toArray()}))
     }

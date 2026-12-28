@@ -375,7 +375,7 @@ for(const [name,folders] of files){
       // Simplifying the repeating tread independently would swap
       // bevels and fasteners each time the drive advances by a slat.
       if(collision||copies.some(o=>Array.isArray(o.material)||printed(o)||
-        ['window','optical','film','instrumentGlass','oil','tread'].includes(o.material.name))){
+        ['window','optical','film','instrumentGlass','oil','tread','impeller'].includes(o.material.name))){
         const count=copies.reduce((s,o)=>s+o.geometry.index!.count,0)
         kept.forEach((_,i)=>kept[i]+=count)
         continue

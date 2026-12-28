@@ -1,4 +1,5 @@
 import {Box3,Group,MathUtils,Mesh,Quaternion,Vector3,type Object3D} from 'three'
+import {Ventilator} from './ventilator'
 import {openingLight} from './compartment-light'
 import type {Carrier} from './cable-carrier'
 import type {Hull} from '../flight/collision'
@@ -22,6 +23,8 @@ export interface Motion {
   labels:[string,string]
   /** Crew quarters index for a three-position ventilation dial. */
   fan?:number
+  /** Outlet origin and shaft axis of the local blower run by this switch. */
+  blower?:{origin:XYZ;normal:XYZ}
   /** Index of the pane eclipsed by a shade in its deployed position. */
   shade?:number
   /** An item behind a lid can only move when that lid is fully open. */
@@ -231,6 +234,7 @@ export class Mechanism {
 }
 
 export class CabinMechanisms {
+  blower?:Ventilator
   onTravel?:(part:Mechanism,from:number)=>void
   readonly rooms=new Map<RoomId,Mechanism[]>()
   private controls=new WeakMap<Mesh,Mechanism>()
@@ -239,6 +243,7 @@ export class CabinMechanisms {
   }
   mount(id:RoomId,parent:Group,node:Object3D,motion:Motion){
     const part=new Mechanism(id,motion,node)
+    if(motion.blower)this.blower=new Ventilator(part)
     if(!this.rooms.has(id))this.rooms.set(id,[])
     const parts=this.rooms.get(id)!
     if(motion.behind){
@@ -276,6 +281,14 @@ export class CabinMechanisms {
     const first=hull.contact(eye,ray,1.68)
     const item=first&&this.controls.get(first.mesh)
     if(item?.accessible)return item
+    // The switch is a finger wide. Let the first hit on its shroud or
+    // grille select it, without reaching through surrounding equipment.
+    if(first&&id==='zvezda'&&this.blower){
+      const inverse=modules.zvezda.inverse
+      v.copy(first.point).applyMatrix4(inverse)
+      travel.copy(ray).transformDirection(inverse)
+      if(this.blower.nearby(v,travel))return this.blower.control
+    }
     // The scale and nameplate around the small knob are usable too.
     // Test the first surface hit, on the inside of the sloping panel.
     if(first&&id==='harmony'){

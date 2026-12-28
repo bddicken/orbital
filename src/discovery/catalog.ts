@@ -256,6 +256,10 @@ export const exhibits:Exhibit[]=[
     source:['NASA','https://www.nasa.gov/international-space-station/quest-airlock/']},
 
   // Russian segment
+  {id:'service-fan',name:'Ventilation fan',topic:'Systems',
+    zones:[wall('zvezda',1,[-4.102,-3.865],[-.304,-.086],.562,.79)],
+    text:'On Earth, warm breath rises away from your face. In orbit it can linger, forming a pocket of carbon dioxide. Fans keep the air mixed. Select the grille to hear this small fan coast to a stop, then start it again.',
+    source:['NASA','https://www.nasa.gov/wp-content/uploads/2023/07/eclss-technical-brief-ochmo.pdf#page=8']},
   {id:'toru',name:'Docking console',topic:'Robotics',
     zones:[wall('zvezda',-1,[-3.86,-2.55],[-.45,.85],.35)],
     text:'Russian cargo ships dock by themselves. If the automatic system fails, a cosmonaut can take over from this TORU console and fly the ship in by remote control, watching a target cross on the screen. It is delicate work. During a test at the Mir station in 1997, a cargo ship crashed into a module and punctured it.',

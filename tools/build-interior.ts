@@ -48,7 +48,7 @@ for(const dir of [folder,folder+'bays/',output,output+'detail/',output+'light/',
 await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready])
 await prepareSuit()
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
-const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate','spun','netting','tread']
+const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate','spun','netting','tread','impeller']
 function bundle(title:string){
   const doc=new Document(),scene=doc.createScene(title)
   const buffer=doc.createBuffer()
@@ -136,7 +136,7 @@ for(const room of cabins){
   const {pairs,raised}=separate(b)
   if(pairs)console.log(room.id,'raised',raised,'flush faces')
   const hasDetail=b.bays.size>0
-  const shutters=b.moving.filter(p=>!p.motion.behind&&!p.motion.travel).map(p=>p.motion.name)
+  const shutters=b.moving.filter(p=>!p.motion.behind&&!p.motion.travel&&!p.motion.blower).map(p=>p.motion.name)
   if(shutters.length>254||shutters.length!==new Set(shutters).size)throw Error('Ambiguous covers in '+room.id)
   if(b.lamps.some(l=>l.independent||l.rgb[1]<.24))taskLights.add(room.id)
   if(!fast&&b.signals.length){
@@ -146,7 +146,9 @@ for(const room of cabins){
   const base=emit(b,room.id,{id:room.id,signals:signals.has(room.id),desk:b.desk,lamps:b.lamps,displays:b.displays,work:b.work,buttons:b.buttons,tanks:b.tanks,shutters,hasDetail,assemblies:b.assemblies.length,probe:!fast})
   for(const {mesh,motion,receivers} of b.moving){
     const group=emit(mesh,motion.name,{owner:room.id,motion})
-    for(const primitive of group)movable.set(primitive,{...motion,receivers})
+    // The small rocker casts no moving shadow on the room. Keep its
+    // light fixed, independent of the 16 positions of the UV window lid.
+    if(!motion.blower)for(const primitive of group)movable.set(primitive,{...motion,receivers})
     base.push(...group)
   }
   for(const exit of exits){

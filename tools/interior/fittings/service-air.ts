@@ -27,32 +27,76 @@ export function sleeve(b:Build,path:XYZ[],r:number,tint:Paint=0xdad8ce,pitch=.03
   }
 }
 
-// Portable fan: taped shroud, twisted blades behind a spoked guard.
+// Small taped blower beside the forward console. The intake duct goes
+// into the back. On the outlet a six-spoke guard surrounds an open ring.
 export function ventilator(b:Build,at:XYZ,r:number,rot:XYZ=[0,0,0]){
   b.fitting('Ventilator',at,r*2.5,r*2.5,()=>b.at([0,0,0],()=>{
-    turned(b,[0,0,0],[[r,-.07],[r,.052],[r*.965,.056],[r*.93,.052],[r*.93,-.07]],0xa3542a,'polymer',40)
-    for(const z of [-.045,.012])turned(b,[0,0,z],[[r+.0014,-.009],[r+.0014,.009],[r-.001,.009],[r-.001,-.009]],0xc27a3c,'soft',40)
-    annulus(b,[0,0,.06],r*1.035,r*.92,.01,0xe1ded2,'polymer',40)
-    b.disc([0,0,-.05],r*.93,.008,m.black,'rubber',32)
-    turned(b,[0,0,0],[[r*.3,-.04],[r*.3,.022],[r*.24,.034],[.0001,.037],[.0001,-.04]],0x2f3335,'polymer',26)
-    for(let i=0;i<7;i++){
-      const rows=Array.from({length:5},(_,k)=>{
-        const rad=r*(.27+.155*k),a=TAU*i/7+.13*k,pitch=.95-.13*k,half=r*.17
-        const tangent:[number,number]=[-Math.sin(a),Math.cos(a)]
-        return [-1,1].map((s):XYZ=>[rad*Math.cos(a)+s*half*Math.cos(pitch)*tangent[0],
-          rad*Math.sin(a)+s*half*Math.cos(pitch)*tangent[1],.002+s*half*Math.sin(pitch)])
-      })
-      for(let k=1;k<5;k++)b.quad(rows[k-1][0],rows[k][0],rows[k][1],rows[k-1][1],0x55595b,'polymer')
+    const casting=0xb6b6b4
+    turned(b,[0,0,0],[[r,-.071],[r,.052],[r*.965,.056],[r*.93,.052],[r*.93,-.071]],
+      0x8a4121,'polymer',40)
+    // Amber wrap overlaps along the longitudinal seam. Small square
+    // pads break up the reflection between the front and rear flanges.
+    for(let i=0;i<5;i++){
+      const radius=r+.0006+i*.00013
+      turned(b,[0,0,-.052+.021*i],[[radius,-.012],[radius,.012],[r,.012],[r,-.012]],
+        [0x944221,0x9f4b23,0xa85525,0x9c461f,0xb15b28][i],'polymer',40)
     }
-    for(const f of [.36,.56,.75])b.hoop([0,0,.056],r*f,.0021,m.silver,'metal',36)
-    for(let i=0;i<8;i++){
-      const a=TAU*(i+.5)/8
-      b.rod([r*.2*Math.cos(a),r*.2*Math.sin(a),.058],[r*.96*Math.cos(a),r*.96*Math.sin(a),.056],.0023,m.silver,'metal',7)
-    }
-    b.disc([0,0,.059],r*.22,.004,m.silver,'metal',24)
     b.detail(()=>{
-      inscription(b,[0,0,.0615],r*.32,r*.15,['*В-ВР'],0xd7d7ce)
-      for(let i=0;i<4;i++)screw(b,r*.98*Math.cos(TAU*(i+.25)/4),r*.98*Math.sin(TAU*(i+.25)/4),.06,.003)
+      for(let i=0;i<12;i++)b.at([0,0,0],()=>{
+        for(const z of [-.034,.004,.032]){
+          if(i===9||i===8&&z<0)continue
+          b.box([0,r+.001,z],[.0085,.0016,.009],0xd4a653,'soft',.0006)
+        }
+      },[0,0,TAU*(i+.26)/12])
+    })
+    annulus(b,[0,0,-.066],r*1.065,r*.915,.009,casting,'metal',40)
+    annulus(b,[0,0,.055],r*1.039,r*.92,.009,casting,'metal',40)
+    // Shaded throat and the swept disk between the stator and rotor.
+    b.disc([0,0,-.05],r*.93,.008,0x252124,'rubber',32)
+    turned(b,[0,0,0],[[r*.91,-.035],[r*.91,-.031],[r*.31,-.031],[r*.31,-.035]],0x4a403b,'polymer',40)
+    turned(b,[0,0,0],[[r*.29,-.05],[r*.29,.019],[r*.22,.03],[.0001,.034],[.0001,-.05]],
+      0x3a3533,'polymer',26)
+    b.disc([0,0,.034],.007,.003,m.tungsten,'metal',14)
+    // Cambered blades, with progressively less pitch toward the tip.
+    // A closed profile keeps a thin edge when viewed across the guard.
+    for(let i=0;i<7;i++){
+      const rows=Array.from({length:11},(_,k)=>{
+        const t=k/10,a=TAU*i/7+.405*t,pitch=.91-.52*t
+        return Array.from({length:12},(_,j):XYZ=>{
+          const theta=TAU*j/12,s=Math.cos(theta)
+          const rad=r*(.267+.631*t-.034*s*s*t**8)
+          const chord=r*(.112+.084*t)*s
+          const rise=.0011*Math.sin(theta)+.002*(1-s*s)
+          const offset=chord*Math.cos(pitch)-rise*Math.sin(pitch)
+          return [rad*Math.cos(a)-offset*Math.sin(a),rad*Math.sin(a)+offset*Math.cos(a),
+            .002+chord*Math.sin(pitch)+rise*Math.cos(pitch)]
+        })
+      })
+      b.loft(rows,0x917860,'impeller',undefined,0x917860,0x917860)
+    }
+    annulus(b,[0,0,.059],r*.238,r*.187,.007,casting,'metal',24)
+    for(let i=0;i<6;i++)b.at([0,0,0],()=>{
+      b.box([0,r*.577,.057],[.0044,r*.713,.0065],casting,'metal',.001)
+      b.detail(()=>screw(b,0,r*.974,.06,.0025))
+    },[0,0,TAU*(i+.49)/6])
+    for(let i=0;i<4;i++)b.at([0,0,0],()=>{
+      b.disc([0,r*1.027,.055],.007,.0089,casting,'metal',12)
+      screw(b,0,r*1.027,.06,.0033)
+    },[0,0,TAU*(i+.28)/4])
+    b.detail(()=>b.at([0,r+.0014,-.011],()=>{
+      inscription(b,[0,0,0],r*.32,r*.15,['*В-ВР'],0xd7d7ce)
+    },[-Math.PI/2,0,0]))
+    // A local switch on the bracket only operates this small blower.
+    const x=r+.016
+    b.box([x,0,.024],[.032,.054,.046],0x393934,'polymer',.004)
+    b.box([x,0,.047],[.024,.039,.004],0x191c1c,'rubber',.0025)
+    b.part({name:'Ventilator switch',pivot:[x,0,.049],axis:[1,0,0],angle:.49,shift:[0,0,0],seconds:.083,
+      blower:{origin:[0,0,.002],normal:[0,0,1]},labels:['Stop fan','Start fan']},part=>{
+      part.at([x,0,.049],()=>{
+        part.box([0,0,0],[.019,.032,.009],0x252826,'polymer',.002)
+        part.box([0,.008,.0046],[.0019,.006,.0007],0xeee9d8,'paint')
+        annulus(part,[0,-.008,.0047],.0034,.0024,.0007,0xeee9d8,'paint',14)
+      },[-.245,0,0])
     })
   },rot))
 }
