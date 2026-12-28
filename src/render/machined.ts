@@ -6,7 +6,11 @@ import {DoubleSide,MeshPhysicalMaterial,MeshStandardMaterial} from 'three'
 // and parallel to the spindle on the cylinder.
 const finish=`
   #include <normal_fragment_maps>
-  float spindle=vUv.x<.25? vUv.y-.5:length(vUv-vec2(.62,.5));
+  #ifdef SPUN_ALLOY
+    float spindle=2.*vUv.y-.5;
+  #else
+    float spindle=vUv.x<.25? vUv.y-.5:length(vUv-vec2(.62,.5));
+  #endif
   vec3 pdx=dFdx(-vViewPosition);
   vec3 pdy=dFdy(-vViewPosition);
   vec3 gx=cross(pdy,normal);
@@ -21,8 +25,17 @@ const finish=`
   float feed=sin(21.12*u+sin(u*1.04)*.672)*(1.-smoothstep(.064,.21,pixel));
   float bands=sin(u*3.14+sin(.41*u))*(1.-smoothstep(.21,.89,pixel));
   float mottling=sin(u*.295+sin(.73*u))*(1.-smoothstep(1.41,4.24,pixel));
-  roughnessFactor=clamp(.232+.023*mottling+.031*bands+.046*feed,.145,.36);
-  diffuseColor.rgb*=1.07+.019*bands+.023*feed;
+  #ifdef SPUN_ALLOY
+    // The broad, satin shell has shallow circular streaks. Fade the
+    // modulation with the projected pitch like the fine cutting marks.
+    float brush=sin(.917*u+.66*sin(.239*u))*(1.-smoothstep(.58,2.13,pixel));
+    float streak=mottling+.72*brush+.47*bands;
+    roughnessFactor=clamp(.423+.018*streak+.034*feed,.31,.55);
+    diffuseColor.rgb*=1.+.013*streak+.015*feed;
+  #else
+    roughnessFactor=clamp(.232+.023*mottling+.031*bands+.046*feed,.145,.36);
+    diffuseColor.rgb*=1.07+.019*bands+.023*feed;
+  #endif
   normal=normalize(normal+sign(dot(pdx,gx))*direction*(.021*feed+.0039*bands));
   #ifdef USE_ANISOTROPY
     tbn[1]=normalize(cross(normal,direction));
@@ -30,13 +43,14 @@ const finish=`
   #endif
 `
 
-export function machined(limited:boolean){
-  const base={vertexColors:true,side:DoubleSide,metalness:.818,roughness:.273}
-  const mat=limited?new MeshStandardMaterial(base):new MeshPhysicalMaterial({...base,anisotropy:.595})
-  mat.name='machined'
+export function machined(limited:boolean,spun=false){
+  const base={vertexColors:true,side:DoubleSide,metalness:spun?.334:.818,roughness:spun?.423:.273}
+  const mat=limited?new MeshStandardMaterial(base):new MeshPhysicalMaterial({...base,anisotropy:spun?.417:.595})
+  mat.name=spun?'spun':'machined'
   if(!limited){
-    mat.customProgramCacheKey=()=>'lathe finish'
+    mat.customProgramCacheKey=()=>spun?'spun alloy':'lathe finish'
     mat.onBeforeCompile=shader=>{
+      if(spun)shader.defines={...shader.defines,SPUN_ALLOY:1}
       shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',finish)
     }
   }

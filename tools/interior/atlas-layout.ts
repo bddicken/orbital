@@ -2,11 +2,13 @@ type Slot=[x:number,y:number,w:number,h:number]
 // Every maximal empty rectangle left on the sheet. A tile goes as low as
 // it can, so small tags fill the ends of rows and the gaps beside tall
 // cards. Plain shelves wasted one row in eight and had filled the sheet.
-export function placeCards<T extends {id:string;w:number;h:number}>(cards:readonly T[],width:number,tallest=width){
+export function placeCards<T extends {id:string;w:number;h:number;extension?:boolean}>(cards:readonly T[],width:number,tallest=width){
   const placed:{card:T;x:number;y:number}[]=[]
   let free:Slot[]=[[0,0,width,tallest]]
   const inside=(a:Slot,b:Slot)=>a[0]>=b[0]&&a[1]>=b[1]&&a[0]+a[2]<=b[0]+b[2]&&a[1]+a[3]<=b[1]+b[3]
-  for(const card of cards.toSorted((a,b)=>b.h-a.h||b.w-a.w)){
+  // Fit new markings into the gaps last. As long as the padded atlas
+  // height holds, existing rooms keep their exact texture coordinates.
+  for(const card of cards.toSorted((a,b)=>Number(!!a.extension)-Number(!!b.extension)||b.h-a.h||b.w-a.w)){
     const {id,w,h}=card,W=w+4,H=h+4
     let best:Slot|undefined
     for(const f of free)if(f[2]>=W&&f[3]>=H&&(!best||f[1]<best[1]||f[1]===best[1]&&f[0]<best[0]))best=f

@@ -213,8 +213,8 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=7'),
-      cabinTexture('./interior/equipment'+suffix+'?rev=5'),
+      cabinModel('./interior/cabins.glb?rev=8'),
+      cabinTexture('./interior/equipment'+suffix+'?rev=6'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
       this.lighting.daylight.prepare(),
@@ -284,13 +284,13 @@ export class Interior {
         (day?' daylight '+day.id:'')+(screens?' screen '+screens.id:''):key==='optical'||helmet?key+' '+room:key
       if(!materials.has(variant)){
         const material=(key==='leaf'||key==='fruit')?plantMaterial(key==='leaf',this.airflow,limited):
-          key==='machined'?machined(limited):equipment(key,atlas)
+          key==='machined'||key==='spun'?machined(limited,key==='spun'):equipment(key,atlas)
         if(material instanceof MeshStandardMaterial&&surfaces)cabinMaterial(material,surfaces,key,sewn)
         if(helmet&&material instanceof MeshStandardMaterial){
           this.reflections!.apply(material,modules[room])
           this.faceplates.set(room,material)
         }
-        if(!limited&&material instanceof MeshStandardMaterial&&['metal','anodized','machined','polymer','grip','braid','tracer','fruit','leaf','laminate','instrumentGlass','optical','film','oil'].includes(key)){
+        if(!limited&&material instanceof MeshStandardMaterial&&['metal','anodized','spun','machined','polymer','grip','braid','tracer','fruit','leaf','laminate','instrumentGlass','optical','film','oil'].includes(key)){
           this.reflections!.apply(material)
         }
         if(key==='optical'&&material instanceof MeshStandardMaterial){
@@ -307,7 +307,7 @@ export class Interior {
           this.depth.include(material)
         }
         if(day?.glints&&material instanceof MeshStandardMaterial&&
-          ['metal','anodized','machined','polymer','grip','braid','tracer'].includes(key))day.glints.apply(material)
+          ['metal','anodized','spun','machined','polymer','grip','braid','tracer'].includes(key))day.glints.apply(material)
         if(this.fine&&!limited&&material instanceof MeshStandardMaterial&&key!=='visor'&&key!=='oil')mirrorRoom(material,this.fine)
         materials.set(variant,material)
       }

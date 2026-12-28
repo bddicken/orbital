@@ -289,6 +289,73 @@ function printProbes(scene:Group,inRegion:(p:Vector3)=>boolean,inset:number){
   return probes
 }
 
+test('Bishop’s spun dome faces the cabin and stays closed at each reduction',async()=>{
+  const room=await model('rooms/bishop'),{levels}=await baked('rooms/bishop')
+  const ray=new Raycaster(new Vector3(),new Vector3(0,0,1),.21,.68)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['spun'])){
+    for(let i=0;i<96;i++)for(const r of [.39,.463,.639,.727,.82,.89]){
+      const a=(i+.29)*Math.PI/48
+      ray.ray.origin.set(r*Math.cos(a),r*Math.sin(a),0)
+      const hit=ray.intersectObjects(solids,false)[0]
+      assert.ok(hit&&hit.face,'open bell at '+i+' / '+r+', detail '+tier)
+      // Double-sided rendering hides reversed winding. The diffuse
+      // solver needs the authored normals to point into the cabin too.
+      const mesh=hit.object as Mesh
+      const normal=new Vector3().fromBufferAttribute(mesh.geometry.attributes.normal,hit.face.a)
+        .transformDirection(mesh.matrixWorld)
+      assert.ok(normal.dot(hit.point)<-.25,'outward facing dome, detail '+tier)
+    }
+  }
+})
+
+test('Bishop’s track numbers, RD tags and plate markings clear the dome at each reduction',async()=>{
+  const room=await model('rooms/bishop'),{levels}=await baked('rooms/bishop')
+  const detail=await model('detail/bishop')
+  const probes=printProbes(detail,p=>p.z>.59&&Math.hypot(p.x,p.y)<.38,.06)
+  assert.ok(probes.length>=6*(8*4+2))
+  const ray=new Raycaster(undefined,undefined,0,.0036)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['spun','anodized','metal'])){
+    for(const {point,inward} of probes){
+      ray.ray.origin.copy(point).addScaledVector(inward,-.001)
+      ray.ray.direction.copy(inward)
+      const hit=ray.intersectObjects(solids,false)[0]
+      assert.ok(hit&&hit.distance>.00114,'marking at '+point.toArray()+', detail '+tier)
+    }
+  }
+})
+
+test('Bishop’s light comes from its rim fixture and its labels sit on the packed hardware',async()=>{
+  const room=await model('rooms/bishop'),detail=await model('detail/bishop')
+  const ink=[room,detail].flatMap(scene=>printProbes(scene,()=>true,.08))
+  const solids:Mesh[]=[],lamps:Mesh[]=[]
+  for(const scene of [room,detail])scene.traverse(o=>{
+    if(!(o instanceof Mesh)||o.material.name==='print')return
+    o.raycast=acceleratedRaycast
+    o.geometry.boundsTree=new MeshBVH(o.geometry,{indirect:true})
+    solids.push(o)
+    if(o.material.name==='lamp')lamps.push(o)
+  })
+  const ray=new Raycaster(undefined,undefined,0,.004)
+  ray.firstHitOnly=true
+  assert.ok(ink.length>=700)
+  for(const {point,inward} of ink){
+    ray.ray.origin.copy(point).addScaledVector(inward,-.001)
+    ray.ray.direction.copy(inward)
+    const hit=ray.intersectObjects(solids,false)[0]
+    assert.ok(hit&&hit.distance>.0011,'unseated label at '+point.toArray())
+  }
+  const lights=room.children[0].userData.lamps
+  assert.equal(lights.length,1)
+  const source=lights[0],u=new Vector3().fromArray(source.u),v=new Vector3().fromArray(source.v)
+  ray.ray.direction.crossVectors(v,u).normalize()
+  for(const x of [-.93,0,.93])for(const y of [-.93,0,.93]){
+    ray.ray.origin.fromArray(source.at).addScaledVector(u,x).addScaledVector(v,y)
+    assert.ok(ray.intersectObjects(lamps,false).length,'emitting point clear of diffuser')
+  }
+})
+
 test('the curved labels on the Zvezda galley bottles and nitrogen tank clear the metal and plastic',async()=>{
   const room=await model('rooms/zvezda'),{levels}=await baked('rooms/zvezda')
   const bottles=printProbes(room,({x,y,z})=>x>1.21&&x<1.274&&y>-.406&&y<-.344&&z>2.02&&z<2.26,.06)

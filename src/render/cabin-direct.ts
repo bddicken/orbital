@@ -54,14 +54,29 @@ export const panelSource=`
       vec2 scale=inversesqrt(vec2(dot(u,u),dot(v,v)));
       vec2 p=vec2(-dot(u,dir),dot(v,dir))*scale/(1.+.35*facing*scale.x*scale.y);
       const float pitch=1./${panelPixels}.;
-      vec2 cell=vec2(float(i&3),float(i>>2));
-      vec2 uv=cell+clamp(.5+.5*p,.5*pitch,1.-.5*pitch);
-      float value=textureLod(uPanelDepth,uv*vec2(.25,uPanelAtlas.x),0.).r;
-      float gap=5.*value*value-r;
       float footprint=4.*pitch*r;
       float bias=.017+.37*footprint/max(.333,incidence);
       float feather=.014+.35*footprint;
-      return mix(1.,smoothstep(-feather,feather,gap+bias),uPanelAtlas.y);
+      #ifdef SPUN_ALLOY
+        // A single work lamp rakes the whole dome. Filter visibility
+        // across its silhouette, not depth across the intervening air.
+        const int size=${panelPixels};
+        vec2 xy=clamp((.5+.5*p)*float(size)-.5,0.,float(size-1));
+        ivec2 origin=ivec2(i&3,i>>2)*size;
+        ivec2 lo=origin+ivec2(xy),hi=min(lo+1,origin+(size-1));
+        vec4 z=vec4(texelFetch(uPanelDepth,lo,0).r,texelFetch(uPanelDepth,ivec2(hi.x,lo.y),0).r,
+          texelFetch(uPanelDepth,ivec2(lo.x,hi.y),0).r,texelFetch(uPanelDepth,hi,0).r);
+        vec4 clear=smoothstep(-feather,feather,5.*z*z-r+bias);
+        vec2 f=fract(xy);
+        vec2 row=mix(clear.xz,clear.yw,f.x);
+        return mix(1.,mix(row.x,row.y,f.y),uPanelAtlas.y);
+      #else
+        vec2 cell=vec2(float(i&3),float(i>>2));
+        vec2 uv=cell+clamp(.5+.5*p,.5*pitch,1.-.5*pitch);
+        float value=textureLod(uPanelDepth,uv*vec2(.25,uPanelAtlas.x),0.).r;
+        float gap=5.*value*value-r;
+        return mix(1.,smoothstep(-feather,feather,gap+bias),uPanelAtlas.y);
+      #endif
     }
   #endif
 

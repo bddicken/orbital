@@ -18,3 +18,11 @@ test('short labels can stack beside a tall sheet without sharing their texture g
   assert.equal(cards[0].id,'strip','preserve registration order')
   assert.throws(()=>placeCards([...cards,{id:'extra',w:1,h:1}],32),/out of space at extra/)
 })
+
+test('supplemental markings occupy spare space without relocating existing labels',()=>{
+  const existing=[{id:'tag',w:8,h:5},{id:'card',w:11,h:13},{id:'plate',w:9,h:8}]
+  const extra={id:'new',w:16,h:18,extension:true}
+  const layout=placeCards([extra,...existing],48)
+  assert.deepEqual(layout.filter(p=>p.card!==extra),placeCards(existing,48))
+  assert.ok(layout.some(p=>p.card===extra))
+})

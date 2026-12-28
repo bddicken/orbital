@@ -17,9 +17,10 @@ interface Card {
   w:number
   h:number
   source:Canvas
+  extension:boolean
 }
 const cards:Card[]=[]
-export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):Rect{
+export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void,extension=false):Rect{
   const existing=tiles.get(id)
   if(existing)return existing
   const index=cards.length
@@ -27,7 +28,7 @@ export function tile(id:string,w:number,h:number,draw:(g:SKRSContext2D)=>void):R
   // generator and must remain independent of its position on the atlas.
   const source=createCanvas(w,h)
   draw(source.getContext('2d'))
-  cards.push({id,index,w,h,source})
+  cards.push({id,index,w,h,source,extension})
   const rect:Rect=[index+.125,.125,.75,.75]
   tiles.set(id,rect)
   return rect

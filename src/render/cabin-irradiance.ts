@@ -168,7 +168,7 @@ interface CabinFields {
 export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{value:number},fields:CabinFields){
   const {page,powered,day,screens,panels}=fields
   const setup=mat.onBeforeCompile.bind(mat),prior=mat.customProgramCacheKey()
-  const polished=['metal','anodized','machined','visor'].includes(mat.name)
+  const polished=['metal','anodized','spun','machined','visor'].includes(mat.name)
   const glossy=polished||['polymer','braid','leaf','fruit','laminate'].includes(mat.name)
   // Sample occlusion at each polished surface on Full. Ultra also
   // resolves the lamps on glossy plastics and lacquered rack panels.

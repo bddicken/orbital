@@ -31,9 +31,9 @@ import {saveAtlas,mapLabels,paperwork} from './interior/atlas'
 const fast=process.argv.includes('--fast'),rebake=process.argv.includes('--rebake')
 const selected=process.argv.find(s=>s.startsWith('--rooms='))?.slice(8).split(',')
 if(selected?.some(id=>!cabins.some(room=>id===room.id)))throw Error('Unknown room')
-// The panes renderer sees the Cupola through Tranquility's open hatch,
-// even when previewing one cabin in isolation.
-if(selected?.some(id=>id==='cupola'||id==='tranquility')){
+// Cupola and Bishop receive light through their open Tranquility hatches.
+// The panes renderer also needs Cupola for a preview of Tranquility.
+if(selected?.some(id=>id==='cupola'||id==='tranquility'||id==='bishop')){
   for(const id of ['cupola','tranquility'])if(!selected.includes(id))selected.push(id)
 }
 const folder='.work/interior/'
@@ -42,7 +42,7 @@ for(const dir of [folder,folder+'bays/',output,output+'detail/',output+'light/',
 await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready])
 await prepareSuit()
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
-const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate']
+const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate','spun']
 function bundle(title:string){
   const doc=new Document(),scene=doc.createScene(title)
   const buffer=doc.createBuffer()
@@ -59,7 +59,7 @@ function bundle(title:string){
         .setAttribute('COLOR_0',attr('VEC3',batch.colors))
         .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(new Uint32Array(batch.indices)))
       if(batch.normals.length)p.setAttribute('NORMAL',attr('VEC3',batch.normals))
-      if(key==='print'||key==='laminate'||key==='screen'||key==='braid'||key==='tracer'||key==='leaf'||key==='fruit'||key==='machined'||key==='lamp')p.setAttribute('TEXCOORD_0',attr('VEC2',batch.uv))
+      if(key==='print'||key==='laminate'||key==='screen'||key==='braid'||key==='tracer'||key==='leaf'||key==='fruit'||key==='machined'||key==='spun'||key==='lamp')p.setAttribute('TEXCOORD_0',attr('VEC2',batch.uv))
       const cloth=key==='soft'?batch.weave():undefined
       if(cloth)p.setAttribute('_SEWN',doc.createAccessor().setBuffer(buffer)
         .setType('VEC4').setArray(cloth).setNormalized(true))
@@ -212,7 +212,7 @@ for(const room of cabins){
       first+=n
     }
     fs.writeFileSync(folder+room.id+'.parts',JSON.stringify(parts))
-    const adjacent=room.id==='cupola'?[modules.tranquility]:[]
+    const adjacent=room.id==='cupola'||room.id==='bishop'?[modules.tranquility]:[]
     fs.writeFileSync(folder+room.id+'.adjacent',JSON.stringify(adjacent.map(other=>({
       id:other.id,matrix:room.inverse.clone().multiply(other.transform).toArray(),
     }))))

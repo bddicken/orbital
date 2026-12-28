@@ -1,17 +1,18 @@
-import {Build,TAU,V,Z,type Paint,type XYZ} from '../mesh'
+import {Build,TAU,V,Z,square,type Paint,type XYZ} from '../mesh'
 import {cover,led,metal as m,vent} from './mechanical'
 import {dot,rivet as screw} from './fasteners'
-import {line,loops} from './lines'
+import {line} from './lines'
+import {ringLeads,serviceLoops} from './bishop-dome'
 import {legend,stock,warning} from './markings'
 import {port,toggle,dataSocket,type Socket} from './ports'
-import {polygon,stamp} from './punch'
+import {polygon,sheet as blank,stamp} from './punch'
 import {annulus} from './rings'
 import {sheet} from './flexible'
 
 // Photographs of the airlock in use show warm grey spun metal, white
 // harnesses laced with green cord around the dome joint, and boxes on
 // seat tracks with their connectors turned towards the hatch.
-const pair=[-1,1],lace=0x2f6e68,wrap=0xe4e2d8,unit=0x8b8a83,champagne=0xc7c0a6
+const pair=[-1,1],lace=0x2f6e68,wrap=0xe4e2d8,unit=0x8b8a83
 const radial=(a:number,r:number,z:number):XYZ=>[Math.cos(a)*r,Math.sin(a)*r,z]
 
 export function seatTrack(b:Build,length:number,name:string){
@@ -45,8 +46,8 @@ export interface Unit {w:number;l:number;d:number;name:string;serial:number;face
 export function avionics(b:Build,o:Unit){
   const {w,l,d}=o,end=-l/2,slope=.085
   for(const s of pair)b.box([s*w*.33,0,.008],[.05,l+.1,.024],0x77746c,'metal',.003)
-  cover(b,[0,0,d],w,l,d-.018,unit,'metal',.016)
-  if(o.silver)cover(b,[0,l*.2,d+.034],w*.84,l*.42,.036,0xc3c2ba,'metal',.022)
+  cover(b,[0,0,d],w,l,d-.018,unit,'anodized',.016)
+  if(o.silver)cover(b,[0,l*.2,d+.034],w*.84,l*.42,.036,0xc3c2ba,'anodized',.022)
   // Sloped connector panel at the end nearest the hatch.
   const top:XYZ[]=[[-w/2+.004,end,d-.006],[w/2-.004,end,d-.006]],low:XYZ[]=[[-w/2+.004,end-slope,.034],[w/2-.004,end-slope,.034]]
   b.quad(low[0],low[1],top[1],top[0],0xb8b5aa,'metal')
@@ -58,7 +59,7 @@ export function avionics(b:Build,o:Unit){
   b.fitting(o.name,[0,0,d],w,l,()=>{
     b.detail(()=>{
       const n=Math.round(l/.075),k=Math.round(w/.075)
-      cover(b,[0,0,.0022],w-.02,l-.02,.003,0x94938b,'metal',.012)
+      cover(b,[0,0,.0022],w-.02,l-.02,.003,0xb6b4ad,'anodized',.012)
       for(const s of pair){
         for(let i=0;i<=n;i++)screw(b,s*(w/2-.018),(i/n-.5)*(l-.036),.0022,.0042)
         for(let i=1;i<k;i++)screw(b,(i/k-.5)*(w-.036),s*(l/2-.018),.0022,.0042)
@@ -103,22 +104,33 @@ export function avionics(b:Build,o:Unit){
 // mouths face the hatch, where the arm's mating half arrives.
 export function couplings(b:Build){
   const mouth=(x:number,w:number,h:number,d:number,paint:Paint,inner:Paint,deep:number)=>b.at([x,0,0],()=>{
-    const ring=(k:number,z:number):XYZ[]=>[[w/2*k,h/2*k,z],[-w/2*k,h/2*k,z],[-w/2*k,-h/2*k,z],[w/2*k,-h/2*k,z]]
-    const step:[number,number,Paint][]=[[.8,-d,paint],[.86,-d*.4,paint],[1,-.012,paint],[1,0,paint],[.86,0,paint],[.8,-.016,paint],[.72,-deep,inner]]
+    const ring=(k:number,z:number)=>square(w/2*k,h/2*k,z,.005*k)
+    const step:[number,number,Paint][]=[[.8,-d,paint],[.86,-d*.4,paint],[1,-.012,paint],[1,-.002,paint],
+      [.96,0,paint],[.88,0,paint],[.84,-.004,paint],[.8,-.016,paint],[.72,-deep,inner]]
     for(let i=1;i<step.length;i++)b.strip(ring(step[i-1][0],step[i-1][1]),ring(step[i][0],step[i][1]),step[i][2],'anodized')
-    const r=ring(.72,-deep);b.quad(r[0],r[1],r[2],r[3],inner,'anodized')
-    b.quad(...ring(.8,-d).toReversed() as [XYZ,XYZ,XYZ,XYZ],paint,'anodized')
+    stamp(b,blank(.72*w,.72*h,.0036),-deep,.002,inner,'anodized')
+    stamp(b,blank(.8*w,.8*h,.004),-d+.002,.002,paint,'anodized')
   })
   for(const s of pair)mouth(s*.105,.078,.142,.12,0x1f6ea6,0x15181c,.09)
   mouth(0,.102,.116,.13,0xc58b28,0xdca33d,.05)
   b.fitting('Berthing couplings',[0,0,0],.3,.16,()=>b.detail(()=>{
     for(const s of pair)for(const t of pair){
       screw(b,s*.105+t*.031,.064*t,.0002,.0034)
-      b.rod([s*.058,t*.05,-.09],[s*.058,t*.05,.004],.0065,0xb98633,'anodized',8)
+      b.rod([s*.058,t*.05,-.09],[s*.058,t*.05,.004],.0085,0xb98633,'anodized',8)
       screw(b,s*.043,t*.05,.0002,.0032)
     }
-    for(const s of pair)for(let i=0;i<5;i++)for(let j=0;j<2;j++)
-      b.disc([s*.105+(j-.5)*.022,(i-2)*.02,-.088],.004,.006,0xc9a24c,'metal',8)
+    for(const s of pair){
+      // The blue housings guide the mating element into the recessed
+      // contacts. The center key stays open and has a deeper gold lip.
+      b.box([s*.105,0,-.066],[.004,.1,.05],m.iron,'polymer',.001)
+      for(let i=0;i<5;i++)for(const t of pair){
+        const x=s*.105+t*.011,y=(i-2)*.02
+        b.disc([x,y,-.081],.006,.02,m.gun,'polymer',10)
+        b.disc([x,y,-.068],.0034,.015,0xc9a24c,'metal',8)
+      }
+      b.box([s*.058,0,-.085],[.032,.121,.022],0x765221,'anodized',.005)
+      for(const t of pair)annulus(b,[s*.058,t*.05,.006],.01,.004,.007,0xc79039,'anodized',12)
+    }
     for(const s of pair)legend(b,[s*.105,.066,.0007],.017,.0074,s<0?'A':'B','light')
     legend(b,[0,-.054,.0007],.066,.0068,'PASSIVE SIDE','yellow')
   }))
@@ -142,16 +154,16 @@ export function basePlate(b:Build){
       for(let i=0;i<19;i++)for(const k of [0,.018])screw(b,s*(w/2-.022-k),(i/18-.5)*(l-.05),0,.0031)
       for(const t of [-.05,.17]){
         annulus(b,[s*.15,t,.006],.019,.009,.006,0xa9a498,'metal',18)
-        b.disc([s*.15,t,.018],.008,.024,m.silver,'metal',12)
+        b.disc([s*.15,t,.015],.0095,.031,m.silver,'metal',12)
         b.disc([s*.15,t,.032],.015,.008,m.nickel,'metal',14)
       }
       for(const t of [.07,.12,.2])annulus(b,[s*.075,t,.003],.0105,.005,.003,0xa39678,'metal',14)
       for(let i=0;i<3;i++)b.disc([s*(w/2+.018),(i-1)*.18,-z+.021],.008,.008,m.nickel,'metal',8)
     }
-    cover(b,[-.09,.13,.002],.1,.05,.002,0xb8b4a8,'metal',.004)
-    legend(b,[-.09,.139,.0024],.088,.014,'BERTHING PLATE','foil')
-    stock(b,[-.09,.121,.0024],.05,15)
-    legend(b,[.09,.115,.0006],.085,.0125,'SEAT TRACK  E','light')
+    cover(b,[-.152,.067,.002],.1,.05,.0026,0xb8b4a8,'metal',.004)
+    legend(b,[-.152,.076,.0024],.088,.014,'BERTHING PLATE','foil')
+    stock(b,[-.152,.058,.0024],.05,15)
+    legend(b,[.152,.067,.0006],.085,.0125,'SEAT TRACK  E','light')
   }))
   // Laced leads rise from the couplings and disappear over the far edge.
   b.fitting('Coupling leads',[0,0,z],.4,.4,()=>{
@@ -162,67 +174,29 @@ export function basePlate(b:Build){
   })
 }
 
-// The star plate at the pole of the dome carries payload fixtures. Its
-// eight feet are bolted between short lengths of seat track.
-export function star(b:Build){
-  b.disc([0,0,.002],.334,.016,0x86827a,'metal',72)
-  annulus(b,[0,0,.017],.33,.3,.012,0xaaa69b,'metal',72)
-  b.disc([0,0,.008],.299,.006,0x5b5753,'metal',64)
-  const pts:number[][]=[]
-  for(let i=0;i<128;i++){
-    const a=i*TAU/128,k=Math.abs(Math.cos(4*(a+Math.PI/8)))
-    const r=.196+.094*k**5
-    pts.push([r*Math.cos(a),r*Math.sin(a)])
-  }
-  // Short spacers carry the eight feet across the recess.
-  for(let i=0;i<8;i++)b.disc(radial((i+.5)*TAU/8,.252,.0125),.016,.006,m.nickel,'metal',8)
-  stamp(b,polygon(pts),.026,.012,champagne)
-  b.fitting('Payload star plate',[0,0,.026],.66,.66,()=>{
-    for(const x of pair)for(const y of pair)port(b,[x*.052,y*.052,0],.021,'blank',x)
-    cover(b,[0,0,.003],.05,.05,.004,0x8f8973,'metal',.004)
-    b.disc([0,0,.004],.017,.006,0x3a3733,'metal',18)
-    b.disc([0,0,.008],.009,.006,m.silver,'metal',12)
-    b.detail(()=>{
-      for(let i=0;i<8;i++){
-        const a=(i+.5)*TAU/8
-        b.at([0,0,0],()=>{
-          cover(b,[.256,0,.0045],.066,.027,.005,0xbab292,'metal',.008)
-          for(const x of [.236,.274]){b.disc([x,0,.0075],.0085,.007,m.silver,'metal',10);b.disc([x,0,.0113],.004,.001,m.iron,'metal',6)}
-        },[0,0,a])
-        // Track segments and their stop numbers lie between the feet.
-        const c=i*TAU/8
-        b.at([.314*Math.cos(c),.314*Math.sin(c),-.007],()=>{
-          b.box([0,0,.003],[.084,.022,.012],0x9f9786,'metal',.002)
-          for(const x of [-.026,0,.026]){dot(b,x,0,.0098,.0075,0x33302d);screw(b,x+.013,0,.009,.0025)}
-        },[0,0,c+Math.PI/2])
-        b.at([.262*Math.cos(c),.262*Math.sin(c),-.0145],()=>legend(b,[0,0,0],.07,.0125,'1    2    3','light'),[0,0,c+Math.PI/2+(Math.sin(c)>.1?Math.PI:0)])
-        b.at([.349*Math.cos(c),.349*Math.sin(c),-.0155],()=>{
-          cover(b,[0,0,0],.075,.023,.017,0xa79e91,'metal',.004)
-          legend(b,[0,0,.0007],.062,.0125,'TRACK  '+'QRSTUVWP'[i],'light')
-        },[0,0,c+Math.PI/2+(Math.sin(c)>.1?Math.PI:0)])
-      }
-      for(const [x,y,u,v] of [[-.06,.135,.056,.018],[.06,.135,.056,.018],[-.06,-.135,.056,.018],[.06,-.135,.056,.018],[.128,.055,.018,.056],[.128,-.055,.018,.056],[-.128,.055,.018,.056],[-.128,-.055,.018,.056]])
-        b.box([x,y,.002],[u,v,.004],0xe9e8e0,'soft',.001)
-      cover(b,[0,-.178,.0018],.1,.028,.0018,0xe7e6de,'polymer',.002)
-      legend(b,[0,-.178,.0022],.092,.022,'NANORACKS','light')
-      stock(b,[0,.177,.0006],.058,4)
-    })
-  })
-}
-
 // All of the laced wiring at the dome joint, in room coordinates.
 export function wiring(b:Build,boxes:{a:number;y:number;x:number}[]){
   const arc=(from:number,to:number,r:number,h:number,phase:number,n=18):XYZ[]=>Array.from({length:n+1},(_,i)=>{
     const a=from+(to-from)*i/n
     return radial(a,r+.007*Math.sin(3.1*i+phase),h+.012*Math.sin(1.7*i+phase))
   })
+  // Locate the sleeves on the actual cable runs. The bends vary in
+  // height and stand-off, so a fixed labelling radius leaves gaps.
+  const tags:{at:XYZ;axis:XYZ;r:number}[]=[]
+  function tag(path:XYZ[],r:number,stops:number[]){
+    for(const i of stops)tags.push({at:path[i],axis:V(path[i+1]).sub(V(path[i-1])).normalize().toArray(),r})
+    return path
+  }
   b.fitting('Dome harness',[0,0,0],1.8,1.8,()=>{
     // The heavy bundle passes behind the four boxes on the forward side.
-    for(const [i,[r,h]] of [[.893,.232],[.886,.196],[.868,.215],[.9,.168]].entries())
-      harness(b,[...arc(1.83+.03*i,4.33-.05*i,r,h,i*1.9),radial(4.47-.02*i,r+.003,h*.6+.092),radial(4.577+.033*(i%2),.892,.235)],i===2?.0145:.0125,wrap,.075)
+    for(const [i,[r,h]] of [[.893,.232],[.886,.196],[.868,.215],[.9,.168]].entries()){
+      const arcPath=arc(1.83+.03*i,4.33-.05*i,r,h,i*1.9),radius=i===2?.0145:.0125
+      if(i===2)tag(arcPath,radius,[1,5,9,12,16])
+      harness(b,[...arcPath,radial(4.47-.02*i,r+.003,h*.6+.092),radial(4.577+.033*(i%2),.892,.235)],radius,wrap,.075)
+    }
     // They leave a junction box and arrive at the couplings on the deck.
     b.face(radial(1.845,.936,.2),V(radial(1.845,-1,0)),Z,()=>{
-      cover(b,[0,0,.1],.15,.115,.1,unit,'metal',.012)
+      cover(b,[0,0,.1],.15,.115,.1,unit,'anodized',.012)
       b.detail(()=>{
         for(const s of pair)for(const t of pair)screw(b,s*.06,t*.044,.1,.004)
         legend(b,[0,.012,.1006],.1,.017,'J-BOX  2','foil')
@@ -231,7 +205,7 @@ export function wiring(b:Build,boxes:{a:number;y:number;x:number}[]){
     })
     // A lighter run, and the camera lead over the crown.
     harness(b,[radial(-1.47,.892,.235),radial(-1.4,.894,.232),...arc(-1.32,.86,.892,.226,.7)],.0085,wrap,.11)
-    harness(b,[radial(-1.437,.892,.235),radial(-1.2,.9,.19),radial(-.8,.895,.185),...arc(-.52,1.76,.88,.19,2.2)],.0075,0xd6d6cf,.12)
+    harness(b,[radial(-1.437,.892,.235),radial(-1.2,.9,.19),radial(-.8,.895,.185),...tag(arc(-.52,1.76,.88,.19,2.2),.0075,[3,9,13])],.0075,0xd6d6cf,.12)
     harness(b,arc(.92,1.9,.885,.238,1.1,10),.0095,wrap,.08)
     // Each box end feeds the bundle through a bent backshell.
     for(const [i,{a,y,x}] of boxes.entries())for(const k of i%2?[-1,0,1]:[-1,1]){
@@ -239,17 +213,10 @@ export function wiring(b:Build,boxes:{a:number;y:number;x:number}[]){
       shellPlug(b,p,[0,0,1],.0125,k<0)
       b.detail(()=>harness(b,[radial(t,.852,y+.045),q,radial(t+.02*k,.884,y+.13),e,radial(t+.14*(k||1),.888,.214)],.0092,wrap,.045))
     }
-    // Slack is dressed in two flat coils tied to the joint ring.
-    const P:XYZ=[.5,.5,.262],Q:XYZ=[.33,.61,.272]
-    for(const [c,r,turns] of [[P,.118,4],[Q,.105,3]] as [XYZ,number,number][]){
-      const coil=loops(c,r,r*1.06,turns,.0085,.8)
-      b.cable(coil,.0052,0xc4c7c6,'soft',turns*38,7)
-      b.detail(()=>{for(const a of [.8,2.8,4.8])b.at([c[0]+r*Math.cos(a),c[1]+r*1.06*Math.sin(a),c[2]+turns*.0042],()=>b.box([0,0,0],[.022,.01,turns*.0085+.014],lace,'soft'),[0,0,a])})
-    }
-    line(b,[[.5+.12*Math.cos(1.1),.5+.127*Math.sin(1.1),.264],[.5+.118*Math.cos(.8),.5+.125*Math.sin(.8),.262],[.62,.66,.24],radial(.86,.885,.226)],.0052,{jacket:'fabric',color:0xc4c7c6})
-    harness(b,[[.33,.5,.286],[.4,.36,.31],[.52,.1,.33],[.46,-.18,.35],[.5,-.38,.31],[.62,-.52,.27],radial(-.78,.89,.228)],.0056,0xcfd2cf,.17)
+    serviceLoops(b)
+    ringLeads(b)
     // Limit switches bolted across the ring, each with a tagged pigtail.
-    for(const [i,a] of [-.42,-1.57,.02,2.83].entries()){
+    for(const a of [.02,2.83]){
       const inward=V(radial(a,-1,0)).setZ(-.35).normalize()
       b.face(radial(a,.895,.29),inward,Z.clone().addScaledVector(inward,-inward.z).normalize(),()=>{
         cover(b,[0,0,.007],.066,.03,.007,0x9d917a,'metal',.004)
@@ -257,15 +224,18 @@ export function wiring(b:Build,boxes:{a:number;y:number;x:number}[]){
         cover(b,[0,0,.03],.024,.028,.023,0x2e2b2a,'polymer',.004)
         b.disc([0,.004,.032],.007,.006,m.silver,'metal',10)
       })
-      if(i!==1)b.detail(()=>harness(b,[radial(a,.868,.27),radial(a-.05,.85,.24),radial(a-.12,.872,.18),radial(a-.05,.9,.13),radial(a+.06,.904,.16),radial(a+.1,.893,.22)],.0055,0xcfd2cf,.06))
+      b.detail(()=>harness(b,[radial(a,.868,.27),radial(a-.05,.85,.24),radial(a-.12,.872,.18),radial(a-.05,.9,.13),radial(a+.06,.904,.16),radial(a+.1,.893,.22)],.0055,0xcfd2cf,.06))
     }
   })
   b.fitting('Harness tags',[0,0,0],1.8,1.8,()=>b.detail(()=>{
-    for(const [i,a] of [2.02,2.5,3.05,3.5,3.95,-.1,-.8,.6].entries()){
-      const inward=V(radial(a,-1,0))
-      b.face(radial(a,.868,i<5?.247:.24),inward,Z,()=>{
-        b.box([0,0,0],[.045,.018,.002],i%3===1?0xd98f2b:0xeae7dc,'polymer')
-        if(i%3!==1)legend(b,[0,0,.0014],.043,.0165,'P'+(105+i*3)+'  J'+(i+1))
+    for(const [i,{at,axis,r}] of tags.entries()){
+      const x=V(axis),up=Z.clone().addScaledVector(x,-x.z).normalize()
+      const inward=x.clone().cross(up).negate()
+      b.face(at,inward,up,()=>{
+        const tint=i%3===1?0xd98f2b:0xeae7dc
+        b.rod([-.022,0,0],[.022,0,0],r+.0013,tint,'polymer',10)
+        b.box([0,0,r+.0014],[.046,.018,.002],tint,'polymer')
+        if(i%3!==1)legend(b,[0,0,r+.0029],.043,.0165,'P'+(105+i*3)+'  J'+(i+1))
       })
     }
   }))
@@ -274,25 +244,45 @@ export function wiring(b:Build,boxes:{a:number;y:number;x:number}[]){
 // White cloth covers the corners of the open berthing ring.
 export function cornerLiner(b:Build,at:(a:number,size:number,z:number)=>XYZ,start:number,index:number){
   const mid=(index+.5)*TAU/4,wide=.36
-  const steps=[[.662,.045],[.668,.075],[.665,.105],[.672,.135],[.682,.158],[.7,.17]]
-  sheet(b,18,10,(u,v)=>{
+  const steps=[[.669,.029],[.662,.043],[.668,.075],[.665,.105],[.672,.135],[.682,.158],[.7,.17],[.712,.164]]
+  const cloth=(u:number,v:number)=>{
     const t=v*(steps.length-1),i=Math.min(steps.length-2,Math.floor(t)),f=t-i
     const size=steps[i][0]+(steps[i+1][0]-steps[i][0])*f,z=steps[i][1]+(steps[i+1][1]-steps[i][1])*f
     const fold=.005*Math.sin(17*u+5*v+index)+.0035*Math.sin(29*u-9*v)
     return at(mid+(u-.5)*2*wide,size-Math.abs(fold)*(v>.1?1:0),start+z+fold*.7)
-  },0xe9e7df,'canvas',undefined,true)
+  }
+  sheet(b,26,14,cloth,0xe9e7df,'canvas',undefined,true)
+  // Bound edges folded back over the cast rim. The through-clips below
+  // also retain the hem in the shallow corner of the berthing ring.
+  for(const v of [.124,.865])b.cable(Array.from({length:21},(_,i)=>cloth(i/20,v)),.0026,0xd3cfc4,'soft',26,5)
+  for(const u of [0,1])b.cable(Array.from({length:8},(_,j)=>cloth(u,j/7)),.0031,0xd3cfc4,'soft',13,5)
   b.fitting('Ring liner',[0,0,0],.5,.2,()=>b.detail(()=>{
     for(const u of [-.8,-.3,.3,.8]){
-      const p=at(mid+u*wide,.66,start+.055)
-      b.box(p,[.016,.016,.01],m.nickel,'metal',.003)
+      const p=cloth(.5+u*.5,.21),a=mid+wide*u
+      const tip=at(a,.657,start+.059)
+      b.rod(at(a,.671,start+.025),tip,.0062,m.nickel,'metal',8)
+      b.rod(p,tip,.0086,m.silver,'metal',12)
+      const axis=V(tip).sub(V(p)).normalize()
+      b.rod(tip,V(tip).addScaledVector(axis,.0023).toArray(),.0056,m.tungsten,'metal',10)
+      b.rod(tip,V(tip).addScaledVector(axis,.0028).toArray(),.0027,m.iron,'metal',6)
     }
   }))
 }
 
 /** Work light clamped to the hatch rim: the source of the cabin's light. */
 export function rimLight(b:Build){
+  // The yoke straddles the liner. Its two returns meet the casting
+  // behind the cloth and the short power lead runs over the rim.
+  for(const s of pair){
+    b.rod([s*.05,0,.007],[s*.05,.059,-.109],.0065,m.nickel,'metal',8)
+    b.rod([s*.05,.032,-.053],[s*.05,.045,-.074],.0115,0x272c31,'polymer',10)
+  }
+  b.box([0,0,-.003],[.118,.021,.009],m.tungsten,'metal',.002)
+  b.cable([[-.048,-.012,.006],[-.067,-.019,-.023],[-.084,.016,-.061],
+    [-.072,.047,-.087],[-.061,.066,-.115]],.0042,m.gun,'rubber',16)
   b.box([0,0,.012],[.15,.05,.024],0x2f3336,'polymer',.005)
   b.box([0,0,.026],[.132,.036,.006],0xf3f6ff,'lamp',.002)
+  b.diffuser([0,0,.031],.13,.034,1.38,[.972,.957,.983])
   b.fitting('Rim light',[0,0,.02],.17,.07,()=>b.detail(()=>{
     for(const s of pair){
       b.box([s*.071,0,.002],[.012,.046,.016],m.aluminum,'metal',.002)
