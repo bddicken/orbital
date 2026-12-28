@@ -226,7 +226,7 @@ function notes(b:Build,r:Random,at:XYZ,num:number){
   pinned(b,at,kind,pick>>2,((pick*7)%5-2)*(kind==='taped'?.022:.012))
 }
 function section(b:Build,r:Random,part:Segment){
-  const {a,b:end,width:x,height:y,count,room,design}=part
+  const {a,b:end,width:x,height:y,count,design}=part
   const span=end-a,mid=(a+end)/2
   const cut=design==='shaft'?.205:corner
   const flatX=2*(x-cut),flatY=2*(y-cut)

@@ -156,9 +156,9 @@ function protectBore(scene:Group,id:RoomId,joints:ReturnType<typeof jointLocks>)
   const deck=deckWindows[id]
   if(!deck)return
   const y=-(deck.height??modules[id].radius),radius=deck.radius+margin
-  // Nauka's sleeve continues 10 mm behind the pane. A rear edge
-  // collapse can swing a long triangle in front of the glass even
-  // when every vertex on the cabin side of it is locked.
+  // Include the retainers behind the scratch pane. An edge collapse
+  // there can swing a long triangle in front of the glass even when
+  // every vertex on the cabin side of it is locked.
   const bounds=new Box3(new Vector3(-radius,y-deck.depth-(deck.sleeve??0)-margin,deck.offset-radius),
     new Vector3(radius,y+margin,deck.offset+radius))
   scene.traverse(o=>{

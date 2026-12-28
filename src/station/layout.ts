@@ -40,7 +40,9 @@ export const labPitch=1.101 // 41.3 inch ISPR plus two seat tracks
 export const deckWindows:Partial<Record<RoomId,DeckWindow>>={
   // The exterior fitting sits at station X 2.588, between the two
   // short rails on the nadir side. The scratch pane is inside the rack.
-  destiny:{section:3,offset:.258,radius:.254,depth:.871},
+  // Behind the scratch pane, allow for both pressure panes and the
+  // three seal lands modelled in the WORF barrel.
+  destiny:{section:3,offset:.258,radius:.254,depth:.871,sleeve:.14225},
   // MLM's 426 mm window is in the pressurised adapter. The reveal
   // depth is fitted to the rings in ISS065-E-299370.
   nauka:{section:-1,offset:5.23,radius:.213,depth:.18,height:.78,sleeve:.01},

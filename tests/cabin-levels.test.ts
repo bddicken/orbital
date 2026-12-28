@@ -197,15 +197,16 @@ test('the metal lands and rubber seals in Zarya’s aft pressure ring meet at ev
   }
 })
 
-for(const id of ['zvezda','nauka'] as const)
-test(id+' has a clear 426 mm aperture and a continuous retaining ring at every level',async()=>{
+for(const id of ['zvezda','nauka','destiny'] as const)
+test(id+' has a clear aperture and a continuous retaining ring at every level',async()=>{
   const room=await model('rooms/'+id),{levels}=await baked('rooms/'+id)
   const {radius,offset,depth,height}=deckWindows[id]!,deck=-(height??modules[id].radius)
   const samples=[0,.105,radius-.003,radius+.003,.252,.307,.351]
   if(id==='nauka')samples.push(radius-.0005,radius+.001,.382,.421,.459,.483,.502,.572,.621)
-  assert.equal(radius,.213)
+  if(id==='destiny')samples.push(.248,radius-.0004,radius+.0005,.27,.281,.321)
+  assert.equal(radius,id==='destiny'?.254:.213)
   if(id==='zvezda')assert.ok(Math.abs(modules.zvezda.world(0,deck,offset).x+29.82)<.001)
-  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,1)
+  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,depth+.36)
   ray.firstHitOnly=true
   for(const {tier,solids} of surfaces(room,levels,['metal','machined','spun','anodized','paint','soft','rubber','window'])){
     for(let i=0;i<48;i++){
