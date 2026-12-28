@@ -37,6 +37,26 @@ test('the two Kibo lids seat across the whole port and rotate clear of their dri
   checkJemWindows((await worksites).solids)
 })
 
+test('Kibo’s end shields meet the fairing and leave the perimeter sockets hollow',async()=>{
+  const {hull}=await worksites
+  const inboard=new Vector3(0,0,1)
+  const height=(x:number,y:number)=>{
+    const hit=hull.contact(new Vector3(10.956-x,-4.85+y,-12.467),inboard,.31)
+    assert.equal(hit?.element,240)
+    return -hit!.point.z-12.167
+  }
+  // Flat shield, tapered nose, raised centre and the transverse latch.
+  assert.ok(Math.abs(height(1.72,.57)-.005)<.0002)
+  assert.ok(Math.abs(height(-1.742,-.53)-.21)<.0002)
+  const slope=height(-1.88,-.05)
+  assert.ok(slope>.10&&slope<.15)
+  assert.ok(Math.abs(height(1.77,-.39)-.135)<.0004)
+  for(const [x,y] of [[2.0252,.67762],[-2.12356,-.16713],[-1.72887,-1.2561],[2.10627,-.35247]]){
+    assert.ok(Math.abs(height(x,y)-.0175)<.0002)
+    for(const side of [-1,1])assert.ok(Math.abs(height(x+side*.03,y)-.063)<.0002)
+  }
+})
+
 test('Kibo projects its moving shutters without retracing the stationary hull',async()=>{
   await checkJemSun((await worksites).solids)
 })

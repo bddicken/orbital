@@ -82,6 +82,30 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.evaluate(()=>sim.go('window/worf'))
     await wait(()=>!sim.waiting&&sim.interior.lighting.daylight.worf.closed===0)
     assert.deepEqual(await cues(),[],'returning to the open lab window is silent')
+    await page.evaluate(()=>sim.go('window/lab'))
+    await wait(()=>!sim.waiting&&sim.interior.ready('kibo'))
+    assert.deepEqual(await cues(),[],'entering Kibo is quiet')
+    for(const [pane,side] of ['forward','aft'].entries()){
+      assert.equal(await page.evaluate(i=>{
+        const {pilot,interior,exterior}=sim
+        const wheel=interior.mechanisms.rooms.get('kibo').find(p=>p.motion.shade===i)
+        if(i){
+          const [a,b]=exterior.kibo
+          pilot.position.add(b.spec.center.clone().sub(a.spec.center))
+        }
+        const aim=wheel.mount.getWorldPosition(pilot.position.clone()).sub(pilot.position).normalize()
+        const control=sim.target(aim,false)
+        control?.perform()
+        return control?.label
+      },pane),'Close '+side+' shutter')
+      await page.waitForFunction(i=>sim.interior.lighting.daylight.kibo.open[i]===0&&!sim.audio.playing.size,
+        pane,{timeout:60000})
+      assert.deepEqual(await cues(),[14,15,16],side+' window release, rotation and stop')
+    }
+    await page.evaluate(()=>sim.go('window/lab'))
+    await wait(()=>!sim.waiting&&sim.interior.lighting.daylight.kibo.open[0]===1)
+    assert.equal(await page.evaluate(()=>sim.interior.lighting.daylight.kibo.open[1]),0)
+    assert.deepEqual(await cues(),[],'the porch preset resets only the forward window and stays quiet')
     await page.evaluate(()=>sim.go('window/service'))
     await wait(()=>!sim.waiting&&sim.interior.ready('zvezda'))
     const cover=()=>page.evaluate(()=>{
@@ -202,6 +226,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Cupola, Destiny, Zvezda, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
+    console.log(target,'Cupola, Destiny, Kibo, Zvezda, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
   }finally{await browser.close()}
 }

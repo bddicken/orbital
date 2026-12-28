@@ -14,6 +14,8 @@ import {stationWindows} from '../src/station/window-layout'
 // the crescent visible from the opposite edge of the inner seal.
 export function checkJemWindows(parts:Mesh[]){
   const pick=(name:string)=>parts.find(m=>m.userData.worksite===name&&m.userData.layer==='solid')!
+  const end=pick('Kibo port shields'),panel=new MeshBVH(end.geometry,{indirect:true})
+  const local=end.matrixWorld.clone().invert()
   const [cut]=windowCut('kibo')
   for(const [i,port] of jemPorts.entries()){
     const frame=pick(port.port),lid=pick(port.lid).clone()
@@ -26,6 +28,14 @@ export function checkJemWindows(parts:Mesh[]){
     const {center,outward,depth}=stationWindows('kibo')[i]
     const entry=center.clone().addScaledVector(outward,-depth)
     const ray=new Ray(),edge=new Vector3(),inverse=new Matrix4()
+    // The pressure window sits proud of the new panels. Check behind
+    // the glass as well, so a triangle spanning a hole can't hide there.
+    for(let j=0;j<72;j++)for(const r of [0,.2539,.325]){
+      const a=j*Math.PI/36
+      ray.origin.set(r*Math.cos(a),r*Math.sin(a),0).add(entry)
+      ray.direction.copy(outward)
+      assert.ok(!panel.raycastFirst(ray.applyMatrix4(local),DoubleSide),port.port+' backing')
+    }
     const blocked=(oblique=false)=>{
       inverse.copy(lid.matrixWorld).invert()
       let hits=0
@@ -49,6 +59,9 @@ export function checkJemWindows(parts:Mesh[]){
       pose.copy(frame.matrixWorld).invert().multiply(lid.matrixWorld)
       assert.ok(!fixed.bvhcast(moving,pose,{intersectsTriangles:(a,b)=>a.intersectsTriangle(b,undefined,true)}),
         port.lid+' hits its support at '+angle)
+      pose.copy(local).multiply(lid.matrixWorld)
+      assert.ok(!panel.bvhcast(moving,pose,{intersectsTriangles:(a,b)=>a.intersectsTriangle(b,undefined,true)}),
+        port.lid+' hits an end panel at '+angle)
       if(angle===0){
         assert.equal(blocked(),288)
         assert.equal(blocked(true),288)

@@ -37,6 +37,7 @@ import {strela} from './worksites/strela'
 import {labHarness} from './worksites/lab-harness'
 import {labWindow} from './worksites/worf'
 import {worf} from '../src/station/worf'
+import {jemPanels} from './worksites/jem-panels'
 import {jemAirlock} from './worksites/jem-airlock'
 import {jemWindows} from './worksites/jem-window'
 import {jemPorts} from '../src/station/kibo-shutters'
@@ -44,7 +45,7 @@ import {jemPorts} from '../src/station/kibo-shutters'
 const jemLids=new Map(jemPorts.map(({lid},i)=>[lid,i]))
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
   ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk(),poiskEquipment(),poiskRails(),...strela(),equipmentLock(),gasTanks(),...kibo(),...labWindow(),labHarness(),
-  jemAirlock(),...jemWindows()]
+  jemAirlock(),...jemWindows(),jemPanels()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})

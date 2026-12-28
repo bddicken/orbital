@@ -372,6 +372,19 @@ for(const [i,x,y,z] of [[926,.832,-.020,.554],[938,.631,-.775,0],[875,-.648,.762
     assert.ok(!hull.obstruction(start,end,.004),'finger clearance on S0 rail '+i)
   }
 }
+await t.test('Kibo’s panel sockets clear the grips around the exposed facility end',()=>{
+  // Sweep the space between each bar and the shield. A socket behind
+  // the shaft can block the glove without actually touching the rail.
+  for(const i of [263,277,279,286,292,300,307,340,348,356,357]){
+    const a=new Vector3().fromArray(spans[i]).multiplyScalar(.001)
+    const b=new Vector3().fromArray(spans[i],3).multiplyScalar(.001)
+    const axis=b.clone().sub(a).normalize()
+    a.z+=.043
+    b.z+=.043
+    assert.ok(!hull.obstruction(a.addScaledVector(axis,.043),b.addScaledVector(axis,-.043),.019),
+      'glove clearance on Kibo rail '+i)
+  }
+})
 // The line bridging Unity and Destiny used to cross both approach
 // paths. Check the pilot's clearance and the reach to each bar.
 for(const [x,y,z,gy,gz] of [

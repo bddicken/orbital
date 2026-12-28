@@ -44,7 +44,7 @@ const swaps=new Map([
   ['219/MLI.Generic',[1,[0]]],
   ['220/MLI.Generic',[1,[0]]],
   ['240/MLI.Generic',[31,[12,13]]],
-  ['240/JEM_PM',[11,[0]]],
+  ['240/JEM_PM',[11,[0,6]]], // Experiment airlock and the faceted forward fairing.
   // The spare radiator: printed edges on a closed box.
   ['115/ELC4_Payloads',[20,[5,6,10,13,14,18]]],
   // Covered equipment beside the spacewalk routes.
