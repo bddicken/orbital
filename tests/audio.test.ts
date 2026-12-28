@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {Group,Mesh,BoxGeometry,Vector3} from 'three'
 import {modules,passages} from '../src/station/layout'
 import {Quarters} from '../src/station/quarters'
-import {CabinMechanisms} from '../src/station/mechanisms'
+import {CabinMechanisms,type Motion} from '../src/station/mechanisms'
 import {Shutters} from '../src/station/cupola'
 import {cabinSound} from '../src/station/acoustics'
 import {CabinFoley,type Voice} from '../src/station/cabin-foley'
@@ -49,14 +49,16 @@ test('Harmony doors attenuate higher frequencies for the occupant while local ve
 
 function fixture(){
   const pilot=new Pilot(),started:string[]=[],stopped:string[]=[]
-  const foley=new CabinFoley(pilot,(name,_,pan,rate,cycle)=>{
+  const sounds:{name:string;gain:number;pan:number;rate:number}[]=[]
+  const foley=new CabinFoley(pilot,(name,gain,pan,rate,cycle)=>{
+    sounds.push({name,gain,pan,rate})
     assert.ok(Math.abs(pan)<=1&&rate>0)
     started.push(name)
     const param={setTargetAtTime(){}}
     if(cycle)return {mix:{gain:param},balance:{pan:param},
       source:{playbackRate:param,context:{currentTime:0},stop:()=>stopped.push(name)}} as unknown as Voice
   })
-  return {pilot,foley,started,stopped}
+  return {pilot,foley,started,stopped,sounds}
 }
 
 test('window presets are quiet and a bank of turning spindles makes a single local gear sound',()=>{
@@ -203,4 +205,89 @@ test('the T2 drive runs a single local roller sound and releases it on stop or d
   run(.7)
   assert.deepEqual(started,['belt','belt'])
   assert.deepEqual(stopped,['belt','belt'])
+})
+
+test('console keys stay with the hardware, and a coasting belt gets no extra relay click',()=>{
+  const {pilot,foley,started,sounds}=fixture()
+  const panel=new Mesh()
+  pilot.enter('tranquility')
+  const place=(x:number)=>panel.position.set(x,0,-.56).applyQuaternion(pilot.attitude).add(pilot.position)
+  place(.46)
+  foley.control(panel,'keyboard')
+  foley.control(panel,'keyboard')
+  place(-1.68)
+  foley.control(panel,'membrane')
+  foley.control(panel,'selector')
+  foley.control(panel,'rocker')
+  foley.control(panel,'relay')
+  foley.control(panel,undefined)
+  assert.deepEqual(started,['key','return','membrane','selector','rocker','relay'])
+  assert.ok(sounds[0].pan>0&&sounds[2].pan<0&&sounds[2].gain<sounds[0].gain)
+})
+
+test('the service blanket, instrument stage and two sizes of slides have distinct hardware',()=>{
+  const {pilot,foley,started,stopped}=fixture()
+  pilot.enter('destiny')
+  const root=new Group()
+  root.applyMatrix4(modules.destiny.transform)
+  pilot.position.copy(modules.destiny.world(0,0,1))
+  function cycle(name:string,angle=0,length=0,contained=false){
+    const part=new CabinMechanisms().mount('destiny',root,new Mesh(new BoxGeometry(.15,.2,.12)),{
+      name,angle,contained,seconds:1,pivot:[0,0,0],axis:[1,0,0],shift:[length,0,0],labels:['open','shut'],
+    })
+    started.length=stopped.length=0
+    for(let pass=0;pass<2;pass++){
+      assert.ok(part.toggle(pilot.position))
+      for(let i=0;i<30;i++){
+        const from=part.fraction
+        if(part.tick(.05,pilot.position))foley.rack(part,from)
+        foley.update()
+      }
+    }
+    return started
+  }
+  assert.deepEqual(cycle('Pump access',-1.896),['strip','fold','fold','press'])
+  assert.deepEqual(stopped,['fold','fold'])
+  assert.deepEqual(cycle('SCOF stage',Math.PI,0,true),['relay','stage','index','relay','stage','index'])
+  assert.deepEqual(cycle('Sample tray',0,.25),['snap','glide','snap','snap','glide','basket'])
+  assert.deepEqual(cycle('Freezer slides',0,.52),['catch','wheels','index','catch','wheels','seat'])
+})
+
+test('the furnace only sounds its moving axes and the stops that the carriage actually reaches',()=>{
+  const {pilot,foley,started,stopped}=fixture()
+  pilot.enter('kibo')
+  const drives=new CabinMechanisms(),root=new Group()
+  root.applyMatrix4(modules.kibo.transform)
+  const base:Omit<Motion,'name'>={pivot:[0,0,0],axis:[1,0,0],angle:0,shift:[0,0,0],seconds:2,labels:['load','unload']}
+  const mesh=()=>new Mesh(new BoxGeometry(.08,.02,.02))
+  const part=drives.mount('kibo',root,mesh(),{...base,name:'Kobairo exchange',travel:[]})
+  for(const side of [1,-1]){
+    drives.mount('kibo',root,mesh(),{...base,name:'Kobairo grip '+side,drive:part.motion.name,travel:[
+      {start:.1,end:.3,delta:[.1,0,0]},{start:.303,end:.5,delta:[0,0,.012]},
+      {start:.56,end:.8,delta:[0,-.59,0]},
+    ]})
+    drives.mount('kibo',root,mesh(),{...base,name:'Kobairo lock '+side,drive:part.motion.name,travel:[
+      {start:.88,end:1,delta:[-.016,0,0]},
+    ]})
+  }
+  pilot.position.copy(modules.kibo.world(0,0,1.1))
+  const advance=(count:number)=>{
+    assert.ok(part.toggle(pilot.position))
+    for(let i=0;i<count;i++){
+      const from=part.fraction
+      if(part.tick(1/30,pilot.position))foley.rack(part,from)
+      foley.update()
+    }
+  }
+  advance(13)
+  advance(18)
+  assert.deepEqual(started,['screw','index'])
+  assert.deepEqual(stopped,['screw'])
+  started.length=stopped.length=0
+  advance(64)
+  assert.deepEqual(started,['screw','index','stage','jaw','screw','index','stage','clamp'])
+  assert.deepEqual(stopped,['screw','stage','screw','stage'])
+  started.length=0
+  advance(64)
+  assert.deepEqual(started,['stage','clamp','screw','index','stage','jaw','screw','index'])
 })

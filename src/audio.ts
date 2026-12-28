@@ -97,7 +97,7 @@ export class Ambience {
       return mix
     }
     // The mechanical sounds and breaths can arrive independently.
-    void load('contact',5).then(buffer=>{this.contacts=buffer}).catch(()=>{})
+    void load('contact',6).then(buffer=>{this.contacts=buffer}).catch(()=>{})
     const breaths=load('breath',1).catch(()=>undefined)
     const [cabin,suit]=await Promise.all([load('ambient',2),load('helmet',3)])
     this.effects=ctx.createGain()

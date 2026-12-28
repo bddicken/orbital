@@ -185,6 +185,18 @@ export class Workstations {
     if(control?.mode==='zoom')return 'Zoom'
     return monitor===undefined?'Change display':'Change camera'
   }
+  // The user can select a screen directly. Put the action at the
+  // physical controls for its instrument, even on an indirect camera view.
+  control(panel:Mesh){
+    if(this.lights.has(panel))return 'rocker'
+    if(this.viewfinder&&panel===this.viewfinder.screen)return 'selector'
+    const {control,monitor}=panel.userData
+    if(control||monitor!==undefined)return 'membrane'
+    const feed=this.experiments.get(panel)
+    if(feed instanceof Treadmill)return this.treadmill.coasting?undefined:'relay'
+    if(feed instanceof BenchCamera)return 'selector'
+    return feed?'membrane':'keyboard'
+  }
   next(panel:Mesh){
     const light=this.lights.get(panel)
     if(light)return light.toggle()

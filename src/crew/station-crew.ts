@@ -47,6 +47,7 @@ function release(rig:CrewRig){
 export class StationCrew {
   private assignments=new Map<RoomId,Assignment>()
   private visible:Assignment[]=[]
+  task(id:RoomId){return this.assignments.get(id)?.person?.task}
   get singleProfile(){return this.visible.length===1?this.visible[0].person?.profile:undefined}
   constructor(private load:(id:Specialist,compact:boolean)=>Promise<Group>=loadModel){}
 

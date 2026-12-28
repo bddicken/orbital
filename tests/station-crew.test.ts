@@ -6,6 +6,7 @@ import {CrewPose,resting} from '../src/crew/pose'
 import {StationCrew} from '../src/crew/station-crew'
 import {CrewStation} from '../src/crew/station'
 import {Operator} from '../src/crew/operator'
+import {CabinFoley} from '../src/station/cabin-foley'
 import {Pilot} from '../src/flight/pilot'
 import {Hull} from '../src/flight/collision'
 import {Interior} from '../src/station/interior'
@@ -201,4 +202,37 @@ test('a distant crew pose can wait between draws, but a nearby hand still moves 
   pilot.move(1/60)
   assert.equal(tests,1)
   assert.ok(profile.gap(pilot.position)>=bodyRadius-.0001)
+})
+
+test('crew contacts sound at the key under the finger with no arrivals or late taps',async()=>{
+  const pilot=new Pilot()
+  const heard:string[]=[]
+  const foley=new CabinFoley(pilot,(cue,gain,pan,rate)=>{
+    assert.ok(gain>0&&gain<=1&&Math.abs(pan)<=1&&Math.abs(rate-1)<.08)
+    heard.push(cue)
+    return undefined
+  })
+  for(const {task,site,pose} of await stationOperators(interior,true)){
+    const tick=(t:number)=>{
+      task.update(pose,t)
+      foley.operator(task,t*1000)
+    }
+    pilot.enter(site.room.id)
+    site.world(new Vector3(0,0,.93),pilot.position)
+    for(const step of [1/60,.17,.20]){
+      for(let t=0;t<16.2;t+=step)tick(t)
+      assert.equal(heard.length,site.person==='rae'?15:site.person==='mina'?3:0)
+      if(site.person==='mina')assert.ok(heard.every(k=>k==='membrane'))
+      if(site.person==='rae')assert.deepEqual([...new Set(heard)],['key','return'])
+      heard.length=0
+      foley.clear()
+    }
+    tick(.8)
+    tick(.81)
+    tick(1.17)
+    assert.equal(heard.length,0)
+    site.world(new Vector3(0,0,4.2),pilot.position)
+    for(let i=0;i<120;i++)tick(1.2+i/24)
+    assert.equal(heard.length,0)
+  }
 })

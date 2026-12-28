@@ -1365,7 +1365,10 @@ export class Simulation {
       if(!this.interior.ready(id))return this.hatch(ray,onScreen)
       const displays=this.interior.workstations
       const panel=displays?.resolve(p.position,aim,id,hull)
-      if(panel)return {label:displays!.label(panel),perform:()=>this.announcements(displays!.next(panel))}
+      if(panel)return {label:displays!.label(panel),perform:()=>{
+        this.audio.equipment?.control(panel,displays!.control(panel))
+        this.announcements(displays!.next(panel))
+      }}
       const lighting=this.interior.lighting
       const key=lighting.resolve(id,p.position,aim,hull)
       if(key)return {label:lighting.label(key),perform:()=>{
@@ -1642,7 +1645,9 @@ export class Simulation {
         !this.capture&&!this.waiting&&this.refresh.betweenDraws(now))
       pilot.tick(controls,dt,frame,now)
       if(inside){
-        if(driving)this.audio.equipment?.treadmill(belt.fraction)
+        const equipment=this.audio.equipment
+        if(driving)equipment?.treadmill(belt.fraction)
+        equipment?.operator(pilot.crew.has(pilot.room.id)?this.crew.task(pilot.room.id):undefined,now)
         this.audio.listen()
       }
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)

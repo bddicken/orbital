@@ -32,6 +32,9 @@ export class Tasks {
   readonly look=new Vector3()
   readonly eyes=new Vector3()
   readonly press=[0,0]
+  // Identity of the physical key under each finger. Keep a contact
+  // through the release stroke so a coarse pose update still sees it.
+  readonly contact:(Vector3|undefined)[]=[undefined,undefined]
   readonly keyboard=new Vector3()
   private forward=new Vector3()
   private across=new Vector3()
@@ -74,6 +77,7 @@ export class Tasks {
       +beat(clock,12.43,13.71,.66)
     const read=(s:number)=>beat(s,.23,1.83,.31)+beat(s,6.24,7.97,.39)+beat(s,12.03,13.93,.39)
     this.press[1]=reach
+    this.contact[1]=reach>.94?(change<.5?c.CAM:c.DATA):undefined
     this.center.set(-.004+.02*sin(t*.63)+.013*change,.051+.015*sin(.74*t),.542+.017*sin(.45*t)-.026*reach)
     this.twist=-.069-.088*change+.043*sin(t*.74)
     this.lean=.094+.067*reach
@@ -109,12 +113,14 @@ export class Tasks {
       const side=h.side
       let key=i?c.J:c.F
       let pressing=0
+      this.contact[i]=undefined
       h.at.copy(key)
       for(const [label,at] of row){
         if(clock<at-.294)break
         const point=c[label]
         h.at.lerpVectors(key,point,smoothstep(clock,at-.294,at-.074))
         pressing=beat(clock,at-.137,at+.042,.115)
+        if(clock>=at-.057&&clock<at+.157)this.contact[i]=point
         key=point
       }
       const reset=smoothstep(clock,11.42,12.28)

@@ -22,9 +22,13 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.addInitScript(()=>{
       localStorage.setItem('orbital.preferences.1',JSON.stringify({quality:'fast'}))
       window.cues=[]
+      window.typing=[]
       const start=AudioBufferSourceNode.prototype.start
       AudioBufferSourceNode.prototype.start=function(when,offset){
-        if(this.buffer===window.sim?.audio.contacts)window.cues.push(Math.floor(offset))
+        if(this.buffer===window.sim?.audio.contacts){
+          const bus=window.operator?window.typing:window.cues
+          bus.push(Math.floor(offset))
+        }
         return start.apply(this,arguments)
       }
     })
@@ -36,13 +40,21 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.keyboard.press('v')
     await wait(()=>sim.audio.contacts&&sim.audio.cabin&&sim.audio.suit&&sim.audio.breathing)
     assert.ok(await page.evaluate(()=>{
+      // Nearby operators keep working when we turn away from them.
+      // Keep their contacts separate from user-operated mechanisms.
+      const equipment=sim.audio.foley,press=equipment.operator
+      equipment.operator=function(){
+        window.operator=true
+        try{return press.apply(this,arguments)}
+        finally{window.operator=false}
+      }
       const buffer=sim.audio.contacts
       const samples=buffer.getChannelData(0),rate=buffer.sampleRate
-      for(let i=0;i<33;i++){
+      for(let i=0;i<51;i++){
         if(!samples.subarray(rate*i,rate*(i+1)).some(x=>Math.abs(x)>.05))return false
       }
       return true
-    }),'all 33 cues decode')
+    }),'all 51 cues decode')
     const hits=await page.evaluate(()=>{
       const {contacts,breathing}=sim.audio
       const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
@@ -82,6 +94,16 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.evaluate(()=>sim.go('window/worf'))
     await wait(()=>!sim.waiting&&sim.interior.lighting.daylight.worf.closed===0)
     assert.deepEqual(await cues(),[],'returning to the open lab window is silent')
+    await page.evaluate(()=>sim.go('destiny'))
+    await wait(()=>!sim.waiting&&sim.crew.task('destiny')&&sim.pilot.crew.has('destiny'))
+    await page.evaluate(()=>{
+      const job=sim.crew.task('destiny')
+      const eye=sim.pilot.position
+      job.site.world(eye.clone().set(0,0,1.02),eye)
+      window.typing=[]
+    })
+    await wait(()=>window.typing.length>0)
+    assert.ok(await page.evaluate(()=>window.typing.every(i=>i===33||i===34)),'keys follow Rae’s fingers')
     await page.evaluate(()=>sim.go('window/lab'))
     await wait(()=>!sim.waiting&&sim.interior.ready('kibo'))
     assert.deepEqual(await cues(),[],'entering Kibo is quiet')
@@ -106,6 +128,22 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>!sim.waiting&&sim.interior.lighting.daylight.kibo.open[0]===1)
     assert.equal(await page.evaluate(()=>sim.interior.lighting.daylight.kibo.open[1]),0)
     assert.deepEqual(await cues(),[],'the porch preset resets only the forward window and stays quiet')
+    const furnace=()=>page.evaluate(()=>{
+      const p=sim.pilot,items=sim.interior.mechanisms.rooms.get('kibo')
+      const loader=items.find(m=>m.motion.name==='Kobairo exchange')
+      p.position.copy(p.room.world(-.268,.191,loader.origin.z-.305))
+      const key=loader.followers.find(m=>m.motion.name==='Kobairo key 2')
+      const target=key.bounds.getCenter(p.position.clone()).applyMatrix4(key.mount.matrixWorld)
+      const action=sim.target(target.sub(p.position).normalize(),false)
+      action?.perform()
+      return action?.label
+    })
+    assert.equal(await furnace(),'Load furnace')
+    await wait(()=>sim.interior.mechanisms.rooms.get('kibo').find(m=>m.motion.name==='Kobairo exchange').fraction===1)
+    assert.deepEqual(await cues(),[35,39,40,48,41,39,40,39,40,48,42],'reach, grip, withdraw, lower and lock')
+    assert.equal(await furnace(),'Unload furnace')
+    await wait(()=>sim.interior.mechanisms.rooms.get('kibo').find(m=>m.motion.name==='Kobairo exchange').fraction===0)
+    assert.deepEqual(await cues(),[35,48,42,39,40,39,40,48,41,39,40],'unlock, lift, return, release and park')
     await page.evaluate(()=>sim.go('window/service'))
     await wait(()=>!sim.waiting&&sim.interior.ready('zvezda'))
     const cover=()=>page.evaluate(()=>{
@@ -138,10 +176,10 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     })
     assert.deepEqual(await cues(),[],'T2 idle on arrival')
     assert.equal(await belt(),'Run belt')
-    await wait(()=>sim.interior.workstations.treadmill.fraction>.46&&sim.audio.playing.size===1)
+    await wait(()=>sim.interior.workstations.treadmill.fraction>.46)
     assert.equal(await belt(),'Stop belt')
     await wait(()=>!sim.interior.workstations.treadmill.active&&!sim.audio.playing.size)
-    assert.deepEqual(await cues(),[32],'T2 rollers run once through acceleration and coast')
+    assert.deepEqual(await cues(),[38,32,38],'T2 switch contacts and one drive loop through acceleration and coast')
     await page.evaluate(()=>sim.go('harmony'))
     await wait(()=>!sim.waiting&&sim.interior.ready('harmony'))
     assert.ok(await page.evaluate(()=>{
@@ -244,6 +282,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Cupola, Destiny, Kibo, Zvezda, Tranquility, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
+    console.log(target,'Cabin controls, crew keys, sample exchange, EVA hatches, gloves, tether and mute passed')
   }finally{await browser.close()}
 }
