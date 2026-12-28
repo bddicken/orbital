@@ -89,9 +89,34 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     })
     assert.ok(hits.times.every(t=>t>.018&&t<.16)&&hits.times[2]<.085,'timely contact with the hardware')
     assert.ok(hits.breath>22&&hits.pace===1,'quiet breathing at rest')
+    await wait(()=>sim.audio.systems)
+    assert.equal(audio.filter(url=>url.includes('/audio/systems.m4a')).length,1)
+    assert.ok(await page.evaluate(()=>{
+      const {buffer}=sim.audio.systems
+      const n=buffer.sampleRate,x=buffer.getChannelData(0)
+      for(let i=0;i<6;i++){
+        const start=Math.round((i*4+.35)*n),end=Math.round((i*4+3.65)*n)
+        let step=0,peak=0
+        for(let j=start;j<end;j++){
+          step=Math.max(step,Math.abs(x[j+1]-x[j]))
+          peak=Math.max(peak,Math.abs(x[j]))
+        }
+        if(!(peak>.05&&peak<.5&&Math.abs(x[end-1]-x[start])<1.1*step))return false
+      }
+      return true
+    }),'all six ventilation and machinery loops decode with smooth joins')
+    await page.evaluate(()=>{
+      const {pilot}=sim
+      const port=pilot.quarters.doors[0]
+      pilot.position.copy(port.berth.world(pilot.room,.025,.044,-.643))
+    })
+    await wait(()=>sim.audio.systems.tracks.size===2)
+    assert.deepEqual(await page.evaluate(()=>[...sim.audio.systems.tracks.keys()].map(t=>t.sound)),
+      ['supply','return'],'supply at the head and return at the foot')
     await touch(4)
     assert.deepEqual(await cues(),[62,65,68,71],'one strum per touch, no automatic notes')
     await visit('chess')
+    assert.equal(await page.evaluate(()=>sim.audio.systems.tracks.size),0,'the berth fans stay in Harmony')
     await touch(2)
     assert.deepEqual(await cues(),[55],'one piece lifted, busy board ignores second touch')
     await wait(()=>window.object.pieces.every(p=>p.t===1))
@@ -147,6 +172,24 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     })
     await wait(()=>window.typing.length>0)
     assert.ok(await page.evaluate(()=>window.typing.every(i=>i===33||i===34)),'keys follow Rae’s fingers')
+    // Lift the quilt and follow the same running pump through both detents.
+    await page.evaluate(()=>{
+      const {pilot,interior}=sim
+      window.quilt=interior.mechanisms.rooms.get('destiny').find(m=>m.motion.name==='Pump access')
+      pilot.position.copy(pilot.room.world(-.19,.26,-2.75))
+      window.motor=()=>[...sim.audio.systems.tracks.values()].find(v=>v.filter)
+    })
+    await wait(()=>window.motor()?.cutoff<1000)
+    assert.ok(await page.evaluate(()=>{
+      window.pump=window.motor().source
+      return window.quilt.toggle(sim.pilot.position)
+    }))
+    await wait(()=>window.quilt.fraction===1&&window.motor()?.cutoff>6000)
+    assert.deepEqual(await cues(),[44,43],'peel and fold')
+    assert.ok(await page.evaluate(()=>window.quilt.toggle(sim.pilot.position)))
+    await wait(()=>window.quilt.fraction===0&&window.motor()?.cutoff<1000)
+    assert.ok(await page.evaluate(()=>window.motor().source===window.pump),'opening and closing leaves the pump running')
+    assert.deepEqual(await cues(),[43,45],'fold and press')
     await page.evaluate(()=>sim.go('window/lab'))
     await wait(()=>!sim.waiting&&sim.interior.ready('kibo'))
     assert.deepEqual(await cues(),[],'entering Kibo is quiet')
@@ -335,7 +378,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.pilot.ride&&window.cues.includes(76))
     assert.equal((await cues())[0],76,'deliberately boarding seats the boots')
     await page.keyboard.press('v')
-    assert.ok(await page.evaluate(()=>!sim.audio.enabled&&!sim.audio.playing.size))
+    assert.ok(await page.evaluate(()=>!sim.audio.enabled&&!sim.audio.playing.size&&!sim.audio.systems.tracks.size))
     const riding=await page.evaluate(async()=>{
       const before=sim.suit.elapsed
       await sim.go('eva/arm')
@@ -350,6 +393,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
+    console.log(target,'Ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }

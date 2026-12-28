@@ -1,6 +1,8 @@
 import {SuitSounds,suitCues} from './flight/suit-sounds'
 import type {Keepsake} from './discovery/keepsakes'
 import {KeepsakeSounds} from './discovery/sounds'
+import type {CabinMechanisms} from './station/mechanisms'
+import {CabinSystems} from './station/cabin-systems'
 import {CabinAcoustics} from './station/acoustics'
 import {CabinFoley,cabinCues} from './station/cabin-foley'
 import type {Pilot} from './flight/pilot'
@@ -62,6 +64,8 @@ export class Ambience {
   private contacts?:AudioBuffer
   private effects?:GainNode
   private acoustics?:CabinAcoustics
+  private systems?:CabinSystems
+  private loadSystems?:()=>void
   private breathing?:Breathing
   private foley:CabinFoley
   private objects?:KeepsakeSounds
@@ -81,8 +85,10 @@ export class Ambience {
   touch(item:Keepsake){
     if(this.equipment&&this.context?.state==='running')this.objects?.touch(item)
   }
-  listen(){
+  listen(controls?:CabinMechanisms){
     if(!this.enabled||this.mode!=='inside'||document.hidden)return
+    this.loadSystems?.()
+    this.systems?.update(this.pilot,controls)
     this.acoustics?.update(this.pilot.position,this.pilot.quarters)
     this.foley.update()
     this.objects?.update()
@@ -113,7 +119,14 @@ export class Ambience {
     this.objects=new KeepsakeSounds(this.pilot,ctx,this.sound.bind(this))
     this.effects=ctx.createGain()
     this.effects.connect(ctx.destination)
-    this.cabin=loop(cabin,true)
+    const room=this.cabin=loop(cabin,true)
+    // Load local motors only on the first visit to a pressurized cabin.
+    this.loadSystems=()=>{
+      this.loadSystems=undefined
+      void load('systems',1).then(buffer=>{
+        this.systems=new CabinSystems(ctx,buffer,room)
+      }).catch(()=>{})
+    }
     const helmet=this.suit=loop(suit)
     void breaths.then(buffer=>{
       if(buffer)this.breathing=new Breathing(ctx,buffer,helmet)
@@ -132,6 +145,7 @@ export class Ambience {
     this.mix()
   }
   private quiet(){
+    this.systems?.clear()
     this.movement.clear()
     this.foley.clear()
     this.objects?.clear()

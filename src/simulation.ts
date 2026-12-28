@@ -1661,7 +1661,7 @@ export class Simulation {
     camera.updateMatrixWorld()
     this.hover()
     this.discovery.update(now)
-    if(inside)this.audio.listen()
+    if(inside)this.audio.listen(this.interior.mechanisms)
     const walker=eva&&this.avatar.active?this.avatar.outside:undefined
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
     if(eva)this.audio.walk(dt,this.suit.squeeze(0),this.suit.squeeze(1))

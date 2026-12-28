@@ -9,7 +9,9 @@ import type {Quarters} from './quarters'
 type Response=readonly [number,number,number,number,number,number]
 const store:Response=[-4.9,-.9,0,-.2,2,1.2]
 const lock:Response=[-5.9,5.1,5.1,2.8,-2.8,-2.7]
-const quarters:Response=[-3.9,6.9,2.7,2.2,-.4,-4.2]
+// Only the sound entering from the aisle goes through this filter.
+// The two fans inside each berth have their own unfiltered paths.
+const quarters:Response=[-9.6,5.2,2.2,.3,-2.7,-8.3]
 const aft:Response=[3,-4.3,-1,-2.3,-.8,2.6]
 const roomTone:Record<RoomId,Response>={
   unity:[-1.2,-.3,-2.2,1.3,.2,1.5],
@@ -55,7 +57,7 @@ export function cabinSound(out:Float32Array,eye:Vector3,berths?:Quarters){
   if(berth){
     // The local ventilation keeps running when the doors shut.
     const depth=-berth.berth.local(modules.harmony,eye).z
-    blend(response,quarters,MathUtils.smoothstep(depth,0,.46)*(1-.68*berth.fraction))
+    blend(response,quarters,MathUtils.smoothstep(depth,0,.46)*(1-.78*berth.fraction))
   }else out.set(response)
 }
 
