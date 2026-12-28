@@ -86,6 +86,7 @@ for(const [key,data] of base.batches){
   const attr=(values:number[])=>doc.createAccessor().setBuffer(buffer).setType('VEC3').setArray(new Float32Array(values))
   const material=doc.createMaterial('glove-'+key).setDoubleSided(true).setMetallicFactor(key==='optical'?.96:key==='metal'?.58:key==='rubber'?0:.042)
     .setRoughnessFactor(key==='optical'?.09:key==='soft'||key==='print'?.93:key==='rubber'?.337:.42)
+  if(!orlan&&(key==='braid'||key==='optical'))material.setExtras({rightHand:true})
   const prim=doc.createPrimitive().setMaterial(material).setAttribute('POSITION',attr(data.positions))
     .setAttribute('NORMAL',attr(data.normals)).setAttribute('COLOR_0',attr(data.colors))
     .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(new Uint32Array(data.indices)))

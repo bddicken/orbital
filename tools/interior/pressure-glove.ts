@@ -1,5 +1,6 @@
 import {BufferGeometry,Float32BufferAttribute,MathUtils,Matrix4,Vector3} from 'three'
 import {Build,TAU,palette as p, type Paint, type XYZ} from './mesh'
+import {cuffSeat,wristMirror} from '../emu/mirror'
 
 const porcelain=0xe5e4df,protective=0xc8c4b7,thread=0xd4cbb7
 export interface GlovePattern {
@@ -260,7 +261,7 @@ function gauntlet(b:Build){
     const grain=.00088*Math.sin(t*34+5*a)+.00066*Math.cos(13*a-42*t+.83*Math.sin(5*a+17*t))
     const ring=radius+fold+band+grain
     const z=.131*t-.011+.009*end-.012*hem+(.0026+.002*end)*Math.cos(a*4+.314)+.0015*Math.cos(a*9+6*t)
-    return [Math.cos(a)*ring,Math.sin(a)*(ring*(.774+.216*t))-.002,z]
+    return cuffSeat([Math.cos(a)*ring,Math.sin(a)*(ring*(.774+.216*t))-.002,z])
   }
   b.loft(rows(56,72,shell),(i,j)=>i===11||i===51||i===52||j===3||j===39?0xd3d0c4:0xe6e5e0)
   for(const t of [.2,.923,.959]){
@@ -324,6 +325,7 @@ function gauntlet(b:Build){
   }
   b.box([0,.071,.135],[.018,.007,.019],0xbab9af,'metal',.003)
   b.box([0,.076,.137],[.007,.004,.013],p.red)
+  wristMirror(b,shell)
   const sleeve=(t:number,a:number):XYZ=>{
     const u=t+.021*Math.sin(a*2+t*9)+.01*Math.cos(a*5-t*13)+.009*Math.cos(a*3-7*t)
     const folds=.66+.27*Math.sin(24*u+2*a)+.14*Math.sin(7*a+11*t)

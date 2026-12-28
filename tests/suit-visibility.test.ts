@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
-import {Euler,Frustum,Group,Matrix4,MeshDepthMaterial,PerspectiveCamera,Quaternion,Scene,Texture,Vector2,Vector3,
+import {Euler,Frustum,Group,Matrix4,Mesh,MeshDepthMaterial,PerspectiveCamera,Quaternion,Scene,Texture,Vector2,Vector3,
   type Material,type WebGLRenderer} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -33,8 +33,10 @@ for(const orlan of [false,true])test((orlan?'Orlan':'EMU')+' clips only suit tri
   levels.install(model)
   const camera=new PerspectiveCamera(73,1.6,.04,800),scene=new Scene().add(model)
   body.helmetView(true)
-  const suit=body.meshes.filter(m=>m.layers.test(camera.layers))
-  for(const m of suit)trimSuit(m)
+  const suit=new Set<Mesh>(body.meshes.filter(m=>m.layers.test(camera.layers)))
+  const parts:Mesh[]=[...body.meshes]
+  for(const arm of body.arms)arm.glove.root.traverse(m=>{if(m instanceof Mesh)parts.push(m)})
+  for(const m of parts)trimSuit(m)
   const pilot=new Pilot(),depth=new MeshDepthMaterial(),group=new Group()
   pilot.exit(orlan?'poisk':'quest')
   const renderer={getRenderTarget:()=>null,getDrawingBufferSize:()=>new Vector2(4096,4096)} as unknown as WebGLRenderer
@@ -59,15 +61,20 @@ for(const orlan of [false,true])test((orlan?'Orlan':'EMU')+' clips only suit tri
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     let kept=0,total=0
-    for(const m of suit){
+    for(const m of parts){
+      if(m.morphTargetInfluences)m.morphTargetInfluences=[
+        [0,0,0,0],[1,0,0,0],[0,.5,.5,-1],[0,1,0,1],[0,0,1,0],
+      ][j]
       const g=m.geometry,all=g.index!,normal=g.drawRange
       const args=[renderer,scene,camera,g,m.material as Material,group] as const
       m.onBeforeRender(...args)
       assert.equal(g.index,all)
       const {start,count}=g.drawRange
       assert.ok(start>=0&&count>=0&&start+count<=all.count)
-      kept+=count
-      total+=all.count
+      if(suit.has(m)){
+        kept+=count
+        total+=all.count
+      }
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(m.matrixWorld))
       // Independently skin the actual vertices. No rejected triangle
       // may straddle the frustum even if all three corners are outside.

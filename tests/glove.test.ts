@@ -4,11 +4,12 @@ import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {BufferAttribute,BufferGeometry,Group,Mesh,MeshDepthMaterial,OrthographicCamera,Quaternion,Scene,Texture,
+import {BufferAttribute,BufferGeometry,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Quaternion,Scene,Texture,
   Vector2,Vector3,type WebGLRenderer} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {Gauntlet,gloveProfile,palmToBar} from '../src/crew/gauntlet'
 import {ExteriorLevels} from '../src/render/levels'
+import {MirrorLens} from '../src/render/mirror-lens'
 import {GripFit} from '../src/station/rail-section'
 import {connections} from './attachments'
 import {checkHatchGlove} from './hatch-glove'
@@ -49,6 +50,49 @@ test('the wrist hardware, seams, folded cuff and pads remain attached as the glo
     const {points,indices}=pose(...weights)
     const root=connections(points,indices)
     assert.ok(indices.every(i=>root(i)===root(indices[0])),'detached part at '+weights)
+  }
+})
+
+test('the worn inspection mirror projects actual reflected rays across the plate and skips the reverse',()=>{
+  const eye=new PerspectiveCamera(73,1.6,.046,200)
+  for(const side of suit==='eva'?[1]:[-1,1]){
+    const hand=new Group().add(scene.clone())
+    hand.scale.x=side
+    hand.position.set(-20,5.2,-7)
+    hand.rotation.set(.56,-2.3,1.75)
+    hand.updateMatrixWorld()
+    let glass!:Mesh
+    hand.traverse(o=>{if(o instanceof Mesh&&o.material.name==='glove-optical')glass=o})
+    assert.ok(!Array.isArray(glass.material))
+    assert.equal(!!glass.material.userData.rightHand,suit==='eva')
+    const lens=new MirrorLens(glass)
+    const g=glass.geometry
+    const n=new Vector3().fromBufferAttribute(g.attributes.normal,0).transformDirection(glass.matrixWorld)
+    const center=g.boundingBox!.getCenter(new Vector3()).applyMatrix4(glass.matrixWorld)
+    const oblique=new Vector3(0,.13,.34).projectOnPlane(n)
+    eye.position.copy(center).addScaledVector(n,.42).add(oblique)
+    eye.lookAt(center)
+    eye.updateMatrixWorld()
+    assert.ok(lens.aim(eye,850)>32)
+    const [w,h]=suit==='eva'?[.0762,.0556]:[.057,.069]
+    assert.ok(Math.abs(1/lens.across.length()-w)<.0001)
+    assert.ok(Math.abs(1/lens.vertical.length()-h)<.0001)
+    for(let i=0;i<g.attributes.position.count;i++){
+      const hit=glass.getVertexPosition(i,new Vector3()).applyMatrix4(glass.matrixWorld)
+      const ray=hit.clone().sub(eye.position).normalize().reflect(n)
+      const image=hit.clone().addScaledVector(ray,6).project(lens)
+      const local=hit.sub(center)
+      assert.ok(Math.abs(local.dot(n))<.00005)
+      assert.ok(Math.abs(2*local.dot(lens.across)-image.x)<.002)
+      assert.ok(Math.abs(2*local.dot(lens.vertical)-image.y)<.002)
+    }
+    eye.rotateY(Math.PI)
+    eye.updateMatrixWorld()
+    assert.equal(lens.aim(eye,850),0,'out of frame')
+    eye.position.copy(center).addScaledVector(n,-.46)
+    eye.lookAt(center)
+    eye.updateMatrixWorld()
+    assert.equal(lens.aim(eye,850),0,'behind mirror')
   }
 })
 

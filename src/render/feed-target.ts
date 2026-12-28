@@ -1,4 +1,5 @@
 import {CubeCamera,SRGBColorSpace,WebGLCubeRenderTarget,WebGLRenderTarget,type Camera,type ColorSpace} from 'three'
+import {MirrorLens} from './mirror-lens'
 
 // Three selects display shaders for the canvas and XR display targets.
 // Use the same program and sample count for the cabin cameras so a first
@@ -16,5 +17,6 @@ export class FeedTarget extends WebGLRenderTarget {
 // views from the same eye. Neither should change the detail remembered
 // by that eye. The visor can also resolve via an ordinary HDR target.
 export function auxiliaryView(camera:Camera,target:WebGLRenderTarget|null){
-  return target instanceof FeedTarget||target instanceof WebGLCubeRenderTarget||camera.parent instanceof CubeCamera
+  return target instanceof FeedTarget||target instanceof WebGLCubeRenderTarget||
+    camera.parent instanceof CubeCamera||camera instanceof MirrorLens
 }

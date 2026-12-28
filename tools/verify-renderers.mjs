@@ -7,6 +7,7 @@
 // QUALITY=ultra SCALE=150 npm run test:renderers -- ship/dragon eva/arrays kibo
 // CABIN_LIGHT=alert npm run test:renderers -- kibo columbus unity
 // HELMET_LIGHT=1 QUALITY=ultra npm run test:renderers -- eva/rail eva/quest
+// GRIP=1 npm run test:renderers -- eva/poisk eva/rail shows the Orlan wrist mirrors.
 // ORBIT_TIME=2026-12-24T07:13:59.259Z selects sunrise with the bundled orbit.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
@@ -90,7 +91,7 @@ async function open(renderer){
       await page.bringToFront()
       const ship=visiting.find(s=>view==='ship/'+s.id)
       const room=view.startsWith('window/')?windows[view.slice(7)].room:view
-      const data=await page.evaluate(async({view,ship,room,frames,index,epoch,program,helmet})=>{
+      const data=await page.evaluate(async({view,ship,room,frames,index,epoch,program,helmet,grip})=>{
         const s=window.sim,gl=s.renderer.getContext()
         // Give each view the same animation times on both devices. Keep
         // moving forward across visits and pans, since the terrain atlas
@@ -119,6 +120,7 @@ async function open(renderer){
           if(view==='eva/arm')s.armRide.elapsed=s.armRide.duration*.82
           if(ship)await s.inspect(ship)
           else await s.go(view)
+          if(grip&&view==='eva/rail'&&!s.pilot.grab())throw Error('Destiny rail out of reach')
           if(helmet&&s.mode==='eva')s.pilot.lamp=true
           if(program&&s.mode==='inside'){
             // Settle the eye and the lamps at the same step on both APIs.
@@ -201,7 +203,8 @@ async function open(renderer){
           return {cost:(performance.now()-begin)/frames,total}
         }
         return {png,calls,triangles,geometry,offscreen}
-      },{view,ship,room,frames,index:rows.size,epoch,program,helmet:process.env.HELMET_LIGHT==='1'})
+      },{view,ship,room,frames,index:rows.size,epoch,program,helmet:process.env.HELMET_LIGHT==='1',
+        grip:process.env.GRIP==='1'})
       assert.deepEqual(errors,[])
       assert.ok(data.calls>0&&data.triangles>0&&data.geometry>0,'Empty view '+view)
       const png=Buffer.from(data.png.split(',')[1],'base64')

@@ -1733,6 +1733,8 @@ export class Simulation {
         this.reflection.match(renderer,this.mainView)
         this.reflection.update(walker,renderer,camera,now,lighting===0,this.capture)
       }
+      if(eva&&this.suit.walker&&this.reflection)
+        this.reflection.wrists.update(this.suit.walker,renderer,camera,this.mainView,now,lighting,this.capture)
       if(enhanced)this.optics.begin(camera,false,exterior.nearby.shadows.value)
       renderer.render(exterior.scene,camera)
       if(pilot.openPoisk&&this.interior.sightlines.fromPoisk(camera,pilot.openPoisk)){

@@ -137,16 +137,8 @@ function wrist(b:Build,s:number){
       },[.04,.113,.32])
       for(const t of [.092,.202])b.hoop([0,0,t],.092,.0049,nylon,'soft',44)
     }else{
-      // Tethered glove mirror and a hook for a small tool.
-      b.at([.074,.048,.148],()=>{
-        b.box(O,[.051,.029,.075],ivory,'soft',.011)
-        b.rod([0,.009,0],[0,.034,0],.021,alu,'metal')
-        b.at([0,.032,0],()=>{
-          b.disc(O,.035,.013,steel,'metal')
-          b.disc([0,0,.008],.032,.004,0x454a4c,'metal')
-          b.hoop([0,0,.011],.032,.002,alu,'metal',28)
-        },[-1.09,.04,.107])
-      },[0,0,-.967])
+      // The small tool loop stays on the sleeve. The inspection
+      // mirror moves with the glove on the other side of the bearing.
       b.cable([[.054,.064,.094],[.087,.064,.059],[.097,.022,.076],
         [.081,.006,.118]],.0038,steel,'metal',16)
     }

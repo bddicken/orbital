@@ -16,7 +16,7 @@ import type {Interior} from '../station/interior'
 const next=new Vector3()
 // The two views share one body from this revision onward. In older
 // cached files the helmet could not be hidden independently.
-const pressureSuit=(orlan:boolean)=>orlan?model('crew/orlan',1):model('crew/emu',2)
+const pressureSuit=(orlan:boolean)=>orlan?model('crew/orlan',1):model('crew/emu',3)
 
 function wristTag(side:number) {
   const canvas=document.createElement('canvas')
@@ -48,11 +48,14 @@ function glove(grip:Group,side:number) {
   const arm=new Group()
   arm.add(grip)
   arm.scale.x=side
+  const omit:Mesh[]=[]
   arm.traverse(m=>{
     if(!(m instanceof Mesh))return
+    if(side<0&&m.material.userData.rightHand)omit.push(m)
     m.receiveShadow=true
     if(m.material.name==='glove-print')m.material=wristTag(side)
   })
+  for(const m of omit)m.removeFromParent()
   return arm
 }
 
@@ -125,7 +128,7 @@ export class Suit {
   }
   async init(){
     const [gloveModel,texture,body]=await Promise.all([
-      this.orlan?model('orlan-glove',1):model('eva-glove',4),this.equipment.load(),
+      this.orlan?model('orlan-glove',2):model('eva-glove',5),this.equipment.load(),
       pressureSuit(this.orlan).catch(()=>undefined),
       this.orlan?this.levels.load('./models/orlan-levels.bin?rev=1'):undefined,
     ])

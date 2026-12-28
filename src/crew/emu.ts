@@ -1,5 +1,5 @@
 import {
-  Bone,MeshStandardMaterial,Quaternion,SkinnedMesh,Vector3,
+  Bone,Mesh,MeshStandardMaterial,Quaternion,SkinnedMesh,Vector3,
   type Group,type Texture,
 } from 'three'
 import {fabricSurface} from '../render/surfaces'
@@ -72,7 +72,10 @@ export class Spacewalker {
     }
     exterior.nearby.receive(this.display.mesh.material,'suit')
     levels.install(this.model)
-    for(const mesh of this.meshes)if(!this.shell.includes(mesh))trimSuit(mesh)
+    for(const mesh of this.meshes)trimSuit(mesh)
+    for(const arm of this.arms)arm.glove.root.traverse(o=>{
+      if(o instanceof Mesh)trimSuit(o)
+    })
     exterior.nearby.crew.add(this.model)
   }
   // The external shell would put the camera behind its opaque shield.

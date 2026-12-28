@@ -322,11 +322,11 @@ export class LocalShadow {
         shader.defines!.SOLAR_DISC=1
         shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',discPhysical)
       }
-      if(layer==='station'){
-        shader.uniforms.uLinearFeed=this.monitor
-        shader.fragmentShader='uniform bool uLinearFeed;\n'+shader.fragmentShader
-          .replace('#include <tonemapping_fragment>', 'if(uLinearFeed)return;\n#include <tonemapping_fragment>')
-      }
+      // A wrist mirror can reflect the wearer's sleeve and instrumentation
+      // as well as station hardware. Apply the eye response only once.
+      shader.uniforms.uLinearFeed=this.monitor
+      shader.fragmentShader='uniform bool uLinearFeed;\n'+shader.fragmentShader
+        .replace('#include <tonemapping_fragment>', 'if(uLinearFeed)return;\n#include <tonemapping_fragment>')
       // Windows and array glass already resolve the full-resolution disc.
       const mirror=shader.uniforms.uEarthshine||shader.uniforms.uOrbitalDisc
       shader.vertexShader=shader.vertexShader

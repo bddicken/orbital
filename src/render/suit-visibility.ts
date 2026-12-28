@@ -1,4 +1,5 @@
-import {Box3,Frustum,Matrix4,Vector3,type SkinnedMesh} from 'three'
+import {Box3,Frustum,Matrix4,SkinnedMesh,Vector3,type Mesh} from 'three'
+import {MirrorLens} from './mirror-lens'
 
 // The pressure suit is one skin per material. Most of the fabric lies
 // below the helmet's field of view, but a tucked knee, a bent elbow or
@@ -13,11 +14,17 @@ interface Bound {bone:number;box:Box3}
 interface Part {start:number;end:number;bounds:Bound[]}
 const tmp=new Box3(),box=new Box3(),view=new Frustum(),fromSkin=new Matrix4()
 
-function ranges(mesh:SkinnedMesh){
+function ranges(mesh:Mesh){
   const {index,attributes:{position,skinIndex,skinWeight}}=mesh.geometry
-  if(!index||!skinWeight||!skinIndex||mesh.morphTargetInfluences)return
+  const skin=mesh instanceof SkinnedMesh
+  const morph=mesh.geometry.morphAttributes.position
+  if(!index)return
+  if(skin){
+    if(!skinWeight||!skinIndex||mesh.morphTargetInfluences)return
+  }else if(!mesh.geometry.morphTargetsRelative||!morph||morph.length!==4)return
   const parts:Part[]=[]
   const used=new Uint32Array(position.count),v=new Vector3()
+  const pad=new Vector3(),pose=new Vector3()
   const make=(start:number,end:number):Part=>({start,end,bounds:[]})
   const forBone=(part:Part,bone:number)=>{
     let item=part.bounds.find(b=>b.bone===bone)
@@ -31,6 +38,19 @@ function ranges(mesh:SkinnedMesh){
       if(used[vertex]===start+1)continue
       used[vertex]=start+1
       v.fromBufferAttribute(position,vertex)
+      if(!skin){
+        // The open hand and the first three shapes form a convex blend.
+        // Rail pressure is an independent signed displacement on top.
+        const bounds=forBone(part,0)
+        pad.fromBufferAttribute(morph![3],vertex)
+        for(let i=-1;i<3;i++){
+          if(i<0)pose.copy(v)
+          else pose.fromBufferAttribute(morph![i],vertex).add(v)
+          bounds.expandByPoint(pose.add(pad))
+          bounds.expandByPoint(pose.addScaledVector(pad,-2))
+        }
+        continue
+      }
       let total=0
       for(let k=0;k<4;k++){
         const weight=skinWeight.getComponent(vertex,k)
@@ -53,14 +73,16 @@ function ranges(mesh:SkinnedMesh){
   return {parts,groups}
 }
 
-export function trimSuit(mesh:SkinnedMesh){
+export function trimSuit(mesh:Mesh){
   const runs=ranges(mesh)
   if(!runs)return
-  const {parts,groups}=runs,{geometry:g,skeleton}=mesh
-  const poses=skeleton.bones.map(()=>new Matrix4())
+  const {parts,groups}=runs,{geometry:g}=mesh
+  const skin=mesh instanceof SkinnedMesh?mesh:undefined
+  const poses=skin?.skeleton.bones.map(()=>new Matrix4())??[]
   const before=mesh.onBeforeRender,after=mesh.onAfterRender
   const full=g.index,normal=g.drawRange,range={start:0,count:0}
   function visible(part:Part){
+    if(!skin)return view.intersectsBox(part.bounds[0].box)
     // A skinned vertex is a convex combination of the positions given
     // by its influencing bones. The union in camera space bounds it even
     // when neither bone's individual box intersects the frustum.
@@ -86,12 +108,16 @@ export function trimSuit(mesh:SkinnedMesh){
     // A reduced index has its own order, so leave that draw intact too.
     if(material.type==='MeshDepthMaterial'||camera.projectionMatrix.elements[15]!==0||
       g.index!==full||g.drawRange!==normal||normal.start||normal.count<full!.count)return
-    view.setFromProjectionMatrix(camera.projectionMatrix,camera.coordinateSystem,camera.reversedDepth)
-    fromSkin.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld).multiply(mesh.bindMatrixInverse)
-    for(let i=0;i<poses.length;i++)poses[i].multiplyMatrices(fromSkin,skeleton.bones[i].matrixWorld)
-      .multiply(skeleton.boneInverses[i]).multiply(mesh.bindMatrix)
+    fromSkin.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld)
+    if(skin){
+      view.setFromProjectionMatrix(camera.projectionMatrix,camera.coordinateSystem,camera.reversedDepth)
+      fromSkin.multiply(skin.bindMatrixInverse)
+      const {skeleton}=skin
+      for(let i=0;i<poses.length;i++)poses[i].multiplyMatrices(fromSkin,skeleton.bones[i].matrixWorld)
+        .multiply(skeleton.boneInverses[i]).multiply(skin.bindMatrix)
+    }else view.setFromProjectionMatrix(fromSkin.premultiply(camera.projectionMatrix),camera.coordinateSystem,camera.reversedDepth)
     const start=edge(false)
-    range.start=Math.floor(Math.max(0,start)/prefix)*prefix
+    range.start=camera instanceof MirrorLens?Math.max(0,start):Math.floor(Math.max(0,start)/prefix)*prefix
     range.count=start<0?0:edge(true)-range.start
     g.drawRange=range
   }

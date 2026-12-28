@@ -4,6 +4,7 @@ import {
   type Camera,type ColorSpace,type Texture,type WebGLRenderer,
 } from 'three'
 import {FeedTarget} from './feed-target'
+import {WristMirrors} from './wrist-mirrors'
 import type {Spacewalker} from '../crew/emu'
 import type {Exterior} from '../station/exterior'
 import glass from './visor.glsl?raw'
@@ -18,6 +19,7 @@ export type MainView={samples:number;display?:ColorSpace}
  * Reprojecting into an Earth disc and a local cubemap keeps the cost of
  * refraction, weather and the planet's terrain independent of face count. */
 export class Visor {
+  readonly wrists:WristMirrors
   private target!:WebGLCubeRenderTarget
   private cube:CubeCamera
   private gain={value:1}
@@ -46,6 +48,7 @@ export class Visor {
   private surroundings:{value:Texture|null}={value:null}
   private prepared=new WeakSet<Spacewalker>()
   constructor(private exterior:Exterior,renderer:WebGLRenderer,limited:boolean,like?:MainView){
+    this.wrists=new WristMirrors(exterior,limited)
     this.size=limited?144:256
     this.float=renderer.extensions.has('EXT_color_buffer_float')
     this.match(renderer,like)
@@ -60,6 +63,7 @@ export class Visor {
   prepare(body:Spacewalker){
     if(this.prepared.has(body))return
     this.prepared.add(body)
+    this.wrists.prepare(body)
     const m=body.visor!.material as MeshStandardMaterial
     const setup=m.onBeforeCompile
     m.customProgramCacheKey=()=> 'EMU gold outer shield'
@@ -77,7 +81,7 @@ export class Visor {
     }
   }
 
-  reset(){this.last=-Infinity;this.age=0;this.filling=0}
+  reset(){this.last=-Infinity;this.age=0;this.filling=0;this.wrists.reset()}
   /** Follow the main view when a setting moves it between the canvas and
    * an HDR target. Without `like` the faces are drawn into the cube. */
   match(renderer:WebGLRenderer,like?:MainView){
