@@ -186,3 +186,21 @@ test('the rack slide stops on obstruction and only seats after the drawer return
   assert.deepEqual(started,['catch','rollers','rollers','seat'])
   assert.deepEqual(stopped,['rollers','rollers'])
 })
+
+test('the T2 drive runs a single local roller sound and releases it on stop or departure',()=>{
+  const {pilot,foley,started,stopped}=fixture()
+  pilot.enter('tranquility')
+  const run=(speed:number)=>{foley.treadmill(speed);foley.update()}
+  run(0)
+  assert.deepEqual(started,[])
+  for(const speed of [.1,.6,1,.6,.1])run(speed)
+  assert.deepEqual(started,['belt'])
+  run(0)
+  assert.deepEqual(stopped,['belt'])
+  run(.2)
+  pilot.enter('cupola')
+  run(.5)
+  run(.7)
+  assert.deepEqual(started,['belt','belt'])
+  assert.deepEqual(stopped,['belt','belt'])
+})

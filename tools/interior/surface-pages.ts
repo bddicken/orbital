@@ -117,11 +117,11 @@ export function illumination(folder:string,room:string,scale=1){
   if(scale!==1)for(let i=1;i<pages.length;i+=2)pages[i]*=scale
   let face=0,point=0
   return {
-    apply(doc:Document,p:Primitive){
+    apply(doc:Document,p:Primitive,mappedSurface=true){
       const last=face+p.getIndices()!.getCount()/3
       const end=point+2*p.getAttribute('POSITION')!.getCount()
       const mask=mapped.subarray(face,last)
-      if(mask.some(v=>v!==0))surfaceUV(doc,p,pages.subarray(point,end),mask)
+      if(mappedSurface&&mask.some(v=>v!==0))surfaceUV(doc,p,pages.subarray(point,end),mask)
       face=last
       point=end
     },

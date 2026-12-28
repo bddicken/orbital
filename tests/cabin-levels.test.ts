@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
-import {Frustum,Matrix4,Mesh,PerspectiveCamera,Raycaster,Triangle,Vector3,type BufferAttribute,type Group} from 'three'
+import {Box3,Frustum,Matrix4,Mesh,PerspectiveCamera,Raycaster,Triangle,Vector3,type BufferAttribute,type Group} from 'three'
 import {acceleratedRaycast,MeshBVH} from 'three-mesh-bvh'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -12,6 +12,7 @@ import {instrumentCopy} from '../src/station/instrument-scene'
 import {deckWindows,modules,poiskHatchZ} from '../src/station/layout'
 import {poiskGlass} from '../src/station/poisk'
 import {windowsOf} from '../src/station/window-layout'
+import {TreadmillDrive,slatPitch} from '../src/station/treadmill-drive'
 import {meshKey} from '../src/render/levels'
 
 const root=new URL('../public/interior/',import.meta.url)
@@ -265,6 +266,46 @@ test('neither half of the Nauka sleeve opens at the exposed docking joint',async
           .addScaledVector(ray.ray.direction,-.143)
         assert.ok(ray.intersectObjects(solids,false).length,'gap beside the docking joint at tier '+tier)
       }
+    }
+  }
+})
+
+test('T2 slats retain their pitch, lighting and clearance over a full stroke at every tier',async()=>{
+  const room=await model('rooms/tranquility'),{levels}=await baked('rooms/tranquility')
+  room.updateMatrixWorld()
+  const belts:Mesh[]=[]
+  room.traverse(o=>{if(o instanceof Mesh&&o.material.name==='tread')belts.push(o)})
+  assert.equal(belts.length,1)
+  const [belt]=belts,g=belt.geometry
+  assert.ok(!levels.attach(g,1),'each slat must keep the same profile')
+  const rest=g.getAttribute('_irradiance'),next=g.getAttribute('color_1')
+  const bounds=new Box3().setFromObject(belt)
+  const sweep=bounds.clone()
+  sweep.max.y+=slatPitch
+  assert.ok(bounds.min.y+slatPitch<-.649&&bounds.max.y>.649,'end plates cover the entire stroke')
+  const drive=new TreadmillDrive()
+  drive.mount(belt)
+  drive.toggle()
+  drive.advance(0)
+  drive.advance(442)
+  room.updateMatrixWorld()
+  const delta=new Box3().setFromObject(belt).min.y-bounds.min.y
+  assert.ok(Math.abs(delta-drive.offset)<1e-6)
+  const lit=g.getAttribute('_irradiance')
+  let changed=0
+  for(let i=0;i<rest.count;i++){
+    const a=rest.getX(i),b=next.getX(i)
+    if(a!==b)changed++
+    assert.ok(Math.abs(lit.getX(i)-a-(b-a)*delta/slatPitch)<.51/255)
+  }
+  assert.ok(changed>rest.count*.4)
+  for(const {tier,solids} of surfaces(room,levels,['metal','machined','rubber','paint','soft','polymer'])){
+    for(const mesh of solids){
+      const inverse=mesh.matrixWorld.clone().invert()
+      const tree=mesh.geometry.boundsTree
+      assert.ok(tree instanceof MeshBVH)
+      assert.ok(!tree.intersectsBox(sweep,inverse),
+        'T2 contact with '+mesh.name+' at tier '+tier)
     }
   }
 })

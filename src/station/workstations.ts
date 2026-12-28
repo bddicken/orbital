@@ -15,6 +15,8 @@ import {WorkLight} from './work-light'
 import {Ryutai} from './ryutai/monitor'
 import {PlantCamera} from './plant-camera'
 import {BenchCamera} from './bench-camera'
+import {Treadmill} from './treadmill'
+import {TreadmillDrive} from './treadmill-drive'
 import {Habitat} from './aquarium/habitat'
 import type {TankAnchor} from './aquarium/tank'
 import {recentVideo,VideoBank,type VideoControl} from './video-bank'
@@ -78,6 +80,7 @@ export class Workstations {
   private experiments=new Map<Mesh,LabFeed>()
   private view=new ScreenView()
   private showing=new Set<Mesh>()
+  readonly treadmill=new TreadmillDrive()
   animated=false
   videoVisible=false
   get visible(){return this.showing.size>0}
@@ -114,6 +117,7 @@ export class Workstations {
         continue
       }
       const experiment=channel===lab.habitat?new Habitat(group,tanks,this.limited):
+        channel===lab.treadmill?new Treadmill(this.treadmill,this.limited):
         channel===lab.furnace?new Furnace(this.limited):
         channel===lab.bench?new BenchCamera(group,this.limited):
         channel===lab.plant?new PlantCamera(group,this.limited):

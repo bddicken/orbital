@@ -183,6 +183,7 @@ export class Interior {
     for(const room of this.preparing.keys()){
       if(this.needsVisor(room)&&modules[room].openings.some(h=>h.destination.id===id))return false
     }
+    if(id==='tranquility')this.workstations?.treadmill.mount()
     this.fittings?.release(id)
     this.lightmaps.release(id)
     this.ports.get(id)?.release()
@@ -220,7 +221,7 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=17'),
+      cabinModel('./interior/cabins.glb?rev=18'),
       cabinTexture('./interior/equipment'+suffix+'?rev=10'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
@@ -291,9 +292,11 @@ export class Interior {
       const variant=baked?key+' lit '+(panels||page||helmet?room:'')+(page?' mapped':'')+(powered?' powered':'')+(sewn?' sewn':'')+
         (day?' daylight '+day.id:'')+(screens?' screen '+screens.id:''):key==='optical'||helmet||port?key+' '+room:key
       if(!materials.has(variant)){
+        const scroll=key==='tread'?this.workstations?.treadmill.scroll:undefined
+        if(key==='tread')key='anodized'
         const material=(key==='leaf'||key==='fruit')?plantMaterial(key==='leaf',this.airflow,limited):
           key==='machined'||key==='spun'?machined(limited,key==='spun'):equipment(key,atlas)
-        if(material instanceof MeshStandardMaterial&&surfaces)cabinMaterial(material,surfaces,key,sewn)
+        if(material instanceof MeshStandardMaterial&&surfaces)cabinMaterial(material,surfaces,key,sewn,scroll)
         if(helmet&&material instanceof MeshStandardMaterial){
           this.reflections!.apply(material,modules[room])
           this.faceplates.set(room,material)
@@ -441,7 +444,10 @@ export class Interior {
       fresh.traverse(o=>{
         if(!(o instanceof Mesh))return
         const key=o.material.name
-        if(!hidden.has(o)&&!['lamp','growLight','screen','print'].includes(key))solids.push(o)
+        // The backing deck is the fixed contact surface. All the slats
+        // and their rivets move together in one draw over it.
+        if(key==='tread')this.workstations?.treadmill.mount(o)
+        else if(!hidden.has(o)&&!['lamp','growLight','screen','print'].includes(key))solids.push(o)
         if(!limited&&key!=='netting'&&key!=='window'&&key!=='instrumentGlass'&&key!=='optical'&&key!=='film'&&key!=='oil'&&key!=='lamp'&&key!=='growLight'&&key!=='print')o.castShadow=true
         o.receiveShadow=!limited
         o.material=finish(key,room.id,o.geometry)

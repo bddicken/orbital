@@ -14,6 +14,7 @@ import {Document,NodeIO,type Primitive} from '@gltf-transform/core'
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions'
 import {meshopt,prune,weldPrimitive} from '@gltf-transform/functions'
 import {MeshoptEncoder,MeshoptSimplifier} from 'meshoptimizer'
+import {beltLighting} from './interior/fittings/run-belt'
 import {distantModel} from './interior/distant'
 import {copyIllumination,illumination} from './interior/surface-pages'
 import {sections} from './interior/sections'
@@ -43,7 +44,7 @@ for(const dir of [folder,folder+'bays/',output,output+'detail/',output+'light/',
 await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready])
 await prepareSuit()
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
-const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate','spun','netting']
+const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate','spun','netting','tread']
 function bundle(title:string){
   const doc=new Document(),scene=doc.createScene(title)
   const buffer=doc.createBuffer()
@@ -366,7 +367,12 @@ for(const [room,{base,hasDetail,doc}] of prepared){
   })
   distant.emit(distantModel(visible,modules[room]),room,{id:room})
   if(pages){
-    for(const p of base)if(!transparent(p.getMaterial()!.getName()))pages.apply(doc,p)
+    for(const p of base){
+      const name=p.getMaterial()!.getName()
+      if(transparent(name))continue
+      if(name==='tread')beltLighting(p)
+      pages.apply(doc,p,name!=='tread')
+    }
     for(const p of micro)if(!transparent(p.getMaterial()!.getName()))pages.apply(fine!,p)
     pages.check()
   }

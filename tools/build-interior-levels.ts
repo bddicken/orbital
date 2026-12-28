@@ -372,8 +372,10 @@ for(const [name,folders] of files){
       const rounded=new Set<number>()
       const collision=copies.some(o=>!compatible(first,o.geometry,rounded))
       if(collision)console.warn('Two meshes share the key '+key+' in '+name+'. Both stay whole.')
+      // Simplifying the repeating tread independently would swap
+      // bevels and fasteners each time the drive advances by a slat.
       if(collision||copies.some(o=>Array.isArray(o.material)||printed(o)||
-        ['window','optical','film','instrumentGlass','oil'].includes(o.material.name))){
+        ['window','optical','film','instrumentGlass','oil','tread'].includes(o.material.name))){
         const count=copies.reduce((s,o)=>s+o.geometry.index!.count,0)
         kept.forEach((_,i)=>kept[i]+=count)
         continue

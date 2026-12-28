@@ -18,7 +18,7 @@
       "permanent": false
     },
     {
-      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(crewlock[.-].*|destiny[.-].*|bishop[.-].*|beam[.-].*|logistics[.-].*|rassvet[.-].*|zarya[.-].*|zvezda[.-].*|nauka[.-].*|kibo[.-].*|harmony[.-].*|prichal[.-].*|exterior[.]bin)",
+      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(crewlock[.-].*|destiny[.-].*|bishop[.-].*|beam[.-].*|logistics[.-].*|rassvet[.-].*|zarya[.-].*|zvezda[.-].*|nauka[.-].*|kibo[.-].*|harmony[.-].*|prichal[.-].*|tranquility[.-].*|cupola[.-].*|exterior[.]bin)",
       "missing": [{ "type": "query", "key": "rev" }],
       "destination": "/orbital/interior/legacy/:folder/:file",
       "permanent": false
@@ -99,6 +99,12 @@
       "source": "/:app(orbital|iss)/interior/cabins.glb",
       "has": [{ "type": "query", "key": "rev", "value": "16" }],
       "destination": "/orbital/interior/legacy/cabins-v16.glb",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/cabins.glb",
+      "has": [{ "type": "query", "key": "rev", "value": "17" }],
+      "destination": "/orbital/interior/legacy/cabins-v17.glb",
       "permanent": false
     },
     {

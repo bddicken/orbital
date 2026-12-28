@@ -1618,6 +1618,9 @@ export class Simulation {
       return
     }
     const inside=mode==='inside',eva=mode==='eva'
+    const belt=this.interior.workstations?.treadmill
+    const driving=belt?.active
+    if(driving)belt.advance(now)
     this.avatar.control(mode,controls,pilot,dt)
     if(!inside){
       exterior.light(frame,now)
@@ -1638,7 +1641,10 @@ export class Simulation {
       if(inside)this.crew.advance(this.interior,pilot,now,this.limited,
         !this.capture&&!this.waiting&&this.refresh.betweenDraws(now))
       pilot.tick(controls,dt,frame,now)
-      if(inside)this.audio.listen()
+      if(inside){
+        if(driving)this.audio.equipment?.treadmill(belt.fraction)
+        this.audio.listen()
+      }
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
         this.announcements('End of pass')
       this.project(inside?cabinFov(camera.aspect):(this.avatar.active?65.7:73)+Math.max(0,1-camera.aspect)*21,pilot.zoom,eva?.046:.021)
@@ -1683,7 +1689,8 @@ export class Simulation {
     let region:Vector4|undefined
     if(inside){
       const props=this.discovery.keepsakes.motion(camera,now)
-      const moving=props==='lively'||this.capture||!!pilot.traveling||!!pilot.tracking||this.time.rate>1||
+      const beltMoving=driving&&this.interior.sightlines.visible.has('tranquility')
+      const moving=beltMoving||props==='lively'||this.capture||!!pilot.traveling||!!pilot.tracking||this.time.rate>1||
         this.interior.quarters.doors.some(door=>door.moving)
       const outside=view&&!this.covered(view)&&this.time.rate>0&&this.interior.sightlines.windowFraction>.01
       const working=this.crew.frame(this.interior,pilot,camera)

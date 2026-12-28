@@ -129,7 +129,7 @@ const stippled=`
   roughnessFactor=clamp(.624+.077*cells.w-.069*satin.w,.338,.83);
 `
 
-export function cabinMaterial(material:MeshStandardMaterial,fields:CabinMaterials,key:string,sewn=false){
+export function cabinMaterial(material:MeshStandardMaterial,fields:CabinMaterials,key:string,sewn=false,scroll?:{value:number}){
   const cloth=key==='soft',metal=key==='metal',rubber=key==='rubber'
   const molded=key==='polymer',grip=key==='grip',oxide=key==='anodized'
   if(!cloth&&!metal&&!oxide&&!rubber&&!molded&&!grip&&key!=='paint')return
@@ -139,14 +139,16 @@ export function cabinMaterial(material:MeshStandardMaterial,fields:CabinMaterial
   const selected=oxide?anodized:molded?enclosure:grip?stippled:cloth?wovenSurface:metal?aluminum:rubber?elastomer:coating
   if(!cloth&&!micro)return
   material.metalness=metal?.681:oxide?.114:0
-  material.customProgramCacheKey=()=>'cabin finish '+key+(micro?'':' smooth')+(sewn?' sewn':'')
+  material.customProgramCacheKey=()=>'cabin finish '+key+(micro?'':' smooth')+(sewn?' sewn':'')+(scroll?' scrolling':'')
   material.onBeforeCompile=shader=>{
+    if(scroll)shader.uniforms.uScroll=scroll
     shader.uniforms.uFinish={value:finish}
     shader.uniforms.uGrain={value:micro??finish}
     const fabric=sewn?'varying vec4 vLoom;\n':''
-    shader.vertexShader=(sewn?'attribute vec4 _sewn;\n':'')+fabric+varying+shader.vertexShader.replace('#include <worldpos_vertex>',`
+    shader.vertexShader=(scroll?'uniform float uScroll;\n':'')+(sewn?'attribute vec4 _sewn;\n':'')+fabric+varying+shader.vertexShader.replace('#include <worldpos_vertex>',`
       #include <worldpos_vertex>
       vSurface=position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));
+      ${scroll?'vSurface.y-=uScroll;':''}
       vFaces=normal;
       ${sewn?'vLoom=vec4(_sewn.xy,_sewn.zw*_sewn.zw*2.5400390625);':''}
     `)

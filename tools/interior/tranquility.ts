@@ -1,21 +1,20 @@
-import {Build,Random,palette as p,Y,Z,type XYZ} from './mesh'
+import {Build,Random,palette as p,type XYZ} from './mesh'
 import {label} from './atlas'
 import {controls} from './fittings/controls'
-import {bag,bolts,handle,laptop,vent} from './equipment'
+import {bag,handle,laptop,vent} from './equipment'
 import {coiled,distribution,loom,terminal} from './harness'
-import {duct,stowage} from './textiles'
+import {stowage} from './textiles'
 import {Restraints} from './fittings/cargo-strap'
 import {frame} from './labs'
 import {waterRecovery} from './fittings/water-recovery'
 import {plate} from './instruments'
 import {hygiene} from './fittings/hygiene'
 import {hygieneShell} from './fittings/hygiene-sides'
-import {belt} from './fittings/run-belt'
+import {treadmill} from './fittings/treadmill'
 import {ringBolts,turned} from './fittings/rings'
 import {cover,led,metal as m,screw} from './fittings/mechanical'
 import {document} from './fittings/papers'
-import {crewPatch} from './fittings/patches'
-import {hooks,stud} from './fittings/node-panel'
+import {hooks} from './fittings/node-panel'
 import {oxygenBay,rackDoor,scrubberBay} from './fittings/air-racks'
 import {converter,fabricDoor,tapeNote} from './fittings/node-stowage'
 import {line} from './fittings/lines'
@@ -27,68 +26,6 @@ const blue=0x0e5d89,gold=0xb68b42
 function railBolt(b:Build,x:number,y:number,z:number,rad=.011){
   b.disc([x,y,z],rad,.007,p.silver,'metal',9)
   b.disc([x,y,z+.004],rad*.52,.004,p.dark,'metal',6)
-}
-
-// The treads run from the overhead side toward the deck, transverse to
-// the station. The silver rails carry the bungee anchors and control rack.
-function treadmill(b:Build,r:Random,w:number,h:number){
-  frame(b,w,h,'T2   /   COLBERT','NOD3 F5')
-  b.box([0,0,.147],[w-.209,h-.238,.137],p.dark,'metal',.01)
-  for(const s of [-1,1]){
-    const x=s*.436
-    b.box([x,0,.186],[.202,h-.224,.137],0x929b9e,'metal',.013)
-    b.box([x,0,.254],[.187,h-.361,.023],p.silver,'metal',.01)
-    b.box([x-s*.083,0,.267],[.016,h-.416,.009],0x626866,'metal')
-    b.box([x+s*.059,0,.271],[.026,h-.41,.011],0xa7a490,'soft')
-    for(let i=-6;i<=6;i++){
-      b.box([x-.008*s,.107*i,.267],[.053,.043,.004],0x838783,'soft')
-      railBolt(b,x+.074*s,.11*i,.276,.007)
-    }
-    b.box([0,s*.794,.21],[1.096,.162,.095],0xbcb9ae,'metal',.011)
-    b.rod([-.359,.71*s,.196],[.359,.71*s,.196],.074,0x3f4845,'rubber',25)
-    for(let i=0;i<4;i++){
-      const x=(i-1.5)*.195
-      b.box([x,.804*s,.261],[.159,.065,.013],0x909897,'metal')
-      b.at([x,.804*s,.268],()=>bolts(b,.067,.022,.004))
-    }
-    // Isolation springs and the two side shafts for the handrail.
-    b.rod([s*.391,-.633,.273],[s*.391,-.633,.749],.019,p.alum)
-    for(let i=0;i<3;i++){
-      const at=.329+i*.175
-      b.rod([s*.391,-.633,at],[s*.391,-.633,at+.043],.027,p.gray)
-    }
-    b.box([s*.391,-.633,.749],[.082,.075,.094],p.silver,'metal',.008)
-    b.rod([s*.391,-.633,.744],[s*.391,-.484,.744],.023,p.gray)
-    for(const j of [-1,1]){
-      b.rod([s*.516,j*.709,.096],[s*.516,j*.709,.268],.027,p.black)
-      for(let k=0;k<6;k++)b.rod([s*.516,j*.709,.143+.016*k],[s*.516,j*.709,.149+.016*k],.033,p.alum)
-    }
-    // Restraint sleeves are hooked back to the side rails between runs.
-    const path:XYZ[]=[[x,.038,.276],[x,.021,.337],[x+s*.033,-.058,.397],[x+s*.069,-.227,.417],[x+s*.05,-.322,.343],[s*.486,-.373,.275]]
-    duct(b,path,.027,0xe4dcc9,.017)
-    for(const y of [.037,-.366]){
-      b.hoop([x+(y<0?s*.051:0),y,.293],.026,.006,p.alum,'metal',14)
-    }
-  }
-  b.fitting('Running belt',[0,0,.244],.72,1.44,()=>b.at([0,0,-.244],()=>belt(b)))
-  b.rod([-.411,-.594,.746],[.411,-.594,.746],.022,p.silver)
-  b.rod([-.191,-.594,.746],[.191,-.594,.746],.025,0x444546,'rubber')
-  b.box([-.33,-.794,.287],[.181,.12,.053],p.cream,'paint',.008)
-  controls(b,[-.33,-.794,.316],.17,.11,5)
-  b.fitting('Treadmill notes',[0,.75,.26],1.1,.2,()=>{
-    crewPatch(b,[.37,.05,.008],.082,9,.05)
-    for(const s of [-1,1])for(let i=0;i<5;i++)stud(b,s*.52,.106-.028*i,.004,.0045,i)
-  })
-  b.box([.081,.798,.269],[.289,.057,.014],p.white)
-  b.decal([.081,.798,.278],.282,.049,label('T2   •   TREADMILL','#e6e5df','#192a35',224,40))
-  b.cable([[.557,-.699,.178],[.411,-.764,.43],[.273,-.676,.55],[0,-.654,.727]],.008,p.black)
-  // The display folds out from the deck end of the treadmill and faces
-  // a runner, whose head points toward the aft wall.
-  b.rod([-.031,-.772,.234],[-.034,-.772,.859],.022,p.gray)
-  b.rod([-.034,-.774,.85],[-.048,-.762,1.044],.019,p.silver)
-  b.face([-.021,-.765,1.091],Y,Z,()=>laptop(b,[0,0,.043],[-.355,.022,.015],{pin:[.024,-.048,-.044]},1,.94,-.678))
-  distribution(b,r,-.568,h,.216)
-  coiled(b,r,[.544,-.494,.294],.086,p.rubber,5)
 }
 
 export function resistance(b:Build,r:Random,w:number,h:number){

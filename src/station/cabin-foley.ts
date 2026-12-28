@@ -1,13 +1,14 @@
 import {Vector3} from 'three'
 import type {Pilot} from '../flight/pilot'
 import {modules} from './layout'
+import {beltSpeed,slatPitch} from './treadmill-drive'
 import {serviceCatch} from './service-window'
 import {spindles} from './shutter-controls'
 import type {Mechanism} from './mechanisms'
 import type {QuarterDoor} from './quarters'
 
 export const cabinCues={
-  pawl:14,wheel:15,detent:16,catch:17,hinge:18,latch:19,rollers:20,seat:21,switch:22,stop:23,
+  pawl:14,wheel:15,detent:16,catch:17,hinge:18,latch:19,rollers:20,seat:21,switch:22,stop:23,belt:32,
 }
 type Cue=keyof typeof cabinCues
 // Endpoints are in order of increasing mechanism travel. The inboard
@@ -22,6 +23,9 @@ export interface Voice{
 }
 type Play=(cue:Cue,gain:number,pan:number,rate:number,cycle:boolean)=>Voice|undefined
 
+const roller=modules.tranquility.world(-1.097,-.699,-1.92325)
+// The 880 ms loop contains nine slat contacts.
+const beltRate=beltSpeed*.88/(9*slatPitch)
 const at=new Vector3(),delta=new Vector3(),right=new Vector3()
 function pan(pilot:Pilot,point:Vector3){
   delta.subVectors(point,pilot.position)
@@ -77,20 +81,29 @@ export class CabinFoley {
       this.play(endCue[kind][to],gain,side,rate,false)
       return
     }
+    // The bearings and gears slow as they approach the end stops.
+    const speed=Math.sqrt(4*to*(1-to))
+    this.loop(key,kind==='cover'?'hinge':kind,side,gain*(.32+.68*speed),rate*(.65+.45*speed))
+  }
+  treadmill(fraction:number){
+    if(fraction<=0||this.pilot.room.id!=='tranquility')return
+    const range=roller.distanceTo(this.pilot.position)
+    const gain=.98*fraction**.78/Math.max(1,.31+.79*range)
+    this.loop(roller,'belt',pan(this.pilot,roller),gain,Math.max(.1,beltRate*fraction))
+  }
+  private loop(key:object,cue:Cue,side:number,gain:number,rate:number){
     let sound=this.running.get(key)
     if(!sound){
-      const voice=this.play(kind==='cover'?'hinge':kind,0,side,rate,true)
+      const voice=this.play(cue,0,side,rate,true)
       if(!voice)return
       sound={voice,frame:this.frame}
       this.running.set(key,sound)
     }
     sound.frame=this.frame
     const {source,mix,balance}=sound.voice,now=source.context.currentTime
-    // The bearings and gears slow as they approach the end stops.
-    const speed=Math.sqrt(4*to*(1-to))
-    source.playbackRate.setTargetAtTime(rate*(.65+.45*speed),now,.047)
+    source.playbackRate.setTargetAtTime(rate,now,.047)
     balance.pan.setTargetAtTime(side,now,.04)
-    mix.gain.setTargetAtTime(gain*(.32+.68*speed),now,.029)
+    mix.gain.setTargetAtTime(gain,now,.029)
   }
   update(){
     const wheel=this.wheel

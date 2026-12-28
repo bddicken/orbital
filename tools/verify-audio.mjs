@@ -38,11 +38,11 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.ok(await page.evaluate(()=>{
       const buffer=sim.audio.contacts
       const samples=buffer.getChannelData(0),rate=buffer.sampleRate
-      for(let i=0;i<32;i++){
+      for(let i=0;i<33;i++){
         if(!samples.subarray(rate*i,rate*(i+1)).some(x=>Math.abs(x)>.05))return false
       }
       return true
-    }),'all 32 cues decode')
+    }),'all 33 cues decode')
     const hits=await page.evaluate(()=>{
       const {contacts,breathing}=sim.audio
       const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
@@ -124,6 +124,24 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.equal(await cover(),'Open window cover')
     await wait(()=>sim.interior.lighting.daylight.service.closed===0&&!sim.audio.playing.size)
     assert.deepEqual(await cues(),[17,18,23],'release, hinge and open stop')
+    await page.evaluate(()=>sim.go('tranquility'))
+    await wait(()=>!sim.waiting&&sim.interior.ready('tranquility'))
+    const belt=()=>page.evaluate(()=>{
+      const p=sim.pilot
+      p.position.copy(p.room.world(.172,.01,-1.923))
+      const {workstations:w}=sim.interior
+      const panel=[...w.experiments.values()].find(f=>f.drive===w.treadmill).monitor
+      const aim=panel.getWorldPosition(p.position.clone()).sub(p.position).normalize()
+      const control=sim.target(aim,false)
+      control?.perform()
+      return control?.label
+    })
+    assert.deepEqual(await cues(),[],'T2 idle on arrival')
+    assert.equal(await belt(),'Run belt')
+    await wait(()=>sim.interior.workstations.treadmill.fraction>.46&&sim.audio.playing.size===1)
+    assert.equal(await belt(),'Stop belt')
+    await wait(()=>!sim.interior.workstations.treadmill.active&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[32],'T2 rollers run once through acceleration and coast')
     await page.evaluate(()=>sim.go('harmony'))
     await wait(()=>!sim.waiting&&sim.interior.ready('harmony'))
     assert.ok(await page.evaluate(()=>{
@@ -226,6 +244,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Cupola, Destiny, Kibo, Zvezda, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
+    console.log(target,'Cupola, Destiny, Kibo, Zvezda, Tranquility, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
   }finally{await browser.close()}
 }

@@ -869,6 +869,24 @@ test('the cabin model leaves all laptop display faces and work lamps unobstructe
   assert.ok(count>=20)
 })
 
+test('the T2 console faces the runner and is reachable past the rail from the aisle',()=>{
+  const room=modules.tranquility,hull=pilot.fixtures.get(room.id)!
+  const model=interior.cabins.get(room.id)!.children[0]
+  const display=(model.userData.displays as ConsoleLocation[]).find(site=>site.channel===feed.treadmill)!
+  const center=room.world(...display.at),up=new Vector3(...display.up).applyQuaternion(room.rotation)
+  const normal=new Vector3(...display.normal).applyQuaternion(room.rotation)
+  const side=up.clone().cross(normal)
+  assert.ok(up.dot(room.across)>.96&&normal.dot(room.up)>.96)
+  for(const eye of [room.world(.172,.01,-1.923),room.world(.037,.026,-1.784)]){
+    assert.ok(accessible(eye)&&!hull.near(eye,bodyRadius))
+    for(const x of [-.46,0,.46])for(const y of [-.45,0,.45]){
+      const ray=center.clone().addScaledVector(side,x*display.width).addScaledVector(up,y*display.height).sub(eye)
+      const reach=ray.length()
+      assert.ok(reach<1.1&&!hull.raycast(eye,ray.normalize(),reach-.01))
+    }
+  }
+})
+
 test('only a ray through the D-shaped EVA hatch can leave Quest by touch',()=>{
   pilot.enter('crewlock')
   const room=modules.crewlock
@@ -1427,26 +1445,32 @@ test('the water rack guides, lower covers and distillation cradle keep clear of 
   const one=parts.find(part=>part.motion.name==='WRS 1 cover')!
   const two=parts.find(part=>part.motion.name==='WRS 2 cover')!
   const eye=room.world(-.245,0,one.origin.z-.311)
-  const hit=(p:Mechanism,dz=0)=>{
+  // Compare identity without asking the test runner to print a whole
+  // Three.js scene (including every geometry buffer) on a missed pick.
+  const checkPick=(p:Mechanism,dz=0,dx=0)=>{
+    const from=eye.clone().addScaledVector(room.across,dx)
     const center=p.bounds.getCenter(new Vector3()).applyMatrix4(p.mount.matrixWorld)
-    return mechanisms.resolve(id,eye,center.addScaledVector(room.axis,dz).sub(eye).normalize(),pilot.fixtures.get(id))
+    const ray=center.addScaledVector(room.axis,dz).sub(from).normalize()
+    const picked=mechanisms.resolve(id,from,ray,pilot.fixtures.get(id))
+    assert.ok(picked===p,`${p.motion.name} at ${p.fraction} from ${dx} m sideways picked ${picked?.motion.name??'nothing'}`)
   }
-  assert.equal(hit(one,-.295),one)
+  // The raised T2 rail passes between the aisle and this cover.
+  for(const dx of [-.045,0,.045])checkPick(one,-.295,dx)
   advance(one,eye)
-  assert.equal(hit(one),one)
+  checkPick(one)
   assert.ok(!drum.canMove(eye))
   eye.copy(room.world(-.15,0,two.origin.z-.217))
-  assert.equal(hit(two),two)
+  checkPick(two)
   advance(two,eye)
-  assert.equal(hit(drum),drum)
+  checkPick(drum)
   advance(drum,eye)
-  assert.equal(hit(drum),drum)
+  checkPick(drum)
   assert.equal(two.blocker,'Retract drum')
   assert.equal(two.toggle(eye),false)
   assert.ok(drum.shift.length()>.22)
   assert.ok(drum.shift.y>.22)
   advance(drum,eye)
-  assert.equal(hit(two),two)
+  checkPick(two)
   advance(two,eye)
   assert.ok(!drum.mount.visible)
   eye.copy(room.world(-.245,0,one.origin.z-.311))
