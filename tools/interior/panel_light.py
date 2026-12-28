@@ -1,4 +1,4 @@
-"""First obstruction seen by each ceiling light and active display."""
+"""Visibility of ceiling lights and active displays behind fixed hardware."""
 import hashlib
 import json
 from pathlib import Path
@@ -72,7 +72,28 @@ def obstruction(scene, origin, direction, u, v):
         offset = np.float32((i*u + j*v) * (1.7 / 13))
         start = np.full_like(direction, origin + offset)
         hits.append(scene.run(start, direction - offset/focus, query='DISTANCE'))
-    return np.median(hits, axis=0)
+    return partition(hits)
+
+
+def partition(hits):
+    # A narrow rail can hide only part of a diffuser. Keep the original
+    # median depth and split off a second population when the depths
+    # separate. Favour gaps supported by several rays over a lone outlier.
+    depths = np.sort(np.clip(hits, 0., 5.), axis=0)
+    cuts = np.arange(1, 13)
+    support = np.minimum(cuts, 13 - cuts)
+    gaps = np.diff(depths, axis=0)
+    split = 1 + np.argmax(gaps * support[:, None]**.65, axis=0)
+    count = np.minimum(split, 13 - split)
+    minority = np.where(split > 6, (13 + split)//2, (split - 1)//2)
+    other = depths[minority, np.arange(depths.shape[1])]
+    median = depths[6]
+    # Nearby depths often describe the same sloping surface. Ignore
+    # these small differences. Round the second depth outwards so its
+    # coarser quantization doesn't shadow the surface that produced it.
+    far = np.ceil(31 * np.sqrt(.2 * other))
+    packed = np.where(np.abs(median - other) > .064, 32 * count + far, 0)
+    return median, packed.astype(np.uint8)
 
 
 def bake(path, force=False):
@@ -115,17 +136,20 @@ def bake(path, force=False):
     scene = rtcore_scene.EmbreeScene()
     mesh = TriangleMesh(scene, p, faces)
     rows = (len(sources) + columns - 1) // columns
-    image = np.full((rows, side, columns, side), 255, np.uint8)
+    image = np.zeros((rows, side, columns, side, 3), np.uint8)
+    image[..., 0] = 255
     rays = hemisphere()
     for i, (center, basis, u, v) in enumerate(sources):
         origin = center + .00052 * basis[2]
         direction = np.asarray(rays @ basis, dtype=np.float32)
-        depth = obstruction(scene, origin, direction, u, v)
+        depth, coverage = obstruction(scene, origin, direction, u, v)
         # Keep extra precision near the mounting hardware. All lights
         # have faded out before the 5 m limit of the map.
         value = np.sqrt(np.clip(depth * .2, 0, 1)) * 255
-        image[i // columns, :, i % columns] = np.rint(value.reshape(side, side))
-    Image.fromarray(image.reshape(rows * side, columns * side)).save(output, lossless=True, method=5)
+        tile = image[i // columns, :, i % columns]
+        tile[..., 0] = np.rint(value.reshape(side, side))
+        tile[..., 1] = coverage.reshape(side, side)
+    Image.fromarray(image.reshape(rows * side, columns * side, 3)).save(output, lossless=True, method=5)
     stamp.write_text(signature())
 
 

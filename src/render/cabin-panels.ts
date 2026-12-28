@@ -1,11 +1,11 @@
 import {
-  Color,LinearFilter,MathUtils,Matrix4,Quaternion,RectAreaLight,RedFormat,Vector2,Vector3,Vector4,type Scene,type Texture,
+  Color,LinearFilter,MathUtils,Matrix4,Quaternion,RectAreaLight,RGFormat,Vector2,Vector3,Vector4,type Scene,type Texture,
 } from 'three'
 import type {Room,RoomId,XYZ} from '../station/layout'
 import {lightFile} from '../station/cabin-assets'
 import {ShaderVariant} from './shader-variant'
 import {discard} from './cabin-texture'
-import {scalarTexture,type LightTexture} from './cabin-lightmaps'
+import {lightChannels,type LightTexture} from './cabin-lightmaps'
 import {stageTexture} from './staged-upload'
 
 export interface Panel {
@@ -81,16 +81,19 @@ export class PanelField {
   }
   // One small hemisphere per source. A missing or outdated image leaves
   // the ordinary lightmap-based estimate in place.
-  prepare(load:(file:string)=>Promise<LightTexture>=scalarTexture,immediate=false){
+  prepare(load:(file:string)=>Promise<LightTexture>=file=>lightChannels(file,2),immediate=false){
     if(!this.panels.length||this.loading||this.retry>performance.now())return this.loading
     const generation=this.generation,rows=Math.ceil(this.panels.length/4)
-    this.loading=load(lightFile(this.room.id,'.lamps.webp')).then(async map=>{
+    // The red channel is compatible with older tabs. A fresh URL keeps
+    // their cached single-channel map out of the two-channel decoder.
+    const file=lightFile(this.room.id,'.lamps.webp')
+    this.loading=load(file+(file.includes('?')?'&':'?')+'coverage=1').then(async map=>{
       const {width,height}=map.image
       if(generation!==this.generation||width!==4*panelPixels||height!==rows*panelPixels){
         discard(map)
         return
       }
-      map.format=RedFormat
+      map.format=RGFormat
       map.magFilter=map.minFilter=LinearFilter
       map.generateMipmaps=false
       map.needsUpdate=true

@@ -1,5 +1,5 @@
 import {lightFile} from '../station/cabin-assets'
-import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,Vector3,type Texture} from 'three'
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,RGFormat,Vector3,type Texture} from 'three'
 import {cabinTexture,discard} from './cabin-texture'
 import {stageTexture} from './staged-upload'
 import type {RoomId} from '../station/layout'
@@ -11,13 +11,14 @@ export type LightTexture=Texture<{width:number;height:number}>
 interface Field {width:number;height:number;pixels:Uint8Array}
 
 function request(id:RoomId,compact:boolean){
-  return scalarTexture(lightFile(id,compact?'-compact.webp':'-surfaces.webp'),compact)
+  const file=lightFile(id,compact?'-compact.webp':'-surfaces.webp')
+  return compact?cabinTexture(file):lightChannels(file,1)
 }
 
-// The room irradiance and the lamp shadow maps only need one channel.
-// Keep a byte per texel for context recovery even on the largest maps.
-export async function scalarTexture(path:string,compact=false):Promise<LightTexture>{
-  if(compact||typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')
+// Retain only the channels sampled by the shader for context recovery.
+// Wall lighting needs one byte. Lamp visibility uses two.
+export async function lightChannels(path:string,channels:1|2):Promise<LightTexture>{
+  if(typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')
     return cabinTexture(path)
   const response=await fetch(path)
   if(!response.ok)throw Error('Missing cabin lightmap')
@@ -29,11 +30,11 @@ export async function scalarTexture(path:string,compact=false):Promise<LightText
         worker.onerror=e=>{e.preventDefault();resolve(null)}
         worker.onmessageerror=()=>resolve(null)
         worker.onmessage=({data})=>resolve(data)
-        worker.postMessage(blob)
+        worker.postMessage({blob,channels})
       })
       if(field){
-        const map=new DataTexture(field.pixels,field.width,field.height,RedFormat)
-        map.generateMipmaps=true
+        const map=new DataTexture(field.pixels,field.width,field.height,channels===1?RedFormat:RGFormat)
+        map.generateMipmaps=channels===1
         return map
       }
     }finally{worker.terminate()}

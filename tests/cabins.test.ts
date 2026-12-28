@@ -144,27 +144,37 @@ test('Zarya and Zvezda each have twelve general lighting panels in addition to l
   }
 })
 
-test('each extended lamp and live display has its own unobstructed depth tile',async()=>{
+test('each extended lamp and live display has its own depth and coverage tile',async()=>{
   for(const room of cabins){
     const field=interior.lighting.panels.field(room)
     field.update(new Color(),1)
     const count=Math.max(...field.uniforms.uPanelBands.value)
     if(!count)continue
     const file=new URL('../public/interior/light/'+room.id+'.lamps.webp',import.meta.url)
-    const {data,info}=await sharp(fileURLToPath(file)).extractChannel(0).raw().toBuffer({resolveWithObject:true})
+    const {data,info}=await sharp(fileURLToPath(file)).raw().toBuffer({resolveWithObject:true})
     assert.deepEqual([info.width,info.height],[4*panelPixels,Math.ceil(count/4)*panelPixels],room.id)
+    let partial=0,invalid=0
     // A fluorescent tube can enclose its own source. There should be
     // rays to the cabin as well as short rays to the housing or rack.
     for(let i=0;i<count;i++){
       const offset=(Math.floor(i/4)*info.width+i%4)*panelPixels
       let min=255,max=0
       for(let y=0;y<panelPixels;y++)for(let x=0;x<panelPixels;x++){
-        const depth=data[offset+info.width*y+x]
+        const index=(offset+info.width*y+x)*info.channels
+        const depth=data[index],code=data[index+1]
+        // At least seven rays hit the group containing the median.
+        // The other depth can account for between one and six rays.
+        if(code){
+          if(code<32||code>=224)invalid++
+          partial++
+        }
         min=Math.min(min,depth)
         max=Math.max(max,depth)
       }
       assert.ok(min<180&&max>70,room.id+' light '+i+' depths '+min+' to '+max)
     }
+    assert.equal(invalid,0,room.id+' invalid lamp coverage')
+    assert.ok(partial>0,room.id+' has only the median depth')
   }
 })
 

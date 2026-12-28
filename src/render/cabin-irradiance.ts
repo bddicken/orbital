@@ -186,7 +186,10 @@ export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{val
   const poses=page&&lightPoses[page.id]
   const setup=mat.onBeforeCompile.bind(mat),prior=mat.customProgramCacheKey()
   const polished=['metal','anodized','spun','machined','visor'].includes(mat.name)
-  const glossy=polished||['polymer','braid','leaf','fruit','laminate'].includes(mat.name)
+  // Resolve partial obstructions on sharp reflections. Only Ultra
+  // adds the clear overprint on labels and the braided metal hoses.
+  const coverage=polished||mat.name==='laminate'||mat.name==='braid'
+  const glossy=coverage||['polymer','leaf','fruit'].includes(mat.name)
   // Sample occlusion at each polished surface on Full. Ultra also
   // resolves the lamps on glossy plastics and lacquered rack panels.
   // Broad highlights on cloth and rubber can share the moving light pool.
@@ -201,7 +204,7 @@ export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{val
   const work=screens?.work??-1
   const mapped=!!page&&work>=0
   const consoles=screens?screenSource(screens,mapped):undefined
-  mat.customProgramCacheKey=()=>prior+' displays '+(screens?.values.length??0)+' lamp '+work+' sky '+n+(solar?' sunlight':'')+' diffuse transport'+(page?' mapped':'')+(poses?' poses '+poses:'')+(page?.indicators?' leds':'')+(powered?' powered':'')+(area()?' area':'')+(local()?' local':'')+(dielectric?' dielectric':'')
+  mat.customProgramCacheKey=()=>prior+' displays '+(screens?.values.length??0)+' lamp '+work+' sky '+n+(solar?' sunlight':'')+' diffuse transport'+(page?' mapped':'')+(poses?' poses '+poses:'')+(page?.indicators?' leds':'')+(powered?' powered':'')+(area()?' area':'')+(local()?coverage?' coverage':' local':'')+(dielectric?' dielectric':'')
   mat.onBeforeCompile=(shader,renderer)=>{
     setup(shader,renderer)
     shader.uniforms.uCabinTint={value:tint}
@@ -246,6 +249,7 @@ export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{val
       (page?.indicators?'#define SIGNAL_PITCH '+(page.compact?'8.':'16.')+'\n':'')+(mapped?'#define WORK_SURFACE\n#define WORK_PADDING '+(page?.compact?'4.':'8.')+'\n':'')+
       (screens?'#define CABIN_SCREENS\nvarying vec3 vScreens;\n':'')+(solar?'varying vec3 vSolarFill;\n':'')+(sky?'#define CABIN_DAY\nvarying vec3 vDaylight;\n':'')+
       (area()?'#define CABIN_LUSTRE\n':'')+(local()?'#define LOCAL_PANELS\n':'')+
+      (local()&&coverage?'#define PANEL_COVERAGE\n':'')+
       (powered?'varying vec3 vPowered;\n':'')+panelSource+overheadResponse+
       (page?mapDeclarations:'')+'varying vec3 vIncoming; uniform vec3 uCabinTint; uniform float uEyeShadows;\n'+shader.fragmentShader
       .replace('#include <tonemapping_fragment>',eyeTone)

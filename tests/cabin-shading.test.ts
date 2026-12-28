@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {
   BufferGeometry,Color,Float32BufferAttribute,InterleavedBuffer,InterleavedBufferAttribute,Mesh,
-  RectAreaLight,RedFormat,Scene,Texture,Uint8BufferAttribute,Vector3,
+  RectAreaLight,RedFormat,RGFormat,Scene,Texture,Uint8BufferAttribute,Vector3,
 } from 'three'
 import {CabinPanels,panel,panelBands,panelPixels} from '../src/render/cabin-panels'
 import {CabinLightmaps,type LightTexture} from '../src/render/cabin-lightmaps'
@@ -245,13 +245,13 @@ test('lamp visibility streams once per room, with no stale textures after a cros
   lights.release(room.id)
   let file=''
   await field.prepare(async path=>{file=path;return current},true)
-  assert.equal(file,'./interior/light/destiny.lamps.webp?rev=1')
+  assert.equal(file,'./interior/light/destiny.lamps.webp?rev=1&coverage=1')
   finish(old)
   await pending
   assert.equal(released,1)
   assert.equal(depth.value,current)
   assert.equal(current.generateMipmaps,false)
-  assert.equal(current.format,RedFormat)
+  assert.equal(current.format,RGFormat)
   assert.deepEqual(atlas.value.toArray(),[.5,1])
   lights.release(room.id)
   assert.equal(released,2)

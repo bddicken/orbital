@@ -47,30 +47,57 @@ export const panelSource=`
     uniform sampler2D uPanelDepth;
     uniform vec2 uPanelAtlas;
 
-    // Match the hemispherical projection in panel_light.py. The
-    // stored V axis points down. Compare on the original face, allowing
-    // for its depth change across one texel and the finite aperture.
-    float panelVisibility(int i,vec3 dir,vec3 u,vec3 v,float facing,float r,float incidence){
-      vec2 scale=inversesqrt(vec2(dot(u,u),dot(v,v)));
-      vec2 p=vec2(-dot(u,dir),dot(v,dir))*scale/(1.+.35*facing*scale.x*scale.y);
+    // Match panel_light.py's unit hemisphere. Project the actual surface
+    // onto each neighbouring ray before comparing depths. A single depth
+    // for all four corners can put a steeply sloping lip in its own shade.
+    float panelVisibility(int i,vec3 dir,vec3 u,vec3 v,float facing,float r,float incidence,vec3 N){
       const float pitch=1./${panelPixels}.;
-      float footprint=4.*pitch*r;
-      float bias=.017+.37*footprint/max(.333,incidence);
-      float feather=.014+.35*footprint;
-      #ifdef SPUN_ALLOY
-        // A single work lamp rakes the whole dome. Filter visibility
-        // across its silhouette, not depth across the intervening air.
+      const float a=.35;
+      vec2 scale=inversesqrt(vec2(dot(u,u),dot(v,v)));
+      float cosine=facing*scale.x*scale.y;
+      float lens=1.+a*cosine;
+      vec2 p=vec2(-dot(u,dir),dot(v,dir))*scale/lens;
+      #ifdef PANEL_COVERAGE
         const int size=${panelPixels};
         vec2 xy=clamp((.5+.5*p)*float(size)-.5,0.,float(size-1));
+        vec2 f=fract(xy);
         ivec2 origin=ivec2(i&3,i>>2)*size;
         ivec2 lo=origin+ivec2(xy),hi=min(lo+1,origin+(size-1));
-        vec4 z=vec4(texelFetch(uPanelDepth,lo,0).r,texelFetch(uPanelDepth,ivec2(hi.x,lo.y),0).r,
-          texelFetch(uPanelDepth,ivec2(lo.x,hi.y),0).r,texelFetch(uPanelDepth,hi,0).r);
-        vec4 clear=smoothstep(-feather,feather,5.*z*z-r+bias);
-        vec2 f=fract(xy);
+
+        vec2 n=vec2(dot(N,u),-dot(N,v))*scale;
+        float nz=-dot(N,cross(u,v))*scale.x*scale.y;
+        // Differentiate ray.xy = p * (1 + a * ray.z) on the unit sphere.
+        vec2 slope=(n-(nz-a*incidence)*lens/(cosine+a)*p)*lens;
+        vec2 delta=slope*(2.*pitch*r/max(.14,incidence));
+        vec4 plane=vec4(0.,delta.x,delta.y,delta.x+delta.y)-dot(delta,f);
+        // The stored square-root depth has half a step of error, or up to
+        // sqrt(5*r)/255 metres. Allow a small margin for geometry curvature.
+        float halfStep=.00877*sqrt(r);
+        float bias=.002+halfStep+.36*pitch*r/max(.18,incidence);
+        float feather=.002+.45*halfStep;
+        vec4 receiver=r-bias+plane;
+
+        vec2 tl=texelFetch(uPanelDepth,lo,0).rg;
+        vec2 tr=texelFetch(uPanelDepth,ivec2(hi.x,lo.y),0).rg;
+        vec2 bl=texelFetch(uPanelDepth,ivec2(lo.x,hi.y),0).rg;
+        vec2 br=texelFetch(uPanelDepth,hi,0).rg;
+        vec4 z=vec4(tl.r,tr.r,bl.r,br.r);
+        // The second channel holds the other group's ray count above
+        // five depth bits. Filter the resulting visibility across the edge.
+        vec4 code=floor(vec4(tl.g,tr.g,bl.g,br.g)*255.+.5);
+        vec4 count=floor(code/32.);
+        vec4 other=(code-32.*count)/31.;
+        vec4 full=smoothstep(-feather,feather,5.*z*z-receiver);
+        vec4 part=smoothstep(-feather,feather,5.*other*other-receiver);
+        vec4 clear=mix(full,part,count/13.);
         vec2 row=mix(clear.xz,clear.yw,f.x);
         return mix(1.,mix(row.x,row.y,f.y),uPanelAtlas.y);
       #else
+        // The wider Ultra search also lights rough paint and plastic.
+        // A broad lobe can use the filtered median in a single lookup.
+        float footprint=4.*pitch*r;
+        float bias=.017+.37*footprint/max(.333,incidence);
+        float feather=.014+.35*footprint;
         vec2 cell=vec2(float(i&3),float(i>>2));
         vec2 uv=cell+clamp(.5+.5*p,.5*pitch,1.-.5*pitch);
         float value=textureLod(uPanelDepth,uv*vec2(.25,uPanelAtlas.x),0.).r;
@@ -170,7 +197,7 @@ const rectangles=`
     vec2 incidence=max(vec2(0.),vec2(dot(surfaceN,direction),dot(flatN,direction)));
     #ifdef LOCAL_PANELS
       if(uPanelAtlas.y>0.){
-        float clear=panelVisibility(i,direction,u,v,facing,sqrt(r2),incidence.y);
+        float clear=panelVisibility(i,direction,u,v,facing,sqrt(r2),incidence.y,flatN);
         if(clear<=0.)continue;
         light*=clear;
       }
