@@ -29,6 +29,7 @@ export interface Motion {
   /** A rotary stage fits under the cover in either detent. */
   contained?:boolean
   carrier?:Carrier
+  hoses?:(Carrier&{radius:number;color:number})[]
   /** Synchronized linear stages, with normalized movement intervals. */
   travel?:Stroke[]
   drive?:string
@@ -87,6 +88,7 @@ export class Mechanism {
   private cover?:Mechanism
   private cargo:Mechanism[]=[]
   readonly followers:Mechanism[]=[]
+  hoseClearance?:(point:Vector3,progress:number)=>number
   constructor(readonly id:RoomId,readonly motion:Motion,node:Object3D){
     this.origin=new Vector3(...motion.pivot)
     this.axis=new Vector3(...motion.axis).normalize()
@@ -164,8 +166,10 @@ export class Mechanism {
   private clearance(eye:Vector3,fraction:number):number{
     const t=this.progress(fraction)
     q.setFromAxisAngle(this.axis,-this.motion.angle*t)
-    v.copy(eye).applyMatrix4(modules[this.id].inverse).sub(this.origin).sub(this.displacement(fraction,travel)).applyQuaternion(q)
-    let gap=this.bounds.distanceToPoint(v)
+    v.copy(eye).applyMatrix4(modules[this.id].inverse)
+    const hoses=this.hoseClearance?.(v,t)??Infinity
+    v.sub(this.origin).sub(this.displacement(fraction,travel)).applyQuaternion(q)
+    let gap=Math.min(hoses,this.bounds.distanceToPoint(v))
     for(const link of this.followers)gap=Math.min(gap,link.clearance(eye,fraction))
     return gap
   }
@@ -216,6 +220,9 @@ export class CabinMechanisms {
   onTravel?:(part:Mechanism,from:number)=>void
   readonly rooms=new Map<RoomId,Mechanism[]>()
   private controls=new WeakMap<Mesh,Mechanism>()
+  attach(part:Mechanism,mesh:Mesh){
+    this.controls.set(mesh,part)
+  }
   mount(id:RoomId,parent:Group,node:Object3D,motion:Motion){
     const part=new Mechanism(id,motion,node)
     if(!this.rooms.has(id))this.rooms.set(id,[])

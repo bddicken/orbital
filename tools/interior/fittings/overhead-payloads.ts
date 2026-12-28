@@ -8,13 +8,11 @@ import {distributionPanel,dataPin,powerPin} from './utilities'
 import {drawers,midDeck} from './express-rack'
 import {electronics,experiment,face,gasSupply,lcd} from './express'
 import {digits} from './digits'
-import {dataSocket,port,selector,status,toggle} from './ports'
+import {port,selector,status,toggle} from './ports'
 import {line,loops,patch} from './lines'
 import {pad,webbing} from './restraints'
 import {handrail} from './handrail'
-import {columbusBay,bin,clasp,door,patchPanel,bone} from './columbus-shell'
 import {rim} from './shell'
-import {page} from './pages'
 
 const pair=[-1,1],top=.013
 type Front=(b:Build)=>void
@@ -268,65 +266,9 @@ function materials(b:Build){
   patch(b,[-.104,-.49,.022],[-.35,-.585,.022],[[-.1,-.52,.078],[-.13,-.61,.095],[-.23,-.66,.09],[-.32,-.64,.082],[-.35,-.6,.075]],.0088,{jacket:'tracer',ties:[.3,.7]})
 }
 
-// European fluid physics laboratory: optics drawers beside a tall control
-// column, in the same two-column frame as the wall racks.
-function fluids(b:Build){
-  b.local(new Matrix4().makeScale(1,1.03,1),()=>columbusBay(b,'Fluid science laboratory',.95,1.61,.03,()=>{
-    const L=-.23,R=.23
-    patchPanel(b,L,.73,.446,.13,6,'FSL  •  POWER',1)
-    door(b,L,.4,.446,.522,bone)
-    b.at([L,.44,0],()=>{
-      // Experiment container behind a round optical port.
-      annulus(b,[0,0,.026],.158,.128,.028,0xb8b9b4,'machined',56)
-      annulus(b,[0,0,.02],.129,.112,.018,m.seal,'rubber',44)
-      b.disc([0,0,.004],.112,.004,0x1b2126,'metal',44)
-      for(const r of [.03,.055,.085])b.hoop([0,0,.0075],r,.0021,m.nickel,'metal',36)
-      b.sphere([0,0,.005],[.026,.026,.02],0xb9a06a,'metal')
-      b.disc([0,0,.018],.113,.0025,0x9fb6bd,'instrumentGlass',44)
-      ringBolts(b,[0,0,.026],.143,12,.0046)
-      for(const s of pair)clasp(b,[s*.193,0,0],s)
-    })
-    legend(b,[L,.22,.0007],.2,.0165,'EXPERIMENT CONTAINER')
-    stock(b,[L-.1,.182,.0007],.1,6);warning(b,[L+.11,.182,.0007],.078,'data')
-    bin(b,L,.02,.226,'OPTICS  1',21);bin(b,L,-.208,.226,'OPTICS  2',22)
-    door(b,L,-.49,.446,.332,0xc9cbc6)
-    perforated(b,[L,-.43,.001],.33,.14,0x9ba09e)
-    for(const s of pair)grab(b,[L+s*.2,-.49,0],.2,.036,.0072,m.aluminum,true)
-    legend(b,[L,-.55,.0007],.17,.0165,'LASER UNIT');warning(b,[L,-.6,.0007],.1,'lift')
-    patchPanel(b,L,-.73,.446,.142,6,'COOLANT',0)
-    // Control column with a hinged screen folded against the rack.
-    door(b,R,.62,.446,.35,0xd8d6cd)
-    cover(b,[R,.625,.034],.34,.265,.034,m.gun,'polymer',.014)
-    lcd(b,[R,.64,.034],.29,.19,'active')
-    for(let i=0;i<8;i++)b.box([R-.119+i*.034,.514,.0375],[.022,.014,.008],i===7?m.red:m.tungsten,'rubber',.002)
-    patchPanel(b,R,.375,.446,.136,5,'VIDEO',2)
-    door(b,R,.142,.446,.326,bone)
-    for(let j=0;j<3;j++){
-      const y=.235-j*.095
-      cover(b,[R,y,.006],.4,.084,.006,j===1?0xb3b7b4:0xd9d7cf,'paint',.006)
-      for(const s of pair){grab(b,[R+s*.178,y,.006],.05,.026,.005,m.aluminum,true);screw(b,R+s*.194,y+.03,.006,.0036)}
-      legend(b,[R-.075,y+.022,.0066],.13,.0125,['CAMERA CONTROL','IMAGE STORE','MOTOR DRIVE'][j])
-      for(let k=0;k<4;k++)led(b,R-.13+k*.02,y-.014,.006,k!==j,0x4ec571,.0036)
-      if(j===2)selector(b,[R+.06,y,.006],.018,.7)
-      else if(j===1)dataSocket(b,[R+.06,y-.006,.006],.085,15)
-      else for(const s of pair)toggle(b,[R+.06+s*.02,y-.004,.006],.0062,s>0)
-    }
-    bin(b,R,-.142,.226,'VIDEO TAPES',23,true)
-    bin(b,R,-.37,.226,'CABLES',24)
-    door(b,R,-.64,.446,.31,0xd2d0c7)
-    vent(b,[R,-.6,.001],.36,.16,true)
-    legend(b,[R,-.72,.0007],.14,.0155,'AIR OUTLET','foil')
-    page(b,[R+.13,-.255,.03],'activation',{w:.1,hold:'none',curl:.004,spare:0})
-    patch(b,[L+.155,-.74,.001],[R-.15,.36,.001],[[L+.16,-.72,.07],[L+.2,-.58,.095],[.0,-.35,.1],[-.012,-.05,.1],[.0,.2,.095],[R-.19,.33,.085],[R-.155,.362,.06]],
-      .0088,{jacket:'tracer',ties:[.1,.24,.4,.56,.72,.88],tags:[[.32,'FSL 12'],[.66,'serial']]})
-  }))
-}
-
 export function overheadPayload(b:Build,title:string){
-  const fsl=title==='FSL'
-  b.at([0,0,fsl?-.008:.115],()=>{
-    if(fsl)fluids(b)
-    else b.local(new Matrix4().makeScale(1,.95,1),()=>title.startsWith('MSRR')?materials(b):express(b,title))
+  b.at([0,0,.115],()=>{
+    b.local(new Matrix4().makeScale(1,.95,1),()=>title.startsWith('MSRR')?materials(b):express(b,title))
   },[0,0,-Math.PI/2])
   // A rail on each long edge, clear of the locker doors.
   const r=new Random(title.length*31)

@@ -162,6 +162,18 @@ export const exhibits:Exhibit[]=[
     source:['JAXA','https://iss.jaxa.jp/en/kibo/about/kibo/']},
 
   // Columbus
+  {id:'fluid-lab',name:'Fluid science',topic:'Science',
+    zones:[overhead('columbus',[-2.15,-1.15],[-.81,.81],.51,1.57)],
+    text:'On Earth, warm liquid usually rises and heavier particles settle to the bottom. Those effects can hide much subtler flows. In orbit, researchers can watch them through the optics of the Fluid Science Laboratory. Pull out the experiment module to see the sliding bench.',
+    source:['ESA','https://www.esa.int/articles/about-us/directorates/human-and-robotic-exploration/low-earth-orbit/international-space-station/columbus/fluid-science-laboratory']},
+  {id:'spaceborne',name:'Spaceborne Computer-2',topic:'Science',
+    zones:[overhead('columbus',[-1.03,-.06],[-.02,.8],.82,1.18)],
+    text:'Look for the two silver lockers with green rectangles. They house Spaceborne Computer-2. Processing experiment data up here lets the crew send results to Earth without first transmitting every raw measurement. The braided hoses carry away heat.',
+    source:['NASA','https://www.nasa.gov/podcasts/houston-we-have-a-podcast/spaceborne-computer/']},
+  {id:'casa',name:'CASA',topic:'Living',
+    zones:[overhead('columbus',[1.16,2.14],[-.83,.83],.88,1.89)],
+    text:'This space above the lab doubles as a bedroom. Its name stands for Crew Alternate Sleep Accommodation. Astronaut Matthias Maurer slept here during his Cosmic Kiss mission. Float through the opening to find the sleeping bag, personal storage and reading light.',
+    source:['ESA','https://www.esa.int/Science_Exploration/Human_and_Robotic_Exploration/Matthias_launches_into_first_month_of_space_science']},
   {id:'veggie',name:'Veggie garden',topic:'Science',
     zones:[wall('columbus',-1,[1.13,2.17],[-.12,.8],.4)],
     text:'Lettuce, cabbage and zinnias have grown under these lights. The red and blue LEDs provide the colors that plants use most, which gives the leaves their pink glow. In August 2015, astronauts ate their first official space-grown salad here. Fresh food is a treat, and so is caring for something alive.',

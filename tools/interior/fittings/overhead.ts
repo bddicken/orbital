@@ -11,6 +11,10 @@ import {line} from './lines'
 import {port,toggle} from './ports'
 import {rim} from './shell'
 import {page} from './pages'
+import {alternateQuarters} from './columbus-casa'
+import {columbusPlates} from './columbus-plates'
+import {basicExpress} from './basic-express'
+import {fluidScience} from './fluid-science'
 import {overheadPayload} from './overhead-payloads'
 
 const pair=[-1,1]
@@ -208,19 +212,30 @@ export function doors(b:Build,w:number,h:number,z:number,cols=4,rows=3){
 export function overheadRack(b:Build,room:Room,w:number,h:number,n:number,title:string){
   const code=room.code+'1O'+(room.id==='destiny'?6-n:n+1),z=.094
   b.fitting('Overhead '+code,[0,0,0],w,h,()=>{
-    b.box([0,0,.026],[w,h,.064],0xa3a6a4,'metal')
+    if(title==='FSL')b.box([0,0,-.367],[w,h,.036],p.dark,'metal')
+    else if(title!=='CASA')b.box([0,0,.026],[w,h,.064],0xa3a6a4,'metal')
     beams(b,w,h,z+.016)
-    if(title==='FSL'||title.startsWith('EXPRESS')||title.startsWith('MSRR'))overheadPayload(b,title)
+    if(room.id==='columbus'&&title!=='ZSR 3'){
+      const plates=columbusPlates()
+      b.at([0,0,.119],()=>{
+        if(title==='FSL')fluidScience(b,plates)
+        else if(title==='EXPRESS 10B')basicExpress(b,plates)
+        else if(title==='CASA')alternateQuarters(b,plates,room.radius-.119)
+        else throw Error('Unknown Columbus rack '+title)
+      },[0,0,-Math.PI/2])
+      handrail(b,[0,-.517,.136],1.355)
+      return
+    }
+    if(title.startsWith('EXPRESS')||title.startsWith('MSRR'))overheadPayload(b,title)
     else if(room.id==='columbus'){
       // Crews keep a chessboard on the third rack, so its pocket is flat.
-      pockets(b,w,h,z+.006,n+1,n===2?[-.2,-.1,.1,.1]:undefined)
-      if(n===1)page(b,[.36,-.06,z+.043],'stowage',{w:.2,angle:.08,hold:'tape'})
+      pockets(b,w,h,z+.006,n+1,[-.2,-.1,.1,.1])
       for(const s of pair)webbing(b,[s*w*.3,0,z+.05],h-.09,.024,Math.PI/2,0xcdc6b2,-.004,s+n)
     }else if(title.startsWith('JRSR'))strapped(b,w,h,z,n)
     else if(title==='RSR')doors(b,w,h,z)
     else avionics(b,w,h,z,code,n*5+(room.id==='kibo'?3:8),title.startsWith('DDCU')?0:title.startsWith('ICS')?1:2)
     legend(b,[-w*.5+.13,h*.5-.017,z+.0349],.16,.022,title)
-    if(title==='FSL'||title.startsWith('EXPRESS')||title.startsWith('MSRR'))return
+    if(title.startsWith('EXPRESS')||title.startsWith('MSRR'))return
     const y=-h*.5+.017,top=z+.036
     if(n%2)handrail(b,[-w*.24,y,top],.52),handrail(b,[w*.19,y,top],.66)
     else handrail(b,[w*.04,y,top],1.04)

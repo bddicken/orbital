@@ -119,6 +119,29 @@ test('the overhead carrier stays connected and takes up the slide travel without
   }
 })
 
+test('hose tangents and clearance follow both runs, the arc and the two ferrules',()=>{
+  const fixed=new Vector3(.154,-.349,.07),travel=new Vector3(.1,.24,0)
+  const forward=travel.clone().normalize(),inward=new Vector3(0,0,-1),lead=.217
+  const moving=fixed.clone().addScaledVector(inward,.362).addScaledVector(forward,.011)
+  const path=new ChainPath({fixed:fixed.toArray(),moving:moving.toArray(),lead},travel)
+  const here=new Vector3(),ahead=new Vector3(),behind=new Vector3(),tangent=new Vector3()
+  for(const t of [0,.15,.61,1]){
+    const bend=lead+t*travel.length()*.5
+    for(const s of [.006,bend-.001,bend,bend+.064,bend+Math.PI*path.radius,path.length-.005]){
+      path.point(s,t,here,tangent)
+      path.point(s+.00001,t,ahead)
+      path.point(s-.00001,t,behind)
+      assert.ok(ahead.sub(behind).normalize().distanceTo(tangent)<.00002)
+      assert.ok(path.distance(here,t)<1e-8)
+      assert.ok(Math.abs(path.distance(here.addScaledVector(path.up,.016),t)-.016)<1e-8)
+    }
+    const before=fixed.clone().addScaledVector(forward,-.031)
+    const after=moving.clone().addScaledVector(travel,t).addScaledVector(forward,-.019)
+    assert.ok(Math.abs(path.distance(before,t)-.031)<1e-8)
+    assert.ok(Math.abs(path.distance(after,t)-.019)<1e-8)
+  }
+})
+
 test('preparing a pair of overlapping hoses moves their bends while leaving both connectors seated',()=>{
   const routing=new Routing()
   let count=0

@@ -28,12 +28,14 @@ export class ChainPath{
   private inward:Vector3
   private travel:number
   private lead:number
+  private start:number
   constructor({fixed,moving,lead}:Carrier,slide:Vector3){
     this.origin=new Vector3(...fixed)
     this.travel=slide.length()
     this.forward=slide.clone().normalize()
     this.inward=new Vector3(...moving).sub(this.origin)
     const along=this.inward.dot(this.forward)
+    this.start=along
     this.inward.addScaledVector(this.forward,-along)
     this.radius=this.inward.length()*.5
     this.inward.normalize()
@@ -44,15 +46,30 @@ export class ChainPath{
     this.pitch=this.length/this.steps
     if(lead<0||this.radius<.023||this.travel*.5+along>lead+1e-5)throw Error('Invalid cable carrier travel')
   }
-  point(s:number,fraction:number,target:Vector3){
+  point(s:number,fraction:number,target:Vector3,tangent?:Vector3){
     const straight=this.lead+.5*this.travel*fraction
     target.copy(this.origin)
+    tangent?.copy(this.forward)
     if(s<straight)return target.addScaledVector(this.forward,s)
     const d=s-straight,arc=this.radius*Math.PI
-    if(d>=arc)return target.addScaledVector(this.forward,straight-(d-arc)).addScaledVector(this.inward,2*this.radius)
+    if(d>=arc){
+      tangent?.negate()
+      return target.addScaledVector(this.forward,straight-(d-arc)).addScaledVector(this.inward,2*this.radius)
+    }
     const theta=d/this.radius
+    tangent?.multiplyScalar(Math.cos(theta)).addScaledVector(this.inward,Math.sin(theta))
     return target.addScaledVector(this.forward,straight+Math.sin(theta)*this.radius)
       .addScaledVector(this.inward,(1-Math.cos(theta))*this.radius)
+  }
+  // Test a proposed stroke against the two straight runs and the arc
+  // without moving any vertices or involving the collision tree.
+  distance(point:Vector3,fraction:number){
+    const straight=this.lead+.5*this.travel*fraction,r=this.radius
+    v.subVectors(point,this.origin)
+    const x=v.dot(this.forward),y=v.dot(this.inward),z=v.dot(this.up)
+    const gap=x>=straight?Math.hypot(x-straight,y-r)-r:
+      Math.min(Math.hypot(Math.min(x,0),y),Math.hypot(Math.min(x-this.start-this.travel*fraction,0),y-2*r))
+    return Math.hypot(gap,z)
   }
 }
 

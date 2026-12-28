@@ -20,7 +20,7 @@ import {cover,grab,screw} from './fittings/mechanical'
 
 const names={
   destiny:['DDCU 2','RSR','EXPRESS 6','MSRR 1','EXPRESS 1','EXPRESS 2'],
-  columbus:['ZSR 1','ZSR 2','ZSR 3','FSL'],
+  columbus:['FSL','EXPRESS 10B','ZSR 3','CASA'],
   kibo:['DMS 2','JRSR 2','JRSR 1','ICS / PROX','DMS 1']
 }
 

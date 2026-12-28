@@ -22,6 +22,7 @@ import {CabinReflections,helmetProbe,instrumentGlass,siliconeOil} from '../rende
 import {DisplayGlass} from '../render/display-glass'
 import {PortGlass} from '../render/port-glass'
 import {CabinLightmaps} from '../render/cabin-lightmaps'
+import {KeepsakeLight} from '../render/keepsake-light'
 import {OccupiedRooms} from '../render/probe-volume'
 import {OccupantLight,type Occupant} from '../render/occupant-light'
 import type {Profile} from '../flight/profile'
@@ -43,6 +44,7 @@ import {cabinLevels,type CabinLevels} from '../render/cabin-levels'
 import {lightSurfaces,openingLight} from './compartment-light'
 import {assembleCabin,yieldToView} from './cabin-stream'
 import {cableCarrier} from './cable-carrier'
+import {hoseLoop} from './hose-loop'
 import {CabinMechanisms} from './mechanisms'
 import {CabinFittings,type Finish} from './fittings'
 import {CabinLighting} from './lighting'
@@ -221,8 +223,8 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=19'),
-      cabinTexture('./interior/equipment'+suffix+'?rev=10'),
+      cabinModel('./interior/cabins.glb?rev=20'),
+      cabinTexture('./interior/equipment'+suffix+'?rev=11'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
       this.lighting.daylight.prepare(),
@@ -472,6 +474,13 @@ export class Interior {
         yield
         for(const part of parts){
           const {carrier,behind}=part.motion
+          if(part.motion.hoses){
+            const hoses=hoseLoop(part,part.motion.hoses,new KeepsakeLight(this.volumes,this.lighting),this.airflow)
+            hoses.castShadow=hoses.receiveShadow=!limited
+            this.mechanisms.attach(part,hoses)
+            solids.push(hoses)
+            group.add(hoses)
+          }
           if(carrier)cableCarrier(group,part,carrier,parts.find(p=>p.motion.name===behind))
         }
         if(this.workstations)yield* this.workstations.assemble(group,consoles,model.userData.buttons,

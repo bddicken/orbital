@@ -137,7 +137,7 @@ export interface WorkEmitter {
   width:number
   height:number
   channel:10
-  work:{power:number;white:XYZ}
+  work:{power:0|1|2;white:XYZ}
 }
 
 export class Build {
@@ -167,9 +167,12 @@ export class Build {
       // Also export the end pose for the static light solver.
       motion.shift=shift.toArray()
     }
-    if(spec.carrier){
-      const {fixed,moving,lead}=spec.carrier
-      motion.carrier={fixed:this.point(fixed).toArray(),moving:this.point(moving).toArray(),lead}
+    if(spec.carrier||spec.hoses){
+      const route=<T extends {fixed:XYZ;moving:XYZ}>(c:T)=>({
+        ...c,fixed:this.point(c.fixed).toArray(),moving:this.point(c.moving).toArray(),
+      })
+      if(spec.carrier)motion.carrier=route(spec.carrier)
+      if(spec.hoses)motion.hoses=spec.hoses.map(route)
     }
     for(const lamp of mesh.lamps){
       if(!lamp.independent||motion.angle||motion.behind||motion.travel)

@@ -1,4 +1,4 @@
-import {Box3,DoubleSide,Line3,Matrix3,Matrix4,Mesh,Ray,Triangle,Vector3} from 'three'
+import {Box3,DoubleSide,Line3,Matrix3,Matrix4,Mesh,Ray,Triangle,Vector3,type BufferAttribute} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {GenerateMeshBVHWorker} from 'three-mesh-bvh/worker'
 import {releaseBuffer} from '../buffers'
@@ -78,6 +78,7 @@ async function prepareTrees(meshes:Mesh[],trees:Map<Shape,MeshBVH>){
 
 export class Hull {
   surfaces:Surface[]=[]
+  private flexibleParts:{surface:Surface;points:BufferAttribute;version:number}[]=[]
   private initialization?:Promise<void>
   release(){
     // Only the tree and its indirect ordering belong to this hull.
@@ -88,6 +89,7 @@ export class Hull {
       if(indirectBuffer)releaseBuffer(indirectBuffer.buffer)
     }
     this.surfaces.length=0
+    this.flexibleParts.length=0
     this.initialization=undefined
   }
   prepare(meshes:Mesh[]){
@@ -109,7 +111,12 @@ export class Hull {
       }
       const pose=mesh.matrixWorld.clone()
       const bounds=mesh.geometry.boundingBox!.clone().applyMatrix4(pose)
-      this.surfaces.push({mesh,tree,pose,bounds,inverse:pose.clone().invert(),scale:pose.getMaxScaleOnAxis()})
+      const surface={mesh,tree,pose,bounds,inverse:pose.clone().invert(),scale:pose.getMaxScaleOnAxis()}
+      this.surfaces.push(surface)
+      if(mesh.userData.deforming){
+        const points=g.attributes.position as BufferAttribute
+        this.flexibleParts.push({surface,points,version:points.version})
+      }
       if(performance.now()-start>3.5){
         await new Promise(resolve=>setTimeout(resolve,1))
         start=performance.now()
@@ -118,6 +125,14 @@ export class Hull {
     this.update()
   }
   update(){
+    // A hose changes shape in the room frame. Refit its existing tree
+    // only when it moved, leaving the rigid parts on their usual path.
+    for(const part of this.flexibleParts)if(part.version!==part.points.version){
+      const {mesh,tree,bounds}=part.surface
+      tree.refit()
+      bounds.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld)
+      part.version=part.points.version
+    }
     for(const s of this.surfaces) {
       if(s.pose.equals(s.mesh.matrixWorld))continue
       s.pose.copy(s.mesh.matrixWorld)

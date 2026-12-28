@@ -7,6 +7,7 @@ import {Box2,Box3,Color,Matrix3,Matrix4,Mesh,PerspectiveCamera,Raycaster,Texture
 import {panelPixels} from '../src/render/cabin-panels'
 import {CrewAisle} from '../src/flight/crew-aisle'
 import type {Mechanism} from '../src/station/mechanisms'
+import {ChainPath} from '../src/station/cable-carrier'
 import {Interior} from '../src/station/interior'
 import {lightPoses} from '../src/station/cabin-assets'
 import {serviceLid} from '../src/station/service-window'
@@ -1853,6 +1854,7 @@ test('Columbus covers and slides can be reached, opened together and stowed with
     ['SLAMMD arm',.203,.138,-1.405],
     ['Biolab hatch',-.508,-.116,.88],
     ['EDR drawer',.26,.358,1.112],
+    ['FSL experiment module',.129,.086,-1.298],
   ] as const
   const items=cases.map(([name,x,y,z])=>{
     const part=parts.find(p=>p.motion.name===name)
@@ -1870,4 +1872,90 @@ test('Columbus covers and slides can be reached, opened together and stowed with
     advance(part,eye)
     assert.equal(part.fraction,1-old)
   }
+})
+
+test('visitors can float into CASA, reach its reading light and back out through the liner',()=>{
+  const id='columbus',room=modules[id],hull=pilot.fixtures.get(id)!
+  const model=interior.cabins.get(id)!.children[0]
+  const [source]=model.userData.work as ConsoleLocation[]
+  const feed=new ScreenLight(source.channel,source.work)
+  assert.ok(Number.isFinite(feed.target.x)&&feed.target.x>0)
+  const lamp=new WorkLight(source,feed)
+  lamp.housing.applyMatrix4(room.transform)
+  lamp.housing.updateMatrixWorld(true)
+  const light=room.world(...source.at)
+  for(const eye of [room.world(.005,.449,1.594),room.world(.006,1.33,1.666)]){
+    assert.ok(accessible(eye)&&!hull.near(eye,bodyRadius))
+    const pick=new Raycaster(eye,light.clone().sub(eye).normalize(),.002,1.46)
+    assert.ok(lamp.hit(pick,hull))
+  }
+  const center=1.5*labPitch
+  assert.ok(!accessible(room.world(0,1.53,center-labPitch)),'only the bunk extends past the overhead racks')
+  assert.ok(!accessible(room.world(0,1.76,center)),'back of the bunk')
+  pilot.enter(id)
+  pilot.position.copy(room.world(0,.331,center))
+  // Cross the frame with a full body radius, then check that the
+  // lining arrests the forward motion and the same route leads out.
+  for(const s of [1,-1]){
+    pilot.velocity.copy(room.up).multiplyScalar(s)
+    for(let i=0;i<76;i++){
+      pilot.move(1/60)
+      if(s===1&&pilot.velocity.dot(room.up)<.98)break
+    }
+    const at=room.local(pilot.position)
+    if(s===1)assert.ok(at.y>1.39&&at.y<1.64,at.toArray().join(','))
+    else assert.ok(at.y<.54&&at.y>0,at.toArray().join(','))
+    assert.ok(!hull.near(pilot.position,bodyRadius-.002))
+  }
+})
+
+test('the Columbus service loops stay seated and stop the slide before reaching the pilot',()=>{
+  const id='columbus',room=modules[id],hull=pilot.fixtures.get(id)!
+  const {mechanisms}=interior
+  const slide=mechanisms.rooms.get(id)!.find(p=>p.motion.name==='FSL experiment module')!
+  const lines=slide.motion.hoses!
+  assert.equal(lines.length,4)
+  assert.ok(Math.abs(slide.origin.z+1.5*labPitch-.23)<.002,'at the hatch end of the overhead rack')
+  const paths=lines.map(hose=>new ChainPath(hose,slide.shift))
+  const skin=hull.surfaces.find(s=>s.mesh.name===slide.motion.name+' hoses')!
+  const eye=room.world(.129,.086,-1.298),under=room.world(-.324,.312,-1.3115)
+  assert.ok(accessible(under)&&!hull.near(under,bodyRadius))
+  assert.ok(!slide.toggle(under),'the pilot is clear of the tray but in the path of the bend')
+  const point=new Vector3(),normal=new Vector3(),direction=new Vector3(),end=new Vector3()
+  const check=()=>{
+    const t=slide.fraction**2*(3-2*slide.fraction)
+    for(const [i,path] of paths.entries()){
+      const hose=lines[i]
+      path.point(0,t,point)
+      assert.ok(point.distanceTo(new Vector3(...hose.fixed))<1e-6)
+      end.set(...hose.moving).addScaledVector(slide.shift,t)
+      path.point(path.length,t,point)
+      assert.ok(point.distanceTo(end)<1e-6)
+      // Probe the apex from the aisle. Its mesh transform is unchanged
+      // while its vertices and collision tree move by half a stroke.
+      path.point(hose.lead+t*slide.shift.length()/2+path.radius*Math.PI/2,t,point)
+      normal.copy(slide.shift).normalize()
+      const local=end.copy(point).addScaledVector(normal,.049)
+      assert.ok(Math.abs(path.distance(local,t)-.049)<1e-6)
+      const from=room.world(local.x,local.y,local.z)
+      direction.copy(normal).negate().applyQuaternion(room.rotation)
+      const hit=hull.contact(from,direction,.065)
+      assert.ok(hit?.mesh===skin.mesh)
+      assert.ok(Math.abs(hit!.point.distanceTo(from)+hose.radius-.049)<.001)
+      assert.ok(mechanisms.resolve(id,from,direction,hull)===slide)
+    }
+  }
+  check()
+  assert.ok(slide.toggle(eye))
+  for(let i=0;i<40&&slide.moving;i++){
+    mechanisms.update(id,.05,under,hull)
+    check()
+  }
+  assert.ok(slide.fraction>0&&slide.fraction<1&&!slide.moving)
+  advance(slide,eye)
+  assert.equal(slide.fraction,0)
+  advance(slide,eye)
+  check()
+  advance(slide,eye)
+  check()
 })

@@ -15,7 +15,7 @@ type LightMount={
   target:XYZ
   roll?:number
   bow?:XYZ
-  power?:number
+  power?:0|1|2
   white?:XYZ
 }
 

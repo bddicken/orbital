@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import {Box3,MathUtils,Vector3} from 'three'
-import {tunnelDistance,tunnelOwner,type Room} from '../../src/station/layout'
+import {casa,tunnelDistance,tunnelOwner,type Room} from '../../src/station/layout'
 
 // A station-wide lattice keeps the sampling phase fixed as a person
 // passes through a hatch, even if the next room has a different up axis.
@@ -8,6 +8,7 @@ const pitch=.2
 export function volumeGrid(folder:string,room:Room,displays:number,panes:number){
   const r=room.id==='harmony'?2.04:Math.max(room.radius,1.4)
   const bounds=new Box3(new Vector3(-r,-r,-room.length/2),new Vector3(r,r,room.length/2))
+  if(room.id==='columbus')bounds.max.y=casa.back
   bounds.applyMatrix4(room.transform)
   for(const {connection:h} of room.openings){
     bounds.expandByPoint(h.a).expandByPoint(h.b)

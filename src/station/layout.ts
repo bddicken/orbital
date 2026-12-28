@@ -37,6 +37,9 @@ interface DeckWindow {
 // Center of the rack along the module's local +Z axis. The Russian
 // service-module deck begins after the transfer compartment to Nauka.
 export const labPitch=1.101 // 41.3 inch ISPR plus two seat tracks
+// The alternate sleep station occupies COL1O4. Its liner fits behind
+// the other rack fronts, inside the curved pressure wall.
+export const casa={center:1.5*labPitch,back:1.875,halfWidth:.442,halfLength:.873}
 export const deckWindows:Partial<Record<RoomId,DeckWindow>>={
   // The exterior fitting sits at station X 2.588, between the two
   // short rails on the nadir side. The scratch pane is inside the rack.
@@ -103,6 +106,10 @@ export class Room {
     if(this.id==='beam')return Math.max(long,Math.hypot(x,y)-(1.358-.081*(z/1.5)**2-.396*(z/1.5)**6)+margin)
     const r=this.radius-margin
     const shell=Math.max(long,x-r,y-r,(x+y-(1.74*this.radius-1.42*margin))*.707107)
+    if(this.id==='columbus'&&l.y>.6){
+      const bunk=Math.max(x-casa.halfLength,Math.abs(l.z-casa.center)-casa.halfWidth,l.y-casa.back)
+      return Math.min(shell,bunk+margin)
+    }
     return this.id==='harmony'?Math.min(shell,quarterDistance(l,margin)):shell
   }
 }
