@@ -3,6 +3,12 @@ import {MathUtils,Vector3} from 'three'
 // Coordinates are millimetres inside a 150 × 70 × 70 mm JAXA tank.
 // The circulation is sealed, so there is no gravity-defined free surface.
 const half=[75,35,35]
+export const cellRadius=Math.hypot(...half)
+// The tray extends to y=29.29 and the return connections reach
+// z=-29.65. Keep the whole fish clear even in a tight bank, including
+// the tail deflection applied by the vertex shader.
+const centre=[0,-2,2.6],reach=[73,31,32]
+const extent=.63
 const tau=Math.PI*2
 const clamp=MathUtils.clamp
 const dt=1/100
@@ -30,17 +36,21 @@ class Fish{
   roll=0
   constructor(private random:()=>number,i:number){
     this.length=22+random()*6.2
-    this.position.set((i%3-1)*33+random()*7,(i%2?1:-1)*11, i<3?8:-9)
+    const offset=random()*7
     this.yaw=(i%2?0:Math.PI)+(random()-.5)*.62
-    this.forward.set(Math.cos(this.yaw),0,Math.sin(this.yaw))
+    this.pitch=.33*Math.sin(this.length*3.06)
+    const c=Math.cos(this.pitch)
+    this.forward.set(c*Math.cos(this.yaw),Math.sin(this.pitch),c*Math.sin(this.yaw))
     this.velocity.copy(this.forward).multiplyScalar(12)
     this.phase=random()*tau
     this.glide=.53*random()
     this.clock=random()*20
+    this.position.set((i%3-1)*33+offset-3.5,centre[1]+(i%2?1:-1)*8+4.7*Math.sin(this.phase),
+      centre[2]+(i<3?7:-7)+5.1*Math.sin(this.clock))
   }
   private choose(){
     const r=this.random
-    this.target.set((r()-.5)*101,(r()-.5)*31,(r()-.5)*31)
+    this.target.set((r()-.5)*101,centre[1]+(r()-.5)*27,centre[2]+(r()-.5)*29)
     if(Math.abs(this.target.x-this.position.x)<23)this.target.x=this.position.x>0?-32:32
     this.expires=.86+r()*3.07
   }
@@ -67,9 +77,9 @@ class Fish{
       if(d>18&&d<50)v.addScaledVector(other.forward,.14)
     }
     for(let k=0;k<3;k++){
-      const x=this.position.getComponent(k)
+      const x=this.position.getComponent(k)-centre[k]
       const predicted=x+this.velocity.getComponent(k)*.346
-      const limit=half[k]-this.length*.608
+      const limit=reach[k]-this.length*extent
       const avoidance=Math.max(0,(Math.abs(predicted)-limit+7)/10)
       const urge=Math.min(4,avoidance*avoidance*1.7)
       v.setComponent(k,v.getComponent(k)-Math.sign(predicted)*urge)
@@ -111,10 +121,10 @@ class Fish{
   }
   confine(){
     for(let k=0;k<3;k++){
-      const limit=half[k]-this.length*.609
-      const x=this.position.getComponent(k)
+      const limit=reach[k]-this.length*extent
+      const x=this.position.getComponent(k)-centre[k]
       if(Math.abs(x)<=limit)continue
-      this.position.setComponent(k,Math.sign(x)*limit)
+      this.position.setComponent(k,centre[k]+Math.sign(x)*limit)
       const u=this.velocity.getComponent(k)
       if(u*x>0)this.velocity.setComponent(k,-u*.063)
     }

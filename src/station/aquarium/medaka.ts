@@ -1,8 +1,8 @@
 import {
   BufferGeometry,DoubleSide,DynamicDrawUsage,Euler,Float32BufferAttribute,
-  InstancedBufferAttribute,InstancedMesh,Matrix4,ShaderMaterial,
+  InstancedBufferAttribute,InstancedMesh,Matrix4,ShaderMaterial,Sphere,Vector3,
 } from 'three'
-import {Shoal} from './shoal'
+import {cellRadius,Shoal} from './shoal'
 
 type Point=[number,number,number]
 const tau=Math.PI*2
@@ -40,28 +40,25 @@ function fishGeometry(){
     const a=tau*i/16,y=Math.cos(a),z=Math.sin(a)
     return vert([x,(hi+lo)*.5+y*(hi-lo)*.5,z*r],1,x,y,z)
   })),true)
-  // Each eye has a silver rim, a separate dark pupil and a pinpoint
-  // corneal reflection. The throat widens into a full rounded belly.
-  function lens(p:Point,w:number,h:number,d:number,side:number,kind:number){
-    grid(Array.from({length:7},(_,j)=>{
-      const t=.003+(Math.PI-.006)*j/6
-      return Array.from({length:12},(_,i)=>{
-        const a=tau*i/12,x=Math.sin(t)*Math.cos(a),y=Math.sin(t)*Math.sin(a)
-        return vert([p[0]+w*x,p[1]+h*y,p[2]-d*Math.cos(t)],kind,x,y,side)
-      })
-    }),true)
-  }
+  // Each cornea is a convex cap set into the sloping head. Carry its
+  // surface coordinates through for the iris, pupil and limbal ring.
   for(const s of [-1,1]){
-    lens([.362,.033,s*.042],.038,.036,.019,s,2)
-    lens([.365,.035,s*.057],.023,.023,.0078,s,3)
-    lens([.37,.045,s*.064],.0067,.006,.0026,s,6)
+    const cap=(x:number,y:number,h:number)=>vert([.362+.038*x,.033+.036*y,
+      s*(.03+.033*h-.012*x-.009*y)],2,x,y,s)
+    const rings=[0,.37,.69,1.05].map(t=>Array.from({length:12},(_,i)=>{
+      const a=s*tau*i/12
+      return cap(Math.cos(a)*Math.cos(t),Math.sin(a)*Math.cos(t),Math.sin(t))
+    }))
+    grid(rings,true)
+    const tip=cap(0,0,1),inside=rings[rings.length-1]
+    for(let i=0;i<inside.length;i++)triangles.push(inside[i],inside[(i+1)%inside.length],tip)
     grid([-.0026,.0026].map(offset=>{
       const points:Point[]=[[.465,.039,.007],[.441,.025,.018],[.424,.019,.023],[.401,.018,.029]]
-      return points.map(([x,y,z])=>vert([x,y+offset,s*z],7,x,y,s))
+      return points.map(([x,y,z])=>vert([x,y+offset,s*z],5,x,y,s))
     }))
     grid([-.0025,.0025].map(offset=>{
       const points:Point[]=[[.294,.058,.038],[.262,.032,.057],[.248,-.013,.06],[.262,-.048,.052],[.296,-.057,.041]]
-      return points.map(([x,y,z])=>vert([x+offset,y,s*z],8,x,y,s))
+      return points.map(([x,y,z])=>vert([x+offset,y,s*z],6,x,y,s))
     }))
   }
   // Fin rays fan across two rows of translucent membrane. Their
@@ -73,7 +70,7 @@ function fishGeometry(){
       const arc=Math.sin(u*Math.PI)
       const x=blend(0)-v*curve*arc,y=blend(1)
       const z=blend(2)+side*arc*.004+.004*Math.sin(u*4.7)*v
-      return vert([x,y,z],side?5:4,u*n,v,side)
+      return vert([x,y,z],side?4:3,u*n,v,side)
     })))
   }
   fin([-.312,.023,0],[-.312,-.022,0],[-.496,.102,0],[-.496,-.102,0],11,0,.026)
@@ -100,8 +97,6 @@ varying vec3 vKey;
 varying float vTone;
 #ifdef REFLECTED
   varying vec3 mirrorPoint;
-  uniform float side;
-  uniform float lens;
 #endif
 void main(){
   vec3 p=position;
@@ -112,7 +107,7 @@ void main(){
   float dz=-1.31*(2.*w*amp-3.92*w*w*a*cos(phase));
   p.z+=w*w*amp;
   p.x+=.19*p.z*dz;
-  if(mark.x==5.){
+  if(mark.x==4.){
     p.z+=mark.w*mark.z*.035*sin(beat.x*1.42+mark.w*.3);
     p.x+=mark.z*.011*cos(beat.x*1.42+mark.w*.3);
   }
@@ -123,7 +118,7 @@ void main(){
   #endif
   vec4 mv=modelViewMatrix*local;
   vEye=-mv.xyz;
-  vKey=normalize(mat3(modelViewMatrix)*vec3(.11,1.,.24));
+  vKey=normalize(mat3(modelViewMatrix)*(vec3(-6.,40.,17.)-local.xyz*vec3(.24,.62,.83)));
   vNormal=normalize(normalMatrix*mat3(instanceMatrix)*n);
   vMark=mark;
   vTone=beat.w;
@@ -140,6 +135,7 @@ varying float vTone;
   varying vec3 mirrorPoint;
   uniform float side;
   uniform float lens;
+  uniform float handed;
 #endif
 uniform float exposure;
 void main(){
@@ -147,47 +143,69 @@ void main(){
     vec3 centre=vec3(0.,0.,lens);
     vec3 image=vec3(mirrorPoint.x,side*70.-mirrorPoint.y,mirrorPoint.z);
     vec3 hit=mix(centre,image,side*35./image.y);
-    if(any(greaterThan(abs(hit.xz),vec2(69.,30.))))discard;
+    if(any(greaterThan(abs(hit.xz),vec2(68.5,29.5))))discard;
+    // Opaque fittings interrupt the reflection in the upper cover.
+    if(side>0.){
+      vec2 tray=hit.xz-vec2(-26.*handed,1.);
+      if(all(lessThan(abs(tray),vec2(22.2,18.7))))discard;
+      if(length(hit.xz-vec2(24.*handed,3.))<21.)discard;
+    }
   #endif
   vec3 eye=normalize(vEye);
   vec3 N=normalize(vNormal);
   if(!gl_FrontFacing)N=-N;
-  float diffuse=.276+.586*max(0.,dot(N,vKey));
+  float diffuse=.217+.757*max(0.,dot(N,vKey));
   float gloss=max(0.,dot(N,normalize(eye+vKey)));
   float kind=vMark.x;
   vec3 color;
   float alpha=1.;
   if(kind<1.5){
     float x=vMark.y,y=vMark.z;
-    vec3 pearl=vec3(.84,.729,.532);
-    vec3 gold=mix(vec3(.882,.208,.021),vec3(.908,.513,.156),vTone);
-    color=mix(pearl,gold,smoothstep(-.73,.22,y));
-    color=mix(color,vec3(.466,.198,.05),.65*smoothstep(.61,.996,y));
-    float gill=exp(-1200.*pow(abs(x-.24),2.)-12.*pow(abs(y+.32),2.));
-    color=mix(color,vec3(.97,.173,.049),gill*.56);
-    float band=exp(-pow(abs(y-.041)*9.,2.))*(1.-smoothstep(.146,.301,x));
-    color=mix(color,vec3(.843,.846,.672),band*.61);
-    // Overlapping chevrons catch the light along the silver flank.
-    float scale=cos(151.*x+3.8*abs(y))*cos(13.6*y);
-    float detail=1.-smoothstep(.002,.008,fwidth(x));
-    color*=1.+detail*scale*.139;
-    float sheen=.27+.51*pow(1.-clamp(dot(N,eye),0.,1.),1.6);
-    color=color*diffuse+vec3(.151,.209,.229)*sheen+
-      vec3(.74,.81,.9)*pow(gloss,38.)+
-      vec3(.129,.142,.156)*smoothstep(.27,.84,-y);
+    vec3 pearl=vec3(.91,.811,.562);
+    vec3 gold=mix(vec3(.96,.229,.027),vec3(.96,.579,.158),vTone);
+    float spine=smoothstep(-.7,.52,y);
+    color=mix(pearl,gold,spine);
+    float gill=exp(-782.*pow(abs(x-.264),2.)-6.*pow(abs(y+.13),2.));
+    float belly=exp(-68.*pow(abs(x-.138),2.)-9.*pow(abs(y+.4),2.));
+    color=mix(color,vec3(.435,.5,.451),.73*belly);
+    color=mix(color,vec3(.94,.132,.022),gill*.67);
+    // Alternating rows of scales, with a reflection that shifts as a
+    // fish banks. Average the pattern before it reaches the pixel limit.
+    float shimmer=pow(gloss,16.);
+    float u=x*32.+.16*abs(y),v=y*2.8;
+    float detail=1.-smoothstep(.32,.82,max(fwidth(u),fwidth(v)));
+    float rows=cos(6.2832*u+1.3*cos(v*3.14159))*cos(6.2832*v);
+    float scales=detail*(1.-smoothstep(.188,.29,x))*rows;
+    color*=1.+scales*.135;
+    float line=exp(-41.*pow(abs(y+.035),2.))*(1.-smoothstep(.17,.29,x));
+    vec3 reflection=mix(vec3(.39,.63,.74),vec3(.89,.93,.625),smoothstep(.45,.94,gloss));
+    float fresnel=pow(1.-clamp(dot(N,eye),0.,1.),2.);
+    float flank=(.22+.35*shimmer+.057*scales)*(1.-smoothstep(.18,.39,x));
+    color=color*(diffuse+.085*(1.-spine))+
+      reflection*(line*.16+flank*belly+.23*fresnel)+
+      vec3(1.,.891,.62)*(.144*spine+.296*shimmer*(1.+scales*.81)+.064*smoothstep(.06,.34,-x))+
+      vec3(.87,.95,1.)*pow(gloss,53.)*.54+
+      vec3(.208,.224,.208)*smoothstep(.57,.95,-y);
   }else if(kind<2.5){
-    color=vec3(.89,.83,.544)*(.32+.7*diffuse)+vec3(.4)*pow(gloss,9.);
-  }else if(kind<3.5){
-    color=vec3(.008,.011,.013)+vec3(.27)*pow(gloss,54.);
-  }else if(kind<5.5){
-    float ray=pow(abs(cos(vMark.y*3.14159)),10.);
-    color=mix(vec3(.71,.44,.196),vec3(.92,.82,.586),vTone)*(.619+.45*diffuse);
-    alpha=.18+.16*(1.-vMark.z)+.23*ray+.17*smoothstep(.8,1.,vMark.z);
-  }else if(kind<6.5)color=vec3(2.1,2.4,2.6);
-  else if(kind<7.5)color=vec3(.132,.067,.032);
-  else color=vec3(.497,.18,.04);
+    vec2 uv=vMark.yz;
+    float pupil=length(uv-vec2(.085,.049));
+    float width=clamp(fwidth(pupil)*.48,.052,.23);
+    vec3 iris=vec3(.98,.872,.539)*(.44+.76*diffuse);
+    iris*=1.-.82*smoothstep(.73,.966,length(uv));
+    color=mix(vec3(.007,.008,.009),iris,smoothstep(.52-width,.56+width,pupil));
+    color+=vec3(.91,1.03,1.16)*pow(gloss,53.);
+  }else if(kind<4.5){
+    float ray=pow(abs(cos(vMark.y*3.14159)),8.);
+    ray=mix(ray,.259,smoothstep(.22,.71,fwidth(vMark.y)));
+    float root=1.-smoothstep(0.,.33,vMark.z);
+    float rim=smoothstep(.85,.994,vMark.z);
+    color=mix(vec3(.73,.485,.197),vec3(.851,.831,.588),vTone)*(.52+.48*diffuse);
+    color+=vec3(.69,.851,.94)*(.26*rim+.27*pow(gloss,9.));
+    alpha=.046+.29*root+.174*ray+.159*rim;
+  }else if(kind<5.5)color=vec3(.127,.059,.032);
+  else color=vec3(.643,.213,.052);
   #ifdef REFLECTED
-    alpha*=.143;
+    alpha*=.066;
   #endif
   gl_FragColor=vec4(color*exposure,alpha);
   #include <tonemapping_fragment>
@@ -203,12 +221,14 @@ export class Medaka {
     this.group=new Shoal(seed)
     const geo=fishGeometry()
     const count=this.group.fish.length
-    const mat=new ShaderMaterial({vertexShader,fragmentShader,uniforms:{exposure:{value:1}},
+    const mat=new ShaderMaterial({vertexShader,fragmentShader,uniforms:{exposure:{value:.407}},
       side:DoubleSide,transparent:true,depthWrite:true})
     mat.forceSinglePass=true
     const mesh=this.mesh=new InstancedMesh(geo,mat,count)
     mesh.name='Medaka'
-    mesh.frustumCulled=false
+    // A school changes pose every tick. Bound the whole sealed cell
+    // once, including the fin motion applied in the vertex shader.
+    mesh.boundingSphere=new Sphere(new Vector3(),cellRadius)
     mesh.renderOrder=1
     const movement=new InstancedBufferAttribute(new Float32Array(count*4),4)
     this.beat=movement.setUsage(DynamicDrawUsage)
