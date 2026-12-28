@@ -4,13 +4,15 @@
 import {execFileSync} from 'node:child_process'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {deflateSync} from 'node:zlib'
-import {Group,Mesh,Vector3} from 'three'
+import {Group,Matrix4,Mesh,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {compactGrid,grid,incident,layers,probeBox} from '../src/render/station-light'
 import {workLamps,workMapSize,workSamples} from '../src/render/work-lights'
 import {sightlines} from '../src/station/daylight'
 import {openingArc,Shutters} from '../src/station/cupola'
+import {modules} from '../src/station/layout'
+import type {Motion} from '../src/station/mechanisms'
 import {positionWorf,worf,worfPin} from '../src/station/worf'
 import {stationWindows} from '../src/station/window-layout'
 import {windowCut} from '../src/render/window-clip'
@@ -42,7 +44,28 @@ function geometry(node:Mesh){
 // The six side lids repeat in their own window coordinates. The large
 // circular lid can also cross the sightlines of the two adjacent panes.
 const labCover=new Group()
-async function windowLids(base:string,labIndex:number){
+async function serviceCover(parts:Buffer[],index:number){
+  // The inboard cover travels with the cabin. Use the packed geometry,
+  // pivot and travel seen by the pilot, including the lip and pull.
+  const root=process.argv.includes('--stage-interior')?'.work/interior/stage/':'public/interior/'
+  const bytes=await readFile(root+'rooms/zvezda.glb')
+  const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
+  const lid=scene.children.find(o=>o.userData.motion?.shade===0)
+  if(!lid||index<0)throw Error('Missing Zvezda window cover')
+  const {pivot,axis,angle}=lid.userData.motion as Motion
+  const pin=new Vector3(...pivot),dir=new Vector3(...axis)
+  const close=new Matrix4().makeRotationAxis(dir,angle)
+  close.setPosition(pin.clone().applyMatrix4(close).negate().add(pin))
+  const {transform}=modules.zvezda
+  lid.applyMatrix4(close.premultiply(transform))
+  lid.updateMatrixWorld(true)
+  const start=parts.length
+  lid.traverse(o=>{if(o instanceof Mesh)parts.push(geometry(o))})
+  if(parts.length===start)throw Error('Empty Zvezda window cover')
+  return {pin:pin.applyMatrix4(transform).toArray(),axis:dir.transformDirection(transform).negate().toArray(),
+    count:parts.length-start,ports:[index],arc:angle,inward:true}
+}
+async function windowLids(base:string,labIndex:number,serviceIndex:number){
   const bytes=await readFile('public/models/cupola.glb')
   const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
   const dome=new Shutters(),station=new Group()
@@ -62,6 +85,7 @@ async function windowLids(base:string,labIndex:number){
   labCover.traverse(o=>{if(o instanceof Mesh)parts.push(geometry(o))})
   if(parts.length===start||labIndex<0)throw Error('Missing Destiny shutter')
   lids.push({pin:worfPin.toArray(),axis:[0,0,-1],count:parts.length-start,ports:[labIndex],arc:worf.arc})
+  lids.push(await serviceCover(parts,serviceIndex))
   await writeFile(base+'.lids',Buffer.concat(parts))
   return {lids,steps:lidSteps}
 }
@@ -104,7 +128,7 @@ const panes=windowRooms.flatMap(id=>stationWindows(id).map(p=>{
 }))
 if(!only){
   await writeFile(base+'.rgb',Buffer.concat(await Promise.all(colors)))
-  const covers=await windowLids(base,panes.findIndex(p=>p.id==='destiny'))
+  const covers=await windowLids(base,panes.findIndex(p=>p.id==='destiny'),panes.findIndex(p=>p.id==='zvezda'))
   await writeFile(base+'.ports',JSON.stringify({panes,shells,side:transferSide,covers}))
 }
 const lights=workLamps.map(({origin,basis,samples,bounds})=>

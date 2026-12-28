@@ -4,6 +4,8 @@ import {Box3,BufferGeometry,CatmullRomCurve3,DoubleSide,Float32BufferAttribute,M
 import {MeshBVH} from 'three-mesh-bvh'
 import {laptop} from '../tools/interior/fittings/notebook'
 import {ChainPath} from '../src/station/cable-carrier'
+import {deckWindows} from '../src/station/layout'
+import {serviceLid,serviceOpening} from '../src/station/service-window'
 import {Routing} from '../tools/interior/fittings/routing'
 import {Build,Random} from '../tools/interior/mesh'
 import {lidAxis,lidTurn,nose} from '../tools/vehicles/dragon-nose'
@@ -376,10 +378,47 @@ test('Zarya’s case walls, water containers and hanging laundry are secured to 
 test('Zvezda’s window well, its hinged cover and the adjacent exercise deck retain their supports',()=>{
   const well=new Build()
   observationDeck(well,2.242,-.312,1.952)
-  mounted(well)
+  assert.equal(well.moving.length,1)
+  const [{mesh,motion}]=well.moving
+  const fixed=mounted(well),moving=mounted(mesh)
+  const [,y,z]=motion.pivot
+  const axis=new Matrix4().makeTranslation(0,y,z),back=axis.clone().invert()
+  const journal=(v:Vector3)=>(v.y-y)**2+(v.z-z)**2<.0165**2
+  for(let i=0;i<=60;i++){
+    const pose=axis.clone().multiply(new Matrix4().makeRotationX(motion.angle*i/60)).multiply(back)
+    let contact=0
+    fixed.bvhcast(moving,pose,{intersectsTriangles(a,c){
+      if(journal(a.a)&&journal(a.b)&&journal(a.c))return false
+      if(a.intersectsTriangle(c,undefined,true))contact++
+      return false
+    }})
+    assert.equal(contact>0,i===60,'seat contact at step '+i)
+  }
   const deck=new Build()
   livingDeck(deck,2.242,1.132,2)
   mounted(deck)
+})
+
+test('the fallback light level follows the projected seal of the actual Zvezda cover',()=>{
+  const well=new Build()
+  observationDeck(well,2.242,-.312,1.952)
+  const [{mesh,motion}]=well.moving
+  const {tree}=solids(mesh)
+  const [,y,z]=motion.pivot,radius=deckWindows.zvezda!.radius
+  const axis=new Matrix4().makeTranslation(0,y,z),back=axis.clone().invert()
+  const ray=new Ray(),n=3072
+  for(let j=0;j<=20;j++){
+    const t=j/20
+    const inverse=axis.clone().multiply(new Matrix4().makeRotationX(-motion.angle*t)).multiply(back)
+    let gaps=0
+    ray.direction.set(0,0,-1).transformDirection(inverse)
+    for(let k=0;k<n;k++){
+      const r=radius*Math.sqrt((k+.5)/n),a=2.39996323*k
+      ray.origin.set(r*Math.cos(a),y-serviceLid.pin+r*Math.sin(a),z+1).applyMatrix4(inverse)
+      if(!tree.raycastFirst(ray,DoubleSide))gaps++
+    }
+    assert.ok(Math.abs(serviceOpening(t)-gaps/n)<.006,'projected area at '+t)
+  }
 })
 
 test('the Rassvet lamp, bent ribs and elastic links stay attached with or without fine fittings',()=>{

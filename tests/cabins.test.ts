@@ -8,6 +8,8 @@ import {panelPixels} from '../src/render/cabin-panels'
 import {CrewAisle} from '../src/flight/crew-aisle'
 import type {Mechanism} from '../src/station/mechanisms'
 import {Interior} from '../src/station/interior'
+import {lightPoses} from '../src/station/cabin-assets'
+import {serviceLid} from '../src/station/service-window'
 import {feed} from '../src/station/lab-feed'
 import {alignViewfinder,verticalAngle} from '../src/station/viewfinder'
 import {windowsOf} from '../src/station/window-layout'
@@ -480,6 +482,80 @@ test('the Destiny handwheel controls the external shutter without occluding the 
   hull.update()
   assert.equal(cover.closed,0)
   assert.equal(wheel.parkShade(),false)
+})
+
+test('the inboard Zvezda lid clears the viewing position before travel and returns to its exact stop',()=>{
+  const room=modules.zvezda,hull=pilot.fixtures.get('zvezda')!
+  const {mechanisms,lighting}=interior
+  const lid=mechanisms.rooms.get(room.id)!.find(m=>m.motion.shade===0)!
+  const cover=lighting.daylight.service
+  const z=deckWindows.zvezda!.offset,eye=room.world(0,-.24,z)
+  const pin=lid.mount.getWorldPosition(new Vector3())
+  const glass=room.world(0,-1.7,z)
+  const pick=(point:Vector3)=>mechanisms.resolve(room.id,eye,point.clone().sub(eye).normalize(),hull)
+  const tick=(n:number)=>{
+    for(let i=0;i<n;i++)mechanisms.update(room.id,.05,eye,hull)
+    assert.ok(lid.mount.getWorldPosition(new Vector3()).distanceTo(pin)<1e-6)
+  }
+  assert.equal(pick(glass),undefined)
+  assert.equal(pick(lid.bounds.getCenter(new Vector3()).applyMatrix4(lid.mount.matrixWorld))?.label,'Close window cover')
+  // An observer leaning into the well blocks the swing. Back away
+  // to operate it, even if the pilot can already reach the handle.
+  assert.ok(!lid.toggle(room.world(...windows.service.eye)))
+  assert.ok(lid.toggle(eye))
+  tick(14)
+  assert.ok(cover.closed>0&&cover.closed<1)
+  assert.ok(cover.transmission()>0&&cover.transmission()<1)
+  assert.ok(lid.toggle(eye))
+  tick(18)
+  assert.equal(cover.closed,0)
+  assert.ok(lid.toggle(eye))
+  tick(30)
+  assert.equal(cover.closed,1)
+  assert.equal(pick(glass)?.label,'Open window cover')
+  assert.equal(lid.moving,false)
+  assert.ok(lid.parkShade())
+  hull.update()
+  assert.equal(cover.closed,0)
+  assert.equal(pick(glass),undefined)
+  assert.equal(lid.parkShade(),false)
+})
+
+test('the shadow lifts off Zvezda’s felt backing before the cover reaches its seat',async()=>{
+  const id='zvezda',room=modules[id],poses=lightPoses[id]!
+  const local=new Matrix4(),p=new Vector3(),pixel=new Vector2(),chart=new Box2()
+  // Locate the broad strip behind the hinge using the shipped room
+  // geometry. Its two outer edges are both beyond the radius of the lid.
+  for(const {mesh,pose} of pilot.fixtures.get(id)!.surfaces){
+    if(Array.isArray(mesh.material)||mesh.material.name!=='soft')continue
+    const {position,normal,uv1}=mesh.geometry.attributes
+    local.multiplyMatrices(room.inverse,pose)
+    for(let i=0;i<position.count;i++){
+      p.fromBufferAttribute(position,i).applyMatrix4(local)
+      if(Math.abs(p.y+room.radius-serviceLid.seat)>.0005||Math.abs(Math.abs(p.x)-.4125)>.0005||
+        p.z<deckWindows.zvezda!.offset+.4||p.fromBufferAttribute(normal,i).transformDirection(local).y<.999)continue
+      chart.expandByPoint(pixel.set(uv1.getX(i),uv1.getY(i)))
+    }
+  }
+  assert.ok(!chart.isEmpty()&&chart.min.x>0&&chart.max.x<1/poses)
+  for(const size of ['surfaces','compact']){
+    const file=new URL('../public/interior/light/'+id+'-'+size+'.webp',import.meta.url)
+    const {data,info:{width,height}}=await sharp(fileURLToPath(file)).greyscale().raw().toBuffer({resolveWithObject:true})
+    const mean=(column:number)=>{
+      let sum=0,count=0
+      for(let y=Math.ceil(chart.min.y*height)+1;y<chart.max.y*height-2;y++)
+        for(let x=Math.ceil(chart.min.x*width)+1;x<chart.max.x*width-2;x++){
+          sum+=data[y*width+x+column*width/poses]**2
+          count++
+        }
+      assert.ok(count>256)
+      return sum/count
+    }
+    const parked=mean(0),seated=mean(poses/2),near=mean(poses/2-1),far=mean(poses-1)
+    assert.ok(parked<.7*seated,size+' lost the parked shadow')
+    assert.ok(near>.85*seated&&far>.85*seated,size+' left a shadow at half travel')
+    assert.ok(Math.abs(far-near)<.07*seated,size+' discontinuity crossing the two strips')
+  }
 })
 
 test('both Poisk shades can be reached, reverse mid-stroke and park clear of the glass',()=>{

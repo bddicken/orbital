@@ -7,7 +7,9 @@ import {packaged} from './packaged.mjs'
 const serve=await packaged()
 const host='http://localhost/'
 for(const target of process.argv.length>2?process.argv.slice(2):['chromium','webkit']){
-  const browser=await (target==='chromium'?chromium.launch({channel:'chromium',args:['--enable-gpu']}):webkit.launch())
+  // Chromium's silent output sink advances the real audio graph and
+  // delivers ended events even when the host has no active speakers.
+  const browser=await (target==='chromium'?chromium.launch({channel:'chromium',args:['--enable-gpu','--disable-audio-output']}):webkit.launch())
   try{
     const page=await browser.newPage({viewport:{width:928,height:612}})
     const errors=[],audio=[]
@@ -80,6 +82,24 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.evaluate(()=>sim.go('window/worf'))
     await wait(()=>!sim.waiting&&sim.interior.lighting.daylight.worf.closed===0)
     assert.deepEqual(await cues(),[],'returning to the open lab window is silent')
+    await page.evaluate(()=>sim.go('window/service'))
+    await wait(()=>!sim.waiting&&sim.interior.ready('zvezda'))
+    const cover=()=>page.evaluate(()=>{
+      const part=sim.interior.mechanisms.rooms.get('zvezda').find(p=>p.motion.shade===0)
+      const eye=sim.pilot.position
+      const point=part.bounds.getCenter(eye.clone()).applyMatrix4(part.mount.matrixWorld)
+      const control=sim.target(point.sub(eye).normalize(),false)
+      control?.perform()
+      return control?.label
+    })
+    // Move back from the eyepoint, beyond the lid's swept volume.
+    await page.evaluate(()=>sim.pilot.position.addScaledVector(sim.pilot.room.up,.70))
+    assert.equal(await cover(),'Close window cover')
+    await wait(()=>sim.interior.lighting.daylight.service.closed===1&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[17,18,19],'window retainer, hinge and latch')
+    assert.equal(await cover(),'Open window cover')
+    await wait(()=>sim.interior.lighting.daylight.service.closed===0&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[17,18,23],'release, hinge and open stop')
     await page.evaluate(()=>sim.go('harmony'))
     await wait(()=>!sim.waiting&&sim.interior.ready('harmony'))
     assert.ok(await page.evaluate(()=>{
@@ -182,6 +202,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Cupola, Destiny, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
+    console.log(target,'Cupola, Destiny, Zvezda, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
   }finally{await browser.close()}
 }

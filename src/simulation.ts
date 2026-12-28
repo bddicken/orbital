@@ -1043,7 +1043,7 @@ export class Simulation {
             const shutters=this.exterior.shutters
             if(view===windows.dome)shutters.all(1,true)
             else shutters.view(view===windows.limb?0:view===windows.aft?4:6)
-          }else if(view===windows.hatch||view===windows.worf){
+          }else if(view===windows.hatch||view===windows.worf||view===windows.service){
             const pane=view===windows.hatch?1:0
             const shade=this.interior.mechanisms.rooms.get(room)?.find(m=>m.motion.shade===pane)
             if(shade?.parkShade()){
@@ -1507,9 +1507,13 @@ export class Simulation {
     })
   }
   private covered(view:RoomId){
+    if(view==='zvezda')return this.interior.lighting.daylight.service.closed===1
     return view==='destiny'&&this.interior.lighting.daylight.worf.closed===1&&this.exterior.labCover.children.length>0
   }
   private throughWindow(view:RoomId,frame:OrbitFrame,now:number){
+    // The inboard lid draws with the cabin. Once seated, even the
+    // outer hull is hidden. Destiny's external cover still needs its pass.
+    if(view==='zvezda'&&this.covered(view))return
     const {renderer,camera,exterior,interior}=this
     const {z:w,w:h}=renderer.getViewport(this.windowSize)
     const area=interior.sightlines.windowRect(w,h,this.windowRect)

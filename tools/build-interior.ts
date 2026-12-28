@@ -1,6 +1,7 @@
 import {daylight,lightBores,transmitted,screenTransfer} from './interior/window-light'
 import {volumeGrid} from './interior/volume'
 import {receivesSun} from '../src/station/window-layout'
+import {lightPoses} from '../src/station/cabin-assets'
 import {selfLit,surface,transparent} from './interior/light-input'
 import {pressureAssembly,inboardHatch} from './interior/crewlock'
 import type {HatchPart} from '../src/station/quest'
@@ -19,7 +20,7 @@ import {sections} from './interior/sections'
 import {separate} from './interior/layers'
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
-import {cabins,modules,type RoomId} from '../src/station/layout'
+import {cabins,modules,type RoomId,type XYZ} from '../src/station/layout'
 import {eggs} from '../src/discovery/eggs'
 import {Build,Random,Y,Z} from './interior/mesh'
 import type {Motion} from '../src/station/mechanisms'
@@ -83,7 +84,7 @@ async function save(doc:Document,out:string){
 const distant=bundle('Through the hatches')
 const prepared=new Map<RoomId,{base:Primitive[];hasDetail:boolean;doc:Document}>()
 const leafParts:Primitive[]=[]
-type LightingPose=Pick<Motion,'name'|'pivot'|'axis'|'angle'|'shift'|'behind'|'glazed'|'travel'>
+type LightingPose=Pick<Motion,'name'|'pivot'|'axis'|'angle'|'shift'|'behind'|'glazed'|'travel'>&{receivers?:[XYZ,XYZ]}
 const movable=new Map<Primitive,LightingPose>()
 const concealed=new Set<Primitive>()
 const transit=new Set<Primitive>()
@@ -137,9 +138,9 @@ for(const room of cabins){
     fs.writeFileSync(folder+room.id+'.signals',JSON.stringify(b.signals))
   }
   const base=emit(b,room.id,{id:room.id,signals:signals.has(room.id),desk:b.desk,lamps:b.lamps,displays:b.displays,work:b.work,buttons:b.buttons,tanks:b.tanks,shutters,hasDetail,assemblies:b.assemblies.length,probe:!fast})
-  for(const {mesh,motion} of b.moving){
+  for(const {mesh,motion,receivers} of b.moving){
     const group=emit(mesh,motion.name,{owner:room.id,motion})
-    for(const primitive of group)movable.set(primitive,motion)
+    for(const primitive of group)movable.set(primitive,{...motion,receivers})
     base.push(...group)
   }
   for(const exit of exits){
@@ -208,7 +209,8 @@ for(const room of cabins){
       if(transparent(p.getMaterial()!.getName()))continue
       const n=p.getAttribute('POSITION')!.getCount(),spec=movable.get(p)
       if(transit.has(p))parts.push({first,n,transit:true})
-      if(spec)parts.push({first,n,pivot:spec.pivot,axis:spec.axis,angle:spec.angle,shift:spec.shift,inside:!!(spec.behind||spec.travel),cover:shutters.indexOf(spec.name)+1})
+      if(spec)parts.push({first,n,pivot:spec.pivot,axis:spec.axis,angle:spec.angle,shift:spec.shift,
+        inside:!!(spec.behind||spec.travel),cover:shutters.indexOf(spec.name)+1,receivers:spec.receivers,poses:lightPoses[room.id]})
       first+=n
     }
     fs.writeFileSync(folder+room.id+'.parts',JSON.stringify(parts))

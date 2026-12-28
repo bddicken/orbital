@@ -215,7 +215,7 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=12'),
+      cabinModel('./interior/cabins.glb?rev=13'),
       cabinTexture('./interior/equipment'+suffix+'?rev=10'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
@@ -367,6 +367,8 @@ export class Interior {
           mechanism.onLight(progress=>this.lighting.daylight.poisk.move(pane,progress))
         }else if(room.id==='destiny'&&pane===0){
           mechanism.onLight(progress=>this.lighting.daylight.worf.move(progress))
+        }else if(room.id==='zvezda'&&pane===0){
+          mechanism.onLight(progress=>this.lighting.daylight.service.move(progress))
         }
         yield
       }

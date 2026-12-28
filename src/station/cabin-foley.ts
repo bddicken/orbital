@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
 import type {Pilot} from '../flight/pilot'
 import {modules} from './layout'
+import {serviceCatch} from './service-window'
 import {spindles} from './shutter-controls'
 import type {Mechanism} from './mechanisms'
 import type {QuarterDoor} from './quarters'
@@ -9,6 +10,11 @@ export const cabinCues={
   pawl:14,wheel:15,detent:16,catch:17,hinge:18,latch:19,rollers:20,seat:21,switch:22,stop:23,
 }
 type Cue=keyof typeof cabinCues
+// Endpoints are in order of increasing mechanism travel. The inboard
+// lid starts parked open, while equipment and quarter doors start shut.
+const endCue={
+  wheel:['detent','detent'],cover:['stop','latch'],hinge:['latch','stop'],rollers:['seat','stop'],
+} as const
 export interface Voice{
   source:AudioBufferSourceNode
   mix:GainNode
@@ -42,6 +48,13 @@ export class CabinFoley {
     this.wheel.to=to
   }
   rack(part:Mechanism,from:number){
+    if(part.id==='zvezda'&&part.motion.shade===0){
+      // The yellow catch on the opposite rim releases first. During
+      // travel the sound stays with the pin, including on reversal.
+      const point=from===1||part.fraction===1?serviceCatch:part.mount.getWorldPosition(at)
+      this.motion(part,'cover',from,part.fraction,point,.67)
+      return
+    }
     part.bounds.getCenter(at).applyMatrix4(part.mount.matrixWorld)
     const wheel=part.id==='destiny'&&part.motion.shade===0
     this.motion(part,wheel?'wheel':part.motion.angle?'hinge':'rollers',from,part.fraction,at,
@@ -54,20 +67,19 @@ export class CabinFoley {
     right.set(1,0,0).applyQuaternion(this.pilot.attitude)
     this.play('switch',.86,.67*ray.dot(right),1,false)
   }
-  private motion(key:object,kind:'wheel'|'hinge'|'rollers',from:number,to:number,point:Vector3,level:number){
+  private motion(key:object,kind:keyof typeof endCue,from:number,to:number,point:Vector3,level:number){
     const range=point.distanceTo(this.pilot.position)
     if(range>3.5)return
     const side=pan(this.pilot,point),gain=level/Math.max(1,.39+.72*range)
     const rate=to>from?1:.92
     if(from===0||from===1)this.play(kind==='wheel'?'pawl':'catch',.84*gain,side,rate,false)
     if(to===0||to===1){
-      const cue=kind==='wheel'?'detent':to===1?'stop':kind==='hinge'?'latch':'seat'
-      this.play(cue,gain,side,rate,false)
+      this.play(endCue[kind][to],gain,side,rate,false)
       return
     }
     let sound=this.running.get(key)
     if(!sound){
-      const voice=this.play(kind,0,side,rate,true)
+      const voice=this.play(kind==='cover'?'hinge':kind,0,side,rate,true)
       if(!voice)return
       sound={voice,frame:this.frame}
       this.running.set(key,sound)

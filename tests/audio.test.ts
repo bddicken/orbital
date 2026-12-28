@@ -89,6 +89,35 @@ test('window presets are quiet and a bank of turning spindles makes a single loc
   assert.equal(started.length,4)
 })
 
+test('the Zvezda cover latches on closing and reverses without another release',()=>{
+  const {pilot,foley,started,stopped}=fixture()
+  pilot.enter('zvezda')
+  const drives=new CabinMechanisms(),root=new Group(),room=modules.zvezda
+  root.applyMatrix4(room.transform)
+  const part=drives.mount(room.id,root,new Mesh(new BoxGeometry(.3,.09,.3)),{
+    name:'Window cover',pivot:[0,0,.19],axis:[1,0,0],angle:2.13,seconds:1.32,
+    labels:['Close','Open'],shift:[0,0,0],shade:0,
+  })
+  drives.onTravel=(part,from)=>foley.rack(part,from)
+  const eye=pilot.position.copy(room.world(0,1,.41))
+  const move=(frames:number)=>{
+    assert.ok(part.toggle(eye))
+    for(let i=0;i<frames;i++){
+      drives.update(room.id,1/60,eye,pilot.hull)
+      foley.update()
+    }
+  }
+  move(27)
+  move(90)
+  assert.deepEqual(started,['catch','hinge','stop'])
+  move(90)
+  assert.deepEqual(started.slice(3),['catch','hinge','latch'])
+  assert.deepEqual(stopped,['hinge','hinge'])
+  assert.ok(part.parkShade())
+  foley.update()
+  assert.equal(started.length,6)
+})
+
 test('the rack slide stops on obstruction and only seats after the drawer returns',()=>{
   const {pilot,foley,started,stopped}=fixture()
   pilot.enter('unity')

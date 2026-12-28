@@ -125,6 +125,36 @@ test('the WORF cover progressively shades a paused Earth and clears both open st
   }
 })
 
+test('window No. 9 masks both Earth and reflected light on a paused orbit, including its oblique rays',()=>{
+  const transfer=windowTransfers(inflateSync(readFileSync('public/interior/light/exterior.bin')))
+  const cover=new WindowFields().service
+  const map={when:day.when,epoch:day.epoch,side:64,pixels:new Uint8Array(4*64*64).fill(105)}
+  for(const hull of [transfer.get('zvezda'),undefined]){
+    const room=new Daylight('zvezda',true,hull)
+    const measure=(closed:number)=>{
+      cover.move(closed)
+      room.update(day,cover,map,.86)
+      return room.weights[0].y
+    }
+    const full=measure(0)
+    assert.ok(full>1)
+    let prior=full
+    for(let i=1;i<=90;i++){
+      const value=measure(i/90)
+      assert.ok(value<=prior+.0001,'light rose at '+i)
+      prior=value
+    }
+    assert.equal(prior,0)
+    assert.equal(room.weights[0].lengthSq(),0)
+    // From the side, Earth is already partially hidden before the
+    // leading edge of the cover crosses the centreline projection.
+    if(hull)assert.ok(measure(.3)<.98*full)
+    else near(measure(.3),full)
+    assert.ok(measure(.5)>.5*full&&measure(.5)<.7*full)
+    near(measure(0),full)
+  }
+})
+
 test('the Poisk shades also gate reflected station light and a sampled Earth on a paused orbit',()=>{
   const transfer=windowTransfers(inflateSync(readFileSync('public/interior/light/exterior.bin')))
   const room=new Daylight('poisk',true,transfer.get('poisk'))

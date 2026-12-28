@@ -66,6 +66,7 @@ export function help(){
       ${note('Harmony',point+' a crew door to open it, then the opening to go in.')}
       ${note('Cupola',point+' a black knob to turn its shutter.')}
       ${note('Destiny',point+' the black handwheel beside the WORF window to open or close the shutter.')}
+      ${note('Zvezda','Float back from the floor window. '+point+' the green lid to swing it open or closed.')}
       ${note('Poisk',point+' the round blue shade below either window to close it. Select it again to uncover the glass.')}
       ${note('Laptops',point+' a screen to change it.')}`)}
     ${section('Spacewalk','Helmet',`

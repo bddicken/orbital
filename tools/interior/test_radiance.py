@@ -253,6 +253,31 @@ class MovingCharts(unittest.TestCase):
         lid=Motion(State(p,None,None,None),[self.part])
         np.testing.assert_equal(lid.owner,[0,0,0,0,0,0,0,0])
 
+    def test_lifted_cover_can_shade_a_wider_backing_across_the_full_arc(self):
+        p=self.motion.closed.p.copy()
+        p[4:8,1]=[-.09,.26,.26,-.09]
+        n=np.tile([1.,0.,0.],(len(p),1))
+        base=State(p,n,np.zeros_like(n),None)
+        cover=dict(self.part,receivers=[[1.1,-.1,-.01],[1.2,.27,.41]],poses=16)
+        motion=Motion(base,[cover])
+        self.assertEqual(motion.poses,16)
+        np.testing.assert_equal(motion.owner,[0]*4+[1]*4+[1,0,0,1])
+        _,paired=motion.partition(self.charts)
+        motion.opened=State(*motion.geometry(base),np.ones_like(n),None)
+        mid=motion.intermediate(.5)
+        # Half way through a 90 degree swing, preserve the radius from
+        # the moving pivot. A linear blend of the endpoints cuts inside.
+        d=np.sqrt(.5)
+        np.testing.assert_allclose(mid.p[3],[.985+.4*d,0,.4*d],atol=1.e-6)
+        np.testing.assert_allclose(mid.n[3],[d,0,-d],atol=1.e-6)
+        np.testing.assert_equal(mid.light,.5)
+        np.testing.assert_equal(mid.p[4:],p[4:])
+        _,_,frames,_,_,_=layout(paired,width=256,max_height=768)
+        moved,_=motion.directions(frames,.5)
+        np.testing.assert_allclose(moved[0,0],mid.p[0],atol=1.e-6)
+        np.testing.assert_allclose(moved[0,3],mid.n[0],atol=1.e-6)
+        np.testing.assert_equal(moved[1],frames[1])
+
     def test_filtering_does_not_bleed_across_islands(self):
         w,h,frame,rect,uv,pad=layout(self.charts,width=512,max_height=512)
         result=np.zeros((h,w,3),np.float32)

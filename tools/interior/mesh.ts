@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Euler, Float32BufferAttribute,
+  Box3, BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Euler, Float32BufferAttribute,
   Matrix3, Matrix4, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry,
   TubeGeometry, Vector2, Vector3,
 } from 'three'
@@ -143,8 +143,8 @@ export class Build {
   constructor(private singlePiece=false){}
   readonly batches=new Map<Finish,Batch>()
   shell?:{center:XYZ;radius:number}
-  readonly moving:{mesh:Build;motion:Motion}[]=[]
-  part(spec:Motion,draw:(b:Build)=>void){
+  readonly moving:{mesh:Build;motion:Motion;receivers?:[XYZ,XYZ]}[]=[]
+  part(spec:Motion,draw:(b:Build)=>void,receivers?:[XYZ,XYZ]){
     const mesh=new Build(true)
     mesh.matrix=this.matrix.clone()
     draw(mesh)
@@ -175,7 +175,13 @@ export class Build {
         throw Error('Unsupported moving light on '+motion.name)
       this.lamps.push({...lamp,slide:{name:motion.name,shift:motion.shift}})
     }
-    this.moving.push({mesh,motion})
+    // A raised lid can shade surfaces well outside its projected bounds.
+    // Keep this region in the solver input only, in cabin coordinates.
+    if(receivers){
+      const box=new Box3(V(receivers[0]),V(receivers[1])).applyMatrix4(this.matrix)
+      receivers=[box.min.toArray(),box.max.toArray()]
+    }
+    this.moving.push({mesh,motion,receivers})
   }
   // Full enclosures and projecting parts stay with the room for every
   // setting and for collision tests. The much smaller details are grouped

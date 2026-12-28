@@ -16,7 +16,7 @@ def octahedron(side):
     return np.float32(rays / np.linalg.norm(rays, axis=1, keepdims=True))
 
 
-def through(port, points, directions):
+def through(port, points, directions, inward=False):
     """Uniform positions on the front pane. Keep rays clearing the rear rim."""
     width, height = port['bottom'], port['height']
     x = (points[..., 0] - .5)*width
@@ -33,16 +33,22 @@ def through(port, points, directions):
     t = port['depth']/ray[..., 2]
     clear = inside(x, y) & inside(x-t*ray[..., 0], y-t*ray[..., 1])
     surface = port['center'] + x[..., None]*axes[0] + y[..., None]*axes[1]
-    origin = surface + directions*(.003+port['cut']/ray[..., 2, None])
+    if inward:
+        # Trace the same clear chords from the glass back into the well.
+        # An internal shade is behind the exterior clipping plane.
+        origin = np.broadcast_to(surface, clear.shape+(3,))
+        directions = -directions
+    else:
+        origin = surface + directions*(.003+port['cut']/ray[..., 2, None])
     return clear, np.float32(origin[clear]), np.float32(np.broadcast_to(directions, origin.shape)[clear])
 
 
-def sky_rays(port):
+def sky_rays(port, inward=False):
     # Keep the ordering of the live sky samples. The interior light maps
     # already include losses inside the barrel, so only count the hull.
     rays = np.array(port['rays']).reshape(-1, 4)[:, :3]
     points = qmc.Sobol(2, seed=142).random_base2(10)
-    return through(port, points[None, :, :], rays[:, None, :])
+    return through(port, points[None, :, :], rays[:, None, :], inward)
 
 
 def sky_visibility(scene, clear, eye, direction):
@@ -65,7 +71,7 @@ def lid_visibility(base, covers, panes):
             pin = np.float32(lid['pin'])
             local = np.concatenate(vertices)-pin
             triangles = np.concatenate(faces)
-            rays = [sky_rays(panes[i]) for i in ports]
+            rays = [sky_rays(panes[i], lid.get('inward', False)) for i in ports]
             masks = [[] for _ in ports]
             for angle in np.linspace(0., lid['arc'], covers['steps']+1):
                 tilt = Rotation.from_rotvec(np.array(lid['axis'])*angle)

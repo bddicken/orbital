@@ -76,8 +76,18 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
         extra = sum(lining.height(base.p,4096 if dense else 3072,3) for lining in linings)
         if paired is not None and not preview:
             maximum = 3840
-    width,height,fields,boxes,uv,pad = (layout(fixed,width=4096,max_height=2752-extra)
-                                         if dense else layout(fixed,maximum))
+    poses = motion.poses if motion else 2
+    moving_layout = None
+    if poses>2 and len(paired):
+        # Leave one matching strip per hinge angle. Reserve the curved
+        # lining and the complete sweep before packing the static charts.
+        extra = sum(lining.height(base.p,4096,3) for lining in linings)
+        moving_layout = layout(paired,width=4096//poses,max_height=768)
+        width,height,fields,boxes,uv,pad = layout(fixed,width=4096,max_height=4096-extra-moving_layout[1])
+    elif dense:
+        width,height,fields,boxes,uv,pad = layout(fixed,width=4096,max_height=2752-extra)
+    else:
+        width,height,fields,boxes,uv,pad = layout(fixed,maximum)
     if linings and not dense and not preview and (paired is None or not len(paired)):
         # A room with many small sleeves may need the full width of the
         # largest page, with the panels fitted above its curved strips.
@@ -112,9 +122,9 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
         # half the texture width to the right of the same closed patch.
         # One UV and a single sampler suffice for either pose and the
         # interpolation never crosses another piece of hardware.
-        limit = 3072 if preview else 4096-extra
-        w,h,initial,cells,local,border = layout(paired,width=width//2,max_height=limit-height)
-        if border!=pad or 2*w!=width or h+height>limit:
+        limit = 3072 if preview and poses==2 else 4096-extra
+        w,h,initial,cells,local,border = moving_layout or layout(paired,width=width//poses,max_height=limit-height)
+        if border!=pad or poses*w!=width or h+height>limit:
             raise ValueError('Moving surface atlas exceeds its bounds')
         final,insert = motion.directions(initial)
         halves = []
@@ -124,9 +134,18 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
                 if chosen.any():
                     half |= render(state,axes[chosen],cells[chosen],w,h)
             halves.append(half)
-        atlas = np.vstack([atlas,np.hstack(halves)])
+        # Reverse the second half so the endpoint stays at u + 0.5.
+        # The instrument and work light pages still use these two poses.
+        strips = [halves[0]]
+        for i in range(1,poses-1):
+            fraction = i/(poses-1)
+            frame,_ = motion.directions(initial,fraction)
+            strips.append(render(motion.intermediate(fraction),frame,cells,w,h))
+        strips.append(halves[1])
+        strips[poses//2:] = reversed(strips[poses//2:])
+        atlas = np.vstack([atlas,np.hstack(strips)])
         coords[fixed.vertex,1] *= height/(height+h)
-        coords[paired.vertex,0] = local[:,0]*.5
+        coords[paired.vertex,0] = local[:,0]/poses
         coords[paired.vertex,1] = (height+local[:,1]*h)/(height+h)
         mask[paired.face] = 2
         print('  paired',len(paired),'of which',insert.sum(),'on inserts, total',

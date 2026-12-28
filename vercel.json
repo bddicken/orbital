@@ -12,6 +12,12 @@
       "permanent": false
     },
     {
+      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(zvezda[.-].*)",
+      "has": [{ "type": "query", "key": "rev", "value": "1" }],
+      "destination": "/orbital/interior/legacy/v1/:folder/:file",
+      "permanent": false
+    },
+    {
       "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(crewlock[.-].*|destiny[.-].*|bishop[.-].*|beam[.-].*|logistics[.-].*|rassvet[.-].*|zarya[.-].*|zvezda[.-].*|exterior[.]bin)",
       "missing": [{ "type": "query", "key": "rev" }],
       "destination": "/orbital/interior/legacy/:folder/:file",
@@ -27,6 +33,12 @@
       "source": "/:app(orbital|iss)/interior/light/exterior.bin",
       "has": [{ "type": "query", "key": "rev", "value": "[67]" }],
       "destination": "/orbital/interior/legacy/light/exterior-v7.bin",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/light/exterior.bin",
+      "has": [{ "type": "query", "key": "rev", "value": "8" }],
+      "destination": "/orbital/interior/legacy/light/exterior-v8.bin",
       "permanent": false
     },
     {

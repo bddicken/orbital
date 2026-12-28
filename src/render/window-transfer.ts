@@ -8,8 +8,8 @@ export const skySamples=320,transferSide=32
 export const paneBytes=skySamples+3*transferSide**2
 export const lidSteps=30
 const lidStride=(lidSteps+1)*skySamples
-// Cupola side and crown, two neighbouring bores, Destiny nadir.
-export const lidBytes=5*lidStride
+// Cupola side and crown, two neighbouring bores, Destiny and Zvezda nadir.
+export const lidBytes=6*lidStride
 
 const a=new Vector3(),b=new Vector3()
 
@@ -19,6 +19,7 @@ const a=new Vector3(),b=new Vector3()
 // units before filtering so a moving shadow conserves its mean energy.
 export class WindowTransfer {
   private light:Float32Array
+  get moving(){return !!this.lid}
   constructor(private bytes:Uint8Array,private lid?:Uint8Array,private overhead?:Uint8Array){
     this.light=Float32Array.from(bytes.subarray(skySamples),x=>(x/255)**2)
   }
@@ -91,7 +92,7 @@ export function windowTransfers(bytes:Uint8Array){
     offset+=paneBytes
     const pane=bytes.subarray(start,offset)
     if(id==='cupola')return new WindowTransfer(pane,lid(i===6?1:0),i===2||i===3?lid(i):undefined)
-    return new WindowTransfer(pane,id==='destiny'?lid(4):undefined)
+    return new WindowTransfer(pane,id==='destiny'?lid(4):id==='zvezda'?lid(5):undefined)
   }))
   if(bytes.length!==offset+lidBytes)throw Error('Invalid exterior window lighting')
   return table

@@ -7,6 +7,7 @@ import {eyeTone} from './eye-response'
 import type {ScreenField} from './screen-meter'
 import type {Daylight} from '../station/daylight'
 import type {SurfaceLight} from './cabin-lightmaps'
+import {lightPoses} from '../station/cabin-assets'
 export {fixtureRange} from './cabin-direct'
 
 const uvDeclaration=`
@@ -22,6 +23,14 @@ const mapDeclarations=`
   uniform sampler2D uSurfaceLight;
   uniform float uLightMip;
   uniform vec3 uIllumination;
+  #ifdef SHADOW_POSES
+    float coverLight(float pose,float level){
+      // The second half runs backwards to keep the end pose at u + 0.5.
+      float column=pose<.5*SHADOW_POSES?pose:1.5*SHADOW_POSES-1.-pose;
+      float e=textureLod(uSurfaceLight,vPatch+vec2(column/SHADOW_POSES,0.),level).r;
+      return 4.*e*e;
+    }
+  #endif
   #ifdef SIGNAL_PITCH
     uniform sampler2D uIndicators;
     // The page table addresses the same physical surface in both
@@ -69,12 +78,19 @@ const sample=`
   }
   if(vPatch.x>0.&&weight>0.){
     float level=clamp(lod,0.,uLightMip);
-    float e=textureLod(uSurfaceLight,vPatch,level).r;
-    float energy=4.*e*e;
-    if(vChange>.0001){
-      float open=textureLod(uSurfaceLight,vPatch+vec2(.5,0.),level).r;
-      energy=mix(energy,4.*open*open,vChange);
-    }
+    #ifdef SHADOW_POSES
+      float phase=clamp(vChange,0.,1.)*(SHADOW_POSES-1.);
+      float first=floor(phase);
+      float energy=coverLight(first,level);
+      if(fract(phase)>.0001)energy=mix(energy,coverLight(first+1.,level),fract(phase));
+    #else
+      float e=textureLod(uSurfaceLight,vPatch,level).r;
+      float energy=4.*e*e;
+      if(vChange>.0001){
+        float open=textureLod(uSurfaceLight,vPatch+vec2(.5,0.),level).r;
+        energy=mix(energy,4.*open*open,vChange);
+      }
+    #endif
     #ifdef SIGNAL_PITCH
       if(lod<3.4&&textureSize(uIndicators,0).x>1){
         localSpill=instrumentLight(st);
@@ -167,6 +183,7 @@ interface CabinFields {
 
 export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{value:number},fields:CabinFields){
   const {page,powered,day,screens,panels}=fields
+  const poses=page&&lightPoses[page.id]
   const setup=mat.onBeforeCompile.bind(mat),prior=mat.customProgramCacheKey()
   const polished=['metal','anodized','spun','machined','visor'].includes(mat.name)
   const glossy=polished||['polymer','braid','leaf','fruit','laminate'].includes(mat.name)
@@ -184,7 +201,7 @@ export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{val
   const work=screens?.work??-1
   const mapped=!!page&&work>=0
   const consoles=screens?screenSource(screens,mapped):undefined
-  mat.customProgramCacheKey=()=>prior+' displays '+(screens?.values.length??0)+' lamp '+work+' sky '+n+(solar?' sunlight':'')+' diffuse transport'+(page?' mapped':'')+(page?.indicators?' leds':'')+(powered?' powered':'')+(area()?' area':'')+(local()?' local':'')+(dielectric?' dielectric':'')
+  mat.customProgramCacheKey=()=>prior+' displays '+(screens?.values.length??0)+' lamp '+work+' sky '+n+(solar?' sunlight':'')+' diffuse transport'+(page?' mapped':'')+(poses?' poses '+poses:'')+(page?.indicators?' leds':'')+(powered?' powered':'')+(area()?' area':'')+(local()?' local':'')+(dielectric?' dielectric':'')
   mat.onBeforeCompile=(shader,renderer)=>{
     setup(shader,renderer)
     shader.uniforms.uCabinTint={value:tint}
@@ -225,7 +242,8 @@ export function cabinIrradiance(mat:MeshStandardMaterial,tint:Color,shadows:{val
     // eliminate the metallic half of the physical material calculation.
     if(dielectric)shader.fragmentShader=shader.fragmentShader.replace(
       '#include <metalnessmap_fragment>','float metalnessFactor=0.;')
-    shader.fragmentShader=(page?.indicators?'#define SIGNAL_PITCH '+(page.compact?'8.':'16.')+'\n':'')+(mapped?'#define WORK_SURFACE\n#define WORK_PADDING '+(page?.compact?'4.':'8.')+'\n':'')+
+    shader.fragmentShader=(poses?'#define SHADOW_POSES '+poses+'.\n':'')+
+      (page?.indicators?'#define SIGNAL_PITCH '+(page.compact?'8.':'16.')+'\n':'')+(mapped?'#define WORK_SURFACE\n#define WORK_PADDING '+(page?.compact?'4.':'8.')+'\n':'')+
       (screens?'#define CABIN_SCREENS\nvarying vec3 vScreens;\n':'')+(solar?'varying vec3 vSolarFill;\n':'')+(sky?'#define CABIN_DAY\nvarying vec3 vDaylight;\n':'')+
       (area()?'#define CABIN_LUSTRE\n':'')+(local()?'#define LOCAL_PANELS\n':'')+
       (powered?'varying vec3 vPowered;\n':'')+panelSource+overheadResponse+

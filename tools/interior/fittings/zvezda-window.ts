@@ -1,4 +1,5 @@
 import {deckWindows} from '../../../src/station/layout'
+import {serviceLid} from '../../../src/station/service-window'
 import {tile} from '../atlas'
 import {type Build,outline,TAU} from '../mesh'
 import {sheet} from './flexible'
@@ -11,7 +12,7 @@ import {bead,footbar,plate,pull,screw,sm} from './zvezda-parts'
 // black pads, yellow fastener and exposed seal follow ISS020-E-031541
 // and photographs of the Mini-EUSO installation.
 // Local +Y runs aft. Positive Z points up into the living compartment.
-const port=deckWindows.zvezda!,seat=-.246,rim=.337
+const port=deckWindows.zvezda!,{seat}=serviceLid,rim=.337
 const sides=[-1,1],dull=0x999991,green=0x9ba476,brass=0xcead57
 const metal=0xb1afa5,felt=0xb3988f
 const legend=(text:string)=>tile('Window fittings '+text,96,18,g=>{
@@ -86,46 +87,56 @@ function glazing(b:Build){
 // The two brass journals carry a shallow spun cover. Its lined inner
 // surface faces the crew when it is parked over the aft end of the well.
 function hatch(b:Build){
-  const pin=.339,z=seat+.043
+  const {pin,arc,lift,radius,seal,lip}=serviceLid,z=seat+lift
+  const {catchX,catchY}=serviceLid,latch=Math.atan2(catchX,-catchY)
   b.at([0,pin,z],()=>{
     for(const s of sides){
       const x=s*.127
-      cover(b,[x,-.036,-.008],.062,.089,.036,dull,'metal',.007)
+      cover(b,[x,-.021,-.008],.062,.064,.036,dull,'metal',.007)
       b.rod([x-.034,0,0],[x+.034,0,0],.016,brass,'metal',16)
       b.detail(()=>{
-        for(const t of sides)screw(b,x+t*.02,-.063,-.008,.004)
+        for(const t of sides)screw(b,x+t*.02,-.041,-.008,.004)
         b.rod([x+s*.028,0,0],[x+s*.042,0,0],.0105,m.silver,'metal',6)
       })
     }
     b.rod([-.163,0,0],[.163,0,0],.0085,m.iron,'metal',12)
-    b.at([0,0,0],()=>{
-      for(const s of sides){
-        b.rod([s*.034,0,0],[s*.091,0,0],.0155,brass,'metal',16)
-        b.box([s*.062,-.037,0],[.044,.074,.021],m.nickel,'metal',.005)
-      }
-      b.at([0,-pin,0],()=>{
-        turned(b,[0,0,0],[[.297,-.021],[.298,.008],[.294,.012],[.263,.012],
-          [.247,.024],[0,.024],[0,.012],[.238,.012],[.259,.003],[.284,.003],[.284,-.021]],green,'paint',64)
-        annulus(b,[0,0,.006],.2985,.293,.013,m.aluminum,'metal',64)
-        annulus(b,[0,0,-.013],.295,.284,.011,m.seal,'rubber',64)
-        b.disc([0,0,.009],.236,.007,0xc0bd95,'paint',64)
-        b.detail(()=>{
-          for(let i=0;i<16;i++){
-            const a=TAU*i/16
-            b.at([.273*Math.cos(a),.273*Math.sin(a),.0035],()=>screw(b,0,0,0,.0037),[Math.PI,0,a])
-          }
+    b.part({name:'Window No. 9 cover',shade:0,pivot:[0,0,0],axis:[1,0,0],angle:arc,
+      labels:['Close window cover','Open window cover'],shift:[0,0,0],seconds:1.32},b=>{
+      b.at([0,0,0],()=>{
+        for(const s of sides){
+          b.rod([s*.034,0,0],[s*.091,0,0],.0155,brass,'metal',16)
+          b.box([s*.062,-.037,0],[.044,.074,.021],m.nickel,'metal',.005)
+        }
+        b.at([0,-pin,0],()=>{
+          turned(b,[0,0,0],[[.297,-.021],[.298,.008],[.294,.012],[.263,.012],
+            [.247,.024],[0,.024],[0,.012],[.238,.012],[.259,.003],[.284,.003],[.284,-.021]],green,'paint',64)
+          annulus(b,[0,0,.006],radius,.293,.013,m.aluminum,'metal',64)
+          annulus(b,[0,0,-.013],seal,.284,lip-.013,m.seal,'rubber',64)
+          b.disc([0,0,.009],.236,.007,0xc0bd95,'paint',64)
+          b.detail(()=>{
+            for(let i=0;i<16;i++){
+              const a=TAU*i/16
+              b.at([.273*Math.cos(a),.273*Math.sin(a),.0035],()=>screw(b,0,0,0,.0037),[Math.PI,0,a])
+            }
+          })
+          // When seated, the retaining tongue rests on the yellow catch.
+          b.at([0,0,0],()=>{
+            cover(b,[0,-.312,.008],.02,.064,.008,brass,'metal',.0035)
+            b.disc([0,-.289,.009],.005,.005,m.silver,'metal',6)
+          },[0,0,latch])
+          for(const s of sides)cover(b,[s*.08,-.17,.031],.031,.036,.009,m.iron,'metal',.005)
+          b.cable([[-.08,-.17,.029],[-.077,-.17,.063],[0,-.17,.064],[.077,-.17,.063],[.08,-.17,.029]],.007,m.nickel,'metal',14,8)
         })
-        for(const s of sides)cover(b,[s*.08,-.17,.031],.031,.036,.009,m.iron,'metal',.005)
-        b.cable([[-.08,-.17,.029],[-.077,-.17,.063],[0,-.17,.064],[.077,-.17,.063],[.08,-.17,.029]],.007,m.nickel,'metal',14,8)
-      })
-    },[-2.13,0,0])
+      },[-arc,0,0])
+    // Include the well and both edges of the felt strip behind the parked lid.
+    },[[-.422,-.419-pin,-lift-.019],[.422,.897-pin,.065-z]])
   })
-  b.at([.205,-.289,seat],()=>{
+  b.at([catchX,catchY,seat],()=>{
     cover(b,[0,0,.012],.067,.04,.016,brass,'metal',.004)
     b.rod([0,-.024,.019],[0,.033,.019],.0135,0xddc573,'paint',12)
     for(const s of sides)b.disc([s*.024,0,.014],.005,.006,m.nickel,'metal',6)
     b.hoop([.019,-.009,.022],.012,.0019,m.silver,'metal',12)
-  },[0,0,.52])
+  },[0,0,latch])
 }
 
 function controls(b:Build,x:number,y:number,w:number){
@@ -168,6 +179,7 @@ function equipment(b:Build){
     const x=s*.382
     for(let i=0;i<2;i++){
       const z=-.072-i*.018
+      b.rod([s*.406,.11,z],[s*.397,.121,z],.009,m.tungsten,'metal',10)
       b.cable([[s*.411,.11,z],[x,.147,z],[x-s*.014,.246,z-.038],[x,.387,z-.01],
         [x+s*.007,.479,z+.041],[x,.748,z+.018],[x,.885,z+.015]],.0058,i?0xbcbdb5:0xebe6d6,'soft',24,7)
     }

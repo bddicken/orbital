@@ -36,12 +36,15 @@ def covered_vertices(P,parts):
     # and the depth of one rack, with a small margin across the seal.
     covers={}
     swings={}
+    receivers={}
     for p in parts:
         if not p['cover']:
             continue
         points=P[p['first']:p['first']+p['n']]
         lo,hi=points.min(axis=0),points.max(axis=0)
         owner=p['cover']
+        if 'receivers' in p:
+            receivers[owner]=p['receivers']
         if p['angle']:
             pivot=np.asarray(p['pivot'])
             axis=np.asarray(p['axis'])
@@ -68,6 +71,10 @@ def covered_vertices(P,parts):
             lo[axis]-=.706
         else:
             hi[axis]+=.706
+        # A cover parked above a recess casts across its entire lining.
+        # The two outer edges can both lie beyond the moving hardware.
+        if key in receivers:
+            lo,hi=receivers[key]
         mask=np.ones(len(P),bool)
         for i in range(3):
             mask&=(P[:,i]>=lo[i])&(P[:,i]<=hi[i])
@@ -77,14 +84,15 @@ def covered_vertices(P,parts):
     return ids
 
 
-def transform(part,v,point=False):
+def transform(part,v,point=False,fraction=1.):
     axis=np.array(part['axis'],np.float64)
     center=np.array(part['pivot'])
-    c,s=np.cos(part['angle']),np.sin(part['angle'])
+    angle=part['angle']*fraction
+    c,s=np.cos(angle),np.sin(angle)
     q=v-center if point else v
     rotated=q*c+np.cross(axis,q)*s+np.outer(q@axis,axis)*(1-c)
     if point:
-        rotated+=center+np.array(part['shift'])
+        rotated+=center+np.array(part['shift'])*fraction
     return rotated
 
 
@@ -116,6 +124,11 @@ class Motion:
     def __init__(self,base,parts):
         self.closed=base
         self.parts=[p for p in parts if not p.get('transit')]
+        self.poses=max((p.get('poses',2) for p in self.parts),default=2)
+        if self.poses<2 or 4096%self.poses:
+            raise ValueError('Lighting poses must divide the surface atlas into even strips')
+        if self.poses>2 and any(p['inside'] or p['cover']!=1 for p in self.parts):
+            raise ValueError('Intermediate lighting requires a single moving cover')
         self.owner=covered_vertices(base.p,self.parts)
         self.part=np.zeros(len(base.p),np.int32)
         self.inner=np.zeros(len(base.p),bool)
@@ -133,18 +146,29 @@ class Motion:
         self.opened=None
         self.extended=None
 
+    def geometry(self,initial,inserts=False,fraction=1.):
+        x,y=initial.p.copy(),initial.n.copy()
+        for part in self.parts:
+            if part['inside']!=inserts:
+                continue
+            s=slice(part['first'],part['first']+part['n'])
+            x[s]=transform(part,x[s],True,fraction)
+            y[s]=transform(part,y[s],False,fraction)
+        return x,y
+
+    def intermediate(self,fraction):
+        # Interpolate the seed for diffuse bounces only. Trace direct
+        # light and occlusion against the actual hinge position.
+        x,y=self.geometry(self.closed,fraction=fraction)
+        light=(1-fraction)*self.closed.light+fraction*self.opened.light
+        return State(x,y,light,None)
+
     def solve(self,f,albedo,lights,independent):
         lights,independent=slide_sources(lights),slide_sources(independent)
         self.sources=lights
         self.casting=f
         def pose(initial,inserts,active):
-            x,y=initial.p.copy(),initial.n.copy()
-            for part in self.parts:
-                if part['inside']!=inserts:
-                    continue
-                s=slice(part['first'],part['first']+part['n'])
-                x[s]=transform(part,x[s],True)
-                y[s]=transform(part,y[s])
+            x,y=self.geometry(initial,inserts)
             return solve(x,y,f,albedo,lights,independent,initial,active)[0]
         # Solve only vertices that can move or become exposed. All other
         # vertices still bounce their resting radiance into the cavity.
@@ -190,9 +214,9 @@ class Motion:
         self.paired[vertices[moving[ids]]]=True
         return charts.subset(~moving),charts.subset(moving)
 
-    def directions(self,rest):
+    def directions(self,rest,fraction=1.):
         # Transform a chart and its texel steps as a single rigid body.
-        # This makes the UVs exactly identical in the two sample poses.
+        # This makes the UVs identical in all the sample poses.
         end=rest.copy()
         inner=np.zeros(len(rest),bool)
         for i,part in enumerate(self.parts):
@@ -201,7 +225,7 @@ class Motion:
                 continue
             inner[selected]=part['inside']
             for column in range(4):
-                end[selected,column]=transform(part,rest[selected,column],column==0)
+                end[selected,column]=transform(part,rest[selected,column],column==0,fraction)
         return end,inner
 
     def save(self,path):

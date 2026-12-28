@@ -15,7 +15,7 @@ import {stationSun} from '../render/solar'
 import {deckWindows,modules,poiskPorts,type Room,type RoomId,type XYZ} from './layout'
 import {questMouth} from './quest'
 import {domeGlass,domeStep,openingArc,shutterIndices,type Shutters} from './cupola'
-import {poiskGlass,type PoiskShades} from './poisk'
+import {poiskGlass} from './poisk'
 
 import {WindowFields} from './daylight'
 import {fixtureOptics} from '../render/fixture-optics'
@@ -92,7 +92,8 @@ class WindowLight {
   private revision=-1
   private throughput=1
   private centroid=portals[0].origin.clone()
-  constructor(private scene:Scene,private poisk:PoiskShades){
+  private get poisk(){return this.daylight.poisk}
+  constructor(private scene:Scene,private daylight:WindowFields){
     scene.add(this.bounce,this.beam,this.beam.target,this.mask)
     this.beam.castShadow=true
     const {shadow}=this.beam
@@ -172,7 +173,8 @@ class WindowLight {
     const earth=smoothstep(frame.sun.y,-.246,.38)
     this.bounce.position.copy(nearest.dome?this.centroid:nearest.origin)
     if(nearest.dome)this.bounce.position.addScaledVector(nearest.normal,.165)
-    const bounced=nearest.dome?this.throughput:nearest.id==='poisk'?this.poisk.transmission(nearest.pane):1
+    const pane=nearest.id==='poisk'?nearest.pane:0
+    const bounced=nearest.dome?this.throughput:this.daylight.covers(nearest.id)?.transmission(pane)??1
     const fill=nearest.id==='poisk'&&nearest.pane===this.poisk.pane?
       MathUtils.lerp(nearest.bounce*bounced,lock.bounce,this.poisk.clear):nearest.bounce*bounced
     this.bounce.intensity=strength*fill*(.012+.87*earth+(nearest.dome?.17:.07)*frame.illumination)
@@ -257,7 +259,7 @@ export class CabinLighting extends LuminaireControls {
   screen=1
   constructor(private scene:Scene){
     super()
-    this.window=new WindowLight(scene,this.daylight.poisk)
+    this.window=new WindowLight(scene,this.daylight)
     scene.add(...this.pool,this.glow,this.sky)
   }
   fixture(room:Room,lamp:{at:XYZ;rgb:XYZ;power:number;independent?:boolean;u?:XYZ;v?:XYZ;controls?:LampControls}){

@@ -3,6 +3,7 @@ import type {OrbitFrame} from '../orbit'
 import {Shutters} from './cupola'
 import {PoiskShades} from './poisk'
 import {WorfShutter} from './worf'
+import {ServiceCover} from './service-window'
 import type {RoomId} from './layout'
 import {WindowGlints} from '../render/window-glints'
 import {SkyReflections} from '../render/sky-reflections'
@@ -103,7 +104,7 @@ export class Daylight {
       const rays=sightlines(glass)
       if(!hull)return rays
       const samples=hull[i].sky(rays)
-      if(id==='cupola'||id==='destiny'){
+      if(hull[i].moving){
         const source=samples.slice()
         source.set(rays)
         this.uncovered.push(source)
@@ -121,7 +122,8 @@ export class Daylight {
     if(moved&&this.hull){
       const lids=shutters instanceof Shutters?shutters.open:undefined
       for(const [i,rays] of this.samples.entries()){
-        const opening=shutters instanceof WorfShutter?1-shutters.closed:lids?.[i]??1
+        const opening=shutters instanceof WorfShutter||shutters instanceof ServiceCover?
+          1-shutters.closed:lids?.[i]??1
         this.returned[i]=this.hull[i].shade(this.uncovered[i],rays,opening,lids?.[6]??1)
       }
     }
@@ -163,6 +165,7 @@ export class WindowFields {
   shutters?:Shutters
   readonly poisk=new PoiskShades()
   readonly worf=new WorfShutter()
+  readonly service=new ServiceCover()
   planet?:EarthSample
   private first?:number
   portable=false
@@ -172,7 +175,7 @@ export class WindowFields {
   get solar(){return this.active}
   async prepare(){
     try{
-      const response=await fetch('./interior/light/exterior.bin?rev=8')
+      const response=await fetch('./interior/light/exterior.bin?rev=9')
       if(response.ok)this.hull=windowTransfers(await inflatedResponse(response))
     }catch{
       // A missed download leaves the unobstructed sky estimate in use.
@@ -214,8 +217,13 @@ export class WindowFields {
     for(const sky of ports)power+=sky.y
     return power/ports.length
   }
-  private covers(id:RoomId){
-    return id==='cupola'?this.shutters:id==='poisk'?this.poisk:id==='destiny'?this.worf:undefined
+  covers(id:RoomId){
+    switch(id){
+      case 'cupola':return this.shutters
+      case 'poisk':return this.poisk
+      case 'destiny':return this.worf
+      case 'zvezda':return this.service
+    }
   }
   update(frame:OrbitFrame,shadows?:WindowShadows,now=performance.now()){
     this.active?.update(frame,this.covers(this.active.id),shadows)
