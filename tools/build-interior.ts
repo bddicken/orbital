@@ -33,9 +33,13 @@ import {saveAtlas,mapLabels,paperwork} from './interior/atlas'
 const fast=process.argv.includes('--fast'),rebake=process.argv.includes('--rebake')
 const selected=process.argv.find(s=>s.startsWith('--rooms='))?.slice(8).split(',')
 if(selected?.some(id=>!cabins.some(room=>id===room.id)))throw Error('Unknown room')
-// Cupola and Bishop receive light through their open Tranquility hatches.
-// The panes renderer also needs Cupola for a preview of Tranquility.
-if(selected?.some(id=>id==='cupola'||id==='tranquility'||id==='bishop')){
+// Include the receivers when previewing edits to Node 3. For a single
+// receiver we only need its neighbour and Cupola for the panes pass.
+const fromNode3=new Set(['cupola','bishop','leonardo'])
+if(selected?.includes('tranquility')){
+  for(const id of fromNode3)if(!selected.includes(id))selected.push(id)
+}
+if(selected?.some(id=>id==='tranquility'||fromNode3.has(id))){
   for(const id of ['cupola','tranquility'])if(!selected.includes(id))selected.push(id)
 }
 const folder='.work/interior/'
@@ -216,7 +220,7 @@ for(const room of cabins){
       first+=n
     }
     fs.writeFileSync(folder+room.id+'.parts',JSON.stringify(parts))
-    const adjacent=room.id==='cupola'||room.id==='bishop'?[modules.tranquility]:[]
+    const adjacent=fromNode3.has(room.id)?[modules.tranquility]:[]
     fs.writeFileSync(folder+room.id+'.adjacent',JSON.stringify(adjacent.map(other=>({
       id:other.id,matrix:room.inverse.clone().multiply(other.transform).toArray(),
     }))))

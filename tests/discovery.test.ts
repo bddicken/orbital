@@ -7,7 +7,7 @@ import {cabinAssets} from './cabin-assets'
 import {stationOperators} from './crew-asset'
 import {Hull} from '../src/flight/collision'
 import {Interior} from '../src/station/interior'
-import {cabins,modules,type RoomId} from '../src/station/layout'
+import {cabins,modules,type Room,type RoomId} from '../src/station/layout'
 import {exhibits,moduleText} from '../src/discovery/catalog'
 import {eggs,festive} from '../src/discovery/eggs'
 import {contains,exhibitAt,outline,vantage} from '../src/discovery/finder'
@@ -156,36 +156,71 @@ test('Unity prepares the water once and keeps it off screen until its shader is 
   k.water.dispose(k.root)
 })
 
-test('a nudge and a spin keep the brick station clear of the overhead cargo',async()=>{
-  const room=modules.logistics,hull=await hullOf(room.id)
+async function movingProp(room:Room,id:'gorilla'|'brick-station'){
+  const hull=await hullOf(room.id)
   const cabin=new Group()
   cabin.position.copy(room.center)
   cabin.quaternion.copy(room.rotation)
   cabin.updateMatrixWorld()
   const props=new Keepsakes({cabins:new Map([[room.id,cabin]])} as unknown as Interior,{} as never,hulls)
-  const k=props.find('brick-station')!
+  const k=props.find(id)!
+  assert.equal(k.room,room.id)
   props.all.splice(0,props.all.length,k)
   const model=await assets.keepsake(k.egg.model)
+  k.bounds.setFromObject(model)
+  for(const node of [...model.children]){
+    k.root.add(node)
+    k.parts.set((node.userData.name??node.name).replaceAll('_',' '),node)
+  }
+  k.ready=true
+  k.dress()
   const parts:Mesh[]=[]
-  model.traverse(o=>{
+  k.root.traverseVisible(o=>{
     if(!(o instanceof Mesh))return
     o.geometry.boundsTree=new MeshBVH(o.geometry,{indirect:true})
     parts.push(o)
   })
-  k.bounds.setFromObject(model)
-  k.root.add(model)
-  k.ready=true
-  k.state.rate=2.3
-  const below=k.home.clone().add(new Vector3(0,-.13,0)).applyMatrix4(room.transform)
+  assert.ok(parts.length>0)
   const local=new Matrix4()
-  let travel=0
-  for(let i=1;i<=120;i++){
-    props.update(true,room.id,below,0,i*50)
-    travel=Math.max(travel,k.offset.y)
+  function check(i:number){
     for(const surface of hull.surfaces)for(const part of parts){
       local.multiplyMatrices(surface.inverse,part.matrixWorld)
       assert.ok(!surface.tree.intersectsGeometry(part.geometry,local),'clipped rack at step '+i)
     }
+  }
+  return {props,k,hull,check}
+}
+
+test('the suit can rise above the Leonardo cargo and settle back behind it',async()=>{
+  const room=modules.leonardo
+  const {props,k,hull,check}=await movingProp(room,'gorilla')
+  const far=room.world(.03,.009,-1.697),near=room.world(.075,.044,1.489)
+  for(let i=1;i<=130;i++){
+    const eye=i<15||i>95?far:near
+    props.update(true,room.id,eye,0,i*50)
+    check(i)
+    if(i===1||i===130)assert.ok(k.offset.y<-.15)
+    if(i<50||i>95)continue
+    assert.ok(k.offset.y>-.01)
+    // Check both eyes, the nose and the chin against bags and lashings.
+    for(const point of [[-.038,.024,.17],[.038,.024,.17],[0,-.019,.195],[0,-.086,.168]]){
+      const ray=new Vector3().fromArray(point).applyMatrix4(k.root.matrixWorld).sub(eye)
+      const limit=ray.length()
+      assert.ok(!hull.contact(eye,ray.normalize(),limit),'mask hidden at step '+i)
+    }
+  }
+})
+
+test('a nudge and a spin keep the brick station clear of the overhead cargo',async()=>{
+  const room=modules.logistics
+  const {props,k,check}=await movingProp(room,'brick-station')
+  k.state.rate=2.3
+  const below=k.home.clone().add(new Vector3(0,-.13,0)).applyMatrix4(room.transform)
+  let travel=0
+  for(let i=1;i<=120;i++){
+    props.update(true,room.id,below,0,i*50)
+    travel=Math.max(travel,k.offset.y)
+    check(i)
   }
   assert.ok(travel>.14&&travel<.31,'the model must actually drift and contact the load')
   for(let i=121;i<=360;i++)props.update(true,room.id,room.center,0,i*50)

@@ -1,3 +1,4 @@
+import {pmmPort} from './fittings/pmm-port'
 import {sheet} from './fittings/flexible'
 import {nameplate} from './fittings/nameplate'
 import type {Opening,Room} from '../../src/station/layout'
@@ -100,6 +101,7 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
       screw(b,s*.288,r+.083,.0177,.007)
     }
   },[0,0,TAU*j/4])
+  if(room.id==='leonardo')return pmmPort(b,dest)
   for(const s of both){
     const x=s*Math.min(w-.06,r+.199)
     if(room.id!=='beam')verticalRail(b,x,cut===1?.436:Math.min(1.18,1.82*r))

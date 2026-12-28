@@ -147,13 +147,18 @@ def basis(grid):
     return m[:3,:3],m[3,:3]
 
 
-def combine(path,grid):
-    # Node 3 and the observation deck share one field through an open
-    # pressure ring. Include the complete bore, displays and luminaires
-    # in both projections, even while the moving observer spans the join.
-    both=path.stem in ('cupola','tranquility')
-    root=path.with_name('cupola.bin') if both else path
-    source=[root,root.with_name('tranquility.bin')] if both else [path]
+def contributors(path):
+    # Cupola supplies Node 3's pane channels. Both sides must assign
+    # them the same slots. The other open passages use the same geometry
+    # and lights as the stationary surfaces on their side of the hatch.
+    if path.stem in ('cupola','tranquility'):
+        return [path.with_name(i+'.bin') for i in ('cupola','tranquility')]
+    link=path.with_suffix('.adjacent')
+    rooms=json.loads(link.read_text()) if link.exists() else []
+    return [path]+[path.with_name(room['id']+'.bin') for room in rooms]
+
+
+def combine(source,grid):
     grids=[json.loads(other.with_suffix('.grid').read_text()) for other in source]
     axes,offset=basis(grid)
     p,solid,lights,exitance=[],[],[],[]
@@ -179,7 +184,7 @@ def combine(path,grid):
             lights.append((kind,moved,channel,other.stem,index))
 
         local,faces,lamps,values,main=fields(other,dict(entry,panes=panes))
-        if both:
+        if len(source)>1:
             expanded=np.zeros((len(local),channels),np.float32)
             expanded[:,:main+panes]=values[:,:main+panes]
             expanded[:,screen:screen+entry['displays']]=values[:,main+panes:]
@@ -254,14 +259,15 @@ def describe(pieces,kind,grid,owner,index,channel):
                 rgb=vec(pieces[0]['rgb']))
 
 
-def project(path,grid):
-    p,faces,sources,colors=combine(path,grid)
+def project(path,grid,inputs):
+    p,faces,sources,colors=combine(inputs,grid)
     nodes=np.float32(grid['entries']).reshape(-1,7)
     pts=nodes[:,3:6].copy()
     axes,_=basis(grid)
     scene=rtcore_scene.EmbreeScene()
     mesh=TriangleMesh(scene,p,faces)
-    coeff,weight=gather(scene,faces,colors,pts,axes,path.stem=='cupola')
+    enclosed=len(inputs)>1 and path.stem!='tranquility'
+    coeff,weight=gather(scene,faces,colors,pts,axes,enclosed)
     spans=[]
     emitters=[]
     for kind,pieces,channel,room,index in sources:
@@ -319,12 +325,11 @@ def bake(path,force=False):
     start=perf_counter()
     dst=path.with_suffix('.volume')
     stamp=path.with_suffix('.volume-stamp')
-    inputs=[path]
-    if path.stem in ('cupola','tranquility'):
-        inputs=[path.with_name(i+'.bin') for i in ('cupola','tranquility')]
+    inputs=contributors(path)
     digest=hashlib.blake2s(Path(__file__).read_bytes())
     digest.update(Path(__file__).with_name('screen_light.py').read_bytes())
     for source in inputs:
+        digest.update(source.name.encode())
         for extension in ['.bin','.rgb','.ao','.grid','.json','.powered','.displays',
                           '.screens','.panes','.sky','.parts']:
             f=source.with_suffix(extension)
@@ -334,7 +339,7 @@ def bake(path,force=False):
     if not force and dst.exists() and stamp.exists() and stamp.read_text()==key:
         return
     grid=json.loads(path.with_suffix('.grid').read_text())
-    nodes,coeff,power,sources,mask=project(path,grid)
+    nodes,coeff,power,sources,mask=project(path,grid,inputs)
     blob=encode(nodes,coeff,power,sources,grid['pitch'])
     dst.write_bytes(blob)
     stamp.write_text(key)

@@ -53,6 +53,11 @@ def bake(path):
             digest.update(nearby.read_bytes())
             for extension in ['.bin','.rgb','.json']:
                 digest.update(neighbor.with_suffix(extension).read_bytes())
+    # The general cabin estimate includes light from open hatches.
+    # With the adjoining structure present that estimate is disabled.
+    # Resolve the long diffuse paths into the windowless ends explicitly.
+    enclosed=bool(adjacent) and not json.loads(path.with_suffix('.grid').read_text())['panes']
+    digest.update(bytes([enclosed]))
     digest=digest.hexdigest()
     suffixes=['.ao','.light.webp','.illumination.webp','.uv','.faces']
     if motions:
@@ -76,7 +81,7 @@ def bake(path):
     isolated=bool(adjacent)
     resting=resting_faces(solid,motions)
     base,visibility=solve(P,N,resting,C,lights,independent,isolated=isolated,
-                          fine=lined(path,len(P))[:,0]>0)
+                          fine=lined(path,len(P))[:,0]>0,enclosed=enclosed)
     motion=Motion(base,motions) if motions else None
     if motion:
         motion.solve(solid,C,lights,independent)
@@ -85,7 +90,7 @@ def bake(path):
     geo=TriangleMesh(scene,P,resting)
     radiance(scene,resting,path,lit,adjacent)
     prepare(path,scene,base,F,C,lights,motion,casting=resting,local_count=count,isolated=isolated,shell=shell,
-            sheets=sheets if len(sheets) else None)
+            sheets=sheets if len(sheets) else None,indirect_rays=76 if enclosed else 19)
     del scene,geo
     if motion:
         motion.save(path)

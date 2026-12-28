@@ -11,7 +11,7 @@ from .spherical import Shell
 from .linings import Sheets
 
 
-def sample(p,f,reflectance,lights,lit,chart,width,height,boxes,preview=False,isolated=False):
+def sample(p,f,reflectance,lights,lit,chart,width,height,boxes,preview=False,isolated=False,indirect_rays=19):
     lib = library()
     lib.illuminate_patches.argtypes = [ct.c_int]*3+[ct.c_void_p]*5+[ct.c_int]+[ct.c_void_p]*2+[
         ct.c_int,ct.c_void_p,ct.c_int,ct.c_int,ct.c_int,ct.c_int]
@@ -26,7 +26,7 @@ def sample(p,f,reflectance,lights,lit,chart,width,height,boxes,preview=False,iso
     status = lib.illuminate_patches(len(p),len(f),len(lamps),
         address(p),address(f,np.int32),address(reflectance),address(lamps),address(lit),
         len(chart),address(chart),address(boxes,np.int32),width,address(result),threads,
-        7 if preview else 19, 3 if preview else 8,int(isolated))
+        7 if preview else indirect_rays, 3 if preview else 8,int(isolated))
     if status or not np.isfinite(result).all():
         raise RuntimeError('Cabin texture generation failed')
     return result
@@ -52,7 +52,7 @@ def filter_samples(result,rect,fields,pad):
     return atlas
 
 
-def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=None,local_count=None,isolated=False,shell=None,sheets=None):
+def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=None,local_count=None,isolated=False,shell=None,sheets=None,indirect_rays=19):
     start = perf_counter()
     solid = f if casting is None else casting
     eligible = np.any(reflectance>0,axis=1)
@@ -102,7 +102,7 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
     def render(state,frame,rect,w,h):
         sources = lamps if state is base else motion.sources
         faces = solid if state is base else motion.casting
-        result = sample(state.p,faces,reflectance,sources,state.light,frame,w,h,rect,preview,isolated)
+        result = sample(state.p,faces,reflectance,sources,state.light,frame,w,h,rect,preview,isolated,indirect_rays)
         return filter_samples(result,rect,frame,pad)
 
     if motion and (motion.part<0).any():
@@ -153,7 +153,7 @@ def prepare(path,scene,base,f,reflectance,lamps,motion,preview=False,casting=Non
 
     for lining in linings:
         def trace(fields,cells,w,h):
-            return sample(base.p,solid,reflectance,lamps,base.light,fields,w,h,cells,preview,isolated)
+            return sample(base.p,solid,reflectance,lamps,base.light,fields,w,h,cells,preview,isolated,indirect_rays)
         values,rect,steps = lining.sample(base.p,coords,width,pad,trace)
         row = filter_samples(values,rect,steps,pad)
         old = len(atlas)

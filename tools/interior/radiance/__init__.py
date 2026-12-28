@@ -43,7 +43,7 @@ def emitters(lights):
     ], np.float32).reshape(-1, 4, 3)
 
 
-def illuminate(p, n, f, albedo, lights, initial=None, subset=None, preview=False, isolated=False, fine=None):
+def illuminate(p, n, f, albedo, lights, initial=None, subset=None, preview=False, isolated=False, fine=None, enclosed=False):
     lib = library()
     lib.solve.argtypes = [ct.c_int]*3 + [ct.c_void_p]*10 + [ct.c_int]*5
     lib.solve.restype = ct.c_int
@@ -66,7 +66,9 @@ def illuminate(p, n, f, albedo, lights, initial=None, subset=None, preview=False
         fine = np.ascontiguousarray(fine, np.uint8)
         if len(fine)!=len(p):
             raise ValueError('Lining mask does not match the mesh')
-    options = (1, 10, 2) if preview else (2, 24, 5)
+    options = (6, 48, 5) if enclosed else (2, 24, 5)
+    if preview:
+        options = (1, 10, 2)
     threads = max(1, int(os.environ.get('CABIN_THREADS', min(6, os.cpu_count() or 2))))
     status = lib.solve(len(p), len(f), len(lamps), address(p), address(n), address(f,np.int32),
                        address(albedo), address(lamps), address(subset,np.uint8), address(fine,np.uint8), address(initial),

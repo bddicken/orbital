@@ -185,6 +185,20 @@ class Transport(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.trace(subset=mask)
 
+    def test_closed_diffuse_field_does_not_receive_the_short_solve_boost(self):
+        # Every vertex of this inward-facing octahedron sees the same
+        # point light. Its successive reflections form a geometric series
+        # in each colour, regardless of which wall a sample reaches.
+        p=np.vstack((np.eye(3),-np.eye(3))).astype(np.float32)
+        f=np.int32([[i,j,k] for i in (0,3) for j in (1,4) for k in (2,5)])
+        lamps=[dict(at=[0.,0.,0.],rgb=[1.,1.,1.],power=.14)]
+        rho=np.full_like(p,[.32,.54,.7])
+        def trace(color):
+            return illuminate(p,-p,f,color,lamps,isolated=True,enclosed=True)[0]
+        direct=trace(np.zeros_like(p))
+        self.assertGreater(direct.min(),.01)
+        np.testing.assert_allclose(trace(rho),direct*(1-rho**7)/(1-rho),rtol=2.e-5)
+
     def test_encoded_range(self):
         np.testing.assert_equal(encode(np.array([-2,0,.25,1,4,10])),[0,0,64,128,255,255])
 

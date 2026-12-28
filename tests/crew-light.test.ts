@@ -63,6 +63,22 @@ test('the spatial lighting field is continuous through every cabin and pressure 
   }
 })
 
+test('objects entering Leonardo and Bishop receive light from both sides of the hatch',()=>{
+  for(const id of ['leonardo','bishop'] as const){
+    const field=volume(id),room=modules[id]
+    function measure(depth:number,source:RoomId){
+      const values=new Float32Array(72)
+      field.incident(room.world(0,0,depth-room.length/2),values)
+      return field.header.sources.reduce((sum,s,i)=>
+        s.room===source&&s.kind==='lamp'?sum+values[i+2]:sum,0)
+    }
+    const incoming=measure(.16,'tranquility')
+    assert.ok(incoming>.01,id+' missing Node 3 lamps')
+    assert.ok(measure(.16,id)>.05,id+' missing local lamps')
+    assert.ok(measure(room.length-.33,'tranquility')<incoming*.5,id+' light behind cargo or walls')
+  }
+})
+
 test('the independent pane lobes obey the shutters in both rooms sharing the hatch',()=>{
   const lights=new CabinLighting(new Scene()),shutters=new Shutters()
   lights.daylight.register('cupola')

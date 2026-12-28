@@ -100,6 +100,13 @@ test('the loaded 3D cabin model has a clear spawn in every room',()=>{
   }
 })
 
+test('Leonardo leaves a continuous aisle from the hatch to the rear cargo',()=>{
+  const room=modules.leonardo,hull=pilot.fixtures.get(room.id)!
+  for(let z=-room.length/2;z<=1.66;z+=.01){
+    assert.ok(!hull.near(room.world(0,0,z),bodyRadius+.035),'obstruction at '+z)
+  }
+})
+
 test('Zarya and Zvezda each have twelve general lighting panels in addition to local task lights',()=>{
   for(const id of ['zarya','zvezda'] as const){
     const lamps=interior.cabins.get(id)!.children[0].userData.lamps as {u?:number[];v?:number[]}[]

@@ -27,7 +27,7 @@ export const eggs:Egg[]=[
   {id:'gorilla',name:'Gorilla suit',model:'gorilla',action:'Boo',
     hint:'Something in the cargo hold is watching you.',
     spots:[
-      {room:'leonardo',at:[.02,.12,2.47],turn:[0,Math.PI,0],hide:['wave','lean','legs']},
+      {room:'leonardo',at:[.02,.142,2.33],turn:[0,Math.PI,0],hide:['wave','lean','legs']},
       {room:'harmony',at:[1.34,.38,-2.1],turn:[0,-Math.PI/2,0]},
       {room:'zarya',at:[.55,.1,4.35],turn:[.1,-2.6,.2]},
       {room:'beam',at:[.05,-.1,.62],turn:[-.12,Math.PI,.2]},

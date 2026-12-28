@@ -76,9 +76,9 @@ struct Integrator {
             parallel(count,threads,[&](int i){
                 if(active&&!active[i])return;
                 auto indirect=gather(previous.data(),origin(i),normals[i],fine&&fine[i]?dense:sample,access[i]);
-                // Estimate the remaining low-frequency tail after the
-                // second reflection. The floor is small inside sealed bays.
-                float tail=step==passes-1?(passes>1?1.21f:1.49f):1.f;
+                // Only the short solves estimate missing reflections.
+                // After six bounces that boost would count them twice.
+                const float tail=step+1==passes&&passes<=2?(passes==2?1.21f:1.49f):1.f;
                 out[i]=direct[i]+indirect*tail;
                 if(!isolated)out[i]+=white*(.003f+.021f*access[i]);
             });
