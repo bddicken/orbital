@@ -9,6 +9,7 @@ import {Build,Random} from '../tools/interior/mesh'
 import {lidAxis,lidTurn,nose} from '../tools/vehicles/dragon-nose'
 import {pressureShell} from '../tools/vehicles/crew-dragon'
 import {separate} from '../tools/interior/layers'
+import {lamp,panel,strap} from '../tools/interior/fittings/rassvet-panel'
 import {glovebox} from '../tools/interior/fittings/glavboks'
 import {flagLine} from '../tools/interior/fittings/jem-airlock'
 import {avionics} from '../tools/interior/fittings/bishop-bay'
@@ -323,6 +324,19 @@ test('pressure dials keep the pointer, arbor and glass mounted above the printed
       assert.ok(back&&back.distance>.0003,'scale rests on the dial')
       ray.direction.negate()
     }
+  }
+})
+
+test('the Rassvet lamp, bent ribs and elastic links stay attached with or without fine fittings',()=>{
+  for(const full of [false,true]){
+    const b=new Build(full)
+    b.fitting('Lamp panel',[0,0,0],.5,.72,()=>{
+      panel(b,.5,.72,0xe0ded4)
+      lamp(b,'302',20)
+      strap(b,[-.195,-.29,.021],[.195,-.29,.021])
+    })
+    assert.equal(b.lamps.length,1)
+    mounted(b)
   }
 })
 

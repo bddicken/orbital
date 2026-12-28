@@ -185,7 +185,7 @@ test('printed signs follow their mounting plates and the folds of the BEAM liner
   // Sample each facet of the shipped ink. The collision model omits
   // prints, so rays measure the actual support, including quantization.
   const triangle=new Triangle(),centre=new Vector3(),normal=new Vector3(),transform=new Matrix3()
-  function check(id:'beam'|'bishop'|'quest'|'destiny'|'logistics',minimum:number,includes:(p:Vector3,area:number)=>boolean){
+  function check(id:'beam'|'bishop'|'quest'|'destiny'|'logistics'|'rassvet',minimum:number,includes:(p:Vector3,area:number)=>boolean){
     const room=modules[id],hull=pilot.fixtures.get(id)!
     let count=0
     interior.cabins.get(id)!.traverse(o=>{
@@ -214,6 +214,12 @@ test('printed signs follow their mounting plates and the folds of the BEAM liner
   check('bishop',2,p=>p.x>.90&&Math.abs(p.y)<.07&&Math.abs(p.z+.071)<.05)
   check('quest',4,(p,a)=>p.y<-.7&&Math.abs(p.x)<.2&&a>.012)
   check('destiny',4,(p,a)=>p.y>.8&&Math.abs(p.z)>3.7&&a>.025)
+  // Mobile draws only the base mesh. Keep the detector numbers,
+  // institute badge and checklist together with their backing fabric.
+  check('rassvet',150,p=>p.x>.35&&p.x<.72&&Math.abs(p.y-.16)<.18&&Math.abs(p.z+1.756)<.184)
+  check('rassvet',123,p=>p.x>.706&&p.x<.74&&p.y>.22&&p.y<.41&&Math.abs(p.z-.785)<.087)
+  // Each name tape follows the front of its orange cartridge bag.
+  for(const y of [.145,.402])check('rassvet',40,p=>p.x>.54&&p.x<.6&&p.z>-1.05&&p.z<-.71&&Math.abs(p.y-y)<.018)
   // Both triangles of each JLP rack ID and the full width of the
   // handwritten tape just above the Kibo hatch vent.
   check('logistics',18,(p,a)=>a>.008&&a<.0085&&Math.abs(Math.max(Math.abs(p.x),Math.abs(p.y))-1.0914)<.002||

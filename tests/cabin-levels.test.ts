@@ -292,6 +292,30 @@ test('BEAM has a clear aisle to the net and eight exposed tank positions behind 
   }
 })
 
+test('Rassvet keeps an open passage and both ends of each grip meet the recessed bulkheads',async()=>{
+  const room=await model('rooms/rassvet'),{levels}=await baked('rooms/rassvet')
+  const ray=new Raycaster()
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['paint','metal','soft','rubber','polymer','machined'])){
+    ray.ray.direction.set(0,0,1)
+    for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+      if(i*i+j*j>25)continue
+      ray.ray.origin.set(i*.06,j*.06,-2.54)
+      const hit=ray.intersectObjects(solids,false)[0]
+      assert.ok(hit&&hit.point.z>2&&hit.point.z<2.42,'obstructed aisle or missing lid '+[i,j,tier])
+    }
+    // Pass through the neck of each support, between the handle's
+    // foot and the bulkhead. No hardware on the seal should be hit.
+    for(const side of [-1,1])for(const t of [-1,1])for(const s of [-1,1]){
+      ray.ray.direction.set(t,0,0)
+      ray.ray.origin.set(t*.716,-.007+s*.1785,side*(modules.rassvet.length/2-.037))
+      const hit=ray.intersectObjects(solids,false)[0]
+      assert.ok(hit&&hit.distance<.02&&hit.object instanceof Mesh&&hit.object.material.name==='metal',
+        'missing grip support '+[side,t,s,tier])
+    }
+  }
+})
+
 test('Kibo Logistics keeps a clear aisle to the cloth flag and two loaded bays on each wall',async()=>{
   const room=await model('rooms/logistics'),{levels}=await baked('rooms/logistics')
   const ray=new Raycaster(),axis=new Vector3(0,0,1)

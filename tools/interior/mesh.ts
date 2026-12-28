@@ -189,8 +189,8 @@ export class Build {
   readonly assemblies:{name:string;at:XYZ;size:[number,number];bay:string}[]=[]
   // For a small enclosure, several visible walls can share one draw
   // per finish. Larger rooms still cull their bays independently.
-  private sharedBay?:string
-  groupFittings(name:string,draw:()=>void){
+  private sharedBay?:string|((at:XYZ)=>string)
+  groupFittings(name:string|((at:XYZ)=>string),draw:()=>void){
     const previous=this.sharedBay
     this.sharedBay=name
     try{draw()}finally{this.sharedBay=previous}
@@ -205,7 +205,7 @@ export class Build {
     const axis=normal.toArray().map(Math.abs)
     const index=axis.indexOf(Math.max(...axis))
     const wall='XYZ'[index]+(normal.getComponent(index)>0?'+':'-')
-    this.bay=this.sharedBay??wall+' '+(index===2?0:Math.round(pos[2]/2.08))
+    this.bay=typeof this.sharedBay==='function'?this.sharedBay(pos):this.sharedBay??wall+' '+(index===2?0:Math.round(pos[2]/2.08))
     this.assemblies.push({name,at:pos,size:[width,height],bay:this.bay})
     this.at(at,run)
     this.bay=previous

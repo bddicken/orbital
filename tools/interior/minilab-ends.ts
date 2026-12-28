@@ -1,4 +1,4 @@
-import {Build,type Random,palette as p,Y,Z,outline} from './mesh'
+import {Build,TAU,type Random,palette as p,Y,Z,outline} from './mesh'
 import {handle} from './equipment'
 import {russianPort} from './docking'
 import {patch,tile} from './atlas'
@@ -43,10 +43,29 @@ export function closure(b:Build,r:Random,room:Room,side:number){
     b.hoop([0,0,shoulder+(lock&&start?.127:.029)],lock?.752:rim-.049,.018,steel,'metal',56)
     b.hoop([0,0,shoulder+(drogue?.087:.036)],.693,.041,start?0xc27a29:0x434949,'soft',54)
     b.at([0,0,land],()=>russianPort(b,r,start,name,0,!start&&!lock,start))
+    if(!lock&&start)b.fitting('Elastic hooks',[0,0,0],1.04,1.04,()=>b.detail(()=>{
+      for(let i=0;i<12;i++)b.at([0,0,.0822],()=>{
+        for(const s of [-1,1])b.rod([.504,s*.012,.003],[.504,s<0?-.035:.025,.009],.0022,m.nickel,'metal',6)
+      },[0,0,(i+.5)*TAU/12])
+    }))
+    if(!lock&&!start){
+      // Back the gathered hem with the lip of the pressure plate. The
+      // central boss carries the folded probe through the insulation.
+      annulus(b,[0,0,.141],.43,.409,.057,m.aluminum,'metal',64)
+      b.disc([0,0,.125],.107,.08,m.aluminum,'metal',36)
+      annulus(b,[0,0,.226],.095,.079,.012,m.iron,'metal',40)
+      annulus(b,[0,0,.392],.077,.067,.009,m.iron,'metal',48)
+    }
     for(const t of [-1,1])b.at([0,0,lock&&start?.138:shoulder],()=>{
       b.box([t*.407,.609,.084],[.223,.116,.125],0xb9b7a6,'metal',.015)
       b.box([t*.407,.609,.149],[.187,.091,.017],0xfff8ed,'lamp',.005)
       b.diffuser([t*.407,.609,.159],.18,.086,lock?.739:.415,lock?[1,.953,.846]:[.968,.99,1])
+      // Rassvet's bulkhead is recessed behind the perimeter seal.
+      if(!lock)for(const s of [-1,1]){
+        const x=t*.749,y=-.007+s*.1785
+        b.box([x,y,.028],[.049,.056,.086],m.aluminum,'metal',.005)
+        b.box([x,y,-.003],[.074,.083,.016],m.nickel,'metal',.004)
+      }
       handle(b,t*.749,-.007,.07,.327,p.bolt,true)
     })
   })

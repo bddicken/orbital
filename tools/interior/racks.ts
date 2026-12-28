@@ -321,7 +321,8 @@ export function cabin(b:Build,room:Room){
   if(room.id==='bishop')return bishop(b,room)
   if(room.id==='beam')return b.groupFittings('BEAM',()=>beam(b,room,r))
   if(room.id==='prichal')return prichal(b,room,r)
-  if(room.id==='rassvet')return rassvet(b,room,r)
+  // One draw per finish per section, with the two ends culled independently.
+  if(room.id==='rassvet')return b.groupFittings(([, ,z])=>'MRM1 '+Math.round(z/1.7),()=>rassvet(b,room,r))
   if(room.id==='poisk')return poisk(b,room)
   if(room.id==='zvezda')return zvezda(b,room,r)
   if(room.id==='zarya')return zarya(b,room,r)

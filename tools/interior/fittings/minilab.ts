@@ -4,7 +4,7 @@ import {label,tile} from '../atlas'
 import {cover,led,metal as m,screw} from './mechanical'
 import {annulus,turned} from './rings'
 import {inkFor,plaque,spot,write} from './lettering'
-import {sheet} from './flexible'
+import {facets,sheet} from './flexible'
 import {stock} from './markings'
 
 // Hardware common to the two mini research modules. The proportions come
@@ -91,13 +91,6 @@ export function number(b:Build,x:number,y:number,z:number,text:string,serial:num
     b.at([0,-.0155,.0029],()=>stock(b,[0,0,0],.036,serial))
     for(const s of pair)b.disc([s*(w*.5-.005),.02,.003],.002,.0015,m.tungsten,'metal',5)
   })
-}
-
-// Panels are enamelled sheet let into a felt surround. The gap between
-// two surrounds is the seam of the real lining.
-export function panel(b:Build,w:number,h:number,tint:Paint,trim=.026,d=.05){
-  cover(b,[0,0,.018],w,h,d,felt,'soft',.012)
-  cover(b,[0,0,.0215],w-trim*2,h-trim*2,.006,tint,'paint',.006)
 }
 
 // Open wire guard: two long rails with bowed ribs between them.
@@ -321,7 +314,7 @@ export function lead(b:Build,from:XYZ,to:XYZ,via:XYZ[],r=.0038,tint:Paint=dacron
 }
 
 // Hanks of data cable held flat by a couple of ties.
-export function hank(b:Build,at:XYZ,rx:number,ry:number,turns:number,tint:Paint,seed:number,r=.0034){
+export function hank(b:Build,at:XYZ,rx:number,ry:number,turns:number,tint:Paint,seed:number,r=.0034,standOff=0){
   const q=new Random(seed)
   b.at(at,()=>{
     for(let i=0;i<turns;i++){
@@ -332,15 +325,24 @@ export function hank(b:Build,at:XYZ,rx:number,ry:number,turns:number,tint:Paint,
         const u=TAU*j/8+t
         pts.push([rx*a*Math.cos(u)+.004*Math.sin(3*u),ry*c*Math.sin(u)+.004*Math.cos(2*u+t),z+.004*Math.sin(2*u+t)+.0004*j])
       }
-      b.detail(()=>b.cable(pts,r,tint,'rubber',32,i>1?4:5))
+      const loop=()=>b.cable(pts,r,tint,'rubber',standOff?24:32,i>1?4:5)
+      if(standOff&&i<2)loop()
+      else b.detail(loop)
     }
-    for(const s of pair)b.box([s*rx*.35,ry*.93,.012],[.012,.03,.028],m.black,'soft')
+    for(const s of pair){
+      const x=s*rx*.35,y=ry*.93
+      b.box([x,y,.012],[.012,.03,.028],m.black,'soft')
+      if(standOff){
+        b.box([x,y,-standOff/2],[.016,.025,standOff+.004],m.iron,'metal')
+        b.detail(()=>b.box([x,y,.026],[.014,.009,.004],m.nickel,'metal'))
+      }
+    }
   })
 }
 
 // Sewn cargo pouch. The cloth bellies between its seams, and the lid
 // flap, handle and label follow the same surface.
-export function pouch(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,title:string,dark=false){
+export function pouch(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,title:string,dark=false,marking:'close'|'fixed'='close'){
   const shade=(k:number)=>new Color(tint).multiplyScalar(k)
   const [w,h,d]=size,q=new Random(seed),phase=q.range(0,6)
   const skin=(u:number,v:number,lift=0):XYZ=>{
@@ -369,9 +371,19 @@ export function pouch(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,title:strin
     const grip=[[-.17,0],[-.15,.03],[0,.043],[.15,.03],[.17,0]].map(([x,z]):XYZ=>[x*w,h*.12,skin(.5+x,.62)[2]+z+.002])
     b.cable(grip,.0065,dark?0x3b4046:dacron,'soft',12,6)
     // The label is a stitched strip, so the letters ride on its folds.
-    const strip=(u:number,v:number,lift:number):XYZ=>{const [x,,z]=skin(.5+u/w,.31+v*.14/.036,lift);return [x,v-h*.2,z]}
-    sheet(b,14,2,(u,v)=>strip((u-.5)*.64*w,(v-.5)*.036,.0022),0xf1efe6,'print',spot())
-    b.detail(()=>write(b,title,(u,v)=>strip(u,v,.0037),.58*w,.021,0xf1efe6))
+    if(marking==='fixed'){
+      const mounted=facets(skin,n,k)
+      const strip=(x:number,y:number,z:number):XYZ=>{
+        const p=mounted(.5+x/w,.3+y/h)
+        return [p[0],p[1],p[2]+z]
+      }
+      sheet(b,12,4,(u,v)=>strip((u-.5)*.64*w,(v-.5)*.036,.0013),0xf1efe6,'print',spot())
+      write(b,title,(u,v)=>strip(u,v,.0022),.58*w,.021,0xf1efe6)
+    }else{
+      const strip=(u:number,v:number,lift:number):XYZ=>{const [x,,z]=skin(.5+u/w,.31+v*.14/.036,lift);return [x,v-h*.2,z]}
+      sheet(b,14,2,(u,v)=>strip((u-.5)*.64*w,(v-.5)*.036,.0022),0xf1efe6,'print',spot())
+      b.detail(()=>write(b,title,(u,v)=>strip(u,v,.0037),.58*w,.021,0xf1efe6))
+    }
   })
 }
 

@@ -3,7 +3,9 @@ import {Build,Random,X,Y,Z,TAU,type Paint,type XYZ} from './mesh'
 import {tile} from './atlas'
 import {Restraints} from './fittings/cargo-strap'
 import {bulkheadPlugs,closure,driveCover,stickers} from './minilab-ends'
-import {bakelite,cage,connector,dacron,enamel,felt,gusset,handwheel,hank,keeper,lead,manometer,number,orange,panel,pin,pouch,rail,rubberGlove,sockets,strap,tag,tide,torch,towel} from './fittings/minilab'
+import {bakelite,connector,dacron,enamel,gusset,handwheel,hank,keeper,lead,manometer,number,orange,pin,pouch,rail,rubberGlove,sockets,tag,tide,towel} from './fittings/minilab'
+import {cage,felt,lamp,panel,strap} from './fittings/rassvet-panel'
+import {emergencyStowage} from './fittings/rassvet-stowage'
 import {glovebox} from './fittings/glavboks'
 import {console,kaplya,phantom,plateSlot,platform,sleepingLaptop,tapeRoll,thermostat} from './fittings/rassvet-lab'
 import {cover,metal as m,vent} from './fittings/mechanical'
@@ -13,7 +15,7 @@ import {sheet} from './fittings/flexible'
 import type {Room} from '../../src/station/layout'
 
 const pair=[-1,1]
-const sand=[0xe0d4b2,0xdccfa9,0xe2d8ba,0xdbd0ae],tan=[0xa8764f,0xa06e49,0xac7d57]
+const sand=[0xf2dac0,0xedd5b8,0xf4dfc6,0xf0dbc0],tan=[0xa8764f,0xa06e49,0xac7d57]
 const width=.766,top=.562,seam=-.262,low=-.685,upper=top-seam,lower=seam-low
 
 function logPage(){
@@ -43,38 +45,45 @@ function logPage(){
 // from the one below and the front one curls at its lower corner.
 function clipboard(b:Build,at:XYZ,angle:number){
   b.at(at,()=>{
-    cover(b,[0,0,.006],.166,.236,.004,0x7a5b3c,'polymer',.008)
-    b.detail(()=>{
-      for(let i=0;i<4;i++)b.at([.0015*Math.sin(i*2),-.004-.001*i,.0065+i*.0011],()=>
-        b.box([0,0,0],[.15,.21,.0006],i%2?0xf1f0ea:0xe6e5dd,'soft'),[0,0,.012*Math.sin(i*3.1)])
-      sheet(b,6,8,(u,v)=>[(u-.5)*.15,-.008+(v-.5)*.21,.012+.016*(1-v)**4*u**2+.0012*Math.sin(u*6)],0xffffff,'print',logPage())
-      b.box([0,.108,.009],[.058,.009,.009],m.nickel,'metal')
-      b.box([0,.1,.0145],[.07,.022,.009],m.silver,'metal',.003)
-      b.rod([-.028,.111,.018],[.028,.111,.018],.004,m.nickel,'metal',8)
-    })
+    cover(b,[0,0,.006],.166,.236,.007,0x7a5b3c,'polymer',.008)
+    for(let i=0;i<4;i++)b.at([.0015*Math.sin(i*2),-.004-.001*i,.00635+i*.00085],()=>
+      b.box([0,0,0],[.15,.21,.001],i%2?0xf1f0ea:0xe6e5dd,'soft'),[0,0,.012*Math.sin(i*3.1)])
+    const page=(u:number,v:number,z=0):XYZ=>[(u-.5)*.15,-.008+(v-.5)*.21,.0098+.016*(1-v)**4*u**2+.0008*Math.sin(u*6)+z]
+    sheet(b,8,10,page,0xedece6,'soft')
+    sheet(b,8,10,(u,v)=>page(u,v,.00065),0xffffff,'print',logPage())
+    b.box([0,.108,.009],[.058,.009,.009],m.nickel,'metal')
+    b.box([0,.1,.0145],[.07,.022,.009],m.silver,'metal',.003)
+    b.rod([-.028,.111,.018],[.028,.111,.018],.004,m.nickel,'metal',8)
   },[0,0,angle])
 }
 
 interface Bay {from:number;to:number;kind:string}
 const walls:Record<number,Bay[]>={
-  1:[{from:-2.202,to:-1.4,kind:'phantom'},{from:-1.4,to:-.62,kind:'rail'},{from:-.62,to:.06,kind:'cold'},
+  1:[{from:-2.202,to:-1.4,kind:'phantom'},{from:-1.4,to:-.62,kind:'emergency'},{from:-.62,to:.06,kind:'cold'},
     {from:.06,to:.98,kind:'desk'},{from:.98,to:1.62,kind:'kaplya'},{from:1.62,to:2.202,kind:'cross'}],
   [-1]:[{from:-2.202,to:-1.46,kind:'pack'},{from:-1.46,to:-.78,kind:'warm'},{from:-.78,to:.16,kind:'cables'},
     {from:.16,to:1.02,kind:'glovebox'},{from:1.02,to:1.62,kind:'towels'},{from:1.62,to:2.202,kind:'tools'}],
 }
 
 // Openings behind the panels, for the units that are built into the wall.
-function cavity(b:Build,w:number,h:number,ow:number,oh:number,depth:number){
+function cavity(b:Build,w:number,h:number,ow:number,oh:number,depth:number,gap=0){
   const x=ow/2,y=oh/2,z=.018
   // The rounded felt trims leave a service gap. Continue the wall
   // sheet beneath them up to the bent sides of the equipment well.
   const rim=(a:number,c:number):XYZ[]=>[[-a,-c,-.02],[a,-c,-.02],[a,c,-.02],[-a,c,-.02]]
-  b.strip(rim((w+.007)/2,(h+.007)/2),rim(x,y),0x4b4a42)
+  b.strip(rim((w+.007)/2,(h+.007)/2),rim(x,y),0x999183)
   for(const s of pair){
     b.box([s*(w+ow)/4,0,-.007],[(w-ow)/2,h,.05],felt,'soft',.006)
     b.box([0,s*(h+oh)/4,-.007],[ow,(h-oh)/2,.05],felt,'soft',.006)
     b.quad([s*x,-y,z],[s*x,y,z],[s*x,y,-depth],[s*x,-y,-depth],0x8d8b80,'metal')
     b.quad([-x,s*y,z],[x,s*y,z],[x,s*y,-depth],[-x,s*y,-depth],0x8d8b80,'metal')
+  }
+  // Short slide rails support the chassis inside the opening.
+  if(gap)for(const s of pair)for(const k of pair){
+    const z=.013
+    b.box([s*(x-gap/2),k*y*.63,(z-depth)/2],[gap+.004,.05,z+depth],m.iron,'metal')
+    b.box([s*(x-gap/2),k*y*.63,z],[gap+.012,.067,.006],m.aluminum,'metal')
+    pin(b,s*(x-gap/2),k*y*.63,z+.003,.004)
   }
   b.quad([-x,-y,-depth],[x,-y,-depth],[x,y,-depth],[-x,y,-depth],0x77766d,'metal')
 }
@@ -83,17 +92,21 @@ function trim(b:Build,w:number,h:number,text:string,serial:number,q:Random){
   const x=w/2,y=h/2
   b.detail(()=>{
     for(const s of pair){
-      keeper(b,s*(x-.042),y*.62*(s>0?1:.7),.0215,Math.PI/2,h>.6)
-      keeper(b,s*(x-.042),-y*.62,.0215,Math.PI/2)
+      keeper(b,s*(x-.042),y*.62*(s>0?1:.7),.0211,Math.PI/2,h>.6)
+      keeper(b,s*(x-.042),-y*.62,.0211,Math.PI/2)
       for(const t of pair){
         b.disc([s*(x-.05),t*(y-.05),.0222],.0072,.0025,m.tungsten,'metal',8)
         b.box([s*(x-.05),t*(y-.05),.0238],[.009,.0018,.0008],m.black)
       }
-      if(h>.6)for(const t of [-.92,.92,0])pin(b,s*(x-(t?.13+.05*(1-Math.abs(t)):.038)),t*(y-.0205),.0218,.0055,m.tungsten)
-      if(h>.6)for(const t of pair)sockets(b,s*w*.27,t*h*.2+q.range(-.02,.02),.0216,q.chance(.5))
+      if(h>.6)for(const t of [-.92,.92,0])pin(b,s*(x-(t?.13+.05*(1-Math.abs(t)):.038)),t*(y-.0205),.0215,.0055,m.tungsten)
+      if(h>.6)for(const t of pair)sockets(b,s*w*.27,t*h*.2+q.range(-.02,.02),.0213,q.chance(.5))
     }
-    number(b,q.chance(.5)?x-.1:-x+.1,y-.075,.0215,text,serial)
   })
+  const edge=q.chance(.5)?x-.1:-x+.1
+  if(text==='201')number(b,-x+.134,y-.076,.0212,text,serial)
+  else if(text==='202'||text==='206')number(b,0,y-.046,.0212,text,serial)
+  else if(text==='204')number(b,.13,y-.075,.0212,text,serial)
+  else number(b,edge,y-.075,.0212,text,serial)
 }
 
 type Point={p:Vector3;n:Vector3}
@@ -124,15 +137,15 @@ export function rassvet(b:Build,room:Room,r:Random){
   for(const s of pair)b.face([s*width,0,mid],X.clone().multiplyScalar(-s),Y,()=>{
     // Fold the sheet back to the eight-sided liner at the perimeter.
     const border=(d:number):XYZ[]=>[[-len/2,low,d],[len/2,low,d],[len/2,top,d],[-len/2,top,d]]
-    b.strip(border(0),border(-.02),0x4b4a42)
-    b.quad([-len/2,low,-.02],[len/2,low,-.02],[len/2,seam,-.02],[-len/2,seam,-.02],0x4b4a42)
+    b.strip(border(0),border(-.02),0x999183)
+    b.quad([-len/2,low,-.02],[len/2,low,-.02],[len/2,seam,-.02],[-len/2,seam,-.02],0x999183)
     for(const [i,bay] of walls[s].entries()){
       const w=bay.to-bay.from-.007,x=s*(bay.from+bay.to)/2
       const q=new Random(9103+i*37+(s>0?500:0)),text=String((s>0?201:401)+i)
       const shade=sand[(i*3+(s>0?1:0))%4]
       if(!['cold','warm','glovebox','kaplya'].includes(bay.kind)){
         const a=x-(w+.007)/2,c=x+(w+.007)/2
-        b.quad([a,seam,-.02],[c,seam,-.02],[c,top,-.02],[a,top,-.02],0x4b4a42)
+        b.quad([a,seam,-.02],[c,seam,-.02],[c,top,-.02],[a,top,-.02],0x999183)
       }
       b.at([x,(top+seam)/2,0],()=>upperBay(b,bay.kind,w,upper-.007,shade,text,31*i+(s>0?7:3),q,mark))
       b.at([x,(low+seam)/2,0],()=>lowerBay(b,i,s,w,lower-.007,sand[(i+2)%4],String((s>0?207:407)+i),q,mark))
@@ -146,7 +159,7 @@ export function rassvet(b:Build,room:Room,r:Random){
 }
 
 function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,serial:number,q:Random,mark:(name:string,p:XYZ)=>void){
-  const y=h/2,z=.0218
+  const y=h/2,z=.021
   if(kind==='glovebox'){
     cavity(b,w,h,.835,.79,.235)
     b.fitting('Glovebox',[0,.005,0],.82,.78,()=>{
@@ -156,7 +169,7 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
     return
   }
   if(kind==='cold'||kind==='warm'){
-    cavity(b,w,h,.632,.532,.18)
+    cavity(b,w,h,.632,.532,.18,.006)
     b.fitting(kind==='cold'?'Low temperature incubator':'Incubator',[0,0,0],.63,.53,()=>{
       thermostat(b,kind==='cold')
       mark(kind,[kind==='cold'?-.228:.228,.178,.0315])
@@ -174,7 +187,7 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
     return
   }
   if(kind==='kaplya'){
-    cavity(b,w,h,.44,.35,.06)
+    cavity(b,w,h,.44,.35,.06,.03)
     b.fitting('Drop experiment',[0,0,-.03],.42,.33,()=>kaplya(b))
     b.fitting('Drop experiment frame',[0,0,.018],w,h,()=>{
       for(const s of pair){
@@ -186,11 +199,12 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
         tag(b,[.09,y-.14,.0044],.2,.024,'ОБОРУДОВАНИЕ  НА','#dfd3b2')
         for(const s of pair){keeper(b,s*(w/2-.055),-y+.16,.004,0);keeper(b,s*(w/2-.055),y-.13,.004,0)}
       })
-      for(const s of pair)b.box([s*.255,0,.008],[.05,.33,.014],m.aluminum,'metal',.004)
+      for(const s of pair)b.box([s*.255,0,.007],[.05,.33,.016],m.aluminum,'metal',.004)
       b.detail(()=>{for(const s of pair)for(let k=0;k<6;k++)b.disc([s*.255,(k-2.5)*.055,.0155],.0062,.0012,m.black,'rubber',7)})
       scissors(b,[.16,-y+.13,.012],1.3)
       for(let i=0;i<2;i++)pen(b,[-.12,-y+.12+i*.026,.013],i?0x2a4f8c:m.black,.05,i===1)
-      b.detail(()=>b.box([-.12,-y+.133,.017],[.02,.075,.004],m.tape,'soft'))
+      b.box([-.12,-y+.133,.007],[.018,.064,.009],m.tungsten,'metal')
+      b.box([-.12,-y+.133,.018],[.02,.058,.004],m.tape,'soft')
     })
     return
   }
@@ -204,27 +218,21 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
       b.at([.04,.01,z],()=>{
         b.box([0,0,.012],[.3,.3,.024],0x5e6a70,'soft',.011)
         const load=new Restraints(b)
-        b.at([0,0,.184],()=>phantom(b,.158))
-        for(const k of pair)load.strap([k*.052,-.179,.004],[k*.052,.179,.004],.018,0xd08b2e,0)
+        b.at([0,0,.18],()=>phantom(b,.158))
+        for(const k of pair)load.strap([k*.052,-.182,.003],[k*.052,.182,.003],.018,0xd08b2e,0)
       })
-      vertical(-w*.33);vertical(w*.36,.37)
-      b.detail(()=>b.at([-.03,.31,z],()=>tag(b,[0,0,.0006],.15,.026,'МАТРЁШКА-Р','#e9e6da')))
+      vertical(-w*.33,.316);vertical(w*.36,.37)
+      tag(b,[-.03,.31,z+.0011],.15,.026,'МАТРЁШКА-Р','#e9e6da')
       lead(b,[-w*.33+.05,-.24,z],[.06,-.137,.1],[[-.2,-.29,.08],[-.09,-.28,.11],[.01,-.21,.15]],.003,0x57606a,14)
       connector(b,[-w*.33+.05,-.24,z],.01,'mated')
-    }else if(kind==='rail'){
-      rail(b,[-w*.2,.02,z],.43,.078)
-      for(let i=0;i<3;i++)strap(b,[w*(.06+.12*i),-h*(.36-.02*i),z],[w*(.06+.12*i),h*.4,z])
-      hank(b,[w*.17,-.02,z+.012],.078,.17,8,0x6fa4d0,71)
-      b.detail(()=>{
-        torch(b,[w*.19,.29,z+.018],.35)
-        b.cable([[w*.18,.215,z+.02],[w*.16,.19,z+.03],[w*.1,.22,z+.012],[w*.07,.26,z+.01]],.0016,0xc9c4b4,'soft',12,4)
-      })
-      b.box([-w*.2,-.33,z+.014],[.12,.05,.03],0x4b5563,'soft',.012)
-      b.detail(()=>tag(b,[-w*.2,-.33,z+.0295],.09,.018,'РУКАВИЦЫ','#e8e5d9'))
+    }else if(kind==='emergency'){
+      b.at([0,0,z],()=>emergencyStowage(b))
+      b.box([-.246,-.309,z+.014],[.12,.05,.03],0x4b5563,'soft',.012)
+      tag(b,[-.246,-.309,z+.0295],.09,.018,'РУКАВИЦЫ','#e8e5d9')
     }else if(kind==='desk'){
       // Laptop on a clamp with its power supply, next to procedures.
       b.at([-.085,-.02,0],()=>{
-        cover(b,[0,.02,.03],.22,.16,.012,m.aluminum,'metal',.01)
+        cover(b,[0,.02,.03],.22,.16,.014,m.aluminum,'metal',.01)
         b.rod([0,.02,.03],[0,.02,.085],.017,m.iron,'metal',12)
         b.sphere([0,.02,.09],[.023,.023,.02],m.gun,'metal')
         b.box([0,.02,.107],[.19,.11,.012],m.tungsten,'metal',.004)
@@ -233,10 +241,10 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
       })
       clipboard(b,[.26,.19,z],-.04)
       b.detail(()=>{for(const [k,c] of [0x2a4f8c,m.black,0x9d2d22].entries())b.rod([-.37+k*.028,.235,z+.026],[-.374+k*.031,.352,z+.03],.0052,c,'polymer',8)})
-      pouch(b,[-.34,.2,z],[.15,.19,.045],0x5b6570,37,'КАНЦЕЛЯРИЯ',true)
-      strap(b,[.17,.285,z+.012],[.355,.285,z+.012],.016,0xc98a35)
+      pouch(b,[-.34,.2,z],[.15,.19,.045],0x5b6570,37,'КАНЦЕЛЯРИЯ',true,'fixed')
+      strap(b,[.135,.28,z],[.383,.28,z],.016,0xc98a35,.027)
       b.box([.27,-.16,z+.022],[.085,.15,.044],0x24282c,'polymer',.009)
-      strap(b,[.17,-.17,z+.034],[.37,-.17,z+.034],.018)
+      strap(b,[.146,-.17,z],[.392,-.17,z],.018,dacron,.045)
       b.detail(()=>{tag(b,[.27,-.115,z+.0446],.06,.018,'27 В / 19 В','#24282c','#dcdad0')})
       connector(b,[.27,-.29,z],.013,'mated')
       b.cable([[.27,-.29,z+.05],[.272,-.285,z+.075],[.28,-.255,z+.07],[.275,-.236,z+.03]],.0042,m.black,'rubber',12,6)
@@ -245,18 +253,25 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
     }else if(kind==='cross'){
       strap(b,[-.13,-h*.41,z],[.15,h*.4,z],.024)
       strap(b,[-.15,h*.4,z],[.13,-h*.41,z],.024,dacron,.018)
-      tapeRoll(b,[.02,-.17,z],.052,0xc9cbc7)
-      b.detail(()=>{b.cable([[-.15,h*.38,z+.01],[-.19,.2,z+.02],[-.185,.12,z+.02]],.0013,m.gun,'soft',10,4);pen(b,[-.185,.06,z+.012],m.black,Math.PI/2)})
+      tapeRoll(b,[-.176,-.168,z],.052,0xc9cbc7)
+      b.rod([-.176,-.146,z-.002],[-.176,-.146,z+.056],.0085,m.gun,'rubber',9)
+      b.disc([-.176,-.146,z+.057],.013,.007,m.nickel,'metal',9)
+      hank(b,[.169,-.02,z+.012],.052,.124,7,0x6fa4d0,71,.0034,.012)
+      b.detail(()=>{
+        b.cable([[-.15,h*.396,z+.009],[-.19,.2,z+.02],[-.185,.118,z+.013]],.0013,m.gun,'soft',10,4)
+        pen(b,[-.185,.06,z+.012],m.black,Math.PI/2)
+        b.box([-.185,.024,z+.004],[.018,.02,.012],m.gun,'rubber')
+      })
     }else if(kind==='pack'){
       const load=new Restraints(b)
-      pouch(b,[0,.015,z],[.47,.44,.2],0x3f454c,17,'ФОТОАППАРАТУРА',true)
+      pouch(b,[0,.015,z],[.47,.44,.2],0x3f454c,17,'ФОТОАППАРАТУРА',true,'fixed')
       for(const y of [.1,-.12])load.strap([-.31,y,.03],[.31,y,.03],.026,0x9aa09c,y>0?.62:.35)
     }else if(kind==='cables'){
       for(let i=0;i<5;i++)vertical(-w*.36+i*w*.13,.4-.03*(i%2))
-      hank(b,[-w*.29,.03,z+.013],.085,.2,7,dacron,72)
-      hank(b,[-w*.04,-.06,z+.013],.07,.15,6,0x2f3a42,73,.0045)
+      hank(b,[-w*.29,.03,z+.013],.085,.2,7,dacron,72,.0034,.013)
+      hank(b,[-w*.04,-.06,z+.013],.07,.15,6,0x2f3a42,73,.0045,.013)
       clipboard(b,[w*.33,.1,z],.03)
-      strap(b,[w*.21,.02,z+.014],[w*.44,.02,z+.014],.016)
+      strap(b,[w*.18,.02,z],[w*.47,.02,z],.016,dacron,.016)
       rail(b,[w*.33,-.235,z],.25,.055,false)
       plateSlot(b,[w*.12,.33,z],.12,.04)
     }else if(kind==='towels'){
@@ -269,14 +284,14 @@ function upperBay(b:Build,kind:string,w:number,h:number,shade:Paint,text:string,
     }else{
       rail(b,[-.17,0,z],.38,.075)
       for(let i=0;i<2;i++)vertical(.03+i*.11,.39)
-      pouch(b,[.085,-.11,z],[.21,.26,.05],0x2f66ae,23,'ИНСТРУМЕНТ')
+      pouch(b,[.085,-.11,z],[.21,.26,.05],0x2f66ae,23,'ИНСТРУМЕНТ',false,'fixed')
       number(b,.08,.18,z,'ИДЭ-2',9,.1)
     }
   })
 }
 
 function lowerBay(b:Build,i:number,s:number,w:number,h:number,shade:Paint,text:string,q:Random,mark:(name:string,p:XYZ)=>void){
-  const z=.0218
+  const z=.021
   b.fitting('Lower panel '+text,[0,0,0],w,h,()=>{
     panel(b,w,h,shade)
     trim(b,w,h,text,50+i*3+s,q)
@@ -291,6 +306,7 @@ function lowerBay(b:Build,i:number,s:number,w:number,h:number,shade:Paint,text:s
     }else if(kind===1){
       // Service outlets with their caps, and the cables that use them.
       cover(b,[0,.01,.03],w*.62,.2,.01,0xc9ccc8,'metal',.008)
+      if(s>0&&i===1)rail(b,[-.29,0,z],.275,.078)
       const n=w>.75?6:4
       for(let k=0;k<n;k++)connector(b,[(k-(n-1)/2)*.075,.045,.03],.0185,k%3===1?'mated':k%3===2?'steel':'green')
       b.box([-.06,-.045,.036],[.15,.05,.012],tide,'paint',.004)
@@ -304,7 +320,7 @@ function lowerBay(b:Build,i:number,s:number,w:number,h:number,shade:Paint,text:s
       })
     }else if(kind===2){
       strap(b,[-w*.36,h*.2,z],[w*.36,h*.2,z]);strap(b,[-w*.36,-h*.22,z],[w*.36,-h*.22,z])
-      pouch(b,[w*.07,-.01,z],[.3,.25,.055],s>0?0x2c5f9a:orange,80+i,s>0?'САЛФЕТКИ':'УКЛАДКА  УБ-4')
+      pouch(b,[w*.07,-.01,z],[.3,.25,.055],s>0?0x2c5f9a:orange,80+i,s>0?'САЛФЕТКИ':'УКЛАДКА  УБ-4',false,'fixed')
     }else{
       vent(b,[-w*.12,.01,z],Math.min(.34,w*.5),.19,true)
       rail(b,[w*.34,0,z],.27,.055)
@@ -321,25 +337,7 @@ function corners(b:Build,mid:number,len:number,mark:(name:string,p:XYZ)=>void){
       b.at([0,y,0],()=>panel(b,.496,step-.008,enamel,.022,.044))
       if(i%2===0){
         // Fluorescent lamp in a steel tray. The ribbed cover is the light.
-        b.fitting('Caged lamp',[0,y,0],.34,.5,()=>{
-          b.box([0,0,.05],[.304,.461,.062],0xc9c6b2,'metal',.012)
-          for(const k of pair){
-            b.box([0,k*.197,.098],[.236,.05,.05],0xb4b4ac,'metal',.01)
-            b.box([k*.121,0,.092],[.018,.36,.04],0xd9d8cb,'metal',.004)
-          }
-          b.box([0,0,.124],[.209,.347,.039],0xfff3d2,'lamp',.012)
-          b.diffuser([0,0,.145],.198,.332,1.006,[1,.953,.814])
-          b.detail(()=>{
-            for(let k=0;k<7;k++)b.box([(k-3)*.029,0,.1441],[.0016,.33,.0011],0xc9c3a6,'polymer')
-            for(const k of pair){
-              pin(b,k*.13,.2,.081,.0055);pin(b,k*.13,-.2,.081,.0055)
-              b.box([0,k*.199,.1235],[.1,.02,.002],m.tape,'soft')
-            }
-          })
-          cage(b,[0,0,0],.262,.41,.172,6,.066)
-          b.detail(()=>number(b,(s>0?-1:1)*0,.262,.0222,text,i+20))
-          b.detail(()=>b.cable([[.05,.22,.1],[.07,.25,.09],[.12,.29,.04],[.2,.31,.024]],.0028,m.tape,'rubber',10,5))
-        })
+        b.fitting('Caged lamp',[0,y,0],.34,.5,()=>lamp(b,text,i+20))
       }else if(s>0){
         b.fitting('Corner console '+i,[0,y,0],.44,.63,()=>{
           console(b,i>>1===1?0:i>>1===0?1:2)
@@ -350,7 +348,7 @@ function corners(b:Build,mid:number,len:number,mark:(name:string,p:XYZ)=>void){
         b.fitting('Corner air grille '+i,[0,y,0],.44,.63,()=>{
           if(i===3){
             // Smoke detector and a stowed fire-port cover
-            cover(b,[0,.12,.034],.21,.21,.012,0xc9ccc6,'metal',.012)
+            cover(b,[0,.12,.034],.21,.21,.016,0xc9ccc6,'metal',.012)
             b.disc([0,.12,.055],.071,.045,0xdedbd0,'polymer',30)
             b.disc([0,.12,.083],.05,.014,0xc9c6bb,'polymer',26)
             b.detail(()=>{
@@ -359,19 +357,19 @@ function corners(b:Build,mid:number,len:number,mark:(name:string,p:XYZ)=>void){
               tag(b,[0,.032,.0344],.14,.018,'ДАТЧИК  ДЫМА','#c6c9c3')
               for(const u of pair)for(const v of pair)pin(b,u*.09,.12+v*.09,.034,.0045)
             })
-            strap(b,[-.19,-.1,.024],[.19,-.1,.024]);strap(b,[-.19,-.19,.024],[.19,-.19,.024])
+            strap(b,[-.19,-.1,.021],[.19,-.1,.021]);strap(b,[-.19,-.19,.021],[.19,-.19,.021])
           }else{
-            cover(b,[0,.03,.03],.27,.4,.01,0xd8d8cf,'paint',.01)
-            vent(b,[0,.03,.031],.2,.33,true)
-            cage(b,[0,.03,0],.235,.35,.064,7,.032)
-            b.detail(()=>number(b,.12,-.245,.0222,text,i+30))
+            cover(b,[0,.03,.03],.27,.4,.012,0xd8d8cf,'paint',.01)
+            vent(b,[0,.03,.0302],.2,.33,true)
+            cage(b,[0,.03,0],.235,.35,.064,7,.03)
+            b.detail(()=>number(b,.12,-.245,.0213,text,i+30))
           }
-          b.detail(()=>{for(const u of pair)for(const v of pair)keeper(b,u*.17,v*(step/2-.06),.0222,0)})
+          b.detail(()=>{for(const u of pair)for(const v of pair)keeper(b,u*.17,v*(step/2-.06),.0213,0)})
         })
       }
     }
     b.fitting('Frame brackets',[0,0,0],.5,len,()=>{
-      for(let k=1;k<6;k++)gusset(b,[s*.13,(k-3)*step,.045],.17,.12,s>0?Math.PI/2:-Math.PI/2)
+      for(let k=1;k<6;k++)gusset(b,[s*.13,(k-3)*step,.039],.17,.12,s>0?Math.PI/2:-Math.PI/2)
     })
   })
 }
@@ -385,21 +383,25 @@ function ceiling(b:Build,mid:number,len:number,crown:number){
         panel(b,.85,step-.008,i%2?enamel:0xdedfda,.025,.044)
         b.detail(()=>{
           for(const s of pair)for(const k of pair){
-            keeper(b,s*.31,k*(step/2-.05),.0222)
-            if(i%3)sockets(b,s*.25,k*.13,.0222,k>0)
+            keeper(b,s*.31,k*(step/2-.05),.0213)
+            if(i%3)sockets(b,s*.25,k*.13,.0213,k>0)
           }
-          number(b,.33,.05,.0222,String(321+i),i+60)
+          number(b,.33,.05,.0213,String(321+i),i+60)
         })
         if(i%3===0){
           cover(b,[-.02,0,.034],.41,.25,.014,0xc7c7bf,'metal',.012)
-          vent(b,[-.02,0,.035],.36,.2,true)
-          strap(b,[-.34,-step*.36,.023],[.34,-step*.36,.023])
+          vent(b,[-.02,0,.0342],.36,.2,true)
+          strap(b,[-.34,-step*.36,.021],[.34,-step*.36,.021])
         }else{
           const rows=i===2||i===5?[-.17,.02,.17]:[-.12,.12]
-          for(const u of rows)strap(b,[-.34,u,.023],[.27,u,.023])
-          if(i===2)pouch(b,[-.05,-.07,.03],[.3,.19,.05],0xd6d2c1,41,'ВАТНЫЕ ПАЛОЧКИ')
-          if(i===4)b.detail(()=>{pen(b,[-.1,.1,.043],m.black,.1);pen(b,[-.12,.135,.043],0x9d2d22,-.05,true)})
-          if(i===1)hank(b,[-.08,.062,.026],.16,.062,5,0xdedacb,q.seed%977)
+          for(const u of rows)strap(b,[-.34,u,.021],[.27,u,.021])
+          if(i===2)pouch(b,[-.05,-.07,.021],[.3,.19,.05],0xd6d2c1,41,'ВАТНЫЕ ПАЛОЧКИ',false,'fixed')
+          if(i===4)b.detail(()=>{
+            pen(b,[-.1,.1,.043],m.black,.1);pen(b,[-.12,.135,.043],0x9d2d22,-.05,true)
+            b.box([-.092,.116,.031],[.019,.066,.023],m.iron,'rubber')
+            b.box([-.092,.116,.05],[.019,.066,.004],m.tape,'soft')
+          })
+          if(i===1)hank(b,[-.08,.062,.026],.16,.062,5,0xdedacb,q.seed%977,.0034,.005)
         }
       })
     }
@@ -408,6 +410,7 @@ function ceiling(b:Build,mid:number,len:number,crown:number){
 
 function deck(b:Build,bottom:number,mark:(name:string,p:XYZ)=>void){
   b.face([0,-bottom,.024],Y,Z,()=>{
+    for(const x of [-.423,.423])b.box([x,0,.033],[.071,3.57,.087],m.iron,'metal')
     b.box([0,0,.182],[1.037,3.688,.236],0x9b8c70,'metal',.022)
     const step=3.644/8
     for(let i=0;i<8;i++){
@@ -423,7 +426,7 @@ function deck(b:Build,bottom:number,mark:(name:string,p:XYZ)=>void){
           if(![2,3].includes(i))number(b,i%2?.34:-.34,.02,.0215,String(101+i),i+70)
         })
         if(i===0||i===6){
-          for(const k of pair)strap(b,[-.3,k*.1,.022],[.26,k*.1,.022])
+          for(const k of pair)strap(b,[-.3,k*.1,.021],[.26,k*.1,.021])
           sockets(b,.32,-.06,.0216)
         }else if(i===1||i===7){
           // Slatted return-air grille in its red-brown frame
@@ -431,22 +434,22 @@ function deck(b:Build,bottom:number,mark:(name:string,p:XYZ)=>void){
           b.box([-.12,0,.026],[.44,.25,.006],m.black,'rubber')
           for(let k=0;k<11;k++)b.at([-.12+(k-5)*.039,0,.0305],()=>b.box([0,0,0],[.021,.248,.004],0x8e5a42,'polymer'),[0,.35,0])
           b.detail(()=>{for(const s of pair)for(const k of pair)pin(b,-.12+s*.235,k*.14,.0275,.005)})
-          rail(b,[.3,0,.0216],.3,.05)
+          rail(b,[.3,0,.021],.3,.05)
         }
       })
 
     }
-    b.fitting('Vibration platform',[0,-.455,.337],.7,.5,()=>{
+    b.fitting('Vibration platform',[0,-.455,.334],.7,.5,()=>{
       platform(b)
       mark('platform',[.09,.025,.1825]);mark('sensor',[.235,.094,.114])
     })
-    b.fitting('Deck stowage',[0,.46,.336],.95,.86,()=>{
+    b.fitting('Deck stowage',[0,.46,.334],.95,.86,()=>{
       const left=new Restraints(b)
-      pouch(b,[-.2,.02,0],[.42,.5,.19],orange,51,'УКЛАДКА ГРУЗОВАЯ')
+      pouch(b,[-.2,.02,0],[.42,.5,.19],orange,51,'УКЛАДКА ГРУЗОВАЯ',false,'fixed')
       for(const y of [.13,-.13])left.strap([-.45,y,.01],[.05,y,.01],.027,0xb8b49f,y>0?.7:.3)
       const right=new Restraints(b)
-      pouch(b,[.26,.15,0],[.3,.27,.13],0x38424c,52,'КАБЕЛИ',true)
-      pouch(b,[.27,-.17,0],[.28,.3,.11],0xe5e1d3,53,'БЕЛЬЁ')
+      pouch(b,[.26,.15,0],[.3,.27,.13],0x38424c,52,'КАБЕЛИ',true,'fixed')
+      pouch(b,[.27,-.17,0],[.28,.3,.11],0xe5e1d3,53,'БЕЛЬЁ',false,'fixed')
       for(const y of [.15,-.17])right.strap([.09,y,.01],[.44,y,.01],.022,dacron,.5)
     })
     ends(b)
@@ -484,7 +487,7 @@ function endWall(b:Build,edge:XYZ[],next:XYZ[],side:number){
     b.fitting('End plate '+side+' '+i,[0,0,0],.01,.01,()=>b.face(mid.toArray(),n,up.normalize(),()=>run(corners[0].distanceTo(corners[1]),upright,rise)))
   }
   spot(0,(_,__,rise)=>{
-    b.at([0,.03,.004],()=>bulkheadPlugs(b,side>0?5:4))
+    b.at([0,.03,rise(0,.03)],()=>bulkheadPlugs(b,side>0?5:4))
     for(const s of pair)b.at([s*.29,-.02,rise(s*.29,-.02)],()=>stickers(b,side>0?(s>0?[3,8]:[11,14]):(s>0?[1,6]:[9,12]),.095))
   })
   for(const i of [1,7])spot(i,(w,_,rise)=>{
@@ -515,11 +518,11 @@ function endWall(b:Build,edge:XYZ[],next:XYZ[],side:number){
     b.detail(()=>{for(const s of pair)for(const k of pair)pin(b,s*.5,k*.077,rise(s*.5,k*.077),.007)})
   })
   for(const i of [3,5])spot(i,()=>{
-    for(const k of pair)b.box([k*.1,0,.008],[.024,.2,.016],m.aluminum,'metal')
+    for(const k of pair)b.box([k*.1,0,.004],[.024,.2,.024],m.aluminum,'metal')
     b.detail(()=>{for(const k of pair)for(const j of pair)pin(b,k*.1,j*.08,.016,.006)})
   })
   spot(4,()=>{
-    cover(b,[0,0,.012],.62,.2,.012,0xaeb1a8,'metal',.014)
+    cover(b,[0,0,.012],.62,.2,.018,0xaeb1a8,'metal',.014)
     b.detail(()=>{
       for(let k=0;k<4;k++)for(const j of pair)pin(b,(k-1.5)*.19,j*.082,.012,.0065)
       tag(b,[.18,.0,.0125],.14,.032,side<0?'МИМ1   ЛЮК 1':'МИМ1   ЛЮК 2','#d9d6c9')

@@ -5,8 +5,10 @@ import {keyboard} from './keys'
 import {cover,led,metal as m,studs,vent} from './mechanical'
 import {annulus} from './rings'
 import {write} from './lettering'
-import {sheet} from './flexible'
-import {connector,guard,lead,lever,pin,plate,tag,tide} from './minilab'
+import {facets,sheet,type Point} from './flexible'
+import {tile} from '../atlas'
+import {cage} from './rassvet-panel'
+import {connector,lead,lever,pin,plate,tag,tide} from './minilab'
 
 // Payload hardware of the Rassvet workstations. The incubators
 // and drop experiment follow the units photographed in the module.
@@ -189,39 +191,78 @@ export function kaplya(b:Build){
   }
 }
 
-// Spherical tissue-equivalent phantom for the radiation dose experiment.
-// Detectors sit in numbered pockets on its laced fabric cover.
+// The Matryoshka-R phantom has a numbered dosimeter pocket at each
+// latitude of a gore. Follow the woven surface between the orange seams,
+// including the folds drawn into the neck (ISS027-E-010840).
 export function phantom(b:Build,R:number){
-  const on=(lon:number,lat:number,lift=0):XYZ=>{
-    const q=(R+lift)*(1+.006*Math.cos(10*lon))
-    return [q*Math.cos(lat)*Math.sin(lon),q*Math.sin(lat),q*Math.cos(lat)*Math.cos(lon)]
+  const cloth=0xf2e6d2,thread=0xc88b45,cols=60,rows=24
+  const fabric:Point=(u,v)=>{
+    const lon=(u-.5)*TAU,lat=(v-.5)*Math.PI*.998
+    const gather=Math.sin(10*lon+Math.sin(lat*4))+.42*Math.sin(24*lon-lat*3)
+    const q=R+.0014*Math.cos(10*lon)+.0031*gather*Math.sin(lat)**4
+    return [q*Math.cos(lat)*Math.sin(lon),R*Math.sin(lat),q*Math.cos(lat)*Math.cos(lon)]
   }
-  const cloth=0xe6d3b5,thread=0xc0812f
-  const rows:XYZ[][]=[]
-  for(let j=0;j<=16;j++){
-    const lat=(j/16-.5)*Math.PI*.998
-    rows.push(Array.from({length:40},(_,i)=>on(TAU*i/40,lat)))
+  sheet(b,cols,rows,fabric,cloth,'canvas')
+  const skin=facets(fabric,cols,rows)
+  const on=(lon:number,lat:number,rise:number):XYZ=>{
+    const p=V(skin((1.5+lon/TAU)%1,.5+lat/(Math.PI*.998)))
+    return p.setLength(p.length()+rise).toArray()
   }
-  b.loft(rows,cloth,'soft')
-  // The lacing sits in the gathered neck.
-  b.at([0,R*.985,0],()=>b.at([0,0,0],()=>{b.disc([0,0,.004],.03,.012,0xd9c4a0,'soft',14);b.hoop([0,0,.012],.021,.005,thread,'soft',18)},[-Math.PI/2,0,0]))
-  for(const s of pair)b.cable([[0,R+.012,.004],[s*.03,R+.028,.014],[s*.066,R+.022,.03],[s*.085,R-.002,.056],[s*.073,R-.026,.081]],.0033,thread,'soft',16,5)
-  b.detail(()=>{
-    for(let i=0;i<10;i++){
-      const a=TAU*(i+.5)/10
-      if(Math.cos(a)<-.35)continue
-      for(const s of pair)b.cable(Array.from({length:9},(_,k)=>on(a+s*.02,(k/8-.5)*2.7,.0006)),.00085,thread,'soft',12,4)
-    }
-    let id=1
-    for(const lat of [.5,.02,-.48])for(const lon of [-.94,-.31,.31,.94]){
-      const hw=.115/Math.cos(lat),hh=.13,k=id++
-      const flat=(u:number,v:number):XYZ=>on(lon+(u-.5)*2*hw,lat+(v-.5)*2*hh,.0032)
-      sheet(b,4,3,flat,k%5===0?0xdcb98a:0xead9bd,'canvas')
-      const edge=[[0,1],[0,0],[1,0],[1,1]].map(([u,v])=>flat(u,v))
-      for(let e=0;e<3;e++)b.rod(edge[e],edge[e+1],.0009,thread,'soft',4)
-      write(b,String(k),(x,y)=>on(lon+x/R/Math.cos(lat),lat-.03+y/R,.0045),.03,.012,k%5===0?0xdcb98a:0xead9bd)
-    }
+  // The zipper follows the gores from the tied neck to the base.
+  const seam=(lon:number,w:number,rise:number):Point=>(u,v)=>{
+    const lat=(v-.5)*2.73
+    return on(lon+(u-.5)*w/Math.cos(lat),lat,rise-.002*Math.abs(2*v-1)**32)
+  }
+  sheet(b,3,24,seam(-.94,.156,.0011),0xf6f6ef,'canvas')
+  sheet(b,1,24,seam(-.94,.044,.0018),thread,'soft')
+  b.at([0,R-.008,0],()=>{
+    const neck=[[.047,-.003],[.028,.009],[.023,.016],[.037,.032],[.041,.037]].map(([r,y])=>
+      Array.from({length:30},(_,i):XYZ=>{
+        const a=TAU*i/30,d=r*(1+.11*Math.cos(10*a+y*39))
+        return [d*Math.sin(a),y+.003*Math.cos(4*a),d*Math.cos(a)]
+      }))
+    b.lining(neck,cloth,'soft',{stitched:true,vertexLit:true})
+    b.at([0,.014,0],()=>b.hoop([0,0,0],.026,.004,thread,'soft',16),[-Math.PI/2,0,0])
+    for(const s of pair)b.cable([[s*.02,.015,.009],[s*.039,.025,.019],[s*.082,.021,.037],
+      [s*.098,-.016,.058],[s*.076,-.046,.086]],.0032,0xb17b3a,'soft',15,6)
   })
+  // Keep pockets and markings together on low settings. Their baked
+  // shadows would otherwise remain visible on an empty cover.
+  for(let i=0;i<10;i++){
+    const a=TAU*i/10
+    if(i!==9)sheet(b,1,24,seam(a-Math.PI/10,.008,.0008),thread,'soft')
+    for(const [j,lat] of [.598,.065,-.623].entries()){
+      const id=1+i*3+j
+      const width=.247/Math.cos(lat)
+      const pocket=(u:number,v:number,rise=0):XYZ=>on(a+(u-.5)*width,lat+(v-.5)*.262,
+        .0004+.0023*Math.sin(u*Math.PI)*v+rise)
+      sheet(b,4,4,pocket,0xf6ead6,'canvas')
+      b.detail(()=>{
+        const rim=[[0,1],[0,0],[1,0],[1,1]].map(([u,v])=>pocket(u,v))
+        for(let e=0;e<3;e++)b.rod(rim[e],rim[e+1],.00065,thread,'soft',4)
+      })
+      sheet(b,4,1,(u,v)=>pocket(u,.77+.21*v,.0012),0xf9f0dd,'soft')
+      sheet(b,4,1,(u,v)=>pocket(u,.746+.032*v,.0014),thread,'soft')
+      write(b,String(id),(x,y)=>pocket(.5+x/.039,.39+y/.041,.00097),.023,.011,0xf6ead6)
+    }
+  }
+  const patch=(u:number,v:number,rise=0)=>on(.05+(u-.5)*.397,-.273+(v-.5)*.33,.0017+rise)
+  sheet(b,5,4,patch,0xf4e7d0,'canvas')
+  // Three short strips fit the free spaces between existing atlas
+  // labels. The text has its own strip so no letter crosses a join.
+  for(let j=0;j<3;j++){
+    const badge=tile('MRM1 institute badge '+j,63,21,g=>{
+      g.translate(0,-21*j)
+      g.fillStyle='#f4e7d0';g.fillRect(0,0,63,63)
+      g.fillStyle='#294b8e';g.beginPath();g.arc(31.5,31.5,30,0,TAU);g.fill()
+      g.strokeStyle='#d6dde4';g.lineWidth=1.5;g.beginPath();g.arc(31.5,31.5,26,0,TAU);g.stroke()
+      g.fillStyle='#f0e6da';g.fillRect(2,21,59,21)
+      g.fillStyle='#b03429';g.font='bold 18px Helvetica';g.fillText('ИМБП',3,38,57)
+      g.fillStyle='#f2efdf';g.fillRect(30,9,3,10);g.fillRect(26.5,12.5,10,3)
+      for(const x of [19,44])g.fillRect(x,15,2,2)
+    },true)
+    sheet(b,5,2,(u,v)=>patch(.24+u*.52,.196+(2-j+v)*.203,.0011),0xffffff,'print',badge)
+  }
 }
 
 // Lid and base of a rugged portable computer, with the screen asleep.
@@ -264,7 +305,7 @@ export function console(b:Build,kind:number){
         }
         tag(b,[0,y+.036,.0614],.2,.013,['ЭЛЕКТРОПИТАНИЕ  1','ЭЛЕКТРОПИТАНИЕ  2','РОЗЕТКИ  27 В'][i],'#7f99a6','#141b1f')
       })
-      if(i<2)guard(b,[0,y-.004,.06],.3,.06,.026,7)
+      if(i<2)b.at([0,y-.004,.06],()=>cage(b,[0,0,0],.06,.3,.026,7,.001),[0,0,Math.PI/2])
     }
     b.at([0,-.226,.05],()=>{
       b.box([0,0,.004],[.31,.1,.009],0x24282a,'metal',.003)
@@ -296,7 +337,7 @@ export function console(b:Build,kind:number){
         tag(b,[0,.029-j*.115,.0614],.16,.012,j?'ПРЕДОХРАНИТЕЛИ  Б':'ПРЕДОХРАНИТЕЛИ  А','#7da2b4','#141b1f')
       }
     })
-    vent(b,[0,-.235,.051],.3,.082,true)
+    vent(b,[0,-.235,.0502],.3,.082,true)
   }else{
     // Intercom, speaker and data sockets
     b.box([-.07,.13,.057],[.23,.26,.016],0x3a4144,'polymer',.006)
