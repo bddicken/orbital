@@ -68,12 +68,12 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       const buffer=sim.audio.contacts
       const samples=buffer.getChannelData(0),rate=buffer.sampleRate
       // The bell spans two seconds and each strum spans three.
-      const slots=[...Array(59).keys(),60,61,62,65,68,71,...Array.from({length:14},(_,i)=>74+i)]
+      const slots=[...Array(59).keys(),60,61,62,65,68,71,...Array.from({length:26},(_,i)=>74+i)]
       for(const i of slots){
         if(!samples.subarray(rate*i,rate*(i+1)).some(x=>Math.abs(x)>.05))return false
       }
       return true
-    }),'all 79 cues decode')
+    }),'all 91 cues decode')
     const hits=await page.evaluate(()=>{
       const {contacts,breathing}=sim.audio
       const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
@@ -147,6 +147,25 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
         path.tail.buffer.numberOfChannels===2&&path.tail.buffer.duration<.06
     }),'the guitar sounds through the shut deck door from the port berth')
     assert.deepEqual(await cues(),[62,65,68,71],'one strum per touch, no automatic notes')
+    // Free drift into a cargo bag, then the rail on the other side.
+    // Use the collision mesh selected by the pilot, including its material.
+    await page.evaluate(()=>sim.go('leonardo'))
+    await wait(()=>!sim.waiting&&sim.interior.ready('leonardo'))
+    for(const [sign,material] of [[1,'soft'],[-1,'metal']]){
+      const hit=await page.evaluate(sign=>{
+        const p=sim.pilot,r=p.room
+        p.position.copy(r.center)
+        p.velocity.copy(r.across).add(r.up).normalize().multiplyScalar(sign*1.44)
+        p.move(1.16)
+        p.velocity.setScalar(0)
+        return p.impact.mesh?.material.name
+      },sign)
+      assert.equal(hit,material)
+      await wait(()=>window.cues.length===1)
+      const [tap]=await cues()
+      assert.ok((sign===1?[88,89]:[94,95]).includes(tap),material+' contact')
+      await wait(()=>!sim.audio.playing.size)
+    }
     await visit('chess')
     assert.equal(await page.evaluate(()=>sim.audio.systems.tracks.size),0,'the berth fans stay in Harmony')
     await touch(2)
@@ -412,7 +431,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.pilot.ride&&window.cues.includes(76))
     assert.equal((await cues())[0],76,'deliberately boarding seats the boots')
     await page.keyboard.press('v')
-    assert.ok(await page.evaluate(()=>!sim.audio.enabled&&!sim.audio.playing.size&&!sim.audio.systems.tracks.size))
+    assert.ok(await page.evaluate(()=>!sim.audio.enabled&&!sim.pilot.impact&&!sim.audio.playing.size&&!sim.audio.systems.tracks.size))
     const riding=await page.evaluate(async()=>{
       const before=sim.suit.elapsed
       await sim.go('eva/arm')
@@ -427,6 +446,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
+    console.log(target,'Drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }

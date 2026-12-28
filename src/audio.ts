@@ -1,5 +1,6 @@
 import type {Vector3} from 'three'
 import {CabinReflections} from './station/cabin-reflections'
+import {ContactSounds} from './flight/contact-sounds'
 import {SuitSounds,suitCues} from './flight/suit-sounds'
 import type {Keepsake} from './discovery/keepsakes'
 import {KeepsakeSounds} from './discovery/sounds'
@@ -76,9 +77,11 @@ export class Ambience {
   private pending?:Promise<void>
   private mode:Mode='orbit'
   private movement:SuitSounds
+  private contact:ContactSounds
   enabled=false
   volume=.52
   constructor(private pilot:Pilot){
+    this.contact=new ContactSounds(pilot,this.sound.bind(this))
     this.movement=new SuitSounds(pilot,this.play.bind(this))
     this.foley=new CabinFoley(pilot,(cue,...args)=>this.sound(cabinCues[cue],...args))
   }
@@ -90,6 +93,7 @@ export class Ambience {
   }
   listen(controls?:CabinMechanisms){
     if(!this.enabled||this.mode!=='inside'||document.hidden)return
+    if(this.context)this.contact.update(this.context.currentTime,false)
     this.loadSystems?.()
     this.systems?.update(this.pilot,controls)
     this.acoustics?.update(this.pilot.position,this.pilot.quarters)
@@ -117,7 +121,7 @@ export class Ambience {
       return mix
     }
     // The mechanical sounds and breaths can arrive independently.
-    void load('contact',8).then(buffer=>{this.contacts=buffer}).catch(()=>{})
+    void load('contact',9).then(buffer=>{this.contacts=buffer}).catch(()=>{})
     const breaths=load('breath',1).catch(()=>undefined)
     const [cabin,suit]=await Promise.all([load('ambient',2),load('helmet',3)])
     this.objects=new KeepsakeSounds(this.pilot,ctx,this.sound.bind(this))
@@ -150,6 +154,8 @@ export class Ambience {
     this.mix()
   }
   private quiet(){
+    this.pilot.impact=undefined
+    this.contact.clear()
     this.systems?.clear()
     this.reflections?.clear()
     this.movement.clear()
@@ -173,6 +179,7 @@ export class Ambience {
     const at=this.context.currentTime
     const volume=(this.enabled&&!document.hidden)?this.volume:0
     if(!volume)this.quiet()
+    else if(this.mode!=='orbit')this.pilot.impact=this.contact.impact
     const fade=volume?.18:.024
     this.effects?.gain.setTargetAtTime(volume,at,.008)
     this.cabin?.gain.setTargetAtTime(this.mode==='inside'?volume:0,at,fade)
@@ -251,8 +258,9 @@ export class Ambience {
     }
   }
   walk(dt:number,left:number,right:number){
-    if(this.mode==='eva'&&this.enabled&&this.contacts&&this.context?.state==='running'&&!document.hidden)
-      this.movement.update(dt,left,right)
+    if(this.mode!=='eva'||!this.enabled||!this.context||document.hidden)return
+    this.contact.update(this.context.currentTime,true)
+    if(this.contacts&&this.context.state==='running')this.movement.update(dt,left,right)
   }
   lamp(on:boolean){
     this.play(on?'lampOn':'lampOff',on?.62:.71,.18,1)

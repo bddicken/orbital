@@ -316,6 +316,9 @@ async function recovery(){
   const browser=await chromium.launch({channel:'chromium',args:['--enable-gpu']})
   try{
     const page=await offlinePage(browser,{width:900,height:564})
+    // The blank-photo test needs a lit subject. During an eclipse even
+    // a correctly exposed station silhouette can fall below its threshold.
+    await page.clock.setFixedTime(Date.parse('2026-12-24T06:26:00Z'))
     const errors=[]
     page.on('pageerror',error=>errors.push(error.message))
     page.on('console',m=>{

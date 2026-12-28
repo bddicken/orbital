@@ -6,7 +6,7 @@ import {hatchX,hatchY} from '../station/berths'
 import type { Viewpoint } from '../station/viewpoints'
 import type {CrewAisle} from './crew-aisle'
 import type { Controls } from './controls'
-import { requiresSupport,Hull } from './collision'
+import { requiresSupport,Hull,type Impact } from './collision'
 import {Tether,tetherMax} from './tether'
 import type {ArmRide} from './robotics'
 import type {Observation} from './observation'
@@ -65,6 +65,7 @@ export class Pilot {
   attitude=new Quaternion()
   target=new Quaternion()
   readonly hull=new Hull()
+  impact?:Impact
   readonly handrails=new Handrails()
   readonly evaMotion=new EvaMotion()
   readonly tether=new Tether(this.hull,this.handrails)
@@ -88,14 +89,14 @@ export class Pilot {
     this.waitForCabin(id)
     return true
   }
-  private cabinContact(p:Vector3){
+  private cabinContact(p:Vector3,impact?:Impact){
     const id=locate(p).id
     this.crew.get(id)?.profile.repel(p,bodyRadius,this.velocity)
-    this.fixtures.get(id)?.resolve(p,this.velocity,bodyRadius)
+    this.fixtures.get(id)?.resolve(p,this.velocity,bodyRadius,0,impact)
     // Keep contact with the connector beyond the halfway mark.
     const passage=transitAt(p)
     const owner=passage&&tunnelOwner(passage)
-    if(owner&&owner.id!==id)this.fixtures.get(owner.id)?.resolve(p,this.velocity,bodyRadius)
+    if(owner&&owner.id!==id)this.fixtures.get(owner.id)?.resolve(p,this.velocity,bodyRadius,0,impact)
   }
   // Physical departures leave a clear opening in Poisk during EVA.
   openPoisk=0
@@ -547,12 +548,12 @@ export class Pilot {
           if(!worker||worker.profile.gap(this.position)>bodyRadius)break
         }
         trial.copy(this.position).addScaledVector(this.velocity,step)
-        if(this.fixtures.size)this.cabinContact(trial)
+        if(this.fixtures.size)this.cabinContact(trial,this.impact)
         if(accessible(trial)&&!this.waitingAtGate(trial))this.position.copy(trial)
         else for(const axis of ['x','y','z'] as const){
           trial.copy(this.position)
           trial[axis]+=this.velocity[axis]*step
-          if(this.fixtures.size)this.cabinContact(trial)
+          if(this.fixtures.size)this.cabinContact(trial,this.impact)
           if(accessible(trial)&&!this.waitingAtGate(trial))this.position.copy(trial)
           else this.velocity[axis]=0
         }
@@ -561,10 +562,10 @@ export class Pilot {
           incoming.copy(this.velocity)
           this.position.addScaledVector(displacement,1/count)
         }else this.position.addScaledVector(this.velocity,step)
-        this.hull.resolve(this.position,this.velocity)
+        this.hull.resolve(this.position,this.velocity,undefined,0,this.impact)
         this.tether.constrain(this.position,this.velocity)
         if(this.distance>25.98){
-          this.hull.resolve(this.position,this.velocity)
+          this.hull.resolve(this.position,this.velocity,undefined,0,this.impact)
           this.tether.constrain(this.position,this.velocity)
         }
         if(this.openPoisk){

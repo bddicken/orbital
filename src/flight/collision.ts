@@ -23,6 +23,13 @@ export interface Contact {
   element?:number
   mesh:Mesh
 }
+// Optional per-step record. Several triangles can push the pilot out
+// at the same corner. Only the strongest normal impulse owns the hit.
+export interface Impact {
+  point:Vector3
+  speed:number
+  mesh?:Mesh
+}
 interface Surface {
   mesh:Mesh
   tree:MeshBVH
@@ -301,7 +308,7 @@ export class Hull {
     }
     return closest
   }
-  resolve(point:Vector3,velocity:Vector3,radius=evaClearance,restitution=0) {
+  resolve(point:Vector3,velocity:Vector3,radius=evaClearance,restitution=0,impact?:Impact) {
     for(let pass=0;pass<4;pass++){
       let hits=0
       for(const s of this.surfaces){
@@ -316,7 +323,14 @@ export class Hull {
         normal.divideScalar(d)
         point.addScaledVector(normal,radius-d+.0005)
         const inward=velocity.dot(normal)
-        if(inward<0)velocity.addScaledVector(normal,-inward*(1+restitution))
+        if(inward<0){
+          if(impact&&-inward>impact.speed){
+            impact.point.copy(q)
+            impact.mesh=s.mesh
+            impact.speed=-inward
+          }
+          velocity.addScaledVector(normal,-inward*(1+restitution))
+        }
         hits++
       }
       if(!hits)break
