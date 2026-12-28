@@ -3,7 +3,6 @@ import {closedCabin,openCabin} from './zvezda-cabin'
 import {galley} from './zvezda-galley'
 import {metal as m} from './mechanical'
 import {inscription} from './markings'
-import {turned} from './rings'
 import {line} from './lines'
 import {indicator} from '../indicators'
 import {cameraStore,elektron,medical,regeneration,vozdukh} from './zvezda-systems'
@@ -33,7 +32,7 @@ export function livingBay(b:Build,w:number,h:number,side:number,i:number){
 const top=.058
 function floorboard(b:Build,x:number,y:number,w:number,h:number,color:Paint,n?:number){
   b.box([x,y,top-.02],[w-.006,h-.006,.04],color,'soft',.004)
-  b.box([x,y,.012],[w,h,.02],0x3f4038,'metal')
+  b.box([x,y,.007],[w,h,.03],0x3f4038,'metal')
   for(const s of sides)for(const t of sides)if(w>.3||s>0)pull(b,x+s*(w/2-.04),y+t*(h/2-.05),top-.001,w<h?0:Math.PI/2,.86)
   if(n)plate(b,x+(w>.5?.12:0),y+h/2-.075,top-.001,n,false,.058)
 }
@@ -101,21 +100,7 @@ export function livingDeck(b:Build,w:number,h:number,i:number,shaft=false){
       footbar(b,[0,-s*.3,top+.055],.44,0,3+i)
       strap(b,[-.27,s*.24,top],[.27,s*.24,top],.028,0xb69f82,.005,.62)
       line(b,[[w*.36,-h/2,top+.012],[w*.35,-.2,top+.014],[w*.37,.2,top+.013],[w*.36,h/2,top+.012]],.011,{jacket:'fabric',color:0x53585a})
-      return
-    }
-    if(i===0){
-      floorboard(b,0,-h*.22,.84,h*.56,cloth,117)
-      floorboard(b,0,h*.28,.84,h*.44,cloth)
-      for(const s of sides)floorboard(b,s*.77,0,w/2-.42,h,cloth,s>0?116:118)
-      footbar(b,[0,.36,top+.055],.62,0,2)
-      footbar(b,[-.62,-.05,top+.055],.52,Math.PI/2,5)
-      for(const s of sides){
-        strap(b,[.3*s-.02,-.52,top],[.3*s-.02,-.04,top],.028,0x51603f,.006,.7)
-        b.box([.56*1,s*.3,top+.004],[.05,.05,.01],0x8b8f6c,'metal',.002)
-      }
-      // Capped sockets for the seat rails and one plugged cable run.
-      for(const [x,y] of [[-.98,.4],[.95,-.36],[.95,.4],[-.98,-.42]])turnedCap(b,x,y)
-      line(b,[[1.07,-h/2,top+.01],[1.05,-.2,top+.012],[1.06,.2,top+.012],[1.07,h/2,top+.01]],.0095,{jacket:'braid',color:0xb9b4a4})
+      for(const k of [-1,1])b.box([w*(.36+.01*k),k*.2,top+.007],[.039,.016,.019],m.nickel,'metal')
       return
     }
     // The machine is drawn once, in the forward of its two bays.
@@ -136,14 +121,6 @@ export function livingDeck(b:Build,w:number,h:number,i:number,shaft=false){
     }
   })
 }
-function turnedCap(b:Build,x:number,y:number){
-  b.at([x,y,top],()=>{
-    turned(b,[0,0,0],[[.036,0],[.034,.005],[.027,.006],[.026,.011],[.012,.012],[0,.012],[0,0]],0x9a9d92,'metal',24)
-    b.box([0,0,.0125],[.034,.005,.003],m.iron,'metal')
-    b.detail(()=>{for(let i=0;i<3;i++){const a=i*2.094;screw(b,.0305*Math.cos(a),.0305*Math.sin(a),.0055,.0034)}})
-  })
-}
-
 function exercise(){
   return paper('Zvezda exercise card',300,392,g=>{
     g.fillStyle='#f6f4ec';g.fillRect(0,0,300,392);g.fillStyle='#1e4f86';g.fillRect(0,0,300,40)

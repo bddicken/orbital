@@ -72,12 +72,15 @@ export function extinguisher(b:Build,at:XYZ,turn=0){
     })
     // Welded cradle, with the web that keeps the tank from drifting off.
     for(const y of [-.075,.075]){
-      b.box([.0,y,.008],[.27,.026,.012],0xc3cac8,'paint')
+      b.box([.0,y,.006],[.27,.026,.016],0xc3cac8,'paint')
       for(const s of sides)b.box([-.014+s*.12,y,.03],[.008,.026,.05],0xc3cac8,'paint')
       b.detail(()=>{for(const s of sides)screw(b,s*.11,y,.014,.004)})
     }
     band(b,[[.03,.135,.012],[.034,.128,.09],[.036,.09,.215],[.036,0,.253],[.036,-.09,.215],[.034,-.128,.09],[.03,-.135,.012]],.026,beige,[1,0,0],20)
-    for(const s of sides)buckle(b,[.03,s*.14,.006],.026,s*Math.PI/2)
+    for(const s of sides){
+      b.box([.03,s*.14,.0025],[.042,.028,.009],0xc3cac8,'paint')
+      buckle(b,[.03,s*.14,.006],.026,s*Math.PI/2)
+    }
   },[0,0,turn])
 }
 
@@ -125,7 +128,7 @@ export function switches(b:Build,x:number,y:number,rows=4){
     legend(b,[0,h/2-.014,.0046],.086,.0115,'ОСВЕЩЕНИЕ','blue')
     for(let i=0;i<rows;i++)for(const s of sides){
       const v=h/2-.047-i*.043
-      toggle(b,[s*.026,v,.004],.0062,(i*3+(s+1))%5!==0,false)
+      toggle(b,[s*.026,v,.0036],.0062,(i*3+(s+1))%5!==0,false)
       b.detail(()=>legend(b,[s*.026,v-.0205,.0046],.036,.0082,'СВ-'+(2*i+(s<0?1:2)),'foil'))
     }
   })
@@ -141,7 +144,7 @@ export function detector(b:Build,x:number,y:number,no:number){
       for(let i=0;i<3;i++)screw(b,.0435*Math.cos(TAU*i/3+.4),.0435*Math.sin(TAU*i/3+.4),.0105,.0029)
     })
     legend(b,[0,.004,.0765],.034,.0115,'ИДЭ-2','foil')
-    led(b,0,-.014,.0765,true,0x61bd63,.0024)
+    led(b,0,-.014,.0755,true,0x61bd63,.0024)
     legend(b,[0,-.061,.0007],.044,.013,'ДД '+no,'light')
   })
 }
@@ -184,7 +187,7 @@ export function warningPanel(b:Build,x:number,y:number){
     group('POWER',.118,.106,.06)
     b.disc([.096,.084,.017],.0065,.012,0xb7552b,'polymer',14)
     b.disc([.116,.084,.017],.0065,.012,m.gun,'polymer',14)
-    led(b,.137,.084,.0125,true,0x6bd06f,.0032)
+    led(b,.137,.084,.0119,true,0x6bd06f,.0032)
     key(-.128,.092,'A92',0xe0b33a,false,.026,.021)
     stock(b,[-.114,-.117,.0128],.052,17)
   })
@@ -339,7 +342,7 @@ export function converter(b:Build,at:XYZ,w:number,h:number,no:string){
 // Amateur radio with its hand microphone clipped alongside.
 export function radio(b:Build,at:XYZ){
   b.at(at,()=>{
-    b.box([0,0,.012],[.25,.09,.018],m.nickel,'metal')
+    b.box([0,0,.01],[.25,.09,.022],m.nickel,'metal')
     b.box([0,0,.052],[.2,.072,.075],0x2a2d2f,'metal',.006)
     for(let i=0;i<9;i++)b.box([(i-4)*.02,.0385,.05],[.004,.006,.062],0x33373a,'metal')
     cover(b,[0,0,.094],.196,.069,.01,0x17191b,'polymer',.006)
@@ -407,11 +410,15 @@ export function tubes(b:Build,at:XYZ,n:number,h:number){
     for(let i=0;i<n;i++){
       const x=(i-(n-1)/2)*pitch,dy=i%3===1?-.02:i%3*.008
       b.cable([[x,-h/2+dy,.024],[x+.002*Math.sin(i*2),0,.026],[x,h/2+dy,.024]],.0162,i%2?0xdad8cd:0xe2e0d6,'soft',5,10)
-      for(const s of sides)b.rod([x,s*(h/2-.002)+dy,.024],[x,s*(h/2+.012)+dy,.024],.0115,0xb8b6ab,'metal',10)
+      for(const s of sides){
+        const end=s*h/2+dy
+        b.rod([x,end-s*.005,.024],[x,end+s*.003,.024],.0166,railClamp,'metal',10)
+        b.rod([x,end,.024],[x,end+s*.012,.024],.0115,0xb8b6ab,'metal',10)
+      }
     }
     for(const s of sides){
-      b.box([0,s*h*.29,.004],[n*pitch+.05,.03,.007],railClamp,'paint')
-      b.box([0,s*h*.29,.044],[n*pitch+.012,.024,.004],railClamp,'paint')
+      b.box([0,s*h*.29,.004],[n*pitch+.05,.03,.011],railClamp,'paint')
+      b.box([0,s*h*.29,.043],[n*pitch+.012,.024,.006],railClamp,'paint')
       for(let i=0;i<=n;i++)b.box([(i-n/2)*pitch,s*h*.29,.024],[.0035,.022,.04],railClamp,'paint')
       b.detail(()=>{for(let i=0;i<n;i++)pin(b,(i-(n-1)/2)*pitch,s*h*.29,.046,.005)})
     }
@@ -423,7 +430,7 @@ export function recess(b:Build,w:number,h:number,d:number){
   const green=0x9da576,z=front-.02
   const face=(s:number,k:number)=>s*k
   // Box, then lightened partitions that show the dark side of the hull lining.
-  b.box([0,0,-d-.006],[w,h,.01],0x2d322c,'metal')
+  b.box([0,0,-d-.004],[w,h,.012],0x2d322c,'metal')
   for(const s of sides){
     b.box([face(s,w/2-.004),0,(z-d)/2],[.008,h,d+z],0x858d62,'metal')
     b.box([0,face(s,h/2-.004),(z-d)/2],[w,.008,d+z],0x858d62,'metal')
@@ -432,6 +439,12 @@ export function recess(b:Build,w:number,h:number,d:number){
   for(const [i,x] of [-w/2+.018+bay/2,-w/2+.026+bay*1.5].entries())for(let j=0;j<2;j++)
     web(b,[x,(j-.5)*h*.49,-d+.045],bay-.006,h*.475,4,5,[0,0,i*Math.PI],i+j===1?0xa6ad80:green)
   web(b,[w*.135,0,-d*.42],d+.03,h*.97,3,9,[0,-Math.PI/2,0],0xa6ad80)
+  // Channels pick up the top and bottom flanges of the perforated
+  // sheets. Their returns bridge the stand-off from the hull lining.
+  for(const s of sides){
+    b.box([-.18*w,s*.48*h,-d+.022],[w*.64,.018,.05],green,'metal')
+    b.box([w*.135,s*.485*h,-d*.42],[.023,.024,d+.036],green,'metal')
+  }
   // A riveted bridge spans the gap between the two perforated sheets.
   cover(b,[-w*.24,0,-d+.061],.19,.041,.01,green,'metal',.004)
   b.detail(()=>{for(const s of sides)for(const t of sides)screw(b,-w*.24+s*.086,t*.013,-d+.061,.0032)})
@@ -452,6 +465,7 @@ export function recess(b:Build,w:number,h:number,d:number){
   }
   // A telemetry block on the near partition, with leads into the bundle.
   b.at([-w*.27,-h*.2,-d+.05],()=>{
+    for(const s of sides)b.box([s*.096,0,-.004],[.023,.182,.014],m.iron,'metal')
     b.box([0,0,.05],[.25,.19,.1],0x7f939c,'paint',.008)
     cover(b,[0,0,.104],.236,.176,.006,0x8ba0a9,'paint',.01)
     legend(b,[-.03,.066,.1046],.13,.016,'БЛОК ТЕЛЕМЕТРИИ','blue')

@@ -249,13 +249,13 @@ export function lampSurround(b:Build,w:number,h:number,i:number){
       b.box([0,y,.007],[w-.02,depth,.016],0xc7c4b3,'soft',.004)
       for(const t of sides)catchPlate(b,t*(w*.5-.065),y,.015,t>0?0:Math.PI)
       b.at([0,y+s*.02,.015],()=>{
-        // Slotted return between the panels feeds the lamp ballast.
+        // Slotted return between the panels cools the lamp driver.
         for(let k=-4;k<=4;k++){
           b.box([k*.026,0,.0006],[.015,.064,.0012],0x2c302c,'rubber')
           b.detail(()=>b.box([k*.026+.006,0,.0016],[.003,.064,.0022],m.nickel,'metal'))
         }
       })
-      if(s>0)b.at([0,0,.015],()=>dataPlate(b,.16,y-.07,0,['*СД1-7','№ '+(12+i)],.07))
+      if(s>0)b.at([0,0,.015],()=>dataPlate(b,.16,y-.07,0,['*ССД305','№ '+(12+i)],.07))
     }
   })
 }

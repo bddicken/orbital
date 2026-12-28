@@ -17,6 +17,7 @@ import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify} from 'meshoptim
 import {strict as assert} from 'node:assert'
 import {meshKey} from '../src/render/levels'
 import {levelTolerances,minLevelIndices,type CabinLevelManifest} from '../src/render/cabin-levels'
+import {deckWindows,modules,type RoomId} from '../src/station/layout'
 
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 loader.register(parser=>{
@@ -146,6 +147,30 @@ function jointLocks(scene:Group){
     }
   }
   return result
+}
+
+// Even if the pane itself is never simplified, an edge collapse on a
+// flange further up the barrel can draw a chord across the clear bore.
+// Keep only the narrow band along the optical path at full resolution.
+function protectBore(scene:Group,id:RoomId,joints:ReturnType<typeof jointLocks>){
+  const deck=deckWindows[id]
+  if(!deck)return
+  const y=-(deck.height??modules[id].radius),radius=deck.radius+margin
+  const bounds=new Box3(new Vector3(-radius,y-deck.depth-margin,deck.offset-radius),
+    new Vector3(radius,y+margin,deck.offset+radius))
+  scene.traverse(o=>{
+    if(!(o instanceof Mesh)||!o.geometry.index||o.geometry.index.count<minLevelIndices)return
+    const g:BufferGeometry=o.geometry,p=g.attributes.position
+    if(!g.boundingBox)g.computeBoundingBox()
+    if(!bounds.intersectsBox(g.boundingBox!.clone().applyMatrix4(o.matrixWorld)))return
+    let lock=joints.get(g)
+    for(let i=0;i<p.count;i++){
+      v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld)
+      if(!bounds.containsPoint(v)||v.x*v.x+(v.z-deck.offset)**2>radius*radius)continue
+      if(!lock)joints.set(g,lock=new Uint8Array(p.count))
+      lock[i]=1
+    }
+  })
 }
 
 function address(p:BufferGeometry['attributes'][string],k:number){
@@ -313,6 +338,7 @@ for(const [name,folders] of files){
     const manifest:CabinLevelManifest={version:1,tolerances:[...levelTolerances],meshes:{}}
     const chunks:Buffer[]=[]
     const joints=jointLocks(scene)
+    protectBore(scene,name as RoomId,joints)
     const sources=new Map<string,Mesh[]>()
     let all=0
     const kept=levelTolerances.map(()=>0)

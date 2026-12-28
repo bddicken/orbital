@@ -9,7 +9,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {CabinLevels,levelTolerances,minLevelIndices} from '../src/render/cabin-levels'
 import {cabinSections,sectionDetail} from '../src/render/cabin-sections'
 import {instrumentCopy} from '../src/station/instrument-scene'
-import {modules,poiskHatchZ} from '../src/station/layout'
+import {deckWindows,modules,poiskHatchZ} from '../src/station/layout'
 import {poiskGlass} from '../src/station/poisk'
 import {meshKey} from '../src/render/levels'
 
@@ -192,6 +192,29 @@ test('the metal lands and rubber seals in Zarya’s aft pressure ring meet at ev
         const r=.482+j*.00185
         ray.ray.origin.set(r*Math.cos(a),r*Math.sin(a),modules.zarya.length/2-.25)
         assert.ok(ray.intersectObjects(solids,false).length,'gap at radius '+r+', detail '+tier)
+      }
+    }
+  }
+})
+
+test('Zvezda window 9 has a clear 426 mm aperture and a continuous retaining ring at every level',async()=>{
+  const room=await model('rooms/zvezda'),{levels}=await baked('rooms/zvezda')
+  const {radius,offset,depth}=deckWindows.zvezda!,deck=-modules.zvezda.radius
+  const samples:number[]=[0,.105,radius-.003,radius+.003,.252,.307,.351]
+  assert.equal(radius,.213)
+  assert.ok(Math.abs(modules.zvezda.world(0,deck,offset).x+29.82)<.001)
+  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,1)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['metal','machined','paint','soft','rubber','window'])){
+    for(let i=0;i<48;i++){
+      const a=(i+.23)*Math.PI/24
+      for(const r of samples){
+        ray.ray.origin.set(r*Math.cos(a),deck+.32,offset+r*Math.sin(a))
+        const hit=ray.intersectObjects<Mesh>(solids,false)[0]
+        const label:string='radius '+r+', angle '+a+', detail '+tier
+        assert.ok(hit,label)
+        assert.equal(!Array.isArray(hit.object.material)&&hit.object.material.name==='window',r<radius,label)
+        if(r<radius)assert.ok(Math.abs(hit.point.y-(deck-depth))<.003,label)
       }
     }
   }

@@ -1,8 +1,9 @@
 import {Build,type Paint} from '../mesh'
 import {cover,gauge,led,metal as m,studs} from './mechanical'
 import {annulus} from './rings'
+import {hole,sheet,stamp} from './punch'
 import {port,selector,toggle} from './ports'
-import {inscription,keyText,assetTag,catchPlate,dot,head,sides,strap} from './service-wall'
+import {inscription,keyText,assetTag,catchPlate,head,sides,strap} from './service-wall'
 
 const amber=0xd9a52a,sand=0xb8b4a2,blue=0x93a9b6,grey=0x9ea39f,orange=0xc9822f
 
@@ -11,15 +12,14 @@ const amber=0xd9a52a,sand=0xb8b4a2,blue=0x93a9b6,grey=0x9ea39f,orange=0xc9822f
 function perforated(b:Build,x0:number,y0:number,x1:number,y1:number,z:number){
   const upright=Math.abs(y1-y0)>Math.abs(x1-x0),l=upright?y1-y0:x1-x0
   const x=(x0+x1)*.5,y=(y0+y1)*.5
-  b.box([x,y,z],upright?[.034,l,.006]:[l,.034,.006],amber)
+  const flange=upright?sheet(.034,l):sheet(l,.034)
+  const n=Math.floor(l/.034)
+  for(let i=0;i<n;i++){
+    const t=-l*.5+(i+.5)*l/n
+    hole(flange,upright?0:t,upright?t:0,.0062)
+  }
+  b.at([x,y,z],()=>stamp(b,flange,.003,.006,amber,'paint',5))
   b.box(upright?[x+.015*Math.sign(x||1),y,z-.03]:[x,y-.015,z-.03],upright?[.004,l,.06]:[l,.004,.06],amber)
-  b.detail(()=>{
-    const n=Math.round(l/.034)
-    for(let i=0;i<n;i++){
-      const t=-l*.5+(i+.5)*l/n
-      dot(b,upright?x:x+t,upright?y+t:y,z+.0032,.0062,0x3b3525,'rubber',10)
-    }
-  })
 }
 function fuses(b:Build,w:number,h:number,nx:number,ny:number,first:number,tint:Paint){
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
@@ -35,8 +35,8 @@ function fuses(b:Build,w:number,h:number,nx:number,ny:number,first:number,tint:P
 function switches(b:Build,w:number,h:number,nx:number,ny:number,titles:string[],tint:Paint){
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const x=(i-(nx-1)*.5)*w/nx,y=((ny-1)*.5-j)*h/ny-.004,n=i+j*nx
-    toggle(b,[x,y,0],.0062,(n*5)%7!==2,false)
-    if(n%3===0)led(b,x+w/nx*.3,y,.0003,n%2===0,0x7fbf5e,.0033)
+    toggle(b,[x,y,-.0003],.0062,(n*5)%7!==2,false)
+    if(n%3===0)led(b,x+w/nx*.3,y,0,n%2===0,0x7fbf5e,.0033)
     b.detail(()=>inscription(b,[x,y+h/ny*.36,.0008],w/nx*.88,Math.min(.009,h/ny*.17),[titles[n%titles.length]],tint))
   }
 }
@@ -85,6 +85,13 @@ function instrument(b:Build,x:number,y:number,w:number,h:number,z:number,serial:
 export function electronics(b:Build,w:number,h:number){
   const z=.196,W=w-.09,x0=-W*.5
   b.fitting('Electronics bay',[0,0,0],w,h,()=>{
+    // Back rails pick up the shallower control boxes and the deeper
+    // stowage drawers at different distances behind the common face.
+    for(const y of [.735,.505,.29,-.005,-.32,-.635]){
+      const depth=y>.15?z-.092:z-.118
+      b.box([0,y,depth/2],[W+.034,.05,depth+.004],m.iron,'metal')
+    }
+    for(const s of sides)b.box([s*(W*.5+.012),0,.077],[.019,h*.97,.157],m.iron,'metal')
     face(b,x0+.17,.735,.34,.255,z,sand,'РАСПРЕДЕЛЕНИЕ ПИТАНИЯ  БРП-1',()=>b.at([0,-.017,0],()=>fuses(b,.32,.2,6,3,1,sand)))
     face(b,x0+.69,.735,.7-.0,.255,z,blue,'КОНТРОЛЬ СИСТЕМ  ПКС-2',()=>{
       for(const [i,x] of [-.265,-.135].entries()){
@@ -92,7 +99,7 @@ export function electronics(b:Build,w:number,h:number){
         inscription(b,[x,-.064,.0008],.08,.0095,[i?'ТОК НАГРУЗКИ':'НАПРЯЖЕНИЕ'],blue)
       }
       b.at([.155,.012,0],()=>switches(b,.36,.15,7,2,['ОСН','РЕЗ','СЕТЬ 1','СЕТЬ 2','НАГР','ВЕНТ','СБРОС','ТЕСТ','ЗУ 1','ЗУ 2','СБ 1','СБ 2','БВС','ТЛМ'],blue))
-      for(let i=0;i<9;i++)led(b,-.02+i*.04,-.1,.0003,i%4!==2,i===5?0xe2ae39:0x7fbf5e,.0036)
+      for(let i=0;i<9;i++)led(b,-.02+i*.04,-.1,0,i%4!==2,i===5?0xe2ae39:0x7fbf5e,.0036)
       inscription(b,[-.2,-.1,.0008],.17,.0095,['ИСПРАВНОСТЬ КАНАЛОВ'],blue)
     })
     face(b,x0+.225,.505,.45,.195,z,sand,'РАЗЪЁМЫ',()=>{

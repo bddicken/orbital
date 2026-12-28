@@ -2,6 +2,8 @@ import {Color,Matrix4} from 'three'
 import {Build,Random,type Paint,type XYZ} from '../mesh'
 import {cover,metal as m} from './mechanical'
 import {engrave} from './engraving'
+import {inscription} from './markings'
+import {ssd305} from './ssd305'
 import {amber,grip,railBlue} from './hatchware'
 import {grille} from './service-panels'
 import {cap,dash,head,spot,stud,wire} from './small'
@@ -90,20 +92,32 @@ function smoke(b:Build,x:number,y:number,z:number,paint:Paint){
     })
   })
 }
-/** Lamp housing around the tubes: end caps, wire guard and its supply. */
-export function luminaire(b:Build,w:number,h:number,z:number,rail:Paint){
-  // Crews pull themselves along by the lamps, so every one has a bar.
-  const y=-h/2-.034
-  b.at([0,y,z-.0335],()=>grip(b,Math.min(.52,w+.02),.088,.0125,rail,rail===railBlue))
-  b.fitting('Lamp housing',[0,0,z],w,h,()=>b.detail(()=>{
-    for(const s of sides){
-      for(const t of sides)head(b,s*(w/2-.017),t*(h/2-.015),.0445,.0042,s+t)
-      latch(b,s*(w/2+.026),0,-.0385)
-    }
-    engrave(b,[w/2-.075,-h/2+.0125,.0451],'СД1-7   27 В',0xdbd3b8,.0088)
-    b.cable([[-w/2+.004,h*.3,-.008],[-w/2-.022,h*.3,-.004],[-w/2-.036,h*.36,-.018],[-w/2-.031,h*.62,-.033],[-w/2-.012,h*.86,-.039]],.0045,0xe2dfd3,'rubber',16,6)
-    b.rod([-w/2-.001,h*.3,-.008],[-w/2-.019,h*.3,-.005],.0082,m.nickel,'metal',10)
-  }))
+// The new LED panel sits in the old ceiling cutout. The pull bar and
+// the electrical connector are fixed to the carrier, clear of the lens.
+export function luminaire(b:Build,rail:Paint,power:number){
+  const enamel=0xcac8b8
+  b.fitting('Lamp housing',[0,0,.042],.54,.344,()=>{
+    cover(b,[0,0,.008],.536,.329,.01,0x676965,'metal',.01)
+    cover(b,[0,0,.014],.526,.317,.008,enamel,'paint',.009)
+    b.at([0,-.126,.0134],()=>grip(b,.475,.088,.0135,rail,rail===railBlue))
+    ssd305(b,[0,.017,.014],power,[1,.955,.879])
+    b.detail(()=>{
+      for(const s of sides){
+        for(const t of sides)head(b,s*.249,t*.145,.0138,.0042,s+t)
+        for(let j=0;j<5;j++){
+          const x=s*(.124+j*.016)
+          dash(b,x,.123,.0144,.008,.038,0x2d3331,'metal')
+          dash(b,x+.002,.123,.0148,.002,.038,m.aluminum,'metal')
+        }
+      }
+      cover(b,[0,.12,.0155],.081,.022,.002,m.aluminum,'metal',.002)
+      inscription(b,[0,.12,.0162],.0494,.0105,['*ССД305'],0xbfc1bc)
+      for(const s of sides)head(b,s*.034,.12,.0152,.0026)
+      b.rod([-.212,.047,.03],[-.231,.047,.03],.0085,m.nickel,'metal',10)
+      b.cable([[-.227,.047,.03],[-.248,.049,.03],[-.25,.089,.028],[-.23,.123,.029],[-.22,.122,.019]],.0045,0xe2dfd3,'rubber',12,6)
+      b.disc([-.22,.122,.017],.011,.008,m.gun,'rubber',10)
+    })
+  })
 }
 
 interface Panel {w:number;h:number;i:number;seed:number;paint:Paint;code:number;rail:Paint;lamp:boolean;dense:boolean}
@@ -171,9 +185,17 @@ export function deckPanel(b:Build,{w,h,i,seed,paint,code,rail,dense}:Panel){
   for(const [y,s] of lids)lid(b,0,y,top-.0032,main-.012,s,paint)
   const sx=w*.37,sw=w*.175
   for(const s of sides)lid(b,s*sx,yc,.0593,sw-.006,mode===2?tall*.57:tall,paint)
-  if(mode===2)for(const s of sides)b.at([s*sx,yc+tall*.395,.046],()=>grille(b,sw-.006,tall*.185,0x9da093))
-  if(mode===2)for(const s of sides)b.at([s*sx,yc-tall*.395,.046],()=>grille(b,sw-.006,tall*.185,0x9da093))
-  if(split)b.rod([-main*.4,yc,top],[main*.4,yc,top],.0055,m.nickel,'metal',10)
+  if(mode===2)for(const s of sides)for(const t of sides)
+    b.at([s*sx,yc+t*tall*.395,.0415],()=>grille(b,sw-.006,tall*.185,0x9da093))
+  if(split){
+    // Pairs of opposing leaves capture the hinge pin over the reveal.
+    b.rod([-main*.4,yc,top],[main*.4,yc,top],.0055,m.nickel,'metal',10)
+    for(const k of [-.34,0,.34])for(const s of sides){
+      const x=main*k+s*.015,y=yc+s*.016
+      b.rod([x-.014,yc,top],[x+.014,yc,top],.0073,m.aluminum,'metal',10)
+      b.box([x,y,top],[.028,.027,.004],m.aluminum,'metal')
+    }
+  }
   if(!dense){
     if(mode===0)b.at([0,yc,top],()=>grip(b,Math.min(.36,main*.42),.05,.0125,rail,rail===railBlue))
     for(const s of sides)if(mode!==2)b.at([s*sx,yc+(i%2?.19:-.19)*h,.0625],()=>grip(b,Math.min(.24,sw*.78),.046,.0115,rail,rail===railBlue))
@@ -192,7 +214,8 @@ export function deckPanel(b:Build,{w,h,i,seed,paint,code,rail,dense}:Panel){
       plaque(b,main*.33,y+s*.5-(split?.12:.16),0,'П'+(code+k))
       for(let j=0;j<4;j++)if(r.chance(.45))hooks(b,(j-1.5)*main*.16,y-(split?.09:.2)*s-(j%2?.012:0),0,.036,.036,0x59604f)
     }
-    if(split)for(const s of sides)for(let j=0;j<4;j++)head(b,s*(.06+j*main*.095),yc+.0145*(j%2?1:-1),0,.0033,j)
+    if(split)for(const k of [-.34,0,.34])for(const s of sides)
+      head(b,main*k+s*.015,yc+s*.022,.0018,.0033,k+s)
     // The outer lids stand a little higher than the middle ones.
     const high=.0625-top
     for(const s of sides){

@@ -95,6 +95,15 @@ test('the loaded 3D cabin model has a clear spawn in every room',()=>{
   }
 })
 
+test('Zarya and Zvezda each have twelve general lighting panels in addition to local task lights',()=>{
+  for(const id of ['zarya','zvezda'] as const){
+    const lamps=interior.cabins.get(id)!.children[0].userData.lamps as {u?:number[];v?:number[]}[]
+    const panels=lamps.filter(({u,v})=>u&&v&&Math.abs(Math.hypot(...u)-.196)<1e-6&&Math.abs(Math.hypot(...v)-.048)<1e-6)
+    assert.equal(panels.length,12,id)
+    assert.ok(lamps.length>panels.length)
+  }
+})
+
 test('each extended lamp and live display has its own unobstructed depth tile',async()=>{
   for(const room of cabins){
     const field=interior.lighting.panels.field(room)

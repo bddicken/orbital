@@ -40,7 +40,9 @@ export const deckWindows:Partial<Record<RoomId,DeckWindow>>={
   // short rails on the nadir side. The scratch pane is inside the rack.
   destiny:{section:3,offset:.258,radius:.254,depth:.871},
   nauka:{section:-1,offset:5.23,radius:.201,depth:.482,height:.78},
-  zvezda:{section:5,offset:-4.84+5.5*(11.32/10),radius:.2032,depth:.43},
+  // No. 9 sits in the recessed well just aft of the step, centred
+  // under the external collar at station X -29.82. Clear bore 426 mm.
+  zvezda:{section:4,offset:.47,radius:.213,depth:.43},
 }
 const unitY=new Vector3(0,1,0),unitX=new Vector3(1,0,0)
 const v=new Vector3()

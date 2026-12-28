@@ -12,7 +12,7 @@
       "permanent": false
     },
     {
-      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(crewlock[.-].*|destiny[.-].*|bishop[.-].*|beam[.-].*|logistics[.-].*|rassvet[.-].*|exterior[.]bin)",
+      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(crewlock[.-].*|destiny[.-].*|bishop[.-].*|beam[.-].*|logistics[.-].*|rassvet[.-].*|zarya[.-].*|zvezda[.-].*|exterior[.]bin)",
       "missing": [{ "type": "query", "key": "rev" }],
       "destination": "/orbital/interior/legacy/:folder/:file",
       "permanent": false
@@ -21,6 +21,24 @@
       "source": "/:app(orbital|iss)/interior/light/exterior.bin",
       "has": [{ "type": "query", "key": "rev", "value": "[1-5]" }],
       "destination": "/orbital/interior/legacy/light/exterior.bin",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/light/exterior.bin",
+      "has": [{ "type": "query", "key": "rev", "value": "[67]" }],
+      "destination": "/orbital/interior/legacy/light/exterior-v7.bin",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/cabins.glb",
+      "has": [{ "type": "query", "key": "rev", "value": "11" }],
+      "destination": "/orbital/interior/legacy/cabins.glb",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/:file(equipment[.]webp|equipment-small[.]webp)",
+      "has": [{ "type": "query", "key": "rev", "value": "9" }],
+      "destination": "/orbital/interior/legacy/:file",
       "permanent": false
     }
   ],

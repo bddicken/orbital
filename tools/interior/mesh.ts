@@ -354,7 +354,7 @@ export class Build {
   // computing normals so each colour still enters the same material batch.
   // A cell without paint contributes to the normals but leaves its
   // place for a separately stitched panel sharing the same edges.
-  loft(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint|undefined),f:Finish|((color:Paint)=>Finish)='soft',uv?:number[],end?:Paint){
+  loft(rows:XYZ[][],shade:Paint|((row:number,col:number)=>Paint|undefined),f:Finish|((color:Paint)=>Finish)='soft',uv?:number[],end?:Paint,start?:Paint){
     const n=rows[0].length
     const mesh=new BufferGeometry()
     mesh.setAttribute('position',new Float32BufferAttribute(rows.flat(2),3))
@@ -370,15 +370,17 @@ export class Build {
       if(!colors.has(paint))colors.set(paint,[])
       colors.get(paint)!.push(...quad)
     }
-    // Close the last convex ring with the same normals as the side.
-    if(end!==undefined){
-      if(!colors.has(end))colors.set(end,[])
-      const base=n*(rows.length-1)
+    // Close a convex end with the same normals as the adjacent side.
+    const cap=(paint:Paint,base:number,reverse:boolean)=>{
+      if(!colors.has(paint))colors.set(paint,[])
       for(let j=1;j<n-1;j++){
-        faces.push(base,base+j,base+j+1)
-        colors.get(end)!.push(base,base+j,base+j+1)
+        const a=base+j+(reverse?1:0),c=base+j+(reverse?0:1)
+        faces.push(base,a,c)
+        colors.get(paint)!.push(base,a,c)
       }
     }
+    if(end!==undefined)cap(end,n*(rows.length-1),false)
+    if(start!==undefined)cap(start,0,true)
     mesh.setIndex(faces)
     mesh.computeVertexNormals()
     for(const [paint,indices] of colors){

@@ -7,12 +7,12 @@ import {Pilot} from './pilot'
 
 export const cabinFov=(aspect:number)=>76+Math.max(0,1-aspect)*21
 
-// In portrait, frame the port by its width and approach from the
-// opposite end. This keeps the wheel clear of the left thumbstick.
+// In portrait, fit the Earth-facing ports by width. Only Destiny needs
+// a half turn to keep the handwheel clear of the left thumbstick.
 export function frameWindow(view:Viewpoint,aspect:number):Viewpoint{
-  if(view!==windows.worf||aspect>=1)return view
+  if(aspect>=1||view!==windows.worf&&view!==windows.service)return view
   const zoom=view.zoom*aspect*Math.tan(cabinFov(aspect)*Math.PI/360)/Math.tan(cabinFov(1)*Math.PI/360)
-  return {...view,up:'back',zoom:Math.max(.88,zoom)}
+  return {...view,up:view===windows.worf?'back':view.up,zoom:Math.max(.88,zoom)}
 }
 
 // Predict the first view without moving the live pilot. Only immediate

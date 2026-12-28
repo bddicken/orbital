@@ -1,6 +1,6 @@
 import {Matrix4,Vector3} from 'three'
 import {Build,type Batch,type Paint,type XYZ} from '../mesh'
-import {metal as m} from './mechanical'
+import {cover,metal as m} from './mechanical'
 import {band,buckle,front,ochre} from './zarya-panel'
 
 // Height of whatever is stowed on a wall, taken from the geometry built since
@@ -90,15 +90,25 @@ export function lash(b:Build,r:Relief,x0:number,y0:number,x1:number,y1:number,ti
   })()),n=path.length-1
   const angle=Math.atan2(y1-y0,x1-x0)
   band(b,path,width,tint,vertical(x0,y0,x1,y1)?[1,0,0]:[0,1,0],n,'soft',true)
-  buckle(b,[x0,y0,front],width,angle)
-  buckle(b,[x1,y1,front],width,angle+Math.PI)
+  // The endpoints are on the steel bars. The rivet plates sit behind
+  // them, even when the load turns the web straight up off the wall.
+  const dx=.017*Math.cos(angle),dy=.017*Math.sin(angle)
+  buckle(b,[x0-dx,y0-dy,front],width,angle)
+  buckle(b,[x1+dx,y1+dy,front],width,angle+Math.PI)
   // Cam buckle where the free end was pulled through.
   const k=Math.round(full.length*.36),p=full[k],q=full[k+1]
   b.at([p[0],p[1],p[2]+.004],()=>b.at([0,0,0],()=>{
-    b.box([0,0,0],[.036,width*1.3,.008],0x3a3d3e,'metal')
-    b.box([.006,0,.005],[.02,width*1.05,.005],0x8e9293,'metal')
+    b.box([0,0,-.005],[.039,width*1.22,.004],m.iron,'metal')
+    for(const s of [-1,1])b.box([0,s*width*.588,0],[.039,.004,.013],m.nickel,'metal')
+    b.rod([.009,-width*.73,.003],[.009,width*.73,.003],.0035,m.silver,'metal',8)
+    cover(b,[-.001,0,.007],.026,width*1.09,.005,m.nickel,'metal',.002)
+    b.detail(()=>{
+      for(const x of [-.011,-.008,-.005,-.002])b.box([x,0,.0072],[.0014,width*.85,.0011],m.tungsten,'metal')
+    })
   },[0,-Math.atan2(q[2]-p[2],Math.hypot(q[0]-p[0],q[1]-p[1])),0]),[0,0,angle])
-  band(b,full.slice(k-4,k+1).map(([x,y,z],i):XYZ=>[x,y,z+.0024+(i?0:.004)]),width*.94,tint,vertical(x0,y0,x1,y1)?[1,0,0]:[0,1,0],4,'soft',true)
+  const tail=full.slice(k-4,k+1).map(([x,y,z],i):XYZ=>[x,y,z+.0024+(i?0:.004)])
+  tail.push([(p[0]+q[0])/2,(p[1]+q[1])/2,(p[2]+q[2])/2+.0046])
+  band(b,tail,width*.94,tint,vertical(x0,y0,x1,y1)?[1,0,0]:[0,1,0],tail.length-1,'soft',true)
 }
 export function cord(b:Build,r:Relief,x0:number,y0:number,x1:number,y1:number,tint:Paint=0xd9d4c4,rad=.0032){
   const path=r.over(x0,y0,x1,y1,.004,.045)

@@ -4,7 +4,8 @@ import {russianPort,sphericalFace} from './docking'
 import {airFan} from './fittings/fans'
 import {grip,railBlue,revolve,sleeve,valve} from './fittings/hatchware'
 import {ceilingPanel,deckPanel,hooks,keeper,latch,luminaire,plaque,socket} from './fittings/cabin-panels'
-import {metal as m} from './fittings/mechanical'
+import {cover,metal as m} from './fittings/mechanical'
+import {ssd305,taskLight} from './fittings/ssd305'
 import {cap,dash,head,pin,spot,stud} from './fittings/small'
 import {legend} from './fittings/markings'
 import {port} from './fittings/ports'
@@ -21,9 +22,9 @@ import {centralPost} from './central-post'
 import {livingBay,livingDeck,livingCeiling,recessed} from './fittings/zvezda-living'
 import {serviceTable} from './fittings/zvezda-table'
 import {aftWall,shaftBay,tunnelFrame} from './fittings/zvezda-aft'
-import {viewingPort} from './observatory'
+import {observationDeck} from './fittings/zvezda-window'
 import {ceilingWing,consoleCeiling,consoleDeck,integratedPanel,junctionBox,lampSurround} from './fittings/service-deck'
-import {aftRing,deckWindows,transferRing,type Room} from '../../src/station/layout'
+import {aftRing,transferRing,type Room} from '../../src/station/layout'
 
 const panelGreen=0xb1b498
 const olive=0x758062,ivory=0xdbd3b8
@@ -32,7 +33,7 @@ const ring=(r:number,z:number)=>outline(r,r,z,1,64)
 
 // The bulkheads are dressed in heavy green cloth, punched with vent holes
 // and sewn into panels that button on around the port.
-function flange(b:Build,r:Random,w:number,h:number,caption:string,open=true,green=olive,orange=false,wall=0){
+function flange(b:Build,r:Random,room:Room,w:number,h:number,caption:string,open=true,green=olive,orange=false,wall=0){
   b.strip(outline(w,h,-.003,.07,64),ring(.614,-.003),green)
   revolve(b,[[.7,-.002],[.699,.004],[.694,.006],[.66,.006]],p.alum)
   revolve(b,[[.66,.006],[.6385,.006]],p.alum,'machined')
@@ -66,6 +67,8 @@ function flange(b:Build,r:Random,w:number,h:number,caption:string,open=true,gree
   for(const s of [-1,1]){
     if(w>.86){
       const x=s*(w*.48+.309)
+      // Feet stand off the cloth on two blocks fastened to the frame.
+      for(const t of [-1,1])cover(b,[x,.011+t*.206,.013],.054,.042,.018,m.aluminum,'metal',.004)
       b.at([x,.011,.012],()=>grip(b,.412,.062,.0135),[0,0,Math.PI/2])
       const y=h-.202
       b.at([x*.946,y,.032],()=>{
@@ -94,7 +97,13 @@ function flange(b:Build,r:Random,w:number,h:number,caption:string,open=true,gree
     }
   }
   if(w>1&&h>1)valve(b,[-(w-.33),-(h-.2),-.003],.12)
-  if(h>.865){
+  if(room.id!=='nauka'){
+    // Carry the mounting plate back to the cloth bulkhead. On the
+    // narrow aft ring the lower lip must still clear the docking collar.
+    const y=h-.124
+    cover(b,[0,y,.04],.491,.146,.045,ivory,'paint',.012)
+    ssd305(b,[0,y,.04],.498,[1,.934,.858])
+  }else if(h>.865){
     b.box([0,h-.087,.059],[.44,.093,.112],p.white,'paint',.015)
     b.box([0,h-.089,.118],[.403,.062,.013],0xfff5e6,'lamp')
     b.diffuser([0,h-.089,.126],.39,.059,.498,[1,.934,.858])
@@ -151,9 +160,12 @@ function transfer(b:Build,r:Random,room:Room){
             controls(b,[0,.062,.121],.688,.513,id===4?3:sm||id===3?1:5,true)
             b.at([0,-.312,.004],()=>grille(b,.429,.115))
             for(const s of [-1,1])b.at([s*.445,-.01,.003],()=>grip(b,.33,.066,.0135),[0,0,Math.PI/2])
-            b.box([0,.427,.079],[.46,.097,.16],0xb8b9a5,'paint',.016)
-            b.box([0,.413,.161],[.381,.063,.012],0xfff6e8,'lamp',.005)
-            b.diffuser([0,.413,.169],.368,.057,id<4?.361:.738,[1,.946,.856])
+            // The service module has room for the full general-lighting
+            // panel. Smaller task lights sit over the three FGB consoles.
+            if(sm){
+              cover(b,[0,.416,.107],.486,.143,.106,0xb8b9a5,'paint',.016)
+              ssd305(b,[0,.416,.107],.738,[1,.946,.856])
+            }else taskLight(b,[0,.421,.001],id<4?.361:.738)
           })
         }
       })
@@ -190,28 +202,18 @@ function lining(b:Build,r:Random,part:Segment,sign:number,i:number,w:number,h:nu
   if(deck)return d==='console'?consoleDeck(b,w,h,i):deckPanel(b,panel)
   if(d==='console')for(const s of [-1,1])ceilingWing(b,s*.345*w,.274*w,h,i*2+(s+1)/2)
   else ceilingPanel(b,panel)
-  // Keep output variation between tubes tied to the same seeded
-  // circuit as the cabin fittings. Only occupied housings emit light.
-  const ballast=r.range(.925,1.062)
+  // Preserve the seeded output variation even on an unlit bay, so
+  // panel loads cannot change the other fittings down the corridor.
+  const drive=r.range(.925,1.062)
   if(!panel.lamp){
     if(d==='console')return consoleCeiling(b,h,i)
     b.box([0,0,.054],[.526,h*.876,.049],0xc7c5ac,'paint',.004)
     // Meters, breakers, warning lights and sockets take turns overhead.
     return controls(b,[0,.117,.082],.472,.357,[5,3,4,2][((i>>1)+2)%4])
   }
-  const sw=Math.min(.547,w*.344)
-  b.box([0,0,.051],[sw+.09,h*.395,.086],0x767563,'metal',.012)
-  b.box([0,0,.096],[sw+.048,h*.395-.028,.046],ivory,'paint',.011)
-  b.box([0,0,.123],[sw,.253,.03],0x525b59,'metal',.009)
-  for(let k=0;k<4;k++){
-    const y=(k-1.5)*.055
-    b.rod([-sw*.453,y,.147],[sw*.453,y,.147],.022,k===0?0xf7efe0:0xf4f5eb,'lamp',16)
-  }
-  const power=d==='cargo'?1.51:aft?1.41:lab?3.17:d==='console'?2.86:3.782
-  b.diffuser([0,0,.171],sw*.861,.203,power*ballast,lab?[.958,.987,1]:[1,.955,.879])
-  for(const t of [-1,1])b.box([t*sw*.468,0,.143],[.023,.244,.062],0xd7d2c2,'paint',.004)
+  const power=d==='cargo'?1.51:aft?1.41:d==='console'?2.86:3.782
   if(d==='console')lampSurround(b,w*.44,h,i)
-  b.at([0,0,.0765],()=>luminaire(b,sw+.048,h*.395-.028,0,panel.rail))
+  luminaire(b,panel.rail,power*drive)
 }
 
 // One document at each of these places, of the kind that suits it. It is
@@ -229,13 +231,15 @@ function section(b:Build,r:Random,part:Segment){
   const cut=design==='shaft'?.205:corner
   const flatX=2*(x-cut),flatY=2*(y-cut)
   const step=span/count
-  const deck=deckWindows[room.id]
   for(const side of [-1,1]){
     for(let i=0;i<count;i++){
       const z=a+step*(i+.5)
       b.face([0,side*y,z],Y.clone().multiplyScalar(-side),Z,()=>{
-        if(side<0&&deck&&Math.abs(deck.offset-z)<.004)viewingPort(b,room,flatX,step,design==='hab'?0x9a8884:undefined)
-        else if(design==='lab')side<0?labDeck(b,flatX,step,i+(part.first??0)):labOverhead(b,r,flatX,step,i+(part.first??0))
+        if(design==='hab'&&side<0&&i<2){
+          if(!i)b.at([0,-step/2,0],()=>observationDeck(b,flatX,a,a+step*2))
+          return
+        }
+        if(design==='lab')side<0?labDeck(b,flatX,step,i+(part.first??0)):labOverhead(b,r,flatX,step,i+(part.first??0))
         else if((design==='hab'||design==='shaft')&&side<0)livingDeck(b,flatX,step,i,design==='shaft')
         else{
           lining(b,r,part,side,i,flatX,step)
@@ -307,10 +311,10 @@ function section(b:Build,r:Random,part:Segment){
 export function zarya(b:Build,room:Room,r:Random){
   const a=transfer(b,r,room)
   const end=room.length/2,width=1.048,height=1.126
-  b.face([0,0,a],Z,Y,()=>flange(b,r,width,height,'РАССВЕТ  /  UNITY',true,0x7b9479,false,.114))
+  b.face([0,0,a],Z,Y,()=>flange(b,r,room,width,height,'РАССВЕТ  /  UNITY',true,0x7b9479,false,.114))
   section(b,r,{a,b:end,width,height,count:10,design:'cargo',room})
   zaryaServices(b,a,end,(end-a)/10)
-  b.face([0,0,end],negative(Z),Y,()=>flange(b,r,width,height,'ЗВЕЗДА',true,0x71916a,false,.114))
+  b.face([0,0,end],negative(Z),Y,()=>flange(b,r,room,width,height,'ЗВЕЗДА',true,0x71916a,false,.114))
   for(const port of room.openings)tunnel(b,room,port)
 }
 
@@ -374,7 +378,7 @@ export function zvezda(b:Build,room:Room,r:Random){
   const split=a+4*(end-a)/10,aft=aftRing
   const f=.947,h=1.056,w=room.radius
   b.face([0,0,a],Z,Y,()=>{
-    flange(b,r,f,h,'ЗАРЯ',true,0x595d39)
+    flange(b,r,room,f,h,'ЗАРЯ',true,0x595d39)
     integratedPanel(b,[0,-.9,0])
     for(const s of [-1,1])junctionBox(b,[s*.635,-.905,.003],s)
   })
@@ -383,15 +387,18 @@ export function zvezda(b:Build,room:Room,r:Random){
   // is added to the working compartment ahead of them.
   r.seed=68882819
   b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,f,h,w,w,'СЛУЖЕБНЫЙ МОДУЛЬ  •  СМ',-1,['ВОЗДУХ В ПЕРЕХОДНУЮ КАМЕРУ','ВОЗДУХ В ПЕРЕХОДНЫЙ ОТСЕК']))
+  // A shallow panel over the plenum lights the transition at the
+  // change of diameter. It faces aft, away from the forward plug.
+  b.face([0,1.146,split+.042],Z,Y,()=>ssd305(b,[0,0,0],.51,[1,.955,.879]))
   section(b,r,{a:split,b:aft,width:w,height:w,count:4,design:'hab',room})
   serviceTable(b)
   b.face([0,0,aft],negative(Z),Y,()=>{
-    flange(b,r,w,w,'ПЕРЕХОДНАЯ КАМЕРА',true,0xb3aa8a)
+    flange(b,r,room,w,w,'ПЕРЕХОДНАЯ КАМЕРА',true,0xb3aa8a)
     aftWall(b)
   })
   section(b,r,{a:aft,b:end,width:.902,height:.918,count:2,design:'shaft',room})
   b.face([0,0,aft],Z,Y,()=>tunnelFrame(b))
-  b.face([0,0,end],negative(Z),Y,()=>flange(b,r,.902,.918,'ПРОГРЕСС 95',false,0x717457,true))
+  b.face([0,0,end],negative(Z),Y,()=>flange(b,r,room,.902,.918,'ПРОГРЕСС 95',false,0x717457,true))
   for(const port of room.openings)tunnel(b,room,port)
   // Cargo, overhead service lines and reach rods extend from the forward
   // control area into the common room.
@@ -417,10 +424,10 @@ export function zvezda(b:Build,room:Room,r:Random){
 export function nauka(b:Build,room:Room,r:Random){
   const start=-room.length/2,end=adapter(b,room,r)
   const split=.846
-  b.face([0,0,start],Z,Y,()=>{flange(b,r,1.174,1.19,'ЗВЕЗДА',true,0xcdbb85);endWall(b,1.174,1.19,false)})
+  b.face([0,0,start],Z,Y,()=>{flange(b,r,room,1.174,1.19,'ЗВЕЗДА',true,0xcdbb85);endWall(b,1.174,1.19,false)})
   section(b,r,{a:start,b:split,width:1.174,height:1.19,count:6,design:'lab',room})
   b.face([0,0,split],negative(Z),Y,()=>lintel(b,r,.949,1.032,1.174,1.19,'НАУКА   •   МЛМ',1,['ВОЗДУХ В МОДУЛЬ «ПРИЧАЛ»','ВОЗДУХ В МОДУЛЬ «ЗВЕЗДА»']))
   section(b,r,{a:split,b:end,width:.949,height:1.032,count:3,design:'lab',room,first:6})
-  b.face([0,0,end],negative(Z),Y,()=>{flange(b,r,.949,1.032,'ПРИЧАЛ',true,0xcdbb85);endWall(b,.949,1.032,true)})
+  b.face([0,0,end],negative(Z),Y,()=>{flange(b,r,room,.949,1.032,'ПРИЧАЛ',true,0xcdbb85);endWall(b,.949,1.032,true)})
   for(const port of room.openings)tunnel(b,room,port)
 }

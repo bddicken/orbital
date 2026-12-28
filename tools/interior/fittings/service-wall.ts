@@ -102,8 +102,8 @@ export function rail(b:Build,x:number,y0:number,y1:number,z=.1,marks:number[]=[]
   b.fitting('Equipment rail',[x,mid,0],.06,length,()=>{
     for(const s of sides){
       const y=s*(length*.5-.012)
-      b.box([0,y,z-.0205],[.039,.031,.074],0x211f20,'polymer',.005)
-      b.box([0,y+s*.004,.041],[.058,.045,.012],0x211f20,'polymer',.003)
+      b.box([0,y,(z+.06)/2],[.039,.031,z-.028],0x211f20,'polymer',.005)
+      b.box([0,y+s*.004,.04],[.058,.045,.016],0x211f20,'polymer',.003)
       b.detail(()=>{
         for(const t of sides)dot(b,t*.021,y+s*.004,.0472,.0046,m.nickel,'metal',7)
         dot(b,0,y,z+.0167,.0055,m.nickel,'metal',7)

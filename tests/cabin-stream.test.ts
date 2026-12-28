@@ -8,15 +8,27 @@ import {geometryBuffers} from '../src/render/cabin-buffers'
 import {CabinReflections} from '../src/render/cabin-reflections'
 import {CabinStream} from '../src/station/cabin-stream'
 import {Pilot} from '../src/flight/pilot'
-import {arrivalView} from '../src/flight/cabin-arrival'
+import {arrivalView,cabinFov,frameWindow} from '../src/flight/cabin-arrival'
 import {fittingsInRange} from '../src/station/fittings'
 import {windows} from '../src/station/viewpoints'
 import type {Controls} from '../src/flight/controls'
-import {cabins,modules,transitAt,type RoomId} from '../src/station/layout'
+import {cabins,deckWindows,modules,transitAt,type RoomId} from '../src/station/layout'
 import {Interior} from '../src/station/interior'
 import {cabinAssets} from './cabin-assets'
 
 const files=cabinAssets(new URL('../public/interior/',import.meta.url))
+test('the Zvezda Earth view fits the complete aperture across the short edge of a phone',()=>{
+  const port=deckWindows.zvezda!
+  for(const aspect of [390/844,440/736,.78,1,1.6,2.2]){
+    const pose=frameWindow(windows.service,aspect)
+    assert.equal(pose.up,'forward')
+    const distance=pose.eye[1]+modules.zvezda.radius+port.depth
+    const half=distance*Math.tan(cabinFov(aspect)*Math.PI/360)/pose.zoom*Math.min(1,aspect)
+    const diameter=port.radius/half
+    assert.ok(diameter>.9&&diameter<.98,String(diameter))
+    assert.deepEqual(arrivalView('zvezda',aspect,windows.service).neighbours,[])
+  }
+})
 test('a direct cabin arrival prepares only the adjoining rooms visible at the chosen pose',()=>{
   const pilot=new Pilot()
   pilot.enter('destiny')

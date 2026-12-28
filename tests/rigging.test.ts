@@ -15,6 +15,13 @@ import {flagLine} from '../tools/interior/fittings/jem-airlock'
 import {avionics} from '../tools/interior/fittings/bishop-bay'
 import {plaque} from '../tools/interior/fittings/lettering'
 import {airCleaner} from '../tools/interior/fittings/zarya-equipment'
+import {luminaire} from '../tools/interior/fittings/cabin-panels'
+import {railBlue} from '../tools/interior/fittings/hatchware'
+import {ssd305,taskLight} from '../tools/interior/fittings/ssd305'
+import {foodCase,foodStack} from '../tools/interior/fittings/zarya-food'
+import {zaryaWall} from '../tools/interior/fittings/zarya-wall'
+import {livingDeck} from '../tools/interior/fittings/zvezda-living'
+import {observationDeck} from '../tools/interior/fittings/zvezda-window'
 import {absorber} from '../tools/interior/fittings/airlock'
 import {crate,waterBag} from '../tools/interior/fittings/stowed-cargo'
 import {bag} from '../tools/interior/textiles'
@@ -325,6 +332,54 @@ test('pressure dials keep the pointer, arbor and glass mounted above the printed
       ray.direction.negate()
     }
   }
+})
+
+test('Russian overhead, bulkhead and console lights have mounted lenses and unobstructed emitting faces',()=>{
+  for(const fit of [(b:Build)=>luminaire(b,railBlue,1.49),
+    (b:Build)=>ssd305(b,[0,0,0],.49,[1,.96,.9]),(b:Build)=>taskLight(b,[0,0,0],.74)]){
+    const b=new Build()
+    b.fitting('Fixture',[0,0,0],.52,.25,()=>fit(b))
+    const tree=mounted(b)
+    assert.equal(b.lamps.length,1)
+    const {at,u,v}=b.lamps[0]
+    assert.ok(u&&v)
+    const x=new Vector3(...u),y=new Vector3(...v),normal=x.clone().cross(y).normalize()
+    for(const i of [-.88,0,.88])for(const j of [-.8,0,.8]){
+      const pt=new Vector3(...at).addScaledVector(x,i).addScaledVector(y,j)
+      const ray=new Ray(pt,normal)
+      assert.equal(tree.raycastFirst(ray,DoubleSide),null)
+      const lens=tree.raycastFirst(new Ray(pt,normal.clone().negate()),DoubleSide)
+      assert.ok(lens&&lens.distance>.0005&&lens.distance<.003)
+    }
+  }
+})
+
+test('the FGB ration pulls, retaining bands and spacers remain attached without close-up fittings',()=>{
+  for(const i of [0,4,6,8]){
+    const b=new Build()
+    b.fitting('Container',[0,0,0],.5,.35,()=>foodCase(b,0,0,i,0))
+    mounted(b)
+  }
+  const stack=new Build()
+  stack.fitting('Stack',[0,0,0],.5,.35,()=>foodStack(stack,0,0,0,0))
+  mounted(stack)
+})
+
+test('Zarya’s case walls, water containers and hanging laundry are secured to the panels',()=>{
+  for(const [side,i] of [[1,1],[-1,2],[1,8],[-1,3],[-1,9],[1,4],[-1,4]]){
+    const b=new Build()
+    zaryaWall(b,1.029,1.954,side,i)
+    mounted(b)
+  }
+})
+
+test('Zvezda’s window well, its hinged cover and the adjacent exercise deck retain their supports',()=>{
+  const well=new Build()
+  observationDeck(well,2.242,-.312,1.952)
+  mounted(well)
+  const deck=new Build()
+  livingDeck(deck,2.242,1.132,2)
+  mounted(deck)
 })
 
 test('the Rassvet lamp, bent ribs and elastic links stay attached with or without fine fittings',()=>{

@@ -75,6 +75,9 @@ export function panel(b:Build,x:number,y:number,w:number,h:number,face:Face={}){
 
 // Extruded post between two bays with the threaded holes left from launch.
 export function post(b:Build,x:number,h:number){
+  // The return flange overlaps the backing sheet and catches the
+  // recessed backs of the adjoining removable panels.
+  b.box([x,0,.019],[.063,h-.023,.045],0x686c66,'metal')
   b.box([x,0,front-.03],[.023,h-.02,.066],frameGrey,'metal')
   b.detail(()=>{
     for(let i=-2;i<=2;i++)b.disc([x,i*h*.21+.012,front+.0034],.0046,.0015,i%2?m.gun:m.nickel,'metal',5)
@@ -120,15 +123,25 @@ export function buckle(b:Build,p:XYZ,width:number,angle=0){
   b.at(p,()=>{
     b.box([0,0,.003],[.022,width*1.24,.011],m.black,'metal')
     b.box([-.014,0,.001],[.014,width*.8,.004],m.nickel,'metal')
-    b.cable([[.009,-width*.6,.007],[.017,-width*.57,.011],[.017,width*.57,.011],[.009,width*.6,.007]],.0017,m.silver,'metal',5,4)
+    const half=width*.57
+    for(const s of sides)b.rod([.007,s*half,.006],[.017,s*half,.011],.002,m.nickel,'metal',6)
+    b.rod([.017,-half-.001,.011],[.017,half+.001,.011],.002,m.silver,'metal',6)
   },[0,0,angle])
 }
 export function strap(b:Build,x:number,y:number,length:number,tint:Paint=beige,angle=0,width=.024,z=front){
   b.at([x,y,z],()=>{
     const a=length/2
-    band(b,[[-a+.012,0,.005],[-a*.5,.001,.0072],[a*.4,-.0012,.008],[a-.012,0,.005]],width,tint)
+    band(b,[[-a+.017,0,.011],[-a*.5,.001,.0094],[a*.4,-.0012,.0098],[a-.017,0,.011]],width,tint)
     buckle(b,[-a,0,0],width)
     buckle(b,[a,0,0],width,Math.PI)
+    if(z>front)for(const s of sides){
+      const back=front-z
+      if(back>-.04)b.box([s*a,0,back/2],[.026,width*1.3,.004-back],m.iron,'metal')
+      else{
+        band(b,[[s*a,0,.003],[s*(a+.015),0,back*.48],[s*(a+.02),0,back+.002]],width,tint)
+        b.box([s*(a+.02),0,back+.001],[.024,width*1.24,.01],m.iron,'metal')
+      }
+    }
   },[0,0,angle])
 }
 // Vacuum-formed yellow lid. Nested outlines give the skirt and the three
@@ -139,13 +152,13 @@ export function lid(b:Build,x:number,y:number,w:number,h:number,ribs=3){
     const ring=(k:number,z:number,r:number)=>roundRect(w-2*k,h-2*k,Math.max(.012,r-k),z,5)
     b.loft([ring(0,-.01,.062),ring(0,.044,.062),ring(.004,.0497,.062),ring(.021,.0502,.062),ring(.026,.053,.062),
       ring(.036,.077,.062),ring(.044,.0815,.064),ring(.06,.083,.066),ring(.072,.0832,.066)],yellow,'polymer')
-    stamp(b,polygon(ring(.071,0,.066)),.0833,0,yellow,'polymer')
+    stamp(b,polygon(ring(.072,0,.066)),.0832,0,yellow,'polymer')
     const rh=(h-.24)/ribs
     for(let i=0;i<ribs;i++){
       const cy=(i-(ribs-1)/2)*(h-.2)/ribs
       const rib=(k:number,z:number)=>roundRect(w-.21-2*k,rh-.05-2*k,.05-k,z,5).map(([u,v]):XYZ=>[u,v+cy,z])
       b.loft([rib(-.006,.0825),rib(0,.084),rib(.008,.0945),rib(.014,.0963),rib(.024,.0966)],yellow,'polymer')
-      stamp(b,polygon(rib(.0235,0)),.0967,0,yellow,'polymer')
+      stamp(b,polygon(rib(.024,0)),.0966,0,yellow,'polymer')
     }
     b.detail(()=>{
       for(const s of sides)for(let i=0;i<4;i++)pin(b,s*(w/2-.0125),(i-1.5)*h*.29,.05,.0056)

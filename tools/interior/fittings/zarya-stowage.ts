@@ -3,9 +3,8 @@ import {Build,Random,TAU,type Paint,type XYZ} from '../mesh'
 import {tile} from '../atlas'
 import {sheet} from './flexible'
 import {metal as m} from './mechanical'
-import {roundRect} from './shell'
 import {turned} from './rings'
-import {band,beige,pin} from './zarya-panel'
+import {band,beige,front,pin} from './zarya-panel'
 
 const sides=[-1,1]
 const power=(v:number,k:number)=>Math.sign(v)*Math.abs(v)**k
@@ -53,16 +52,22 @@ export function cloth(b:Build,cut:Cloth){
     .0026*Math.sin(23*t+2*a+q))
   const point=(a:number,t:number,k:number,l:number,lift=0):XYZ=>{
     const c=power(Math.cos(a),s.plan),e=power(Math.sin(a),s.plan)
-    const pleat=(s.pleats?.(t)??0)*Math.cos(11*a+p)
+    // Tension at the tied neck gathers the fabric into deep folds.
+    // They spread and twist on their way into the body of the sack.
+    const pleat=(s.pleats?.(t)??0)*Math.cos(11*a+5*t+p+.75*Math.sin(4*a+t*3))*Math.min(1,k*6)
     const swell=ripple(a,t)*Math.min(1,k*1.6)+pleat+lift
     const f=e<0?.35:1
     return [(w*.5*k+swell)*c+.012*Math.sin(3*t+q)*amp,h*t+.004*Math.sin(2*a+p)*amp*Math.min(1,k),d*.5+(d*.5*l+swell*f)*e]
   }
   const rings=s.rows.map(([t,k,l])=>turns.map(a=>point(a,t,k,l))).reverse()
   const first=s.rows[0],last=s.rows.at(-1)!
-  const cap=([t,k,l]:[number,number,number],y:number)=>turns.map(a=>point(a,t,.02*k,.02*l).map((v,j)=>j===1?v+y:v) as XYZ)
+  // Draw the bottom seam and gathered neck in to a closed, convex end.
+  // Keep wrinkles out of this last tiny ring where they would invert it.
+  const cap=([t,k,l]:[number,number,number],dy:number)=>turns.map((a):XYZ=>[
+    .04*w*k*Math.cos(a)+.012*Math.sin(3*t+q)*amp,h*t+dy,d*(.5+.04*l*Math.sin(a))])
   const all=[cap(last,.003),...rings,cap(first,-.003)]
-  b.loft(all,(i)=>s.hem?.(s.rows[Math.max(0,s.rows.length-i-1)][0])??s.tint,'soft')
+  const color=(i:number)=>s.hem?.(s.rows[Math.max(0,s.rows.length-i-1)][0])??s.tint
+  b.loft(all,color,'soft',undefined,color(rings.length),color(0))
   // Follow the facets rather than the ideal surface, so a print never dips
   // below a flat between two folds.
   const mesh=[...rings].reverse(),mix=(p:XYZ,q:XYZ,f:number)=>p.map((v,k)=>v+(q[k]-v)*f) as XYZ
@@ -97,10 +102,10 @@ export function patch(b:Build,at:Skin,h:number,x:number,y:number,w:number,tall:n
   sheet(b,8,5,(u,v)=>at(x+(u-.5)*w,(y+(v-.5)*tall)/h,lift),ink?0xffffff:print as Paint,ink?'print':'soft',ink?print as ReturnType<typeof tile>:undefined)
 }
 export function sewn(b:Build,at:Skin,h:number,x:number,from:number,to:number,w:number,tint:Paint,n=10){
-  sheet(b,2,n,(u,v)=>at(x+(u-.5)*w,(from+(to-from)*v)/h,.0045),tint,'soft')
+  sheet(b,4,n,(u,v)=>at(x+(u-.5)*w,(from+(to-from)*v)/h,u===0||u===1?-.0018:.0024),tint,'soft')
 }
 export function belt(b:Build,at:Skin,h:number,y:number,half:number,w:number,tint:Paint){
-  sheet(b,14,2,(u,v)=>at((u-.5)*2*half,(y+(v-.5)*w)/h,.0045),tint,'soft')
+  sheet(b,14,4,(u,v)=>at((u-.5)*2*half,(y+(v-.5)*w)/h,v===0||v===1?-.0018:.0024),tint,'soft')
 }
 
 export function lettering(lines:string[],bg:string,ink:string,w=150,h=84,frame=false){
@@ -142,36 +147,67 @@ export function pack(b:Build,at:XYZ,size:XYZ,o:Pack,turn=0){
     }
     for(const s of sides)b.cable(skin.seam(s),.0027,shade(o.tint,.7),'soft',18,4)
     if(o.handle!==false){
-      const a=skin(-.06,.8),z=a[2]
-      band(b,[[-.066,h*.8,z],[-.045,h*.785,z+.02],[0,h*.777,z+.027],[.045,h*.785,z+.02],[.066,h*.8,z]],.022,o.straps??o.tint,[0,1,0],10)
+      // Each sewn end follows its own fold. Even a narrow or sloping
+      // bag has two points of contact and room for fingers underneath.
+      const a=Math.min(.066,w*.27),tint=o.straps??o.tint
+      const path=[skin(-a,.8,-.004),skin(-a*.85,.8,.003),skin(-a*.59,.785,.022),skin(0,.777,.03),
+        skin(a*.62,.786,.021),skin(a*.85,.8,.003),skin(a,.8,-.004)]
+      band(b,path,.022,tint,[0,1,0],12)
     }
   }),[0,0,turn])
 }
 
 // Bag closed with a cord. `at` is where the cord is tied to the rail.
-export function sack(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,text?:string[],ink='#e8762a',turn=0,neck:Paint=tint){
+export function sack(b:Build,at:XYZ,size:XYZ,tint:Paint,seed:number,text?:string[],ink='#e8762a',turn=0,neck:Paint=tint,onRail=false){
   const [w,h]=size
   b.at(at,()=>b.at([0,-h*1.02,-.008],()=>{
-    const skin=cloth(b,{size,plan:.62,seed,tint,folds:1.5,columns:30,
+    const skin=cloth(b,{size,plan:.62,seed,tint,folds:1.54,columns:42,
       rows:[[0,.62,.6],[.02,.83,.8],[.07,.97,.96],[.2,1.03,1.03],[.42,1.02,1.05],[.6,.98,1],[.72,.86,.88],[.8,.6,.66],[.855,.3,.36],[.88,.2,.27],[.905,.26,.33],[.94,.38,.44],[1,.46,.5]],
-      pleats:t=>t<.6?0:t<.88?.009*(t-.6)/.28:.012,hem:t=>t>.9?neck:undefined})
+      pleats:t=>t<.48?.003*(1-t/.48):t<.88?.013*(t-.48)/.4:.011,hem:t=>t>.9?neck:undefined})
     if(text){
       const tw=w*.62,th=Math.min(h*.25,tw*(text.length>1?.6:.34)),k=Math.min(600,130/tw)
       patch(b,skin,h,0,h*.42,tw,th,lettering(text,css(tint),ink,Math.round(tw*k),Math.round(th*k)))
     }
     const y=h*.88,z=size[2]*.5
     b.cable(Array.from({length:9},(_,i):XYZ=>[w*.115*Math.cos(TAU*i/8),y+.002*Math.sin(i*2),z+size[2]*.15*Math.sin(TAU*i/8)]),.0033,0xdedacb,'soft',16,5)
-    b.cable([[.01,y,z+size[2]*.15],[.02,y+.03,z+size[2]*.17],[0,h*1.02,.045],[-.012,h*1.045,.02],[-.02,h*1.0,.04],[-.035,h*.95,z+size[2]*.2],[-.03,h*.89,z+size[2]*.24]],.0027,0xdedacb,'soft',20,5)
+    const top=1.02*h,cord=0xdedacb
+    // A separate turn keeps the knot tight even on long sacks. The two
+    // ends of the hitch overlap the suspension cord at the thimble.
+    const knot:XYZ=[-.004,top-.012,.022]
+    b.cable([[.01,y,z+size[2]*.15],[.02,y+.021,z+size[2]*.17],
+      [.008,top-.018,z*.65],knot],.003,cord,'soft',10,5)
+    b.cable([knot,[-.018,top-.023,z*.59],[-.036,h*.948,z+size[2]*.21],
+      [-.025,y,z+size[2]*.146]],.0028,cord,'soft',11,5)
+    if(onRail){
+      // The bar lies eight millimetres ahead of the sack's local back.
+      b.cable([knot,[.003,top+.006,.021],[.003,top+.013,.008],[.002,top+.006,-.004],
+        [-.005,top-.009,-.002],[-.006,top-.014,.011],knot],.003,cord,'soft',16,6)
+    }else{
+      // Eye on a wall panel or, for the rag bag, a lug in the foam frame.
+      const depth=at[2]-front
+      const back=.008-(depth>.1?.018:depth)
+      b.box([0,top-.004,back+.001],[.038,.031,.005],m.tungsten,'metal')
+      b.cable([[-.012,top,back],[-.014,top-.007,.018],knot,[.013,top-.007,.018],[.012,top,back]],.0032,m.nickel,'metal',10,6)
+    }
+    b.rod([-.007,top-.018,.022],[-.002,top-.008,.02],.0064,0x978d79,'soft',8)
+    for(const s of sides)b.cable(skin.seam(s),.0018,shade(tint,.8),'soft',20,4)
   }),[0,0,turn])
 }
 
 // Waste container: rolled steel drum with a clamped lid, axis along +y.
 export function drum(b:Build,at:XYZ,r:number,h:number,rot:XYZ=[0,0,0],text=''){
+  // Pads under the base of an upright drum, or under each rolled bead
+  // of one stowed across the bay. Keep them clear of the closure ring.
+  const base=rot[0]!==0,depth=at[2]-front-(base?h/2:r)
+  b.at([at[0],at[1],front],()=>{
+    for(const y of base?[-.4*r,.4*r]:[-.2*h,.12*h])
+      b.box([0,y,depth/2],[r*.95,.031,depth+.006],m.tungsten,'rubber')
+  },[0,0,rot[2]])
   b.at(at,()=>b.at([0,-h/2,0],()=>{
     turned(b,[0,0,0],[[r*.9,0],[r*.965,.009],[r*.965,h*.27],[r*1.01,h*.282],[r*1.01,h*.305],[r*.965,h*.317],[r*.965,h*.6],[r*1.01,h*.612],
       [r*1.01,h*.635],[r*.965,h*.647],[r*.965,h*.84],[r*1.07,h*.846],[r*1.07,h*.876],[r*.985,h*.884],[r*.93,h*.95],[r*.62,h*.985],[r*.6,h*.97],[0,h*.97],[0,0]],0xbdbcb5,'metal',46)
     b.disc([0,0,h*.985],r*.2,h*.04,0x9b9d9a,'metal',28)
-    for(const s of sides)b.cable([[r*.36*s,-.035,h*.975],[r*.36*s,-.03,h*.975+.018],[r*.36*s,.03,h*.975+.018],[r*.36*s,.035,h*.975]],.0034,m.nickel,'metal',7,6)
+    for(const s of sides)b.cable([[r*.36*s,-.035,h*.96],[r*.36*s,-.03,h*.975+.018],[r*.36*s,.03,h*.975+.018],[r*.36*s,.035,h*.96]],.0034,m.nickel,'metal',7,6)
     for(let i=0;i<8;i++)b.at([0,0,h*.86],()=>{
       b.box([r*1.09,0,-.004],[.016,.024,.05],0xa4a49d,'metal')
       b.box([r*1.12,0,.004],[.009,.013,.03],m.silver,'metal')
@@ -189,6 +225,11 @@ export function drum(b:Build,at:XYZ,r:number,h:number,rot:XYZ=[0,0,0],text=''){
 // Water container in its quilted cover, lid and coupling up. Axis +y.
 export function edv(b:Build,at:XYZ,rot:XYZ=[0,0,0],seed=1,tint:Paint=0x24539b,no='1064'){
   const r=.148,h=.385
+  // Anti-chafe pads sit between both reinforced seams and the fleece.
+  const depth=at[2]-front-r
+  b.at([at[0],at[1],front],()=>{
+    for(const y of [-h*.21,h*.24])b.box([0,y,depth/2],[r,.034,depth+.008],0x777568,'soft')
+  },rot)
   b.at(at,()=>b.at([0,-h/2,-r],()=>{
     const skin=cloth(b,{size:[2*r,h,2*r],plan:1,tint,seed,folds:.75,columns:28,
       rows:[[0,.9,.9],[.02,.97,.97],[.07,1,1],[.25,1,1],[.27,1.025,1.025],[.31,1.025,1.025],[.33,1,1],[.52,.995,.995],[.7,1,1],[.72,1.025,1.025],[.76,1.025,1.025],[.78,1,1],[.93,1,1],[.985,.97,.97],[1,.92,.92]],
@@ -198,40 +239,18 @@ export function edv(b:Build,at:XYZ,rot:XYZ=[0,0,0],seed=1,tint:Paint=0x24539b,no
       turned(b,[0,0,0],[[r*.93,-.004],[r*.93,.012],[r*.88,.017],[r*.55,.019],[r*.5,.013],[0,.013],[0,-.004]],0xb9bbb6,'metal',40)
       turned(b,[r*.34,0,.013],[[.024,0],[.024,.014],[.019,.017],[.019,.034],[.016,.037],[.009,.037],[.009,.02],[0,.02],[0,0]],0xd0cec5,'machined',20)
       b.disc([-r*.35,.02,.018],.02,.014,0x2e3234,'rubber',14)
-      b.cable([[-.03,-.05,.016],[-.028,-.05,.04],[.03,-.05,.04],[.032,-.05,.016]],.0042,m.nickel,'metal',10,7)
+      b.cable([[-.03,-.05,.009],[-.028,-.05,.04],[.03,-.05,.04],[.032,-.05,.009]],.0042,m.nickel,'metal',10,7)
       b.detail(()=>{
         for(let i=0;i<8;i++)pin(b,r*.8*Math.cos(TAU*i/8),r*.8*Math.sin(TAU*i/8),.0185,.0042)
       })
     },[-Math.PI/2,0,0])
     // Steel ring on a web tab that the cosmonauts carry it by.
     for(const s of sides){
-      const p=skin(s*.045,.9,.004)
-      b.box(p,[.022,.03,.005],0x1a3d76,'soft')
+      const p=skin(s*.045,.9,.001)
+      b.box(p,[.022,.03,.008],0x1a3d76,'soft')
       b.at([p[0],p[1]+.014,p[2]+.006],()=>b.hoop([0,0,0],.015,.0021,m.silver,'metal',14),[.5,0,0])
     }
   }),rot)
-}
-
-// Ration container: thin aluminium box with swaged ribs and a colour strip.
-export function ration(b:Build,at:XYZ,w:number,h:number,d:number,red:boolean,no:number,turn=0,buried=false){
-  const skin=0xa5aaa6,strip=red?'#b9392d':'#2f5fa0'
-  b.at(at,()=>{
-    b.box([0,0,d/2],[w,h,d],skin,'paint',.008)
-    for(const s of sides)b.box([s*(w/2+.001),0,d*.62],[.006,.05,.022],m.nickel,'metal')
-    if(buried)return
-    b.loft([roundRect(w-.02,h-.02,.016,d-.001,2),roundRect(w-.026,h-.026,.014,d+.004,2),roundRect(w-.034,h-.034,.012,d+.0046,2),roundRect(w*.1,h*.1,.004,d+.005,2)],skin,'paint')
-    for(let i=0;i<4;i++)b.box([(i-1.5)*w*.215,-h*.13,d+.0055],[.014,h*.56,.0045],0xaebabb,'paint')
-    b.decal([0,h*.34,d+.0058],w*.88,h*.155,tile('Ration strip '+red+(no%7),236,34,g=>{
-      g.fillStyle=strip;g.fillRect(0,0,236,34)
-      g.fillStyle='#f4f1e6';g.font='bold 14px Helvetica';g.fillText('РАЦИОН ПИТАНИЯ',10,15,130)
-      g.font='bold 9px Helvetica';g.fillText('MENU FOOD CONTAINER',10,28,130)
-      g.fillRect(152,4,52,26);g.fillStyle='#16181a'
-      for(let i=0,x=155;x<200;i++){const s=1+(no+i*i)%3;g.fillRect(x,7,s,15);x+=s+1+i%2}
-      g.font='bold 6px Helvetica';g.fillText('N '+(1100+no%7*37),157,29)
-      g.fillStyle='#f4f1e6';g.font='bold 24px Helvetica';g.fillText(String(5+no%7),208,26,26)
-    }))
-    for(const s of sides)b.box([0,s*(h/2+.001),d*.62],[.05,.006,.022],m.nickel,'metal')
-  },[0,0,turn])
 }
 
 // Felt pocket quilted in a grid. Heavier at the bottom, with the flap
@@ -253,31 +272,43 @@ export function pocket(b:Build,at:XYZ,w:number,h:number,seed:number,tint:Paint=0
       b.detail(()=>b.disc([0,h*.72,skin(0,.72,.019)[2]],.007,.004,m.nickel,'metal',10))
     }
     for(const s of sides){
-      b.box([s*w*.36,h+.012,.006],[.026,.05,.004],beige,'soft')
+      const x=s*w*.36
+      band(b,[[x,h+.036,.001],[x,h+.023,.003],[x,h+.007,.027],skin(x,.988,.002),skin(x,.941,-.003)],.026,beige,[1,0,0],9)
+      b.disc([x,h+.027,.003],.006,.01,m.gun,'metal',8)
       b.detail(()=>b.disc([s*w*.36,h+.027,.009],.006,.004,m.gun,'metal',8))
     }
   }),[0,0,turn])
 }
 
 // Towel or garment held flat to the wall at the top and free below.
-export function drape(b:Build,at:XYZ,w:number,h:number,tint:Paint,seed:number,top=.72,off=.02,hem?:Paint){
+export function drape(b:Build,at:XYZ,w:number,h:number,tint:Paint,seed:number,top=.72,off=.02,hem?:Paint,rail=false){
   const r=new Random(seed*811+3),p=r.range(0,TAU),q=r.range(0,TAU),skew=r.range(-.03,.03)
+  const anchor=front+(rail?.074:.01)-at[2],radius=rail?.0125:.009
   b.at(at,()=>{
     const at=(u:number,v:number):XYZ=>{
       const k=1-v,x=(u-.5)*w*(top+(1-top)*Math.min(1,k*2.2))
       const fold=(.5+.5*k)*(.0095*Math.sin(u*14+p+k*.7)+.0045*Math.sin(u*29-k*2+q))
-      return [x+skew*k+.004*Math.sin(k*6+u*3)*k,-h*k-.014*k*Math.sin(u*4+q),off+.016+fold+.02*Math.sin(k*2.6)]
+      const a=Math.min(1,k*5),z=off+.016+fold+.02*Math.sin(k*2.6)
+      return [x+skew*k+.004*Math.sin(k*6+u*3)*k,-h*k-.014*k*Math.sin(u*4+q)-.011*(1-a),
+        (anchor+radius)*(1-a)+z*a]
     }
-    sheet(b,22,12,at,tint,'soft')
-    // The free end is folded back behind the rail or the web.
-    sheet(b,22,5,(u,v)=>{
-      const [x,y,z]=at(u,1),a=Math.min(1,v*2)*Math.PI
-      return [x,y+.007*Math.sin(a)-Math.max(0,v-.5)*.16,z-.0085*(1-Math.cos(a))+.002]
+    if(hem===undefined)sheet(b,22,12,at,tint,'soft')
+    else{
+      // Weave the two stripes into the cloth. Extra rows keep the
+      // transition narrow and let the stripes share the exact folds.
+      const rows=[0,.042,.082,.088,.122,.128,.157,.163,...Array.from({length:10},(_,i)=>.163+.837*(i+1)/10)]
+      const row=(v:number)=>rows[Math.round(v*(rows.length-1))]
+      sheet(b,22,rows.length-1,(u,v)=>at(u,row(v)),(_,v)=>{
+        const t=row(v)
+        return t<.085||t>.125&&t<.16?hem:tint
+      },'soft')
+    }
+    // Start on the very same edge and turn around the actual web
+    // or rail before dropping the free end behind it.
+    sheet(b,22,8,(u,v)=>{
+      const [x,y]=at(u,1),a=Math.min(1,v/.75)*Math.PI
+      return [x,y+radius*Math.sin(a)-Math.max(0,v-.75)*.32,anchor+radius*Math.cos(a)]
     },tint,'soft',undefined,true)
-    if(hem!==undefined)for(const [low,high] of [[0,.085],[.125,.16]])sheet(b,22,2,(u,v)=>{
-      const [x,y,z]=at(u,low+(high-low)*v)
-      return [x,y,z+.0016]
-    },hem,'soft')
   })
 }
 
@@ -336,20 +367,26 @@ export function net(b:Build,at:XYZ,w:number,h:number,surface:(x:number,y:number)
     const a=u&&v?(z[j][i-1]+z[j][i+1]+z[j-1][i]+z[j+1][i])/4:u?(z[j][i-1]+z[j][i+1])/2:(z[j-1][i]+z[j+1][i])/2
     z[j][i]=Math.max(floor[j][i],a)
   }
+  // Use one curve for each selvage and all the cord ends sewn to
+  // it. A separate resampling of the border used to leave the mesh
+  // hanging in the air wherever the corner turned over a bag.
+  const ax=w/2-edge*.31,ay=h/2-edge*.31
   const sag=(x:number,y:number)=>{
-    const u=Math.max(0,Math.min(nx-.001,(x/w+.5)*nx)),v=Math.max(0,Math.min(ny-.001,(y/h+.5)*ny)),i=Math.floor(u),j=Math.floor(v),f=u-i,g=v-j
+    const u=Math.max(0,Math.min(nx,(x/ax+1)*nx*.5)),v=Math.max(0,Math.min(ny,(y/ay+1)*ny*.5))
+    const i=Math.min(nx-1,Math.floor(u)),j=Math.min(ny-1,Math.floor(v)),f=u-i,g=v-j
     return (z[j][i]*(1-f)+z[j][i+1]*f)*(1-g)+(z[j+1][i]*(1-f)+z[j+1][i+1]*f)*g
   }
   b.at(at,()=>{
-    const count=Math.round((w+h)/.098),span=w+h,cut=.012
+    const span=2*(ax+ay),count=Math.round(span/.098)
     for(const s of sides)for(let i=1;i<count;i++){
       const c=(i/count-.5)*span
-      const lo=Math.max(-w/2+cut,Math.min(s*(c-h/2),s*(c+h/2))+cut),hi=Math.min(w/2-cut,Math.max(s*(c-h/2),s*(c+h/2))-cut)
+      const lo=Math.max(-ax,s*c-ay),hi=Math.min(ax,s*c+ay)
       if(hi-lo<.05)continue
       const n=Math.max(3,Math.ceil((hi-lo)/.012))
       const path=thin(Array.from({length:n+1},(_,k)=>{
         const x=lo+(hi-lo)*k/n,y=c-s*x
-        return new Vector3(x+.004*Math.sin(14*y),y+.004*Math.cos(13*x),sag(x,y)+.0015*s)
+        const f=Math.min(1,k*.25,(n-k)*.25)
+        return new Vector3(x+f*.004*Math.sin(14*y),y+f*.004*Math.cos(13*x),sag(x,y)+.002+f*.0014*s)
       }),.0028)
       b.loft(path.map((p,k)=>{
         const t=path[Math.min(path.length-1,k+1)].clone().sub(path[Math.max(0,k-1)]).normalize()
@@ -359,11 +396,13 @@ export function net(b:Build,at:XYZ,w:number,h:number,surface:(x:number,y:number)
     }
     for(const s of sides){
       const run=(n:number,f:(t:number)=>[number,number])=>Array.from({length:n+1},(_,i):XYZ=>{const [x,y]=f(i/n-.5);return [x,y,sag(x,y)+.002]})
-      band(b,run(12,t=>[t*w*.99,s*(h/2-edge*.3)]),edge,0xd8d2bf,[0,1,0],16)
-      band(b,run(12,t=>[s*(w/2-edge*.3),t*h*.99]),edge,0xd8d2bf,[1,0,0],16)
+      band(b,run(nx,t=>[2*ax*t,s*ay]),edge,0xd8d2bf,[0,1,0],nx,'soft',true)
+      band(b,run(ny,t=>[s*ax,2*ay*t]),edge,0xd8d2bf,[1,0,0],ny,'soft',true)
       for(const k of sides){
-        b.box([s*w/2,k*h/2,.02],[.036,.036,.014],0xcfc8b3,'soft')
-        b.detail(()=>b.cable([[s*w/2,k*h/2,.028],[s*(w/2+.016),k*(h/2+.012),.022],[s*(w/2+.02),k*(h/2+.018),.006]],.0024,m.silver,'metal',5,4))
+        const x=s*ax,y=k*ay
+        b.box([x,y,.021],[.035,.035,.013],0xcfc8b3,'soft')
+        b.disc([x,y,.013],.009,.034,m.nickel,'metal',10)
+        b.detail(()=>pin(b,x,y,.03,.005,m.iron))
       }
     }
   })
@@ -378,6 +417,6 @@ export function foam(b:Build,at:XYZ,size:XYZ,tint:Paint=0xd9d2b4,turn=0){
       b.box([s*w*.36,0,d*.8],[w*.28,h,d*.4],tint,'soft',.006)
       b.box([0,s*h*.38,d*.77],[w*.45,h*.24,d*.34],tint,'soft',.006)
     }
-    b.box([0,0,d*.61],[w*.4,h*.48,.004],0x9a937b,'soft')
+    b.box([0,0,d*.61],[w*.4,h*.48,.0064],0x9a937b,'soft')
   },[0,0,turn])
 }

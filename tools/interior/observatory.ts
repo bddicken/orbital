@@ -1,4 +1,4 @@
-import {Build, outline, palette as p, TAU, type XYZ} from './mesh'
+import {Build, palette as p, TAU, type XYZ} from './mesh'
 import {label,tile} from './atlas'
 import {dots,fasteners,stowageCard,type Spot} from './fittings/closeout'
 import {legend,stock,warning} from './fittings/markings'
@@ -96,51 +96,21 @@ function worfSide(b:Build,x:number,s:number,h:number){
   })
 }
 
-export function viewingPort(b:Build,room:Room,w:number,h:number,tint=0x8d9272){
-  const us=room.id==='destiny'
+export function viewingPort(b:Build,room:Room,w:number,h:number){
   const {radius,depth}=deckWindows[room.id]!
-  const ring=(r:number,z:number)=>outline(r,r,z,1,64)
-  const mouth=us?.423:.317
-  if(us)labOpening(b,w,h,depth,radius)
-  else{
-    const box=(size:number,z:number)=>outline(size,size,z,1,64)
-    const q=.081
-    b.strip(outline(w*.5,h*.5,0,0,64),box(mouth+.05,0),tint)
-    b.strip(box(mouth+.05,0),box(mouth+.049,q-.021),p.bolt,'metal')
-    b.strip(box(mouth+.049,q-.021),box(mouth+.036,q),p.white)
-    b.strip(box(mouth+.036,q),box(mouth+.012,q),p.gray,'metal')
-    b.strip(box(mouth+.012,q),box(mouth,q-.012),p.black,'rubber')
-    b.strip(box(mouth,q-.012),box(mouth,-.133),0x3a3d3b,'rubber')
-    b.strip(box(mouth,-.133),ring(radius+.099,-depth+.073),0x767658,'metal')
-    b.strip(ring(radius+.099,-depth+.073),ring(radius+.067,-depth+.036),0x682e28,'paint')
-    b.strip(ring(radius+.067,-depth+.036),ring(radius+.035,-depth+.033),p.alum,'metal')
-    b.strip(ring(radius+.035,-depth+.033),ring(radius+.013,-depth+.028),0x36383a,'rubber')
-    b.strip(ring(radius+.013,-depth+.028),ring(radius,-depth),p.gray,'metal')
-    b.disc([0,0,-depth],radius,.003,0xbfd1de,'window',64)
-    for(let j=0;j<32;j++){
-      const a=TAU*j/32
-      b.disc([(radius+.05)*Math.cos(a),(radius+.05)*Math.sin(a),-depth+.037],.0055,.006,p.bolt,'metal',6)
-    }
-  }
+  const mouth=.423
+  labOpening(b,w,h,depth,radius)
   for(const s of [-1,1]){
-    handle(b,s*(mouth+.09),.012,.078,.477,us?p.blue:p.green,true)
-    if(us){
-      const strip=s*(w*.25+mouth*.5+.041)
-      b.box([strip,0,.069],[.372,h-.03,.146],0xd2d3cb,'paint',.014)
-      controls(b,[strip,.108,.144],.344,h*.536,s===1?1:3)
-      worfSide(b,strip,s,h)
-    }else{
-      vent(b,s*.639,.108,.043,.239,.351)
-      handle(b,s*.629,-.256,.026,.26,p.gray)
-    }
+    handle(b,s*(mouth+.09),.012,.078,.477,p.blue,true)
+    const strip=s*(w*.25+mouth*.5+.041)
+    b.box([strip,0,.069],[.372,h-.03,.146],0xd2d3cb,'paint',.014)
+    controls(b,[strip,.108,.144],.344,h*.536,s===1?1:3)
+    worfSide(b,strip,s,h)
   }
-  // Destiny's window box stands taller, so its name sits behind the frame.
-  const name=us?[h*.5-.036,.081,.158]:[h*.44,.055,.106]
-  b.box([0,name[0],name[1]],[.462,us?.064:.079,name[2]],p.cream,'paint',.009)
-  b.decal([0,name[0],name[1]+name[2]*.5+.002],.449,us?.055:.061,label(us?'WORF   /   LAB1D3':'ИЛЛЮМИНАТОР','#273841','#edece5',320,48))
-  if(us){
-    b.cable([[.453,-.305,.152],[.5,-.31,.216],[.364,-.509,.243],[-.12,-.506,.21],[-.513,-.493,.178],[-.521,-.23,.123]],.022,0x2e3036,'soft',25)
-    telephoto(b,[-.345,-.247,.214],[-.12,-.189,.335],.231)
-    b.rod([-.245,-.34,.063],[-.49,-.358,.173],.017,p.gray)
-  }
+  const y=h*.5-.036
+  b.box([0,y,.081],[.462,.064,.158],p.cream,'paint',.009)
+  b.decal([0,y,.162],.449,.055,label('WORF   /   LAB1D3','#273841','#edece5',320,48))
+  b.cable([[.453,-.305,.152],[.5,-.31,.216],[.364,-.509,.243],[-.12,-.506,.21],[-.513,-.493,.178],[-.521,-.23,.123]],.022,0x2e3036,'soft',25)
+  telephoto(b,[-.345,-.247,.214],[-.12,-.189,.335],.231)
+  b.rod([-.245,-.34,.063],[-.49,-.358,.173],.017,p.gray)
 }

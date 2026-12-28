@@ -19,7 +19,7 @@ import {plate} from './instruments'
 import {cover} from './fittings/mechanical'
 import {laboratory} from './lab-shell'
 import {rackSides} from './fittings/shell'
-import {deckWindows,type Room} from '../../src/station/layout'
+import {deckWindows,transferRing,type Room} from '../../src/station/layout'
 import {viewingPort} from './observatory'
 import { Build, type XYZ, palette as p, Random, X,Y,Z } from './mesh'
 import { ends, hatch } from './bulkheads'
@@ -324,8 +324,13 @@ export function cabin(b:Build,room:Room){
   // One draw per finish per section, with the two ends culled independently.
   if(room.id==='rassvet')return b.groupFittings(([, ,z])=>'MRM1 '+Math.round(z/1.7),()=>rassvet(b,room,r))
   if(room.id==='poisk')return poisk(b,room)
-  if(room.id==='zvezda')return zvezda(b,room,r)
-  if(room.id==='zarya')return zarya(b,room,r)
+  if(room.id==='zvezda'||room.id==='zarya'){
+    // Each pair of bays shares a set of finishes around the aisle. The
+    // transfer sphere can be culled independently beyond the forward ring.
+    const start=transferRing(room),pair=(room.length*.5-start)/5
+    const build=room.id==='zarya'?zarya:zvezda
+    return b.groupFittings(([, ,z])=>room.id+' '+Math.min(4,Math.floor((z-start)/pair)),()=>build(b,room,r))
+  }
   if(room.id==='nauka')return nauka(b,room,r)
   ends(b,room,r)
   if(room.id==='harmony'){

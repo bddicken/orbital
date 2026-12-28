@@ -45,7 +45,7 @@ export function optic(b:Build,kind:keyof typeof optics,capped=false){
   for(const [z,h,r] of rubber)knurl(b,[0,0,z],r,h,Math.round(r*520))
   for(const [z,r,tint] of trim)annulus(b,[0,0,z],r+.0012,r-.002,.0026,tint,'metal',26)
   if(capped){
-    b.disc([0,0,l-.002],front,.007,ink,'polymer',34)
+    b.disc([0,0,l-.002],front+.002,.007,ink,'polymer',34)
     b.box([0,0,l+.002],[front*1.35,front*.5,.0025],0x2f3032,'polymer',.001)
   }else glass(b,[0,0,l-.03],front*.94,front*.17)
   if(foot){
@@ -66,7 +66,9 @@ export function stowedLens(b:Build,p:XYZ,kind:keyof typeof optics,angle:number,s
     // Moulded cup at the mount and a split saddle beneath the front bell.
     b.at([0,-l*.5-.012,z],()=>{
       turned(b,[0,0,0],[[.044,-.012],[.046,.032],[.042,.034],[.037,.032],[.037,-.002],[.0001,-.002],[.0001,-.012]],foam,'rubber',26)
-      b.box([0,-z*.62,.01],[.05,z*.78,.034],foam,'rubber',.004)
+      // The cup is tipped ninety degrees. Positive local Y points
+      // back into the felt, toward the support behind the lens.
+      b.box([0,z*.62,.01],[.05,z*.86,.034],foam,'rubber',.004)
     },[-Math.PI/2,0,0])
     const sectionAt=(y:number)=>{
       const h=y+l*.5
@@ -79,12 +81,12 @@ export function stowedLens(b:Build,p:XYZ,kind:keyof typeof optics,angle:number,s
       const h=y+l*.5,reach=.016
       const r=Math.max(sectionAt(y-reach),sectionAt(y+reach),...optics[kind].rubber.filter(([c,d])=>Math.abs(c-h)<d*.5+reach).map(([,,q])=>q+.001),
         ...optics[kind].trim.filter(([c])=>Math.abs(c-h)<reach).map(([,q])=>q+.0014))+.0024
-      const path:XYZ[]=[[-widest-.026,y,.003]]
+      const path:XYZ[]=[[-widest-.026,y,0]]
       for(let k=0;k<=8;k++){
         const a=Math.PI*(1.06-k*1.12/8)
         path.push([r*Math.cos(a),y,z+r*Math.sin(a)])
       }
-      path.push([widest+.026,y,.003])
+      path.push([widest+.026,y,0])
       strap(b,path,l>.3?.025:.02,i%2?0x2c2d2e:tan,false,i===0?.44:0)
     }
     const {mark,tag}=optics[kind],r=sectionAt(mark-l*.5)+.0007,half=.021/r
@@ -124,7 +126,7 @@ function camcorder(b:Build){
 // toward the cabin and a video camera on its side share one strap rail.
 export function cameraCradle(b:Build,at:XYZ){
   b.fitting('Camera cradle',at,.5,.2,()=>{
-    cover(b,[0,0,.006],.46,.175,.006,m.deck,'metal',.006)
+    cover(b,[0,0,.006],.46,.175,.008,m.deck,'metal',.006)
     b.box([0,-.073,.05],[.45,.007,.088],m.aluminum,'metal')
     b.box([0,-.066,.05],[.44,.008,.08],foam,'rubber')
     b.box([0,-.062,.092],[.45,.03,.005],m.aluminum,'metal',.002)
@@ -153,7 +155,7 @@ function battery(b:Build,x:number,y:number,z:number,tint:Paint,level:number){
 export function chargers(b:Build,at:XYZ,count=2){
   const w=count*.176
   b.fitting('Battery chargers',at,w+.09,.2,()=>{
-    cover(b,[0,0,.004],w+.03,.186,.004,0x5a5e5a,'metal',.006)
+    cover(b,[0,0,.004],w+.03,.186,.006,0x5a5e5a,'metal',.006)
     for(let k=0;k<count;k++)b.at([(k-(count-1)*.5)*.176,0,.004],()=>{
       b.box([0,0,.02],[.158,.142,.04],0x1d1f22,'polymer',.007)
       cover(b,[0,-.052,.0425],.146,.03,.003,m.gun,'polymer',.003)
@@ -180,7 +182,7 @@ export function chargers(b:Build,at:XYZ,count=2){
 // Speedlight, filters in a slotted case and the spare memory cards.
 export function photoAccessories(b:Build,at:XYZ){
   b.fitting('Photo accessories',at,.42,.2,()=>{
-    cover(b,[-.105,0,.004],.205,.18,.004,0x858b80,'soft',.008)
+    cover(b,[-.105,0,.004],.205,.18,.006,0x858b80,'soft',.008)
     for(let i=0;i<4;i++){
       const x=-.171+i*.044
       b.at([x,-.004,.03],()=>{
@@ -194,6 +196,7 @@ export function photoAccessories(b:Build,at:XYZ){
     b.at([.066,-.02,.032],()=>{
       b.box([0,-.02,0],[.062,.096,.042],0x202124,'polymer',.006)
       b.box([0,-.016,.0215],[.04,.032,.0014],0x56605a,'instrumentGlass')
+      b.box([0,-.077,-.025],[.04,.024,.021],foam,'rubber',.003)
       b.box([0,-.077,-.004],[.028,.018,.024],m.gun,'polymer',.002)
       b.at([0,.056,0],()=>{
         b.box([0,0,0],[.072,.052,.052],0x202124,'polymer',.006)
@@ -203,11 +206,11 @@ export function photoAccessories(b:Build,at:XYZ){
       b.detail(()=>{
         for(let i=0;i<4;i++)b.box([-.018+i*.012,-.047,.0215],[.008,.006,.003],0x44484b,'rubber')
       })
-      strap(b,[[-.056,-.034,-.03],[-.034,-.034,.012],[-.025,-.034,.0245],[.025,-.034,.0245],[.034,-.034,.012],[.056,-.034,-.03]],.018,tan,false,.4)
+      strap(b,[[-.056,-.034,-.032],[-.034,-.034,.012],[-.025,-.034,.0245],[.025,-.034,.0245],[.034,-.034,.012],[.056,-.034,-.032]],.018,tan,false,.4)
     })
     // Card wallet: a hinged tray with eight cards.
     b.at([.17,-.006,0],()=>{
-      b.box([0,0,.009],[.094,.124,.018],0x33383b,'polymer',.004)
+      b.box([0,0,.008],[.094,.124,.02],0x33383b,'polymer',.004)
       cover(b,[0,0,.0185],.086,.116,.002,0x22272a,'rubber',.003)
       for(let i=0;i<8;i++){
         if(i===5)continue
@@ -222,6 +225,7 @@ export function photoAccessories(b:Build,at:XYZ){
 
 export function photoCable(b:Build,at:XYZ){
   b.fitting('Release cable',at,.17,.17,()=>{
+    b.box([0,0,.004],[.015,.132,.012],tan,'soft')
     skein(b,[0,0,.003],.066,.058,.0032,3,0x17181a,61,.35)
     b.disc([0,0,.004],.01,.02,m.gun,'polymer',14)
     b.cable([[.052,-.035,.008],[.074,-.062,.012],[.071,-.092,.011]],.0032,0x17181a,'rubber',10,6)
@@ -235,6 +239,7 @@ export function lensHood(b:Build,at:XYZ,r:number,depth:number){
   b.fitting('Lens hood',at,r*2.2,r*2.2,()=>{
     turned(b,[0,0,0],[[r*.95,.004],[r*.95,.02],[r,.026],[r,depth-.006],[r+.004,depth-.003],[r+.004,depth],[r-.003,depth],[r-.0035,.03],[r*.88,.022],[r*.88,.004]],0x1e2022,'polymer',34)
     annulus(b,[0,0,depth*.55],r-.003,r-.008,.004,0x111213,'rubber',30)
+    b.disc([0,0,.002],r*.97,.009,foam,'rubber',34)
     b.rod([0,0,0],[0,0,.04],.011,m.gun,'polymer',16)
     b.disc([0,0,.042],.021,.006,m.gun,'polymer',20)
     b.box([r*.72,-r*.72,depth*.55],[.017,.017,.02],m.gun,'metal',.003)
@@ -245,7 +250,7 @@ export function lensHood(b:Build,at:XYZ,r:number,depth:number){
 export function hardCase(b:Build,at:XYZ,w:number,h:number,d:number,lines:string[],angle=0){
   const grey=0x7e8480
   b.fitting('Hard case',at,w,h,()=>b.at([0,0,0],()=>{
-    b.box([0,0,d*.5],[w,h,d],grey,'polymer',.022)
+    b.box([0,0,d*.5-.001],[w,h,d+.002],grey,'polymer',.022)
     for(const s of [-1,0,1])for(const t of sides)b.box([s*w*.31,t*(h*.5+.001),d*.5],[.05,.012,d*.82],0x747a76,'polymer',.004)
     b.box([0,0,d*.62],[w+.007,h+.007,.012],0x3a3e3d,'rubber',.003)
     b.box([0,.012,d],[w*.84,h*.64,.014],0x878d89,'polymer',.006)
@@ -258,7 +263,7 @@ export function hardCase(b:Build,at:XYZ,w:number,h:number,d:number,lines:string[
     for(const s of sides)b.box([s*.062,h*.34,d+.012],[.018,.022,.02],0x2a2d2e,'polymer',.003)
     b.rod([-.062,h*.34-.004,d+.024],[.062,h*.34-.004,d+.024],.0075,0x2a2d2e,'rubber',14)
     // Crossed straps hold it to the wall.
-    for(const s of sides)strap(b,[[-w*.5-.022,-s*h*.32,.004],[-w*.5-.004,-s*h*.31,d*.7],[-w*.44,-s*h*.27,d+.013],[w*.44,s*h*.27,d+.0135+s*.002],[w*.5+.004,s*h*.31,d*.7],[w*.5+.022,s*h*.32,.004]],.024,0xd3c8ad,false,s>0?.3:0)
+    for(const s of sides)strap(b,[[-w*.5-.022,-s*h*.32,0],[-w*.5-.004,-s*h*.31,d*.7],[-w*.44,-s*h*.27,d+.013],[w*.44,s*h*.27,d+.0135+s*.002],[w*.5+.004,s*h*.31,d*.7],[w*.5+.022,s*h*.32,0]],.024,0xd3c8ad,false,s>0?.3:0)
     b.detail(()=>{for(const s of sides)for(const t of sides)b.disc([s*w*.44,t*h*.42,d+.0005],.007,.003,0x2a2d2e,'polymer',10)})
   },[0,0,angle]))
 }
@@ -272,6 +277,7 @@ export function clampArm(b:Build,at:XYZ,angle=0){
       b.rod([0,0,0],[s*.022,s*.115,0],.0095,black,'anodized',16)
       b.disc([s*.022,s*.115,0],.0135,.026,black,'polymer',18)
     }
+    b.disc([0,0,-.024],.017,.02,foam,'rubber',16)
     b.disc([0,0,0],.018,.03,black,'polymer',22)
     b.disc([0,0,.019],.0155,.014,0x2b2d30,'rubber',12)
     b.disc([0,0,.0265],.0085,.003,m.nickel,'metal',16)
@@ -284,6 +290,6 @@ export function clampArm(b:Build,at:XYZ,angle=0){
       b.rod([-.028,-.046,0],[-.05,-.046,0],.005,m.nickel,'metal',12)
       b.box([-.052,-.046,0],[.008,.044,.012],m.gun,'metal',.003)
     })
-    strap(b,[[-.05,.045,-.027],[-.02,.045,.004],[.008,.045,.0115],[.034,.045,.004],[.062,.045,-.027]],.018,tan,false)
+    strap(b,[[-.05,.045,-.03],[-.02,.045,.004],[.008,.045,.0115],[.034,.045,.004],[.062,.045,-.03]],.018,tan,false)
   },[0,0,angle]))
 }
