@@ -119,32 +119,60 @@ def loft(rings, weights):
     return Mesh(rings.reshape(-1,3),faces,uv,weights.reshape(count*sides,-1))
 
 
-def hem(garment, predicate, offsets):
-    """Sew a folded boundary onto a set of open fabric edges. Duplicate the
-    cloth weights along the fold to avoid cracking at any elbow/knee angle.
-    """
+def boundary(garment, predicate):
     a = garment.faces.ravel()
     b = np.roll(garment.faces,-1,axis=1).ravel()
     n = len(garment.points)
     _, ix, count = np.unique(np.minimum(a,b)*n+np.maximum(a,b),return_index=True,return_counts=True)
     ix = ix[count==1]
     ix = ix[predicate(garment.points[a[ix]]) & predicate(garment.points[b[ix]])]
+    return ix,a[ix],b[ix]
+
+
+def hem(garment, predicate, profile):
+    """Sew a folded boundary onto a set of open fabric edges. Duplicate the
+    cloth weights along the fold to avoid cracking at any elbow/knee angle.
+    """
+    ix,a,b = boundary(garment,predicate)
     if not len(ix):
         return
-    ends,index = np.unique([a[ix],b[ix]],return_inverse=True)
+    ends,index = np.unique([a,b],return_inverse=True)
     v,w = index.reshape(2,-1)
     start = ends
     uv = garment.uv.reshape(-1,2)
     uv_b = np.roll(garment.uv,-1,axis=1).reshape(-1,2)[ix]
     uv_a = uv[ix]
-    t = uv_b-uv_a
-    d = np.column_stack((t[:,1],-t[:,0]))/np.linalg.norm(t,axis=1)[:,None].clip(1e-8)*.001
-    for points in offsets(garment.points[ends],garment.normals()[ends]):
+    # Fold back into the fabric island. Sample at the local texel density
+    # along the face, including on mirrored patterns and return seams.
+    def across(k):
+        side = np.roll(garment.uv,k,axis=1).reshape(-1,2)[ix]
+        other = np.roll(garment.faces,k,axis=1).ravel()[ix]
+        return side,garment.points[other]
+    last = garment.points[ends]
+    dx,px = across(1)
+    dy,py = across(2)
+    def length(a):
+        return np.linalg.norm(a,axis=-1,keepdims=True).clip(1e-8)
+    ua = (dx-uv_a)/length(px-last[v])
+    ub = (dy-uv_b)/length(py-last[w])
+    # Turn in the local plane of the sleeve or leg. A fixed vertical
+    # return cuts through the outside at every deep fold in the fabric.
+    rim = last
+    normal = garment.normals()[ends]
+    up = np.zeros_like(rim)
+    np.add.at(up,v,px-rim[v])
+    np.add.at(up,w,py-rim[w])
+    up -= (up*normal).sum(axis=1,keepdims=True)*normal
+    up /= length(up)
+    for inset,rise in profile:
+        points = rim+.001*(up*rise-normal*inset)
         outer = len(garment.points)+np.arange(len(ends))
         garment.points = np.vstack([garment.points,points])
         garment.weights = np.vstack([garment.weights,garment.weights[ends]])
         garment.faces = np.vstack([garment.faces,np.column_stack((start[w],start[v],outer[v],outer[w]))])
-        garment.uv = np.vstack([garment.uv,np.stack([uv_b,uv_a,uv_a+d,uv_b+d],axis=1)])
-        start = outer
-        uv_a,uv_b = uv_a+d,uv_b+d
+        step = length(points-last)
+        next_a,next_b = uv_a+ua*step[v],uv_b+ub*step[w]
+        garment.uv = np.vstack([garment.uv,np.stack([uv_b,uv_a,next_a,next_b],axis=1)])
+        start,last = outer,points
+        uv_a,uv_b = next_a,next_b
 

@@ -2,6 +2,7 @@ import {before,test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,PerspectiveCamera,Texture,Vector3,type Material} from 'three'
 import {CrewRig} from '../src/crew/rig'
+import {CrewPose,resting} from '../src/crew/pose'
 import {StationCrew} from '../src/crew/station-crew'
 import {CrewStation} from '../src/crew/station'
 import {Operator} from '../src/crew/operator'
@@ -11,6 +12,7 @@ import {Interior} from '../src/station/interior'
 import {bodyRadius,modules} from '../src/station/layout'
 import {cabinAssets} from './cabin-assets'
 import {crewModel,stationOperators} from './crew-asset'
+import {checkWorkwear} from './workwear'
 
 const rooms=['kibo','destiny','zvezda'] as const
 const interior=new Interior(new Texture())
@@ -83,6 +85,27 @@ for(const compact of [false,true])test((compact?'mobile':'full')+' rigs stay anc
         fingertip(job,task.press[1]>.98?1:0,time)
       }
     }
+  }
+})
+
+for(const compact of [false,true])test((compact?'mobile':'full')+' work clothes fit through each task',async()=>{
+  for(const job of await stationOperators(interior,compact)){
+    const check=checkWorkwear(job.rig)
+    for(const time of [8.17,2.91,5.96,12.82]){
+      job.update(time)
+      check(job.site.person+' at '+time)
+    }
+  }
+})
+
+test('the flight polo stays tucked through a free turn and a straight passage',async()=>{
+  const rig=new CrewRig(await crewModel('flight'))
+  const check=checkWorkwear(rig,true)
+  const pose=new CrewPose()
+  for(const turn of [1,.75,.5,.25,0]){
+    pose.float(2.6,{...resting(),turn,narrow:1-turn})
+    rig.pose(pose)
+    check('turn '+turn)
   }
 })
 

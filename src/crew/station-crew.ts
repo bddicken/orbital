@@ -14,7 +14,7 @@ const bounds=new Sphere(undefined,1.17)
 const frustum=new Frustum(),view=new Matrix4()
 const phase={mina:2.91,rae:8.17,lev:5.96}
 function loadModel(id:Specialist,compact:boolean){
-  return cabinModel(`./models/crew/${id}${compact?'-compact':''}.glb`)
+  return cabinModel(`./models/crew/${id}${compact?'-compact':''}.glb?rev=1`)
 }
 
 interface Assignment {

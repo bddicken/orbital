@@ -18,16 +18,20 @@ const changes:Change[]=[
   [0,.535,.13,.177],[0,-.446,-.084,.07],
   [-.322,.012,0,-.125],[-.309,.496,.105,.311],[.386,.135,.24,.07],
   [-.526,.44,.022,-.13],[-.5,.25,-.147,.17],[.18,-.47,-.24,-.122],
-  [.097,.8,.18,-.093],[-.483,.926,.069,-.038],
+  // Try the lift without closing the knees first. The two legs search
+  // independently and can otherwise both choose the same strip of space.
+  [.097,.8,.18,0],[.097,.8,.18,-.093],[-.483,.926,.069,-.038],
   [-.574,1.24,-.159,.18],[-.682,.918,.23,.485],[-.62,.04,-.141,.022],
   [-.876,.733,.13,-.036],[-.945,1.36,-.143,-.033],
   [-1.12,1.872,.017,.08],[-1.26,1.948,.032,.495],
-  // When turning in a confined space the feet can swing towards
-  // the chest or behind the pelvis while one knee slips outboard.
-  ...[-1.54,-1.02,-.63,-.28,.02,.465].flatMap(bend=>
-    [-.31,.48,1.21,1.88,2.37].flatMap(knee=>
-      [-.18,.1,.45].map(roll=>[bend,knee,-.15,roll] as Change))),
 ]
+// When turning in a confined space the feet can swing towards
+// the chest or behind the pelvis while one knee slips outboard.
+const fullTuck=changes.length
+for(const bend of [-1.54,-1.02,-.63,-.28,.02,.465])
+  for(const knee of [-.31,.48,1.21,1.88,2.37])
+    for(const roll of [0,-.18,.1,.45])changes.push([bend,knee,-.15,roll])
+
 const x=new Vector3(1,0,0),y=new Vector3(0,1,0),z=new Vector3(0,0,1),costWeights=new Vector3(1,.625,.55)
 const hip=new Vector3(),knee=new Vector3(),ankle=new Vector3(),toe=new Vector3()
 const pelvis=new Quaternion(),swing=new Quaternion(),link=new Quaternion(),offset=new Quaternion()
@@ -117,7 +121,7 @@ export class LegClearance {
           if(clear>score||(clear===score&&cost<penalty)){
             score=clear;penalty=cost;pick=k
           }
-          if(score===3&&k>8&&(penalty<.25||k>=31))break
+          if(score===3&&k>8&&(penalty<.25||k>=fullTuck))break
         }
         this.hold=.22
       }

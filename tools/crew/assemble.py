@@ -8,7 +8,7 @@ from eyes import eyeballs, eyelashes
 from mouth import mouth
 from export import Export
 from maps import Textiles
-from outfit import uncovered, top, trousers, socks, insignia
+from outfit import uncovered, top, trousers, socks, insignia, gather
 from dermis import complexion,detail
 from groom import Scalp
 from brows import eyebrows
@@ -30,6 +30,8 @@ def build(name,style,update):
         import json
         record=folder/(fn.__name__+'.json')
         cache_key=repr(member) if fn==maps.face_arms else repr(args[-1:])
+        if fn == maps.cargo:cache_key = 'tape-1'+cache_key
+        if fn == maps.socks:cache_key = 'knit-2'+cache_key
         if not update and record.exists():
             entry=json.loads(record.read_text())
             if entry.get('key')==cache_key:return entry['material']
@@ -37,8 +39,10 @@ def build(name,style,update):
         record.write_text(json.dumps(dict(key=cache_key,material=result)))
         return result
 
-    shirt = top(model,rig)
-    pants = trousers(model,rig)
+    pants = trousers(model,rig,3 if name=="mina" else 2)
+    shirt = top(model,rig,pants,tucked=name=='flight')
+    if name == 'flight':
+        gather(shirt,pants)
     out.add('polo',shirt,material(maps.shirt,member.shirt))
     out.add('embroidered',insignia(model,shirt),maps.patches(member.sleeve))
     out.add('trousers',pants,material(maps.cargo,member.trousers))

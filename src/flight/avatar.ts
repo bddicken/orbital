@@ -25,7 +25,7 @@ export class Avatar {
   active=false
 
   prepare(interior:Scene){
-    return this.loading??=cabinModel('./models/crew/flight.glb')
+    return this.loading??=cabinModel('./models/crew/flight.glb?rev=1')
       .then(scene=>{
         this.cabin=new FloatBody(new CrewRig(scene))
         scene.visible=false

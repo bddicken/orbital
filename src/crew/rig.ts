@@ -16,6 +16,12 @@ const across=new Vector3(),around=new Vector3()
 export type Side='L'|'R'
 type Bones=Record<string,Bone>
 
+// The solved thigh includes the extra bend needed to clear a hatch.
+// Recover flexion from its quaternion, including past a right angle.
+function flexion({x,y,z,w}:Quaternion){
+  return Math.atan2(-2*(w*x+y*z),1-2*(x*x+y*y))
+}
+
 class Hand {
   private digits:Bone[][]=[]
   private axis=new Vector3()
@@ -129,6 +135,7 @@ export class CrewRig {
   readonly tiedHair?:TiedHair
   private strands?:SkinnedMesh
   private ribbons=1
+  private gathers:{values:number[];index:number}[]=[]
   private expressions:{values:number[];index:number;key:'eyesClosed'|'smile'|'breath'|'seal'|'lift'|'focus'}[]=[]
   /** Reference point halfway between the eyes in head coordinates. */
   private eye=new Vector3()
@@ -154,7 +161,13 @@ export class CrewRig {
       }
       if(m.name==='polo'||m.name==='trousers')garment(m)
       if(m.name==='embroidered'){
-        m.alphaToCoverage=true
+        // Each patch follows a thin offset copy of the polo. Preserve
+        // the fractional coverage of fine thread at smaller mip levels.
+        // The fabric beneath already casts the full silhouette.
+        m.transparent=true
+        m.depthWrite=false
+        m.alphaTest=0
+        node.castShadow=false
         m.polygonOffset=true
         m.polygonOffsetFactor=-1
         m.polygonOffsetUnits=-1
@@ -185,6 +198,7 @@ export class CrewRig {
         m.forceSinglePass=true
       }
       if(node.morphTargetInfluences)for(const [target,index] of Object.entries(node.morphTargetDictionary??{})){
+        if(target==='gather')this.gathers.push({values:node.morphTargetInfluences,index})
         const key=target.startsWith('blink_')?'eyesClosed':target
         if(key==='eyesClosed'||key==='smile'||key==='breath'||key==='seal'||key==='lift'||key==='focus'){
           this.expressions.push({values:node.morphTargetInfluences,index,key})
@@ -231,6 +245,12 @@ export class CrewRig {
     this.cornea?.pose(pose.gaze,pose.eyesClosed)
     for(const {values,index,key} of this.expressions)values[index]=MathUtils.clamp(pose[key],0,1)
     for(let i=0;i<2;i++)this.limbs[i].apply(pose.arms[i],pose.legs[i])
+    if(this.gathers.length){
+      // The higher knee draws the whole hem up over the waistband.
+      const bend=Math.max(flexion(pose.legs[0].thigh),flexion(pose.legs[1].thigh))
+      const lift=MathUtils.clamp(bend-1,0,1)
+      for(const {values,index} of this.gathers)values[index]=lift
+    }
   }
 
   /** A landmark in model coordinates. Evaluating just the ancestor chain

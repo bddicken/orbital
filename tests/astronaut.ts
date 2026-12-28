@@ -28,6 +28,7 @@ export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspe
   const joints=rig.limbs.flatMap(l=>[l.thigh,l.knee,l.foot,l.arm,l.elbow])
   const rotations=joints.map(()=>new Quaternion())
   const hip=new Vector3(),knee=new Vector3(),ankle=new Vector3(),toe=new Vector3()
+  const otherKnee=new Vector3(),otherAnkle=new Vector3()
   let seconds=0
   const draw=(id:string)=>{
     space.update(pilot)
@@ -49,6 +50,14 @@ export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspe
       rig.world(limb.thigh,hip)
       rig.world(limb.knee,knee)
       rig.world(limb.foot,ankle)
+      if(limb===rig.limbs[0]){
+        otherKnee.copy(knee)
+        otherAnkle.copy(ankle)
+      }else{
+        // Both sides can clear the cabin by closing into the same space.
+        assert.ok(knee.distanceTo(otherKnee)>.16,id+' knees overlap')
+        assert.ok(ankle.distanceTo(otherAnkle)>.112,id+' ankles overlap')
+      }
       rig.landmark(limb.foot,0,-.052,.193,toe)
       assert.ok(space.free(hip,knee,.04),id+' thigh clearance')
       assert.ok(space.free(knee,ankle,.04),id+' shin clearance')
