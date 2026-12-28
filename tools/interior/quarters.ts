@@ -127,7 +127,7 @@ function backWall(b:Build,r:Random,n:number){
   b.face([-.494,0,-.671],X,Y,()=>utilityWall(b,n))
 }
 
-function front(b:Build,berth:Berth){
+function front(b:Build,berth:Berth,index:number){
   // Sloping returns leave a clear 1.52 m square aisle through the ring.
   const limit=.699,angle=Math.atan2(.299,.255)
   for(const s of [-1,1]){
@@ -138,7 +138,7 @@ function front(b:Build,berth:Berth){
         b.box([j*.421,0,.013],[.064,.243,.01],0xb8b9b2,'soft')
         b.box([j*.428,s*.117,.021],[.048,.029,.007],0xa09d94,'soft')
       }
-      ventilationPanel(b,s>0)
+      ventilationPanel(b,s>0,index)
       for(let j=-2;j<=2;j++)b.box([j*.119,.104,.017],[.036,.042,.008],0x979d99,'soft')
       if(s>0){
         b.decal([0,-.036,.013],.304,.048,label('CREW QUARTERS','#24506f','#e4e8eb',260,38))
@@ -196,7 +196,7 @@ function front(b:Build,berth:Berth){
 export function quarters(b:Build,r:Random){
   berths.forEach((berth,i)=>b.local(berth.transform,()=>{
     backWall(b,r,i)
-    front(b,berth)
+    front(b,berth,i)
     // Lateral closeouts between the aisle and the rack structure.
     for(const s of [-1,1]){
       const x=s*(half-.01)

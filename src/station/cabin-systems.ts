@@ -34,6 +34,9 @@ const sources:Partial<Record<RoomId,Machine[]>>={
 // Keep the relative spread measured between the four sleep stations
 // (ICES-2024-354, Fig. 5) after adding the muffled aisle noise.
 const fanLevel={Port:1,Starboard:1.01,Overhead:1.15,Deck:.81}
+// Relative delivery of the low, medium and high settings, in m³/min
+// (NASA 20100017014, p. 5). The recordings represent medium speed.
+const flow=[1.8,2.3,2.6]
 const vents=berths.map((berth,i)=>[
   {sound:'supply',at:berth.world(modules.harmony,0,.78,-.24),level:.71,rate:1+.003*i},
   {sound:'return',at:berth.world(modules.harmony,0,-.76,-.21),level:.49,rate:1-.004*i},
@@ -44,6 +47,7 @@ type Track=Voice&{
   level:number
   side:number
   cutoff:number
+  rate:number
   seen:number
 }
 
@@ -54,14 +58,14 @@ export class CabinSystems {
   private frame=0
   private next=0
   constructor(private ctx:AudioContext,private buffer:AudioBuffer,private output:AudioNode){}
-  private start(item:Machine,side:number,cutoff:number):Track{
+  private start(item:Machine,side:number,cutoff:number,rate:number):Track{
     const ctx=this.ctx,source=ctx.createBufferSource(),mix=ctx.createGain(),balance=ctx.createStereoPanner()
     const offset=offsets[item.sound]
     source.buffer=this.buffer
     source.loop=true
     source.loopStart=offset+.35
     source.loopEnd=offset+3.65
-    source.playbackRate.value=item.rate
+    source.playbackRate.value=rate
     mix.gain.value=0
     balance.pan.value=side
     const filter=item.cover?ctx.createBiquadFilter():undefined
@@ -75,24 +79,31 @@ export class CabinSystems {
     // Resume mid-revolution. Two cabinets using the same motor recording
     // should not start phase-locked whenever a hatch comes into view.
     const phase=Math.abs(item.at.x+item.at.y*.77+item.at.z*.31)
-    source.start(ctx.currentTime,source.loopStart+(ctx.currentTime*item.rate+phase)%3.3)
-    const track={source,mix,balance,filter,side,level:0,cutoff,seen:this.frame}
+    source.start(ctx.currentTime,source.loopStart+(ctx.currentTime*rate+phase)%3.3)
+    const track={source,mix,balance,filter,side,level:0,cutoff,rate,seen:this.frame}
     this.tracks.set(item,track)
     return track
   }
-  private hear(item:Machine,pilot:Pilot,weight:number,opening=1){
+  private hear(item:Machine,pilot:Pilot,weight:number,opening=1,speed=1){
     const d=pilot.position.distanceTo(item.at)
     if(d>3.8)return
     const falloff=(1-MathUtils.smoothstep(d,2.2,3.8))/Math.sqrt(1+1.35*d*d)
-    const gain=weight*item.level*falloff*(.71+.29*opening)
+    const gain=weight*item.level*falloff*(.71+.29*opening)*speed*speed
     if(gain<.009)return
     const side=pan(pilot,item.at)
     const cutoff=890+opening*5950
-    const track=this.tracks.get(item)??this.start(item,side,cutoff)
+    const rate=item.rate*speed
+    const track=this.tracks.get(item)??this.start(item,side,cutoff,rate)
     track.seen=this.frame
     const now=this.ctx.currentTime
+    // The rotors coast down a little longer than they take to spin up.
+    const ramp=rate===track.rate?.08:rate>track.rate?.19:.29
+    if(rate!==track.rate){
+      track.source.playbackRate.setTargetAtTime(rate,now,ramp)
+      track.rate=rate
+    }
     if(Math.abs(track.level-gain)>.002){
-      track.mix.gain.setTargetAtTime(gain,now,.08)
+      track.mix.gain.setTargetAtTime(gain,now,ramp)
       track.level=gain
     }
     if(Math.abs(track.side-side)>.004){
@@ -117,8 +128,11 @@ export class CabinSystems {
       for(const [i,door] of pilot.quarters.doors.entries()){
         const leak=.24*door.fraction*(1-depth)
         const gain=(leak+(door===inside?depth:0))*fanLevel[door.berth.name]
-        if(gain)this.hear(vents[i][0],pilot,weight*gain)
-        if(door===inside&&depth)this.hear(vents[i][1],pilot,weight*depth*fanLevel[door.berth.name])
+        if(!gain)continue
+        const dial=controls?.rooms.get(id)?.find(p=>p.motion.fan===i)
+        const speed=flow[Math.round((dial?.fraction??.5)*2)]/flow[1]
+        this.hear(vents[i][0],pilot,weight*gain,1,speed)
+        if(door===inside&&depth)this.hear(vents[i][1],pilot,weight*depth*fanLevel[door.berth.name],1,speed)
       }
     }
   }

@@ -750,6 +750,38 @@ test('the diagonal raceways and both ends of the berth ring close the gaps in Ha
   }
 })
 
+test('each Harmony berth has its own three-stop fan control facing the occupant',()=>{
+  const q=interior.quarters,room=modules.harmony,hull=pilot.fixtures.get('harmony')!
+  const mechanisms=interior.mechanisms
+  const dials=mechanisms.rooms.get(room.id)!.filter(m=>m.motion.fan!==undefined)
+  assert.equal(dials.length,4)
+  for(const [i,door] of q.doors.entries()){
+    const dial=dials.find(p=>p.motion.fan===i)!
+    const {berth}=door
+    const eye=berth.world(room,hatchX,hatchY,-.643)
+    const center=dial.origin.clone().applyMatrix4(room.transform)
+    const aim=center.clone().sub(eye).normalize()
+    const offset=berth.world(room,.042,.708,-.157).sub(eye).normalize()
+    const aisle=berth.world(room,hatchX,hatchY,.613)
+    assert.equal(mechanisms.resolve(room.id,aisle,center.clone().sub(aisle).normalize(),hull),undefined)
+    assert.equal(dial.fraction,.5)
+    const controls=[
+      ['Set fan high',1],['Set fan low',0],['Set fan medium',.5],
+    ] as const
+    for(const [label,to] of controls){
+      assert.equal(mechanisms.resolve(room.id,eye,aim,hull)?.label,label,berth.name+' dial')
+      assert.equal(mechanisms.resolve(room.id,eye,offset,hull),dial,berth.name+' fan scale')
+      assert.ok(dial.toggle(eye))
+      assert.equal(dial.toggle(eye),false,'finish the current turn first')
+      for(let j=0;dial.moving&&j<24;j++)mechanisms.update(room.id,.025,eye,hull)
+      assert.equal(dial.moving,false)
+      assert.equal(dial.fraction,to)
+      assert.ok(Math.abs(dial.mount.quaternion.angleTo(new Quaternion())-2.34*to)<1e-6)
+      for(const other of dials)if(other!==dial)assert.equal(other.fraction,.5)
+    }
+  }
+})
+
 test('open, enter, close and leave each of the four crew quarters in Harmony',()=>{
   const q=interior.quarters,room=modules.harmony,hull=pilot.fixtures.get('harmony')!
   assert.equal(q.doors.length,4)

@@ -5,6 +5,7 @@ import {legend} from './markings'
 import {port,selector,toggle} from './ports'
 import {elbowArm,mountedLaptop} from './notebook'
 import {line} from './lines'
+import {write} from './thread'
 
 const sides=[-1,1]
 const blue=0x355676,web=0xb6b7ae
@@ -122,7 +123,7 @@ export function utilityWall(b:Build,n:number){
 
 // The head-end supply is a pair of diffusers. At the foot, a raised
 // net keeps loose articles off the return. See NASA 20100017014 figs. 2–5.
-export function ventilationPanel(b:Build,head:boolean){
+export function ventilationPanel(b:Build,head:boolean,index:number){
   b.fitting(head?'Berth diffuser':'Berth return',[0,0,-.067],.56,.24,()=>{
     b.at([0,0,0],()=>{
       cover(b,[0,0,.012],.549,.221,.016,0xcecec4,'paint',.012)
@@ -134,8 +135,20 @@ export function ventilationPanel(b:Build,head:boolean){
           vent(b,[x,.032,.015],.214,.104,true)
           for(let i=-3;i<=3;i++)b.box([x+i*.027,.032,.024],[.0028,.106,.012],m.aluminum,'metal')
         }
-        selector(b,[.004,-.054,.014],.016,.61)
-        legend(b,[-.064,-.055,.0147],.072,.014,'FAN SPEED')
+        const pivot:XYZ=[.004,-.062,.01445],step=1.17
+        b.part({name:'Ventilation '+(index+1),fan:index,pivot,axis:[0,0,1],angle:-2*step,
+          shift:[0,0,0],seconds:.29,labels:['Set fan high','Set fan low']},
+          dial=>selector(dial,pivot,.016,step))
+        legend(b,[-.084,-.062,.0147],.072,.014,'FAN SPEED')
+        b.at(pivot,()=>{
+          for(const [i,label] of ['LOW','MED','HIGH'].entries()){
+            const a=(1-i)*step
+            const u=-Math.sin(a),v=Math.cos(a)
+            b.at([.023*u,.023*v,-.00019],()=>b.box([0,0,0],[.0023,.006,.00035],m.iron),[0,0,a])
+            // Keep the switch legend readable with close-up detail off.
+            write(b,[.044*u,.033*v,0],.0076,label,m.iron,{lift:.00018,weight:.164})
+          }
+        })
         for(const s of sides){
           b.box([s*.184,-.055,.017],[.084,.023,.007],web,'soft')
           b.box([s*.184,-.055,.02],[.046,.015,.004],m.deck,'soft')

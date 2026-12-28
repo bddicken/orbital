@@ -113,6 +113,31 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.audio.systems.tracks.size===2)
     assert.deepEqual(await page.evaluate(()=>[...sim.audio.systems.tracks.keys()].map(t=>t.sound)),
       ['supply','return'],'supply at the head and return at the foot')
+    // Aim from the pillow. Let the physical pointer pass the detents.
+    // Both fans change speed without replacing either loop.
+    await page.evaluate(()=>{
+      const {pilot:p,interior}=sim
+      const dial=interior.mechanisms.rooms.get('harmony').find(d=>d.motion.fan===0)
+      const eye=p.position
+      const aim=dial.origin.clone().applyMatrix4(p.room.transform)
+      p.target.setFromRotationMatrix(sim.camera.matrix.clone().lookAt(eye,aim,p.room.up))
+      p.settle()
+      window.dial=dial
+      window.rotors=[...sim.audio.systems.tracks.values()].map(v=>v.source)
+    })
+    for(const [label,setting,ratio,contacts] of [
+      ['Set fan high',1,2.6/2.3,[36]],
+      ['Set fan low',0,1.8/2.3,[36,36]],
+      ['Set fan medium',.5,1,[36]],
+    ]){
+      assert.equal(await page.evaluate(()=>sim.action),label)
+      await page.keyboard.press('f')
+      await page.waitForFunction(f=>!window.dial.moving&&window.dial.fraction===f,setting,{timeout:4000})
+      await page.waitForFunction(r=>window.rotors.every(source=>Math.abs(source.playbackRate.value-r)<.02),
+        ratio,{timeout:6000})
+      assert.ok(await page.evaluate(()=>[...sim.audio.systems.tracks.values()].every((v,i)=>v.source===window.rotors[i])))
+      assert.deepEqual(await cues(),contacts,label)
+    }
     await touch(4)
     assert.ok(await page.evaluate(()=>{
       const {audio,pilot}=sim
@@ -402,6 +427,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
+    console.log(target,'Berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }

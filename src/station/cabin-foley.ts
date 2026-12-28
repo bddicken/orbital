@@ -68,6 +68,14 @@ export class CabinFoley {
     }
     part.bounds.getCenter(at).applyMatrix4(part.mount.matrixWorld)
     const {name,angle,shift,contained,carrier,hoses}=part.motion
+    if(part.motion.fan!==undefined){
+      // The return from high to low passes the centre detent.
+      const to=part.fraction
+      if(to===0||to===1||from>.5&&to<=.5||from<.5&&to>=.5){
+        this.play('selector',.76,pan(this.pilot,at),.91+.16*to,false,undefined,at)
+      }
+      return
+    }
     if(name==='Pump access'){
       this.motion(part,'fold',from,part.fraction,at,.82)
       return

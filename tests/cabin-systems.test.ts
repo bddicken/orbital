@@ -10,13 +10,13 @@ import {Quarters} from '../src/station/quarters'
 function fixture(){
   const pilot=new Pilot(),mechanisms=new CabinMechanisms()
   const quarters=pilot.quarters=new Quarters()
-  const started:number[]=[],stopped:number[]=[],pans:number[]=[],gains:number[]=[],cutoffs:number[]=[]
+  const started:number[]=[],stopped:number[]=[],pans:number[]=[],gains:number[]=[],cutoffs:number[]=[],rates:number[]=[]
   const param=(out:number[])=>({set value(v:number){out.push(v)},setTargetAtTime(v:number){out.push(v)}})
   const connect=(node:AudioNode)=>node
   const ctx={
     currentTime:0,
     createBufferSource:()=>({
-      context:ctx,loop:false,loopStart:0,loopEnd:0,playbackRate:{value:1},connect,
+      context:ctx,loop:false,loopStart:0,loopEnd:0,playbackRate:param(rates),connect,
       start(this:{loopStart:number;loopEnd:number;loop:boolean},at:number,offset:number){
         assert.ok(this.loop&&this.loopStart<=offset&&offset<this.loopEnd)
         assert.equal(at,ctx.currentTime)
@@ -33,7 +33,7 @@ function fixture(){
     ctx.currentTime+=.05
     systems.update(pilot,mechanisms)
   }
-  return {pilot,systems,quarters,mechanisms,update,started,stopped,pans,gains,cutoffs}
+  return {pilot,systems,quarters,mechanisms,update,started,stopped,pans,gains,cutoffs,rates}
 }
 
 test('the aft lab pump stays on the rack while its cover muffles the upper frequencies',()=>{
@@ -101,4 +101,51 @@ test('each shut berth keeps two local fans, isolated from the aisle and the othe
   }
   const [port,starboard,deck,overhead]=levels
   assert.ok(deck<port&&port<starboard&&starboard<overhead)
+})
+
+test('selecting a new airflow changes just the two running fans in the occupied berth',()=>{
+  for(const [index,door] of new Quarters().doors.entries()){
+    const {pilot,mechanisms,quarters,update,rates,gains,started,stopped}=fixture()
+    pilot.position.copy(door.berth.world(modules.harmony,0,.38,-.64))
+    const dials=quarters.doors.map((_,i)=>({motion:{fan:i},fraction:.5} as Mechanism))
+    mechanisms.rooms.set('harmony',dials)
+    update()
+    assert.deepEqual(started,[16,20])
+    const [head,foot]=rates,normal=gains.at(-1)!
+    dials[(index+1)%4].fraction=0
+    update()
+    assert.deepEqual(rates,[head,foot])
+    for(const [stop,delivery] of [[1,2.6],[0,1.8],[.5,2.3]]){
+      dials[index].fraction=stop
+      update()
+      assert.ok(Math.abs(rates.at(-2)!/head-delivery/2.3)<1e-6)
+      assert.ok(Math.abs(rates.at(-1)!/foot-delivery/2.3)<1e-6)
+      assert.ok(Math.abs(gains.at(-1)!/normal-(delivery/2.3)**2)<1e-6)
+    }
+    for(let i=0;i<60;i++)update()
+    assert.equal(rates.length,8)
+    assert.deepEqual(started,[16,20])
+    assert.deepEqual(stopped,[])
+  }
+})
+
+test('the open doorway lets the supply fan into the aisle, regardless of return fan speed',()=>{
+  const {pilot,mechanisms,quarters,update,rates,started,stopped}=fixture()
+  for(const d of quarters.doors)d.fraction=0
+  const port=quarters.doors[0]
+  pilot.position.copy(port.berth.world(modules.harmony,0,0,.48))
+  const knob={motion:{fan:0},fraction:0} as Mechanism
+  mechanisms.rooms.set('harmony',[knob])
+  update()
+  assert.equal(started.length,0)
+  port.fraction=.5
+  update()
+  assert.ok(Math.abs(rates[0]-1.8/2.3)<.001)
+  knob.fraction=1
+  update()
+  assert.deepEqual(started,[16])
+  assert.ok(Math.abs(rates[1]-2.6/2.3)<.001)
+  port.fraction=0
+  update()
+  assert.deepEqual(stopped,[16])
 })

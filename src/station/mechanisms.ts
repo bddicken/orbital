@@ -20,6 +20,8 @@ export interface Motion {
   shift:XYZ
   seconds:number
   labels:[string,string]
+  /** Crew quarters index for a three-position ventilation dial. */
+  fan?:number
   /** Index of the pane eclipsed by a shade in its deployed position. */
   shade?:number
   /** An item behind a lid can only move when that lid is fully open. */
@@ -78,6 +80,7 @@ export class Mechanism {
   readonly axis:Vector3
   readonly shift:Vector3
   readonly bounds=new Box3()
+  private setting?:number
   open=false
   fraction=0
   moving=false
@@ -90,6 +93,7 @@ export class Mechanism {
   readonly followers:Mechanism[]=[]
   hoseClearance?:(point:Vector3,progress:number)=>number
   constructor(readonly id:RoomId,readonly motion:Motion,node:Object3D){
+    if(motion.fan!==undefined)this.fraction=this.setting=.5
     this.origin=new Vector3(...motion.pivot)
     this.axis=new Vector3(...motion.axis).normalize()
     this.shift=new Vector3(...motion.shift)
@@ -115,7 +119,13 @@ export class Mechanism {
     handler(this.progress(this.fraction))
     return ()=>{this.relight.delete(handler)}
   }
-  get label(){return this.motion.labels[Number(this.open)]}
+  get label(){
+    return this.setting===0?'Set fan medium':this.motion.labels[Number(this.open)]
+  }
+  private get next(){
+    if(this.setting===undefined)return Number(!this.open)
+    return this.setting===1?0:this.setting+.5
+  }
   enclose(part:Mechanism){
     part.cover=this
     part.mount.visible=!!part.motion.glazed||this.fraction>0
@@ -125,6 +135,7 @@ export class Mechanism {
     return !this.cover||this.cover.fraction===1&&!this.cover.moving
   }
   get blocker(){
+    if(this.setting!==undefined&&this.moving)return 'Fan moving'
     if(!this.accessible)return this.cover?.motion.labels[0]
     if(this.open){
       const extended=this.cargo.find(child=>child.moving||(child.motion.contained?
@@ -175,7 +186,7 @@ export class Mechanism {
   }
   canMove(eye:Vector3){
     if(this.blocker)return false
-    const start=this.fraction,end=Number(!this.open)
+    const start=this.fraction,end=this.next
     let prior=this.clearance(eye,start)
     for(let i=1;i<=20;i++){
       const next=this.clearance(eye,MathUtils.lerp(start,end,i/20))
@@ -186,7 +197,9 @@ export class Mechanism {
   }
   toggle(eye:Vector3){
     if(!this.canMove(eye))return false
-    this.open=!this.open
+    const target=this.next
+    if(this.setting!==undefined)this.setting=target
+    this.open=target===1
     this.moving=true
     return true
   }
@@ -202,7 +215,8 @@ export class Mechanism {
   tick(dt:number,eye:Vector3){
     if(!this.moving)return false
     const offset=Math.min(.06,dt)/this.motion.seconds
-    const t=MathUtils.clamp(this.fraction+(this.open?offset:-offset),0,1)
+    const target=this.setting??Number(this.open)
+    const t=MathUtils.clamp(target,this.fraction-offset,this.fraction+offset)
     const gap=this.clearance(eye,t)
     if(gap<radius&&gap<this.clearance(eye,this.fraction)-1e-6){
       // Stop here. A second press reverses, including while parked.
@@ -210,7 +224,7 @@ export class Mechanism {
       return false
     }
     this.fraction=t
-    this.moving=t!==Number(this.open)
+    this.moving=t!==target
     this.apply()
     return true
   }
@@ -257,9 +271,19 @@ export class CabinMechanisms {
     return changed
   }
   resolve(id:RoomId,eye:Vector3,ray:Vector3,hull?:Hull){
-    if(!this.rooms.has(id)||!hull)return
+    const parts=this.rooms.get(id)
+    if(!parts||!hull)return
     const first=hull.contact(eye,ray,1.68)
     const item=first&&this.controls.get(first.mesh)
     if(item?.accessible)return item
+    // The scale and nameplate around the small knob are usable too.
+    // Test the first surface hit, on the inside of the sloping panel.
+    if(first&&id==='harmony'){
+      const inverse=modules.harmony.inverse
+      v.copy(first.point).applyMatrix4(inverse)
+      travel.copy(ray).transformDirection(inverse)
+      return parts.find(p=>p.motion.fan!==undefined&&p.axis.dot(travel)<-.15&&
+        p.origin.distanceToSquared(v)<.081**2)
+    }
   }
 }

@@ -223,7 +223,7 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=22'),
+      cabinModel('./interior/cabins.glb?rev=23'),
       cabinTexture('./interior/equipment'+suffix+'?rev=11'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
