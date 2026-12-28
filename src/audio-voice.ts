@@ -6,7 +6,7 @@ export interface Voice{
   mix:GainNode
   balance:StereoPannerNode
 }
-export type StartVoice<Cue=number>=(cue:Cue,gain:number,pan:number,rate:number,cycle?:boolean,seconds?:number)=>Voice|undefined
+export type StartVoice<Cue=number>=(cue:Cue,gain:number,pan:number,rate:number,cycle?:boolean,seconds?:number,origin?:Vector3)=>Voice|undefined
 
 const delta=new Vector3(),right=new Vector3()
 export function pan(pilot:Pilot,point:Vector3){

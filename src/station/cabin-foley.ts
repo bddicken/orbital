@@ -100,8 +100,8 @@ export class CabinFoley {
     panel.getWorldPosition(at)
     const gain=1/Math.max(1,.45+.61*at.distanceTo(this.pilot.position))
     const side=pan(this.pilot,at)
-    if(kind==='keyboard')this.play(this.key++%2?'return':'key',.96*gain,side,1,false)
-    else this.play(kind,(kind==='relay'?.66:.83)*gain,side,1,false)
+    if(kind==='keyboard')this.play(this.key++%2?'return':'key',.96*gain,side,1,false,undefined,at)
+    else this.play(kind,(kind==='relay'?.66:.83)*gain,side,1,false,undefined,at)
   }
   // Read the same fingertip travel as the hand solver. Seed silently
   // after boarding, a pause, or a model change, even on a held key.
@@ -120,7 +120,7 @@ export class CabinFoley {
       if(range>=2.65)continue
       const gain=.67*(1-(range/2.65)**2)/Math.max(1,.45+.65*range)
       const rate=1+.057*Math.sin(tip.x*173+tip.y*101)
-      this.play(typing?i?'return':'key':'membrane',gain,pan(this.pilot,at),rate,false)
+      this.play(typing?i?'return':'key':'membrane',gain,pan(this.pilot,at),rate,false,undefined,at)
     }
   }
   private exchange(part:Mechanism,from:number){

@@ -114,6 +114,13 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.deepEqual(await page.evaluate(()=>[...sim.audio.systems.tracks.keys()].map(t=>t.sound)),
       ['supply','return'],'supply at the head and return at the foot')
     await touch(4)
+    assert.ok(await page.evaluate(()=>{
+      const {audio,pilot}=sim
+      const deck=pilot.quarters.doors[2]
+      const path=audio.reflections.paths.get(deck)
+      return path?.loss===1&&path.filter.frequency.value<1300&&
+        path.tail.buffer.numberOfChannels===2&&path.tail.buffer.duration<.06
+    }),'the guitar sounds through the shut deck door from the port berth')
     assert.deepEqual(await cues(),[62,65,68,71],'one strum per touch, no automatic notes')
     await visit('chess')
     assert.equal(await page.evaluate(()=>sim.audio.systems.tracks.size),0,'the berth fans stay in Harmony')
@@ -130,7 +137,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       await sim.audio.toggle()
     })
     assert.deepEqual(await cues(),[58],'mute silences the return contact')
-    assert.ok(await page.evaluate(()=>!sim.audio.playing.size))
+    assert.ok(await page.evaluate(()=>!sim.audio.playing.size&&!sim.audio.reflections.paths.size))
     await page.evaluate(()=>sim.audio.toggle())
     await wait(()=>window.object.state.arc<0)
     assert.deepEqual(await cues(),[],'unmuting cannot revive a pending strike')
@@ -138,6 +145,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await touch(2)
     await wait(()=>window.object.state.trick===0&&!sim.audio.playing.size)
     assert.deepEqual(await cues(),[57],'one set of fans runs through the turn and stops')
+    await wait(()=>!sim.audio.reflections.paths.size)
     await page.evaluate(()=>sim.go('cupola'))
     await wait(()=>!sim.waiting&&sim.mode==='inside'&&sim.interior.ready('cupola'))
     await page.evaluate(()=>sim.exterior.shutters.all(1,true))
@@ -285,6 +293,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       assert.ok(elapsed>=begin+duration,'the suit clock covers the whole passage')
       assert.ok(await page.evaluate(()=>sim.suit.astronaut.display.last===Math.floor(sim.suit.elapsed)))
       assert.deepEqual(await cues(),expected,dest)
+      assert.ok(await page.evaluate(()=>!sim.audio.reflections.paths.size),'no cabin returns during a spacewalk')
       const pace=await page.evaluate(()=>sim.audio.breathing.source.playbackRate.value)
       assert.ok(pace>1&&pace<1.1,'moderate breathing response after working the latch')
       assert.ok(await page.evaluate(()=>sim.mode===sim.audio.mode&&!sim.audio.playing.size))
@@ -393,6 +402,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
+    console.log(target,'Cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }

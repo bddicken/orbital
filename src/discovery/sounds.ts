@@ -64,7 +64,7 @@ export class KeepsakeSounds {
     item.world(point)
     const gain=level*range(point.distanceTo(this.pilot.position))
     const side=pan(this.pilot,point)
-    const voice=this.start(clip,loop?0:gain,side,loop?.74:1,loop,seconds)
+    const voice=this.start(clip,loop?0:gain,side,loop?.74:1,loop,seconds,point)
     if(!voice)return
     const sound={item,level,voice}
     this.active.add(sound)

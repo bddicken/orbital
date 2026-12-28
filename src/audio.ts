@@ -1,3 +1,5 @@
+import type {Vector3} from 'three'
+import {CabinReflections} from './station/cabin-reflections'
 import {SuitSounds,suitCues} from './flight/suit-sounds'
 import type {Keepsake} from './discovery/keepsakes'
 import {KeepsakeSounds} from './discovery/sounds'
@@ -64,6 +66,7 @@ export class Ambience {
   private contacts?:AudioBuffer
   private effects?:GainNode
   private acoustics?:CabinAcoustics
+  private reflections?:CabinReflections
   private systems?:CabinSystems
   private loadSystems?:()=>void
   private breathing?:Breathing
@@ -77,7 +80,7 @@ export class Ambience {
   volume=.52
   constructor(private pilot:Pilot){
     this.movement=new SuitSounds(pilot,this.play.bind(this))
-    this.foley=new CabinFoley(pilot,(cue,gain,pan,rate,cycle)=>this.sound(cabinCues[cue],gain,pan,rate,cycle))
+    this.foley=new CabinFoley(pilot,(cue,...args)=>this.sound(cabinCues[cue],...args))
   }
   get equipment(){
     if(this.mode==='inside'&&this.enabled&&this.contacts&&!document.hidden)return this.foley
@@ -92,6 +95,7 @@ export class Ambience {
     this.acoustics?.update(this.pilot.position,this.pilot.quarters)
     this.foley.update()
     this.objects?.update()
+    this.reflections?.update(this.playing.size>0)
   }
   private async create() {
     const ctx=this.context!
@@ -119,6 +123,7 @@ export class Ambience {
     this.objects=new KeepsakeSounds(this.pilot,ctx,this.sound.bind(this))
     this.effects=ctx.createGain()
     this.effects.connect(ctx.destination)
+    this.reflections=new CabinReflections(this.pilot,ctx,this.effects)
     const room=this.cabin=loop(cabin,true)
     // Load local motors only on the first visit to a pressurized cabin.
     this.loadSystems=()=>{
@@ -146,6 +151,7 @@ export class Ambience {
   }
   private quiet(){
     this.systems?.clear()
+    this.reflections?.clear()
     this.movement.clear()
     this.foley.clear()
     this.objects?.clear()
@@ -178,7 +184,7 @@ export class Ambience {
     if(work&&this.enabled&&!document.hidden)this.breathing?.work(work)
     return this.sound(clips[clip],level,pan,rate,cycle)
   }
-  private sound(offset:number,level:number,pan:number,rate:number,cycle=false,seconds=.99){
+  private sound(offset:number,level:number,pan:number,rate:number,cycle=false,seconds=.99,origin?:Vector3){
     const ctx=this.context
     if(!this.enabled||!this.contacts||!this.effects||!ctx||ctx.state!=='running'||document.hidden)return
     const source=ctx.createBufferSource(),mix=ctx.createGain(),balance=ctx.createStereoPanner()
@@ -186,7 +192,8 @@ export class Ambience {
     source.playbackRate.value=rate
     balance.pan.value=pan
     mix.gain.value=level
-    source.connect(mix).connect(balance).connect(this.effects)
+    const bus=this.mode==='inside'?this.reflections?.input(origin):undefined
+    source.connect(mix).connect(balance).connect(bus??this.effects)
     this.playing.set(source,mix)
     source.onended=()=>this.playing.delete(source)
     if(cycle){

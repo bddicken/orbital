@@ -359,7 +359,9 @@ Six additional equipment loops made with the Sound plugin play at nearby equipme
 
 The crew quarters use [head-end supply and foot-end return paths](https://ntrs.nasa.gov/api/citations/20100017014/downloads/20100017014.pdf#page=3). The doors attenuate the aisle sound while the fans inside keep running. The relative levels in the four berths reflect the differences in [NASA's 2024 survey, figure 5](https://ntrs.nasa.gov/api/citations/20240006442/downloads/ICES-2024-354%20ISS%20Acoustics.pdf#page=4). The sounds approximate the equipment and do not reproduce measured playback levels.
 
-Run `npm run test:audio` to check sound opt-in, decoding, object and mechanism timing, skipped and muted sequences and the suit timer in Chromium and WebKit.
+Interior actions have a direct stereo path plus short reflections from rack faces. The delays depend on the module dimensions. Cargo and padded crew quarters have a softer, shorter response. Closed berth doors attenuate sounds from across the door, with the largest change in the upper frequencies. The simulated responses stay within [NASA's guidance for speech in station-sized volumes](https://ntrs.nasa.gov/api/citations/20160011247/downloads/20160011247.pdf#page=13). The impulse responses are estimates. The suit uses a separate path without cabin reflections.
+
+Run `npm run test:audio` to check sound opt-in, decoding, isolation between the berths, object and mechanism timing, skipped and muted sequences and the suit timer in Chromium and WebKit.
 
 Cabin equalization follows the relative octave spectra in Christopher S. Allen’s [International Space Station Acoustics – A Status Report, figures 1–7](https://ntrs.nasa.gov/api/citations/20240006442/downloads/ICES-2024-354%20ISS%20Acoustics.pdf#page=3). The mix uses about 40% of the reported range in A-weighted levels and blends across connecting tunnels. It approximates the pump noise in the aft lab and [ventilation inside the crew quarters](https://ntrs.nasa.gov/citations/20100017014). BEAM and Bishop use the storage module and crew-lock settings respectively. Playback levels and the fine sound of each mechanism are illustrative.
 
