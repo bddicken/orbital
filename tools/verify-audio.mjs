@@ -50,12 +50,20 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     const touch=(times=1)=>page.evaluate(n=>{
       while(n-->0)sim.discovery.touch(window.object)
     },times)
+    assert.equal(audio.length,0,'no audio requests before opt-in')
+    await page.keyboard.press('v')
+    await wait(()=>sim.audio.enabled&&sim.audio.context.state==='suspended')
+    assert.equal(audio.length,0,'silent orbit view needs no audio files')
+    await page.keyboard.press('v')
+    await wait(()=>!sim.audio.enabled)
     await visit('guitar')
     await touch()
     assert.equal(await page.evaluate(()=>window.starts),0,'a muted strum starts no voices')
     assert.equal(audio.length,0,'sound requires opt-in')
     await page.keyboard.press('v')
-    await wait(()=>sim.audio.contacts&&sim.audio.cabin&&sim.audio.suit&&sim.audio.breathing)
+    await wait(()=>sim.audio.contacts&&sim.audio.acoustics)
+    const requests=id=>audio.filter(url=>url.includes('/audio/'+id+'.m4a')).length
+    assert.deepEqual(['breath','helmet','orlan'].map(requests),[0,0,0],'no suit downloads on a cabin visit')
     assert.ok(await page.evaluate(()=>{
       // Nearby operators keep working when we turn away from them.
       // Keep their contacts separate from user-operated mechanisms.
@@ -75,7 +83,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       return true
     }),'all 91 cues decode')
     const hits=await page.evaluate(()=>{
-      const {contacts,breathing}=sim.audio
+      const {contacts}=sim.audio
       const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
       const times=[2,9,10,26,27,29].map(slot=>{
         let peak=0,at=0
@@ -85,10 +93,9 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
         }
         return at/rate
       })
-      return {times,breath:breathing.source.buffer.duration,pace:breathing.source.playbackRate.value}
+      return times
     })
-    assert.ok(hits.times.every(t=>t>.018&&t<.16)&&hits.times[2]<.085,'timely contact with the hardware')
-    assert.ok(hits.breath>22&&hits.pace===1,'quiet breathing at rest')
+    assert.ok(hits.every(t=>t>.018&&t<.16)&&hits[2]<.085,'timely contact with the hardware')
     await wait(()=>sim.audio.systems)
     assert.equal(audio.filter(url=>url.includes('/audio/systems.m4a')).length,1)
     assert.ok(await page.evaluate(()=>{
@@ -182,8 +189,9 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     })
     assert.deepEqual(await cues(),[58],'mute silences the return contact')
     assert.ok(await page.evaluate(()=>!sim.audio.playing.size&&!sim.audio.reflections.paths.size))
+    await wait(()=>sim.audio.context.state==='suspended')
     await page.evaluate(()=>sim.audio.toggle())
-    await wait(()=>window.object.state.arc<0)
+    await wait(()=>sim.audio.context.state==='running'&&window.object.state.arc<0)
     assert.deepEqual(await cues(),[],'unmuting cannot revive a pending strike')
     await visit('int-ball')
     await touch(2)
@@ -338,6 +346,14 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       assert.ok(await page.evaluate(()=>sim.suit.astronaut.display.last===Math.floor(sim.suit.elapsed)))
       assert.deepEqual(await cues(),expected,dest)
       assert.ok(await page.evaluate(()=>!sim.audio.reflections.paths.size),'no cabin returns during a spacewalk')
+      if(dest==='eva/quest'){
+        await wait(()=>sim.audio.ventilation.current&&sim.audio.breathing)
+        assert.ok(await page.evaluate(()=>{
+          window.breath=sim.audio.breathing.source
+          window.emuFan=sim.audio.ventilation.current.source.buffer
+          return window.breath.buffer.duration>22&&window.emuFan.duration>22
+        }),'separate breathing and EMU circulation')
+      }else assert.ok(await page.evaluate(()=>!sim.audio.ventilation.current),'no active fan after return')
       const pace=await page.evaluate(()=>sim.audio.breathing.source.playbackRate.value)
       assert.ok(pace>1&&pace<1.1,'moderate breathing response after working the latch')
       assert.ok(await page.evaluate(()=>sim.mode===sim.audio.mode&&!sim.audio.playing.size))
@@ -347,6 +363,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.deepEqual(await cues(),[],'skipping cannot play queued impacts')
     assert.ok(await page.evaluate(()=>sim.suit.elapsed<1),'a new departure resets the timer and skips only the animation')
     assert.ok(await page.evaluate(()=>!sim.suit.walker.orlan&&!sim.orlan),'Quest loads only the EMU')
+    assert.deepEqual(['breath','helmet','orlan'].map(requests),[1,1,0],'no Orlan download through Quest')
     await page.evaluate(()=>sim.go('poisk'))
     await wait(()=>!sim.waiting&&sim.interior.ready('poisk'))
     const side=target==='chromium'?1:-1
@@ -358,6 +375,19 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     },side),'Begin spacewalk')
     await page.evaluate(()=>sim.interact())
     await wait(()=>!sim.waiting&&!sim.passage&&sim.mode==='eva')
+    await wait(()=>sim.audio.ventilation.current?.source.loopEnd>0)
+    assert.ok(await page.evaluate(()=>{
+      const {source}=sim.audio.ventilation.current
+      const {buffer,loopStart,loopEnd}=source
+      if(window.emuFan===buffer||window.breath!==sim.audio.breathing.source)return false
+      if(!source.loop||buffer.numberOfChannels!==2||Math.abs(loopEnd-loopStart-13.3)>.001)return false
+      for(let channel=0;channel<2;channel++){
+        const pcm=buffer.getChannelData(channel)
+        const start=Math.round(loopStart*buffer.sampleRate),end=Math.round(loopEnd*buffer.sampleRate)
+        if(!(Math.abs(pcm[end-1]-pcm[start])<.018))return false
+      }
+      return true
+    }),'a smooth Orlan fan loop with uninterrupted breathing')
     assert.deepEqual(await cues(),[24,8,27,28,9,25,29,26,10],'Poisk key, rollers, handle, plug and hook')
     assert.ok(await page.evaluate(()=>{
       const {walker,hatchHand,elapsed}=sim.suit
@@ -373,6 +403,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.emulateMedia({reducedMotion:'reduce'})
     await page.evaluate(side=>sim.go('eva/poisk',side,true),side)
     assert.ok(await page.evaluate(()=>!sim.passage&&sim.mode==='eva'&&!sim.pilot.openPoisk&&sim.suit.walker.orlan))
+    assert.deepEqual(['breath','helmet','orlan'].map(requests),[1,1,1],'each suit decoded once')
     assert.deepEqual(await cues(),[],'reduced motion bypasses the latch sequence')
     await page.emulateMedia({reducedMotion:'no-preference'})
     // Skip after the hook is seated, during the turn back to the hatch.
@@ -445,7 +476,9 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.evaluate(async()=>{await sim.go('crewlock');await sim.go('eva/quest',1,true)})
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
+    await wait(()=>sim.audio.context.state==='suspended')
+    assert.ok(await page.evaluate(()=>!sim.audio.ventilation.current))
     assert.deepEqual(errors,[])
-    console.log(target,'Drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
+    console.log(target,'EMU and Orlan fans, audio suspension, drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }

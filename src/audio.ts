@@ -1,6 +1,7 @@
 import type {Vector3} from 'three'
 import {CabinReflections} from './station/cabin-reflections'
 import {ContactSounds} from './flight/contact-sounds'
+import {SuitVentilation} from './flight/suit-ventilation'
 import {SuitSounds,suitCues} from './flight/suit-sounds'
 import type {Keepsake} from './discovery/keepsakes'
 import {KeepsakeSounds} from './discovery/sounds'
@@ -69,12 +70,15 @@ export class Ambience {
   private acoustics?:CabinAcoustics
   private reflections?:CabinReflections
   private systems?:CabinSystems
-  private loadSystems?:()=>void
+  private loadCabin?:()=>void
+  private loadBreath?:()=>void
+  private ventilation?:SuitVentilation
+  private orlan=false
+  private sleep?:number
   private breathing?:Breathing
   private foley:CabinFoley
   private objects?:KeepsakeSounds
   private playing=new Map<AudioBufferSourceNode,GainNode>()
-  private pending?:Promise<void>
   private mode:Mode='orbit'
   private movement:SuitSounds
   private contact:ContactSounds
@@ -94,62 +98,61 @@ export class Ambience {
   listen(controls?:CabinMechanisms){
     if(!this.enabled||this.mode!=='inside'||document.hidden)return
     if(this.context)this.contact.update(this.context.currentTime,false)
-    this.loadSystems?.()
     this.systems?.update(this.pilot,controls)
     this.acoustics?.update(this.pilot.position,this.pilot.quarters)
     this.foley.update()
     this.objects?.update()
     this.reflections?.update(this.playing.size>0)
   }
-  private async create() {
+  private create() {
     const ctx=this.context!
     const load=async(file:string,revision:number)=>{
       const response=await fetch('./audio/'+file+'.m4a?rev='+revision)
       if(!response.ok)throw Error('Missing audio')
       return ctx.decodeAudioData(await response.arrayBuffer())
     }
-    const loop=(buffer:AudioBuffer,room=false)=>{
-      const source=ctx.createBufferSource()
+    const bus=()=>{
       const mix=ctx.createGain()
       mix.gain.value=0
-      source.buffer=buffer
-      source.loop=true
-      if(room)this.acoustics=new CabinAcoustics(ctx,source,mix)
-      else source.connect(mix)
       mix.connect(ctx.destination)
-      source.start()
       return mix
     }
-    // The mechanical sounds and breaths can arrive independently.
-    void load('contact',9).then(buffer=>{this.contacts=buffer}).catch(()=>{})
-    const breaths=load('breath',1).catch(()=>undefined)
-    const [cabin,suit]=await Promise.all([load('ambient',2),load('helmet',3)])
     this.objects=new KeepsakeSounds(this.pilot,ctx,this.sound.bind(this))
-    this.effects=ctx.createGain()
-    this.effects.connect(ctx.destination)
+    this.effects=bus()
     this.reflections=new CabinReflections(this.pilot,ctx,this.effects)
-    const room=this.cabin=loop(cabin,true)
-    // Load local motors only on the first visit to a pressurized cabin.
-    this.loadSystems=()=>{
-      this.loadSystems=undefined
+    void load('contact',9).then(buffer=>{this.contacts=buffer}).catch(()=>{})
+    // Decode only the surroundings we actually visit. Keep the wearer
+    // on an independent clock when changing the life support hardware.
+    this.loadCabin=()=>{
+      this.loadCabin=undefined
+      const room=this.cabin=bus()
+      void load('ambient',2).then(buffer=>{
+        const source=ctx.createBufferSource()
+        source.buffer=buffer
+        source.loop=true
+        this.acoustics=new CabinAcoustics(ctx,source,room)
+        source.start()
+      }).catch(()=>{})
       void load('systems',1).then(buffer=>{
         this.systems=new CabinSystems(ctx,buffer,room)
       }).catch(()=>{})
     }
-    const helmet=this.suit=loop(suit)
-    void breaths.then(buffer=>{
-      if(buffer)this.breathing=new Breathing(ctx,buffer,helmet)
-    })
+    const helmet=this.suit=bus()
+    this.ventilation=new SuitVentilation(ctx,helmet,orlan=>orlan?load('orlan',1):load('helmet',3))
+    this.loadBreath=()=>{
+      this.loadBreath=undefined
+      void load('breath',1).then(buffer=>{this.breathing=new Breathing(ctx,buffer,helmet)}).catch(()=>{})
+    }
   }
   async toggle() {
     this.enabled=!this.enabled
     if(this.enabled){
       try{
         this.context??=new AudioContext()
+        clearTimeout(this.sleep)
+        this.sleep=undefined
         await this.context.resume()
-        this.pending??=this.create()
-        await this.pending
-      }catch(e){this.enabled=false;this.pending=undefined;throw e}
+      }catch(e){this.enabled=false;throw e}
     }
     this.mix()
   }
@@ -169,17 +172,34 @@ export class Ambience {
     }
     this.playing.clear()
   }
-  enter(mode:Mode){
+  enter(mode:Mode,orlan=false){
     this.quiet()
+    this.orlan=orlan
     this.mode=mode
     this.mix()
   }
   mix() {
-    if(!this.context)return
-    const at=this.context.currentTime
-    const volume=(this.enabled&&!document.hidden)?this.volume:0
-    if(!volume)this.quiet()
-    else if(this.mode!=='orbit')this.pilot.impact=this.contact.impact
+    const ctx=this.context
+    if(!ctx)return
+    const at=ctx.currentTime
+    const volume=this.enabled&&!document.hidden&&this.mode!=='orbit'?this.volume:0
+    clearTimeout(this.sleep)
+    if(!volume){
+      this.quiet()
+      // Let fades and short release tails finish before stopping the
+      // device. Resume from a gesture or from the next audible view.
+      this.sleep=window.setTimeout(()=>{void ctx.suspend().catch(()=>{})},210)
+    }else{
+      if(this.sleep!==undefined){
+        this.sleep=undefined
+        void ctx.resume().catch(()=>{})
+      }
+      if(!this.effects)this.create()
+      this.pilot.impact=this.contact.impact
+      if(this.mode==='inside')this.loadCabin?.()
+      else this.loadBreath?.()
+    }
+    this.ventilation?.select(volume&&this.mode==='eva'?this.orlan:undefined)
     const fade=volume?.18:.024
     this.effects?.gain.setTargetAtTime(volume,at,.008)
     this.cabin?.gain.setTargetAtTime(this.mode==='inside'?volume:0,at,fade)

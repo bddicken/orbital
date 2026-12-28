@@ -1015,7 +1015,7 @@ export class Simulation {
           new Passage(mode==='eva',position,attitude,zoom)
         // The crew lock is already isolated as the crank turns.
         // Keep the helmet mix until the hatch is secured on return.
-        this.audio.enter('eva')
+        this.audio.enter('eva',this.suit.orlan)
         this.suit.resetPose()
         this.lastRoom=this.passage.room
         document.body.classList.add('crossing')
@@ -1079,7 +1079,7 @@ export class Simulation {
         if(aurora)this.pilot.aimSky(aurora.direction,Math.min(1.69,1.04+.4*this.camera.aspect))
         this.suit.resetPose()
       }
-      this.audio.enter(mode)
+      this.audio.enter(mode,this.suit.orlan)
       document.body.dataset.mode=mode
       this.onEnter()
       this.canvas.focus({preventScroll:true})
@@ -1152,7 +1152,7 @@ export class Simulation {
     const pose=this.passage!
     this.passage=undefined
     if(this.suit.hatchHand)this.suit.hatchHand.model.visible=false
-    this.audio.enter(this.mode)
+    this.audio.enter(this.mode,this.suit.orlan)
     this.controls.clear()
     // Quest has a separate thermal cover. At Poisk the insulated plug
     // itself stays in the bay until the astronaut comes back through.
