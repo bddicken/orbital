@@ -175,7 +175,7 @@ export class WindowFields {
   get solar(){return this.active}
   async prepare(){
     try{
-      const response=await fetch('./interior/light/exterior.bin?rev=9')
+      const response=await fetch('./interior/light/exterior.bin?rev=10')
       if(response.ok)this.hull=windowTransfers(await inflatedResponse(response))
     }catch{
       // A missed download leaves the unobstructed sky estimate in use.

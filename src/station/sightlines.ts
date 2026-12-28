@@ -1,6 +1,6 @@
 import {Frustum,Matrix4,Sphere,Vector3,Vector4,type Camera} from 'three'
 import {DoorViews,hatchRadius,padding} from './door-view'
-import {windowsOf} from './window-layout'
+import {stationWindows,windowsOf} from './window-layout'
 import {deckWindows,modules,poiskPorts,transitAt,tunnelOwner,type Room, type RoomId} from './layout'
 
 interface Bounds {left:number;right:number;bottom:number;top:number}
@@ -11,6 +11,7 @@ const {kibo}=modules
 const ports=[-1,1].map(s=>kibo.world(s*kibo.radius/2,.756,kibo.length/2))
 const deckOpening=.44
 const poiskBore=.505
+const poiskPanes=stationWindows('poisk')
 const decks=(['destiny','zvezda','nauka'] as const).map(id=>{
   const room=modules[id],deck=deckWindows[id]!,height=deck.height??room.radius
   return {id,normal:room.up,radius:deck.radius,depth:deck.depth,mouth:room.world(0,-height,deck.offset),
@@ -201,6 +202,17 @@ export class Sightlines {
     // uncovered before the pane has swung clear.
     if(airlock)for(let i=0;i<poiskPorts.length;i++){
       const p=poiskPorts[i]
+      if(i!==releasedPane){
+        // A look up the Russian segment can overlap a Poisk window
+        // on screen but see only the side of its deep well. Project
+        // both circular rims onto the glass before choosing a hull cut.
+        const {center,outward,depth,height}=poiskPanes[i]
+        const eye=toEye.subVectors(this.eye,center),d=-eye.dot(outward)
+        if(d>depth){
+          const limit=(height*.5+padding)*(2*d-depth)
+          if((eye.lengthSq()-d*d)*depth*depth>limit*limit)continue
+        }
+      }
       this.include('poisk',this.through(airlock,p.center,p.normal,i===releasedPane?poiskBore:.212))
     }
     const lab=this.areas.get('kibo')

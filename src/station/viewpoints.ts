@@ -24,7 +24,7 @@ export const windows={
   lab:{room:'kibo',name:'Kibo · Porch',eye:[-.68,.918,4.737],aim:[-.68,.743,5.31],up:'ceiling',zoom:2.18},
   aft:{room:'cupola',name:'Cupola · Aft',eye:[-.065,-.113,.117],aim:[-.5,-.866,.465],up:'back',zoom:1.64},
   service:deck('zvezda','Zvezda · Earth',-.959,2.53),
-  orbital:{room:'nauka',name:'Nauka · Horizon',eye:[0,-.5,5.017],aim:[0,-1.4,5.363],up:'back',zoom:2.65},
+  orbital:{room:'nauka',name:'Nauka · Horizon',eye:[0,-.213,5.017],aim:[0,-1.113,5.363],up:'back',zoom:2.39},
   hatch:{room:'poisk',name:'Poisk · Truss',eye:[.723,.007,poiskHatchZ+.107],aim:[1.235,.003,poiskHatchZ-.012],up:'forward',zoom:3.2},
 } satisfies Record<string,Viewpoint>
 

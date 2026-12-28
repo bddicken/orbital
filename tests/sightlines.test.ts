@@ -1,9 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,CubeCamera,Frustum,Group,Matrix4,PerspectiveCamera,Sphere,Vector3,Vector4,WebGLCoordinateSystem,WebGLCubeRenderTarget,type Camera} from 'three'
-import {cabins,deckWindows,labPitch,modules,poiskPorts} from '../src/station/layout'
+import {cabins,deckWindows,labPitch,modules,poiskHatchZ,poiskPorts} from '../src/station/layout'
 import {Sightlines} from '../src/station/sightlines'
-import {PoiskShades} from '../src/station/poisk'
+import {poiskGlass,PoiskShades} from '../src/station/poisk'
 import {windowsOf} from '../src/station/window-layout'
 import {windows,type Viewpoint} from '../src/station/viewpoints'
 
@@ -293,6 +293,31 @@ test('the rectangle includes the visible rim of each deck and airlock window eve
         assert.ok(x>=rect.x&&x<=rect.x+rect.z&&y>=rect.y&&y<=rect.y+rect.w,room.id)
       }
     }
+  }
+})
+
+test('the Poisk window wells block axial views but admit grazing rays and the open door',()=>{
+  const room=modules.poisk,camera=new PerspectiveCamera(64,1,.021,800),sight=new Sightlines()
+  camera.zoom=5
+  camera.updateProjectionMatrix()
+  camera.up.copy(room.axis)
+  for(const [i,p] of poiskPorts.entries()){
+    camera.position.copy(p.center).addScaledVector(p.normal,-.52).addScaledVector(room.axis,1.38)
+    camera.lookAt(p.center)
+    camera.updateMatrixWorld()
+    sight.update(room,camera)
+    assert.equal(sight.window,undefined)
+    sight.update(room,camera,i)
+    assert.equal(sight.window,'poisk')
+    const r=poiskGlass.radius-.003
+    const glass=room.world(p.side*poiskGlass.front,0,poiskHatchZ-r)
+    const lip=glass.clone().addScaledVector(p.normal,-poiskGlass.depth).addScaledVector(room.axis,2*r)
+    camera.position.copy(glass).lerp(lip,4)
+    camera.lookAt(glass)
+    camera.rotateZ(.72)
+    camera.updateMatrixWorld()
+    sight.update(room,camera)
+    assert.equal(sight.window,'poisk')
   }
 })
 

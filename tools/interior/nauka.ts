@@ -1,6 +1,6 @@
 import {Matrix4} from 'three'
-import {Build, type XYZ, Random, palette as p, TAU, X,Y,Z,outline} from './mesh'
-import {handle,vent,laptop,bag} from './equipment'
+import {Build, type XYZ, Random, TAU, X,Y,Z} from './mesh'
+import {vent,laptop,bag} from './equipment'
 import {russianPort} from './docking'
 import {hug,plugs,ribs,seat,tanFace} from './prichal'
 import {arm} from './toru'
@@ -15,36 +15,9 @@ import {airHose,alloy,amber,box,connector,cover,cream,deckGreen,dial,door,laced,
 import {cargoTag,computerPost,softCase,hygienePost,medicalPost,safetyPost} from './fittings/nauka-bays'
 import {isolationPlatform,labGlovebox,thermostats,vacuumFurnace} from './fittings/nauka-science'
 import {crewCabin,oxygenSupply,toilet,valve,waterPlant,waterStore} from './fittings/nauka-systems'
+import {adapterWindow} from './fittings/nauka-window'
 import {eraConsole} from './fittings/era-console'
 import {deckWindows,type Room} from '../../src/station/layout'
-
-const khaki=0x979165
-const circle=(d:number,z:number)=>outline(d,d,z,1,64)
-
-function adapterWindow(b:Build){
-  const {radius,depth}=deckWindows.nauka!
-  const profile=[
-    [.648,.014,khaki],[.588,.019,0xc0a588],[.463,.031,0xcbb098],[.421,.087,0x756356],
-    [.39,.112,p.alum],[.343,.113,0x8f3e24],[.324,.081,p.gray],[.307,.068,0x5c5344],
-    [.301,-.145,0x474745],[.278,-depth+.054,p.silver],[.251,-depth+.04,p.bolt],[.224,-depth+.016,0x453725],[radius,-depth,0x312f2b],
-  ]
-  for(let i=0;i<profile.length-1;i++){
-    const [r,z,c]=profile[i],[v,h]=profile[i+1]
-    b.strip(circle(r,z),circle(v,h),c,i<3?'paint':'metal')
-  }
-  b.disc([0,0,-depth],radius,.003,0xa3c4d7,'window',58)
-  for(let i=0;i<28;i++){
-    const a=TAU*i/28
-    b.disc([.37*Math.cos(a),.37*Math.sin(a),.117],.0075,.01,p.bolt,'metal',6)
-    b.disc([.235*Math.cos(a),.235*Math.sin(a),-depth+.029],.006,.009,0x504d48,'metal',6)
-  }
-  for(const s of [-1,1]){
-    handle(b,s*.458,0,.088,.362,p.alum,true)
-    b.box([s*.377,-.326,.061],[.224,.081,.075],p.silver,'metal',.009)
-    b.rod([s*.43,-.376,.116],[s*.43,-.067,.116],.021,0x302c28)
-  }
-  b.fitting('Nauka window plate',[0,.476,.038],.3,.04,()=>strip(b,0,0,0,.27,.036,'ОКНО  •  МЛМ'))
-}
 
 // Status and valve panel of the experiment airlock on this node.
 function airlockPost(b:Build){

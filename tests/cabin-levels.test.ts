@@ -197,15 +197,17 @@ test('the metal lands and rubber seals in Zarya’s aft pressure ring meet at ev
   }
 })
 
-test('Zvezda window 9 has a clear 426 mm aperture and a continuous retaining ring at every level',async()=>{
-  const room=await model('rooms/zvezda'),{levels}=await baked('rooms/zvezda')
-  const {radius,offset,depth}=deckWindows.zvezda!,deck=-modules.zvezda.radius
-  const samples:number[]=[0,.105,radius-.003,radius+.003,.252,.307,.351]
+for(const id of ['zvezda','nauka'] as const)
+test(id+' has a clear 426 mm aperture and a continuous retaining ring at every level',async()=>{
+  const room=await model('rooms/'+id),{levels}=await baked('rooms/'+id)
+  const {radius,offset,depth,height}=deckWindows[id]!,deck=-(height??modules[id].radius)
+  const samples=[0,.105,radius-.003,radius+.003,.252,.307,.351]
+  if(id==='nauka')samples.push(radius-.0005,radius+.001,.382,.421,.459,.483,.502,.572,.621)
   assert.equal(radius,.213)
-  assert.ok(Math.abs(modules.zvezda.world(0,deck,offset).x+29.82)<.001)
+  if(id==='zvezda')assert.ok(Math.abs(modules.zvezda.world(0,deck,offset).x+29.82)<.001)
   const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,1)
   ray.firstHitOnly=true
-  for(const {tier,solids} of surfaces(room,levels,['metal','machined','paint','soft','rubber','window'])){
+  for(const {tier,solids} of surfaces(room,levels,['metal','machined','spun','anodized','paint','soft','rubber','window'])){
     for(let i=0;i<48;i++){
       const a=(i+.23)*Math.PI/24
       for(const r of samples){
