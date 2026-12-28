@@ -104,7 +104,8 @@ function choose(s:Random,small:number,area:number):Look{
 // Contents of a net-fronted bag: wrapped packets of different sizes.
 const goods=[0xcfd3d2,0xe2dfd5,0xe2dfd5,0xb3a489,0x596a80,0xb9bfc3,0x9a9d9c,0xc9bfa4,0x6d6257,0x8b4a3c]
 
-export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotation=0,{card:own,code,packed=false,...wish}:Partial<Look>&{card?:Rect;code?:string;packed?:boolean}={}){
+export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotation=0,
+  {card:own,code,packed=false,barcode=false,...wish}:Partial<Look>&{card?:Rect;code?:string;packed?:boolean;barcode?:boolean}={}){
   // The callers' generator advances exactly as it always has, so a change
   // to a bag never rearranges the rest of its room.
   r.f();const index=Math.floor(r.f()*12)
@@ -289,7 +290,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
     }
     // The inventory card is the exposed face of the pocket. Its binding
     // turns down into the cloth. Small stencils sit in the lower net hem.
-    const slim=net||kind==='flap'||big&&index%3===2&&!own
+    const slim=net||kind==='flap'||(barcode||big&&index%3===2)&&!own
     const wid=Math.min(w*.42,h*.5,big?.2:.19,firm&&!across?2*(place*X-wide*.6)/1.13:1)
     const width=net?Math.min(wid*.62,Y*.30):slim?wid*.715:wid,height=width*(slim?.44:.64)
     const cardAt=kind==='transfer'?across?[0,Math.min(.09+.09*Math.sin(c),place-(wide*.6+height*.56)/Y)]:[0,.17+.05*Math.sin(c)]:
@@ -298,7 +299,16 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
     const n=slim?4:6,m=slim?2:4
     const welt=(k:number,z:number)=>border(n,m,card(k,z))
     b.loft([welt(1.11,-.004),welt(1.1,.0117),welt(1,.0107)],kind==='labelled'?0xb9bdbd:0xc9c6bb)
-    textile(b,card(1,.0107),n,m,0xfffefa,own??(slim?cargoTag(index):kind==='labelled'?cargoStencil(index):cargoCard(index)))
+    const face=card(1,.0107)
+    if(barcode&&code&&!own){
+      // A short label with a handwritten inventory number. Use just the
+      // bars on the stock tag and follow the fold below them with the pen.
+      const [u,v,w,h]=cargoTag(index),blank:Patch=(x,y)=>face(x,y*.5)
+      textile(b,(x,y)=>face(x,.5+.5*y),n,1,0xfffefa,[u,v,w,h*.62])
+      textile(b,blank,n,1,0xf4f3e9)
+      const paper=clothGrid(blank,n,1),size=Math.min(height*.31,width/(1+code.length*.72))
+      marker(b,(x,y)=>paper(.5+x/width,.5+y/(height*.5),.0012),code,size,ink,size*.115)
+    }else textile(b,face,n,m,0xfffefa,own??(slim?cargoTag(index):kind==='labelled'?cargoStencil(index):cargoCard(index)))
 
     // The module bags are identifiable from the hatch. Keep their
     // broad inventory strokes even when close-up fittings are off.

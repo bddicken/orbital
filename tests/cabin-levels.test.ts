@@ -290,6 +290,60 @@ test('all six Prichal port flanges overlap the spherical liner at every reductio
   }
 })
 
+test('Prichal’s sleeve closes against the metal rim and the cargo leaves the Nauka approach clear',async()=>{
+  const room=await model('rooms/prichal'),{levels}=await baked('rooms/prichal')
+  const ray=new Raycaster()
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['rubber','paint','metal','machined','soft','polymer'])){
+    // A narrow crack here exposes the pressure plate behind the sleeve.
+    // The cloth and rolled lip use separate meshes and reduction budgets.
+    ray.ray.direction.set(-1,0,0)
+    ray.far=1.105
+    for(let i=0;i<96;i++){
+      const a=(i+.21)*Math.PI/48
+      for(let j=0;j<=40;j++){
+        const r=.286+j*.00075
+        ray.ray.origin.set(0,r*Math.cos(a),r*Math.sin(a))
+        assert.ok(ray.intersectObjects(solids,false).length,'open sleeve at '+i+', radius '+r+', tier '+tier)
+      }
+    }
+    ray.ray.direction.set(0,-1,0)
+    for(const x of [-.107,.107])for(const z of [-.607,-.311,0,.311,.607]){
+      ray.ray.origin.set(x,0,z)
+      const deck=ray.intersectObjects(solids,false)[0]
+      assert.ok(deck&&Math.abs(deck.distance-.87)<.015,'missing deck at '+x+','+z+', tier '+tier)
+    }
+    ray.ray.direction.set(0,0,-1)
+    ray.far=modules.prichal.length/2+.4
+    for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+      if(i*i+j*j>25)continue
+      ray.ray.origin.set(.05*i,.05*j,.4)
+      assert.equal(ray.intersectObjects(solids,false).length,0,'blocked approach at '+i+','+j+', tier '+tier)
+    }
+  }
+})
+
+test('Prichal’s eight light sources follow the visible tubes at every reduction',async()=>{
+  const room=await model('rooms/prichal'),{levels}=await baked('rooms/prichal')
+  const lamps=room.children[0].userData.lamps as {at:number[];u:number[];v:number[]}[]
+  assert.equal(lamps.length,8)
+  const ray=new Raycaster(new Vector3(),new Vector3(),0,.105)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['lamp','paint','metal','polymer','rubber','soft'])){
+    for(const {at,u,v} of lamps){
+      const axis=new Vector3(...u),normal=axis.clone().cross(new Vector3(...v)).normalize()
+      assert.ok(Math.abs(Math.hypot(...v)-.016)<.001)
+      ray.ray.direction.copy(normal).negate()
+      for(const t of [-.44,0,.44]){
+        ray.ray.origin.fromArray(at).addScaledVector(axis,t).addScaledVector(normal,.09)
+        const front=ray.intersectObjects(solids,false)[0]
+        assert.ok(front&&front.object instanceof Mesh&&front.object.material.name==='lamp'&&Math.abs(front.distance-.09)<.007,
+          'source outside its tube at '+at+', tier '+tier)
+      }
+    }
+  }
+})
+
 test('BEAM’s flexible liner meets the rigid hatch plate through the folds',async()=>{
   const room=await model('rooms/beam'),{levels}=await baked('rooms/beam')
   const ray=new Raycaster(new Vector3(),new Vector3(),1.5,1.8)

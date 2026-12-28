@@ -221,8 +221,8 @@ export class Pilot {
       this.position.copy(room.world(.04,-.348,-.265))
       look=room.world(0,1.218,.364)
     }else if(id==='prichal'){
-      this.position.copy(room.world(.083,.035,-.57))
-      look=room.world(-.53,-.132,.781)
+      this.position.copy(room.world(.027,.081,-.76))
+      look=room.world(-.402,-.18,.94)
     }else if(id==='crewlock'){
       this.position.copy(room.world(0,.156,questOffset-.049))
       look=room.world(0,-1,questOffset+.061)
@@ -235,6 +235,7 @@ export class Pilot {
     this.target.copy(orientation(this.position,look,id==='poisk'?room.axis:id==='crewlock'?room.axis.clone().negate():room.up))
     this.settle()
     if(id==='cupola')this.zoom=this.zoomTarget=.848
+    else if(id==='prichal')this.zoom=this.zoomTarget=.88
   }
   observe(view:Viewpoint) {
     this.inside=true

@@ -15,13 +15,13 @@ interface Cell{
 // bounds include all three corners, in the exact exported coordinates.
 // Large walls go in a separate range so a single wall cannot inflate
 // the bounds of every clip, keycap and cable near its centre.
-function partition(p:Primitive,scale:number){
+function partition(p:Primitive,scale:number,cellSize:number){
   const index=p.getIndices()
   if(!index||index.getCount()<18000||['instrumentGlass','film','oil','window','visor'].includes(p.getMaterial()!.getName()))return
   const pos=p.getAttribute('POSITION')!
   const a=pos.getArray(),faces=index.getArray()
   if(!(a instanceof Int16Array)||!pos.getNormalized()||!faces)return
-  const step=.617*32767/scale
+  const step=cellSize*32767/scale
   const inv=1/(3*step)
   const cells=new Map<number,Cell>()
   for(let i=0;i<faces.length;i+=3){
@@ -74,6 +74,10 @@ export function sections(doc:Document){
     const {id,bay}=node.getExtras()
     if(!id&&!bay)continue
     const scale=Math.max(...node.getScale())
-    for(const p of node.getMesh()?.listPrimitives()??[])partition(p,scale)
+    // In the small spherical node, rack-sized cells group the cargo,
+    // hatch and adjacent controls together even at arm's length. Four
+    // cells across a port let a turn discard the fittings to either side.
+    const cellSize=id==='prichal'?.314:.617
+    for(const p of node.getMesh()?.listPrimitives()??[])partition(p,scale,cellSize)
   }
 }

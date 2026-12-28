@@ -1,14 +1,14 @@
 import {CatmullRomCurve3,Vector3} from 'three'
 import {Build,Random,TAU,X,Y,Z,type Paint,type XYZ} from './mesh'
 import {russianPort,sphericalFace} from './docking'
+import {hatchCover} from './fittings/prichal-hatches'
+import {deck,lowerStowage,stowage} from './fittings/prichal-stowage'
 import {led,vent} from './fittings/mechanical'
 import {digits} from './fittings/digits'
 import {selector,toggle} from './fittings/ports'
-import {cargoTag,speaker,softCase} from './fittings/nauka-bays'
-import {bag} from './textiles'
-import {Restraints} from './fittings/cargo-strap'
+import {speaker,softCase} from './fittings/nauka-bays'
 import {valve} from './fittings/nauka-systems'
-import {airHose,alloy,annulus,band,box,connector,cover,cream,dial,laced,lathe,legend,mount,paddle,rail,ringBolts,slate,strip,stud,studRow,tag,velcro,webbing} from './fittings/nauka-panels'
+import {airHose,alloy,annulus,box,connector,cover,cream,dial,laced,lathe,legend,mount,paddle,rail,ringBolts,slate,strip,stud,studRow,tag,velcro,webbing} from './fittings/nauka-panels'
 import type {Room} from '../../src/station/layout'
 
 const sides=[-1,1],R=1.284
@@ -45,22 +45,63 @@ export const seat=(b:Build,d:XYZ,up:Vector3,run:()=>void,radius=R)=>{
 // Follow the wall between directions. Both ends dive into a connector.
 export const hug=(points:XYZ[],lift=.05,plug=false,radius=R)=>points.map((p,i)=>new Vector3(...p).normalize().multiplyScalar(radius-(plug&&(i===0||i===points.length-1)?.052:lift)).toArray() as XYZ)
 export const plugs=(b:Build,points:XYZ[],r:number,radius=R)=>{for(const p of [points[0],points[points.length-1]])seat(b,p,Y,()=>connector(b,0,0,0,r,true),radius)}
-// Clamp that carries a duct on a stalk from the wall.
-export function hanger(b:Build,path:XYZ[],at:number,r:number,radius=R){
+// Fit a small part off the centre of a rib. Even a hand's breadth from
+// the seat the insulation has curved appreciably away from its tangent.
+function onLiner(b:Build,x:number,y:number,run:()=>void){
+  const normal=new Vector3(-x,-y,R-.018).normalize()
+  const at=new Vector3(0,0,R-.018).addScaledVector(normal,-R)
+  b.face(at.toArray(),normal,Y,run)
+}
+// The face of each cable receptacle stands proud of the insulation.
+// Extend its metal base back to the sphere, including at the two ends
+// where both wires turn into their separate connectors.
+function receptacles(b:Build,run:XYZ[],r:number){
+  plugs(b,run,r)
+  for(const p of [run[0],run[run.length-1]])seat(b,p,Y,()=>{
+    box(b,[0,0,-.011],[r*3.03,r*3.03,.023],0x878980,'metal',.002)
+  })
+}
+function harness(b:Build,run:XYZ[],lift:number,r:number,ties:number[],cloth:Paint){
+  const path=hug(run,lift,true)
+  laced(b,path,r,ties,cloth,[],.075)
+  receptacles(b,run,r+.0005)
   const curve=new CatmullRomCurve3(path.map(p=>new Vector3(...p)))
-  const c=curve.getPointAt(at),wall=c.clone().normalize().multiplyScalar(radius-.012),d=wall.clone().sub(c).normalize(),t=curve.getTangentAt(at).multiplyScalar(.013)
-  band(b,c.clone().sub(t),c.clone().add(t),r+.004,alloy,'metal',24)
-  b.rod(c.clone().addScaledVector(d,r).toArray(),wall.toArray(),.009,alloy,'metal',10)
-  seat(b,wall.toArray(),Y,()=>{b.disc([0,0,-.002],.028,.01,0x7a7d76,'metal',14);for(let i=0;i<3;i++)stud(b,.02*Math.cos(i*2.1),.02*Math.sin(i*2.1),.003,.0045)},radius)
+  for(const t of ties){
+    const p=curve.getPointAt(t),n=p.clone().normalize()
+    b.rod(p.addScaledVector(n,r).toArray(),n.multiplyScalar(R+.002).toArray(),.006,alloy,'metal',8)
+  }
+}
+// Clamp the corrugations from both sides. A radial stalk can miss a
+// hose on an oblique bend. Start perpendicular to the duct and follow
+// that ray out to the spherical liner.
+function hanger(b:Build,path:XYZ[],at:number,r:number){
+  const curve=new CatmullRomCurve3(path.map(p=>new Vector3(...p)))
+  const c=curve.getPointAt(at),t=curve.getTangentAt(at)
+  const d=c.clone().addScaledVector(t,-c.dot(t)).normalize()
+  const radius=R-.01,dist=c.dot(d)
+  const base=c.clone().addScaledVector(d,Math.sqrt(dist*dist+radius*radius-c.lengthSq())-dist)
+  b.face(c.toArray(),t,d,()=>annulus(b,[0,0,.013],r+.004,r-.011,.026,alloy,'metal',24))
+  b.rod(c.clone().addScaledVector(d,r-.007).toArray(),base.toArray(),.009,alloy,'metal',10)
+  seat(b,base.toArray(),Y,()=>{
+    b.disc([0,0,-.009],.03,.024,0x7a7d76,'metal',16)
+    ringBolts(b,[0,0,.003],.021,3)
+  })
 }
 
-// Tube lamp in a wire-guarded reflector. It keeps the emitting area and
-// position used by the light bake.
+// The guarded tubes stand clear of the instruments on two folded
+// brackets. Put the light source just inside the face of the tube.
 function lamp(b:Build,y:number,w:number,power:number,rgb:XYZ,depth:number){
   cover(b,[0,y,depth-.026],w+.06,.074,.05,alloy,'metal',.012)
   b.box([0,y,depth-.018],[w+.004,.056,.014],0xf1f3ee,'paint')
   b.rod([-w/2,y,depth-.008],[w/2,y,depth-.008],.016,0xf5f8ff,'lamp',22)
-  b.diffuser([0,y,depth],w,.061,power,rgb)
+  b.diffuser([0,y,depth+.006],w,.032,power,rgb)
+  for(const s of sides){
+    const x=s*w*.373,span=depth-.123
+    box(b,[x,y,.052],[.04,.046,.005],0x848987,'metal',.0018)
+    b.box([x,y,.048+span*.5],[.017,.033,span],0x8a8b82,'metal')
+    stud(b,x-.014,y,.0545,.004,alloy)
+    stud(b,x+.014,y,.0545,.004,alloy)
+  }
   for(const s of sides){box(b,[s*(w/2+.013),y,depth-.012],[.026,.062,.04],0xdedccf,'polymer',.005);stud(b,s*(w/2+.013),y+.02,depth+.0085,.0044);stud(b,s*(w/2+.013),y-.02,depth+.0085,.0044)}
   for(let i=0;i<4;i++)b.cable([[w*(i/3-.5)*.8,y-.033,depth-.02],[w*(i/3-.5)*.8,y-.026,depth+.006],[w*(i/3-.5)*.8,y,depth+.013],[w*(i/3-.5)*.8,y+.026,depth+.006],[w*(i/3-.5)*.8,y+.033,depth-.02]],.0016,0xc7c9c4,'metal',8,4)
 }
@@ -160,50 +201,93 @@ export function prichal(b:Build,room:Room,r:Random){
       // Turn the lining under the machined shoulder on all six ports.
       const lip=tanFace(b,r,R,id,axis)
       b.strip(lip,lip.map(([x,y,z])=>[x*.991,y*.991,z-.026]),0x60594e,'rubber')
-      b.at([0,0,-span],()=>russianPort(b,r,id===0,names[id],id,id===2,id===0||id===1))
+      b.at([0,0,-span],()=>russianPort(b,r,id===0,names[id],id,()=>hatchCover(b,r,id),id===0||id===1))
     })
   }
   ribs(b,R,.6,[0,1,2])
-  // Duct from Nauka to a mixing box overhead and on to the far hatch.
-  const near:XYZ[]=[[.31,.199,-1.296],[.347,.287,-.916],[.591,.485,-.632],[.662,.66,-.333],[.502,.891,-.124],[.36,1.0,-.02]],far:XYZ[]=[[.37,.985,.1],[.36,.93,.271],[.426,.856,.462],[.5,.68,.68],[.597,.42,.841]]
-  airHose(b,near,.072);airHose(b,far,.065,0xd3cfc0)
-  b.at([.335,1.03,.035],()=>{
-    box(b,[0,0,0],[.2,.17,.22],0x9aa09a,'metal',.02);for(const s of sides)b.box([s*.105,.03,0],[.012,.2,.05],alloy,'metal')
-    b.at([0,-.087,0],()=>{annulus(b,[0,0,.006],.05,.036,.01);b.disc([0,0,.002],.036,.004,0x1a1e20,'rubber',18);legend(b,[0,.072,.0006],.1,.016,'СМЕСИТЕЛЬ')},[Math.PI/2,0,0])
+  // The mixing box straddles the rib between the two side ports.
+  // Both collars sit on the same axis, with the hoses bending away
+  // from the status lamps and the smoke detector at either end.
+  const near:XYZ[]=[
+    [.31,.199,-1.296],[.28,.245,-1.054],[.249,.425,-.915],[.253,.639,-.826],
+    [.286,.753,-.683],[.369,.788,-.501],[.518,.787,-.367],[.708,.787,-.307],[.787,.787,-.222],[.787,.787,-.154],
+  ]
+  const far:XYZ[]=[
+    [.787,.787,.154],[.787,.787,.216],[.801,.734,.297],[.805,.573,.378],[.794,.383,.54],[.727,.294,.673],[.71,.271,.783],[.762,.287,.858],
+  ]
+  airHose(b,near,.072)
+  airHose(b,far,.065,0xd3cfc0)
+  b.face([.787,.787,0],new Vector3(-1,-1,0).normalize(),Z,()=>{
+    box(b,[0,0,0],[.196,.247,.177],0xbec2b9,'metal',.016)
+    for(const s of sides){
+      box(b,[s*.069,0,-.124],[.022,.181,.101],alloy,'metal',.003)
+      b.at([0,s*.124,0],()=>{
+        annulus(b,[0,0,.012],s<0?.084:.078,s<0?.067:.059,.029,alloy,'metal',28)
+      },[-s*Math.PI/2,0,0])
+    }
+    cover(b,[0,0,.092],.188,.226,.006,0x999f99,'metal',.012)
+    annulus(b,[0,.027,.105],.064,.05,.014,alloy,'metal',32)
+    b.disc([0,.027,.094],.051,.005,0x1a1e20,'rubber',24)
+    for(let i=-3;i<=3;i++){
+      const x=i*.0135,h=Math.sqrt(.051**2-x**2)
+      b.box([x,.027,.1],[.004,h*2,.007],0xc9c9bf,'metal')
+    }
+    for(const x of sides)for(const y of sides)stud(b,x*.078,y*.092,.092,.0057,0x4c4c47)
+    legend(b,[0,-.067,.0926],.1,.016,'СМЕСИТЕЛЬ')
   })
-  hanger(b,far,.985,.069);hanger(b,far,.55,.067);hanger(b,near,.6,.074)
+  // Seat the aft collar in the shell instead of leaving an exposed
+  // capped end above the hatch.
+  const end=far[far.length-1]
+  b.face(end,new Vector3(...end).normalize().negate(),Y,()=>{
+    lathe(b,[0,0,0],[[.084,-.118],[.084,-.095],[.072,-.083],[.072,-.028],[.064,-.022],[0,-.022]],alloy,'metal',24)
+    annulus(b,[0,0,-.075],.102,.067,.037,0x74766a,'metal',32)
+    ringBolts(b,[0,0,-.075],.09,6)
+  })
+  hanger(b,far,.76,.069)
+  hanger(b,near,.59,.074)
   const low=[fan,equaliser,distribution,stowed],high=[intercom,camera,status,detector]
   let l=0,u=0,index=0
   for(const x of sides)for(const y of sides)for(const z of sides){
     const normal=new Vector3(-x,-y,-z).normalize()
     b.face(normal.clone().multiplyScalar(-1.249).toArray(),normal,Z,()=>{
       carrier(b,y<0?0xc3c9bb:cream,String(601+index++))
-      if(y<0){lamp(b,.176,.28,.416,[.898,.975,1],.179);low[l++](b)}
-      else{lamp(b,-.114,.133,.316,[1,.943,.818],.133);high[u++](b)}
+      if(y<0){lamp(b,.17,.28,.939,[.918,.982,1],.179);low[l++](b)}
+      else{lamp(b,-.114,.133,.694,[1,.963,.88],.133);high[u++](b)}
     })
   }
   // White harness with brown lacing, clipped to the ribs between units.
   for(const s of sides){
-    const upper:XYZ[]=[[s*.84,.58,-.44],[s*.87,.61,-.35],[s*.93,.68,-.16],[s*.93,.68,.16],[s*.87,.61,.35],[s*.84,.58,.44]]
+    const upper:XYZ[]=[[s*.84,.58,-.44],[s*.87,.61,-.35],[s*.93,.716,-.16],[s*.93,.716,.16],[s*.87,.61,.35],[s*.84,.58,.44]]
     const lower:XYZ[]=[[s*.4,-.54,-1],[s*.48,-.53,-1],[s*.66,-.38,-.95],[s*.92,-.42,-.6],[s*.99,-.625,-.3],[s*.99,-.625,.3],[s*.92,-.42,.6],[s*.66,-.38,.95],[s*.48,-.53,1],[s*.4,-.54,1]]
-    laced(b,hug(upper,.066,true),.0155,[.25,.5,.75],0xdedbd0,[],.075);plugs(b,upper,.016)
-    laced(b,hug(lower,.062,true),.0135,[.16,.33,.5,.67,.84],0xc9612a,[],.075);plugs(b,lower,.014)
-    for(const [k,lift] of [[.0,.05],[.05,.053]]){
-      const run:XYZ[]=[[s*(.5+k),.66,-.86],[s*(.53+k),.72,-.76],[s*(.58+k),.92,-.45],[s*(.62+k),.96,0],[s*(.58+k),.92,.45],[s*(.53+k),.72,.76],[s*(.5+k),.66,.86]]
-      b.cable(hug(run,lift,true),.0065,k?0x2b3033:0xd9d5c7,'rubber',36,7);plugs(b,run,.011)
+    harness(b,upper,.076,.0155,[.203,.457,.797],0xdedbd0)
+    harness(b,lower,.062,.0135,[.16,.33,.518,.67,.84],0xc9612a)
+    // Pass around the upper carriers. A straight run here would
+    // penetrate four boards, including the smoke detector's face.
+    for(const [k,lift] of [[0,.05],[.05,.053]]){
+      const run:XYZ[]=[
+        [s*(.35+k),.8,-.86],[s*(.381+k),.831,-.76],[s*(.53+k),.954,-.45],
+        [s*(.62+k),.96,0],[s*(.53+k),.954,.45],[s*(.381+k),.831,.76],[s*(.35+k),.8,.86],
+      ]
+      b.cable(hug(run,lift,true),.0065,k?0x2b3033:0xd9d5c7,'rubber',36,7)
+      receptacles(b,run,.011)
     }
     // Soft bag lashed to the rib below each side port.
-    seat(b,[s,-1,0],Z,()=>{
-      const load=new Restraints(b)
-      bag(b,new Random(s>0?4021:777),[0,0,.03],.38,.302,.15,0,{card:s>0?cargoTag('УПЛОТНЕНИЯ','Стыковочные узлы, 8 шт.','0083-012','#a33b2c'):cargoTag('ВОЗДУХОВОДЫ','УМ, комплект 2','0083-026','#2c5f8f')})
-      for(const x of [-.13,.13])load.strap([x,-.186,.014],[x,.186,.014],.03,0x676951,.65)
+    seat(b,[s,-1,0],Z,()=>lowerStowage(b,s))
+    for(const f of sides)seat(b,[s,0,f],Y,()=>{
+      for(const k of sides)box(b,[0,k*.18,.014],[.042,.043,.012],alloy,'metal',.002)
+      rail(b,0,0,.02,.36,true,.052)
+      onLiner(b,-.085,.13,()=>mount(b,0,0,0))
+      onLiner(b,.085,-.12,()=>velcro(b,0,0,0,.05,.05,0xd8d4c4))
     })
-    for(const f of sides){
-      seat(b,[s,0,f],Y,()=>{rail(b,0,0,0,.36,true,.062);mount(b,-.085,.13,0);velcro(b,.085,-.12,.002,.05,.05,0xd8d4c4)})
-    }
   }
   // Location plates and latches beside the hatches.
-  for(const [d,n] of [[[1,.0,-.72],'611'],[[-1,.05,.72],'612'],[[.7,-1,.12],'613'],[[-.72,1,-.12],'614']] as [XYZ,string][])seat(b,d,Math.abs(d[1])>.9?Z:Y,()=>tag(b,.06,.17,0,n,{prefix:'УМ'}))
-  for(const [d,a] of [[[.1,.72,-1],0],[[-.1,.72,1],0],[[1,.72,.05],0],[[-1,.72,-.05],0]] as [XYZ,number][])seat(b,d,Y,()=>paddle(b,.12,.02,0,a))
+  const plates:XYZ[]=[[1,0,-.72],[-1,.05,.72],[.7,-1,.12],[-.72,1,-.12]]
+  for(const [i,d] of plates.entries())seat(b,d,Math.abs(d[1])>.9?Z:Y,()=>onLiner(b,.06,.17,()=>{
+    tag(b,0,0,0,String(611+i),{prefix:'УМ'})
+  }))
+  const catches:XYZ[]=[[.1,.72,-1],[-.1,.72,1],[1,.72,.05],[-1,.72,-.05]]
+  for(const d of catches)seat(b,d,Y,()=>onLiner(b,.12,.02,()=>paddle(b,0,0,0)))
+  deck(b)
+  stowage(b)
   b.detail=separate
 }

@@ -129,7 +129,7 @@ function blanket(b:Build,r:Random,probe:boolean){
 }
 /** A docking port seen from the cabin. The bore is lined by the sleeve of
  * the passage beyond it. Gold ports have a brass-coloured land. */
-export function russianPort(b:Build,r:Random,open:boolean,name:string,index=0,orange=false,gold=false){
+export function russianPort(b:Build,r:Random,open:boolean,name:string,index=0,plug:boolean|(()=>void)=false,gold=false){
   const face=gold?0xcdb98b:land
   // Fairing, land with two cord seals, bevel, clamp shelf, lip and bore.
   revolve(b,[[.6385,-.015],[.6385,.128]],0xb9b8ae,'paint')
@@ -175,15 +175,16 @@ export function russianPort(b:Build,r:Random,open:boolean,name:string,index=0,or
       }
     }
   })))
-  if(!open)russianPlug(b,r,orange)
+  if(!open)russianPlug(b,r,plug)
 }
 
-export function russianPlug(b:Build,r:Random,probe=false){
+export function russianPlug(b:Build,r:Random,plug:boolean|(()=>void)=false){
   revolve(b,[[.4945,.0862],[.4945,.0925],[.49,.0932],[.47,.0932]],0xc0c3bf,'machined')
   b.disc([0,0,.05],.49,.085,0xc0c3bf,'paint',96)
   b.hoop([0,0,.118],.459,.036,light,'paint',96)
   b.hoop([0,0,.139],.451,.018,0xbec2c2,'metal',96)
-  blanket(b,r,probe)
+  if(typeof plug==='function')plug()
+  else blanket(b,r,plug)
 }
 
 // One sixth of a sphere from the circular flange to the four edges of a
