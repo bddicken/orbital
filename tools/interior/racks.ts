@@ -310,7 +310,8 @@ export function cabin(b:Build,room:Room){
   const seed=room.id.split('').reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,337)
   const r=new Random(seed)
   cargoLanguage(room.isRussian&&room.id!=='zarya')
-  if(room.id==='leonardo'||room.id==='logistics')return cargoModule(b,room,r)
+  if(room.id==='leonardo')return cargoModule(b,room,r)
+  if(room.id==='logistics')return b.groupFittings('JLP',()=>cargoModule(b,room,r))
   if(room.kind==='lab')return laboratory(b,room,r)
   if(room.id==='crewlock')return crewLock(b,room,r)
   if(room.id==='quest'){

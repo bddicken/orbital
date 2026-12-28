@@ -20,7 +20,8 @@ export function turned(b:Build,at:XYZ,sections:number[][],color:Paint,finish:Fin
       for(const [r,z] of [a,c]){
         pos.push(x*r,y*r,z)
         normal.push(dz*x/length,dz*y/length,-dr/length)
-        if(finish==='machined')uv.push(side?.114+x*r*.016:.62+x*r,.5+(side?z:y*r))
+        if(finish==='spun')uv.push(.5+x*r*.016,.25+.5*(side?z:r))
+        else if(finish==='machined')uv.push(side?.114+x*r*.016:.62+x*r,.5+(side?z:y*r))
       }
       const j=base+2*k,next=base+2*((k+1)%n)
       indices.push(j,next,next+1,j,next+1,j+1)

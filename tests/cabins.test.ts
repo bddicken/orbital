@@ -185,7 +185,7 @@ test('printed signs follow their mounting plates and the folds of the BEAM liner
   // Sample each facet of the shipped ink. The collision model omits
   // prints, so rays measure the actual support, including quantization.
   const triangle=new Triangle(),centre=new Vector3(),normal=new Vector3(),transform=new Matrix3()
-  function check(id:'beam'|'bishop'|'quest'|'destiny',minimum:number,includes:(p:Vector3,area:number)=>boolean){
+  function check(id:'beam'|'bishop'|'quest'|'destiny'|'logistics',minimum:number,includes:(p:Vector3,area:number)=>boolean){
     const room=modules[id],hull=pilot.fixtures.get(id)!
     let count=0
     interior.cabins.get(id)!.traverse(o=>{
@@ -214,6 +214,10 @@ test('printed signs follow their mounting plates and the folds of the BEAM liner
   check('bishop',2,p=>p.x>.90&&Math.abs(p.y)<.07&&Math.abs(p.z+.071)<.05)
   check('quest',4,(p,a)=>p.y<-.7&&Math.abs(p.x)<.2&&a>.012)
   check('destiny',4,(p,a)=>p.y>.8&&Math.abs(p.z)>3.7&&a>.025)
+  // Both triangles of each JLP rack ID and the full width of the
+  // handwritten tape just above the Kibo hatch vent.
+  check('logistics',18,(p,a)=>a>.008&&a<.0085&&Math.abs(Math.max(Math.abs(p.x),Math.abs(p.y))-1.0914)<.002||
+    a>.021&&p.z<-1.57&&p.y>1.17)
 })
 
 test('the visitor can float between the BEAM bags and comes to rest at the restraint net',()=>{

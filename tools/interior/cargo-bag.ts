@@ -104,7 +104,7 @@ function choose(s:Random,small:number,area:number):Look{
 // Contents of a net-fronted bag: wrapped packets of different sizes.
 const goods=[0xcfd3d2,0xe2dfd5,0xe2dfd5,0xb3a489,0x596a80,0xb9bfc3,0x9a9d9c,0xc9bfa4,0x6d6257,0x8b4a3c]
 
-export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotation=0,{card:own,code,...wish}:Partial<Look>&{card?:Rect;code?:string}={}){
+export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotation=0,{card:own,code,packed=false,...wish}:Partial<Look>&{card?:Rect;code?:string;packed?:boolean}={}){
   // The callers' generator advances exactly as it always has, so a change
   // to a bag never rearranges the rest of its room.
   r.f();const index=Math.floor(r.f()*12)
@@ -137,7 +137,10 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       const gather=moduleBag?.008*(.24+rim)*(
         Math.sin(15*y+3*x+a)*Math.sin(9*x-2*y+c)+
         .46*Math.cos(19*x+7*y+a)*Math.sin(11*y+c)):0
-      const depth=gather+d*(.813+.103*slack)+.016*fullness*Math.sin(Math.PI*(1-rim)*.68)+wrinkle-Math.min(.014,d*.087)*press*slack
+      // Overfilled transfer bags have round shoulders, with radiating
+      // puckers where the zip constrains the extra material at a corner.
+      const fullnessAtEdge=packed?rim**3*(.0062*Math.sin(18*x-13*y+a+1.4*Math.cos(6*x+7*y+c))-.016):0
+      const depth=fullnessAtEdge+gather+d*(.813+.103*slack)+.016*fullness*Math.sin(Math.PI*(1-rim)*.68)+wrinkle-Math.min(.014,d*.087)*press*slack
       if(net)return [x*w*.467*(1-.023*yy*yy),y*h*.46*(1-.025*xx*xx),depth]
       return [x*w*.467*(1-.062*yy*yy)+.006*Math.sin(3*y+a)*xx,
         y*h*.46*(1-.065*xx*xx)+.0045*Math.sin(4*x+c)*yy,depth]
@@ -152,7 +155,8 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       for(let i=0;i<m;i++)out.push(at(0,1-i/m))
       return out
     }
-    const columns=moduleBag?26:net?10:w<.52?12:14,rows=moduleBag?24:net?8:h<.51?10:12,X=w*.467,Y=h*.46
+    const columns=moduleBag?26:packed?18:net?10:w<.52?12:14
+    const rows=moduleBag?24:packed?18:net?8:h<.51?10:12,X=w*.467,Y=h*.46
     const rim=(k:number,z=0)=>border(columns,rows,(u,v)=>{
       const p=drape(k*(2*u-1),k*(2*v-1));p[2]+=z;return p
     })
@@ -218,6 +222,15 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       return [x*scale+fold,y*scale+fold*.63,d*depth+fold*.42+(z-d*.813)*.23]
     }))
     const back=(u:number,v:number):XYZ=>[(u-.5)*w*.846,(v-.5)*h*.83,-.03*d]
+    if(packed){
+      const shoulder=outer.map(([x,y,z],i):XYZ=>{
+        const [a,b]=gusset[1][i]
+        return [x*.48+a*.53,y*.48+b*.53,z-d*.056]
+      })
+      const heel=gusset[2].map(([x,y,z]):XYZ=>[x*.98,y*.98,z*.191])
+      gusset.splice(1,0,shoulder)
+      gusset.push(heel)
+    }
     gusset.push(border(columns,rows,back))
     b.loft([...gusset].reverse(),i=>kind==='flap'&&i===2?edge:cloth)
     b.quad(back(0,0),back(0,1),back(1,1),back(1,0),cloth,'soft')
@@ -356,8 +369,9 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
         // Leave the bottom field clear for the large marker inscription.
         for(const q of pair){
           const j=Math.round(rows/3),k=2*inside/rows
-          flat((u,v)=>skin(q*.36+(v-.5)*.006,inside-k*Math.round(rows*2/3)*u,.002),Math.round(rows*2/3),1,edge)
-          flat((u,v)=>skin(inside*(2*u-1),q*(inside-j*k)+(v-.5)*.008,.002),columns,1,edge)
+          const lift=(u:number)=>packed&&(u===0||u===1)?-.002:.002
+          flat((u,v)=>skin(q*.36+(v-.5)*.006,inside-k*Math.round(rows*2/3)*u,lift(u)),Math.round(rows*2/3),1,edge)
+          flat((u,v)=>skin(inside*(2*u-1),q*(inside-j*k)+(v-.5)*.008,lift(u)),columns,1,edge)
         }
       }else if(kind==='transfer'){
         if(across){
@@ -383,7 +397,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       for(const [first,length] of [[0,columns],[columns,rows],[n,columns],[n+columns,rows]]){
         const mid=first+Math.floor(length/2)
         const on=(i:number,k:number,lift:number):XYZ=>{
-          const A=gusset[1][i%(2*n)],B=gusset[2][i%(2*n)]
+          const A=gusset[packed?2:1][i%(2*n)],B=gusset[packed?3:2][i%(2*n)]
           const o=1+lift/Math.hypot(A[0],A[1])
           return [(A[0]+(B[0]-A[0])*k)*o,(A[1]+(B[1]-A[1])*k)*o,A[2]+(B[2]-A[2])*k]
         }
@@ -391,7 +405,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
         // A carrying loop on the ends, the tag on the longer sides.
         if((first%n===0)===(w<h)){
           const band=(t:number,k:number,depth:number):XYZ=>{
-            const A=on(mid-2,k,-.003),B=on(mid+2,k,-.003)
+            const inset=packed?-.009:-.003,A=on(mid-2,k,inset),B=on(mid+2,k,inset)
             const x=A[0]+(B[0]-A[0])*t,y=A[1]+(B[1]-A[1])*t
             const o=1+(.029*Math.sin(Math.PI*t)+depth)/Math.hypot(x,y)
             return [x*o,y*o,A[2]+(B[2]-A[2])*t]

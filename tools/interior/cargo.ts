@@ -6,122 +6,13 @@ import {Restraints} from './fittings/cargo-strap'
 import {hatch} from './bulkheads'
 import {label} from './atlas'
 import {controls} from './fittings/controls'
-import {handle,vent,bolts,flag} from './equipment'
-import {distribution,terminal} from './harness'
-import {plate} from './instruments'
-import {bulkheadDetail,canister,coil,crate,lockers,net,storeDoor,tiedown,waterBag} from './fittings/stowed-cargo'
+import {handle,vent} from './equipment'
+import {terminal} from './harness'
+import {japaneseEnd,japaneseRack,japaneseSill} from './jlp'
+import {coil,crate,lockers,net,tiedown,waterBag} from './fittings/stowed-cargo'
 
 const tape=[0x9a987e,0x676658,0xbfb78e,0xced1c4]
-const gray=0x77818a,navy=0x264262,green=0x78918a
-const finish=[0xd6dbd3,0xc4c8bf,0xaeb7b1,0xcacec6]
-
-// The ELM-PS has two opposed tiers of four racks and a blind endcap.
-// Their removable covers carry the inventory cards. The high-contrast
-// rails and cold corner lights are prominent in the JAXA handbook.
-function locker(b:Build,r:Random,w:number,h:number,col:number,face:number){
-  const id=face*2+col
-  const priority=[0,3,4,7].includes(id)
-  b.box([0,0,.024],[w-.009,h,.066],0x4c5d63,'metal')
-  for(const s of [-1,1]){
-    const x=s*(w*.5-.044)
-    b.box([x,0,.052],[.069,h-.029,.126],gray,'metal')
-    b.box([x,0,.119],[.026,h-.034,.015],0x283e56,'metal')
-    for(let j=-8;j<=8;j++)b.disc([x,.102*j,.13],.006,.007,p.silver,'metal',8)
-    b.box([0,s*(h*.5-.07),.078],[w-.129,.132,.084],p.cream,'paint',.008)
-    b.box([0,s*(h*.5-.043),.125],[w-.141,.023,.016],navy,'metal')
-    if(s===(col?1:-1))handle(b,0,(h*.5-.083)*s,.126,.525,0x215f91)
-  }
-  const a=w-.154,q=h-.266
-  const tint=col===1&&face%2===0?green:finish[face]
-  const suffix=['STOWAGE','JEM PAYLOAD','EQUIPMENT','SAMPLES'][face]
-  b.decal([-.154,h/2-.096,.128],.369,.049,label(suffix,'#ebe8df','#173451',213,29))
-  b.decal([.352,h/2-.096,.128],.204,.043,label('ELM-PS  '+(id+1),'#dfe8ec','#14374c',161,33))
-  if(priority){
-    // A Japanese stowage rack carries its doors in a common frame.
-    b.box([0,0,.045],[a-.004,q-.002,.05],0x596267,'metal')
-    const doors:[number,number,number,number][]=id===0?[[.25,.375,.5,.25],[-.25,.375,.5,.25],[0,.125,1,.25],[.2,-.125,.6,.25],[-.3,-.125,.4,.25],[0,-.375,1,.25]]:
-      id===3?[]:id===4?[[-.25,.2,.5,.6],[-.25,-.3,.5,.4]]:[[0,.4,1,.2],[-.3,.05,.4,.5],[.2,.175,.6,.25],[.2,-.075,.6,.25],[-.16,-.35,.68,.3],[.34,-.35,.32,.3]]
-    for(const [j,[x,y,u,v]] of doors.entries()){
-      storeDoor(b,[x*a,y*q,.085],a*u-.008,q*v-.008,id*5+j,j%3===1?0xd9dbd4:tint,'JLP'+(face+1)+'-'+(col+1)+(j+1))
-    }
-    if(id===4){
-      // Two metal vessels in foam blocks, with small bags above and below.
-      b.box([a*.25,0,.076],[a*.49,q-.01,.012],0xb9bcb8,'metal')
-      const load=new Restraints(b)
-      for(const x of [.145,.36])canister(b,[a*x,.006*q,.19],.095,q*.48,id+Math.round(x*10))
-      bag(b,r,[a*.25,q*.393,.085],a*.429,q*.176,.24,.027)
-      bag(b,r,[a*.25,-q*.385,.085],a*.427,q*.183,.26,-.028)
-      for(const y of [.13,-.1])load.strap([a*.015,y*q,.089],[a*.49,y*q,.089],.034,navy,.52)
-    }
-    if(id===3){
-      b.box([0,q*.25,.076],[a-.01,q*.48,.012],0xb9bcb8,'metal')
-      const load=new Restraints(b)
-      waterBag(b,r,[-a*.328,q*.27,.24],.155,.6,true,.05)
-      waterBag(b,r,[0,q*.24,.235],.15,.58,true,-.06)
-      waterBag(b,r,[a*.329,q*.265,.245],.158,.61,true,.03)
-      for(const y of [.36,.155])load.cord([-a*.49,y*q,.092],[a*.49,y*q,.092])
-      const lower=new Restraints(b)
-      for(let j=-1;j<=1;j++)bag(b,r,[j*.348,-.38,.079],.288,.606,r.range(.216,.321),r.range(-.05,.05))
-      lower.strap([-a*.485,-.26,.078],[a*.485,-.34,.078],.036,navy)
-    }
-  }else{
-    b.box([0,0,.075],[a-.01,q,.061],p.white,'paint')
-    const rail=col?1:-1
-    for(let i=0;i<3;i++){
-      const y=q*(.33-.333*i)
-      if(i===1||i===2&&id%2){
-        if(i===1)plate(b,(['drawer','locker','payload','comms'] as const)[id>>1],[0,y,.128],a-.033,q*.299)
-        else if(id===1)plate(b,'gauges',[0,y,.128],a-.033,q*.299)
-        else{
-          const load=new Restraints(b)
-          for(const x of [-.25,.25])waterBag(b,r,[x*a-rail*.023,y,.248],.14,a*.396,false,x*.16)
-          for(const x of [-.36,-.14,.14,.36]){
-            load.cord([x*a,y-q*.158,.121],[x*a,y+q*.158,.121])
-            for(const s of [-1,1])tiedown(b,x*a,y+s*q*.163,.1055)
-          }
-        }
-      }else for(const j of [-1,1]){
-        bag(b,r,[j*.221*a-rail*.04,y,.11],a*.381,q*.292,r.range(.173,.309),r.range(-.062,.058))
-      }
-    }
-    distribution(b,r,rail*(a/2+.015),q,.161)
-  }
-}
-
-function japaneseEnd(b:Build,room:Room){
-  const w=room.radius
-  b.face([0,0,room.length/2],Z.clone().negate(),Y,()=>{
-    b.box([0,0,-.028],[w*2,w*2,.061],0x9b9e96,'metal')
-    b.box([0,0,.006],[1.773,1.783,.067],0xd8d6cb,'soft',.031)
-    for(const s of [-1,1]){
-      b.box([0,s*.742,.057],[1.609,.266,.054],0xdcdcd0,'paint',.013)
-      b.box([s*.777,0,.041],[.197,1.494,.067],p.white,'paint',.011)
-      for(const t of [-1,1]){
-        b.box([s*.537,t*.522,.068],[.437,.587,.049],0xc5c9be,'paint',.02)
-        vent(b,s*.536,t*.533,.096,.379,.307,21)
-        b.box([s*.532,t*.737,.124],[.334,.037,.026],p.silver,'metal')
-      }
-      b.box([s*.513,0,.078],[.393,.437,.035],0xcccdc4,'paint',.014)
-      b.box([s*.703,0,.099],[.018,.337,.012],p.gray,'metal')
-      b.box([0,.449*s,.057],[.602,.339,.034],p.white,'soft',.016)
-      handle(b,s*.969,0,.051,.714,0x246a97,true)
-      b.box([s*.966,0,.023],[.115,1.566,.059],p.silver,'metal')
-      for(const t of [-1,1]){
-        b.rod([s*.288,t*.288,.084],[s*.412,t*.397,.084],.012,gray)
-      }
-    }
-    b.box([0,0,.062],[.612,.568,.046],0xd5d9d0,'paint',.017)
-    b.box([0,0,.089],[.567,.523,.011],p.cream,'paint',.005)
-    b.decal([0,.039,.096],.381,.069,label('KIBO   LOGISTICS   ELM-PS','#1a486a','#eef7ff',300,54))
-    flag(b,-.022,-.088,.107,'JP',.135)
-    bolts(b,.254,.228,.097)
-    bulkheadDetail(b)
-    b.box([0,.965,.024],[.9,.126,.068],p.white,'paint')
-    b.box([0,.965,.064],[.86,.084,.019],0xddedff,'lamp')
-    b.diffuser([0,.965,.075],.837,.079,.381,[.88,.956,1])
-  })
-}
-
+const gray=0x77818a,navy=0x264262
 
 // The sixteen racks hold different loads: small bags in rows, one large
 // bag over the rest, a netted pile, foam crates, or the closed lockers.
@@ -302,13 +193,17 @@ export function cargoModule(b:Build,room:Room,r:Random){
           const d=(length-n*w)*.5
           const y=s*(length-d)*.5
           b.box([0,y,.022],[h,d-.013,.071],0xcdcdc5,'paint',.014)
+          if(j){
+            japaneseSill(b,face,s,y)
+            continue
+          }
           if((face+(s>0?1:0))%2===1)vent(b,0,y,.069,.543,.126,7)
-          else handle(b,0,y,.061,.621,j?p.blue:p.alum)
-          for(const x of [-.611,.611])controls(b,[x,y,.059],.371,.13,j?[15,2,4,9][(face+(x>0?1:0))%4]:[3,2,0,4][(face+(s>0?2:0)+(x>0?1:0))%4])
+          else handle(b,0,y,.061,.621,p.alum)
+          for(const x of [-.611,.611])controls(b,[x,y,.059],.371,.13,[3,2,0,4][(face+(s>0?2:0)+(x>0?1:0))%4])
         }
         for(let k=0;k<n;k++){
           b.at([0,w*(k+.5-n*.5),0],()=>{
-            if(j)locker(b,r,w,h,k,face)
+            if(j)japaneseRack(b,r,w,h,k,face)
             else stowage(b,()=>cargoBay(b,r,w,h,k,face))
           },[0,0,Math.PI/2])
         }

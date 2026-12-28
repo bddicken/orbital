@@ -4,12 +4,13 @@ import {
 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import type {Hull} from '../flight/collision'
 import type {PropPart} from '../render/cabin-region'
 import {KeepsakeLight} from '../render/keepsake-light'
 import {WaterBall} from '../render/water-ball'
 import type {Interior} from '../station/interior'
 import type {Exterior} from '../station/exterior'
-import {modules,type RoomId} from '../station/layout'
+import {modules,type Room,type RoomId} from '../station/layout'
 import {eggs,festive,type Egg} from './eggs'
 import {opening,place,ranks} from './chess'
 import {chirp,ringBell,strumGuitar,velcro} from './sounds'
@@ -49,7 +50,6 @@ export class Keepsake {
   water?:WaterBall
   spot=0
   ready=false
-  loose=false
   /** Until when a touch or a passing visitor keeps it in motion. */
   livelyUntil=-Infinity
   constructor(readonly egg:Egg){
@@ -296,7 +296,39 @@ const behaviours:Record<string,Behaviour>={
 }
 // The rest hang still until somebody touches them.
 const still=new Set(['bell','chess','spatula'])
-const loose=new Set(['int-ball','brick-station','little-earth','water-ball','guitar','tomatoes'])
+
+// Contact spheres in model metres. Follow the two bouts and neck of
+// the guitar, and the truss and panel tips of the spinning station.
+// A single sphere large enough for either would hit well before a wing
+// reached the bags, or push the guitar right out of the crew quarters.
+type Probe=[x:number,y:number,z:number,r:number]
+const loose:Partial<Record<string,Probe[]>>={
+  'int-ball':[[0,0,0,.108]],'little-earth':[[0,0,0,.148]],
+  'water-ball':[[0,0,0,.056]],tomatoes:[[0,0,0,.099]],
+  guitar:[[0,-.108,.003,.186],[0,.107,.005,.151],[0,.264,.04,.09],
+    [0,.398,.04,.09],[0,.542,.033,.087],[0,.619,.02,.07]],
+  'brick-station':[[0,0,0,.154],[-.126,-.025,0,.079],
+    ...[-.226,.226].flatMap(z=>[-.128,0,.128].map((x):Probe=>[x,.006,z,.094]))],
+}
+const center=new Vector3(),before=new Vector3(),speed=new Vector3(),inverse=new Quaternion()
+function deflect(k:Keepsake,shape:Probe[],room:Room,hull:Hull){
+  const {position,quaternion,scale}=k.root
+  const size=Math.max(scale.x,scale.y,scale.z)
+  inverse.copy(room.rotation).invert()
+  speed.copy(k.velocity).applyQuaternion(room.rotation)
+  let contact=false
+  for(const [x,y,z,r] of shape){
+    center.set(x,y,z).multiply(scale).applyQuaternion(quaternion).add(position).applyMatrix4(room.transform)
+    before.copy(center)
+    hull.resolve(center,speed,r*size,.16)
+    if(center.equals(before))continue
+    contact=true
+    const move=center.sub(before).applyQuaternion(inverse)
+    position.add(move)
+    k.offset.add(move)
+  }
+  if(contact)k.velocity.copy(speed).applyQuaternion(inverse)
+}
 
 /** Loads each prop near its room, animates it and keeps it lit. */
 export class Keepsakes {
@@ -306,7 +338,7 @@ export class Keepsakes {
   private failed=new Map<Keepsake,number>()
   private last=0
   private room?:RoomId
-  constructor(private interior:Interior,private exterior:Exterior){}
+  constructor(private interior:Interior,private exterior:Exterior,private fixtures?:ReadonlyMap<RoomId,Hull>){}
   find(id:string){return this.all.find(k=>k.egg.id===id)}
   present(k:Keepsake,when:number){return !k.egg.seasonal||festive(when)}
 
@@ -397,7 +429,6 @@ export class Keepsakes {
         quaternion.copy(angle)
       }
       k.dress()
-      k.loose=loose.has(k.egg.id)
       // Link custom film, fabric and glass before a turn can reveal them.
       if(k.room)await this.interior.prepareProp(k.root,k.room)
       k.ready=true
@@ -446,15 +477,24 @@ export class Keepsakes {
       const eye=v.copy(camera)
       if(k.room)eye.applyMatrix4(modules[k.room].inverse)
       const local=eye.clone()
-      if(k.loose&&k.room===room){
-        const reach=k.radius*.8+.24
-        const gap=origin.copy(k.home).add(k.offset).sub(local),d=gap.length()
-        if(d<reach&&d>.001)k.velocity.addScaledVector(gap.divideScalar(d),(reach-d)*9*dt)
+      const shape=loose[k.egg.id]
+      if(shape){
+        if(k.room===room){
+          const reach=k.radius*.8+.24
+          const gap=origin.copy(k.home).add(k.offset).sub(local),d=gap.length()
+          if(d<reach&&d>.001)k.velocity.addScaledVector(gap.divideScalar(d),(reach-d)*9*dt)
+        }
         k.velocity.addScaledVector(k.offset,-1.1*dt).multiplyScalar(Math.exp(-1.1*dt))
         k.offset.addScaledVector(k.velocity,dt).clampLength(0,.42)
         if(k.velocity.lengthSq()>2e-4)k.livelyUntil=now+200
       }
       behaviours[k.egg.id].update?.(k,dt,now,local)
+      // The idle bob and spin clear the cabin at home. Only query the
+      // collision index after a nudge, using this frame's animated pose.
+      if(shape&&k.room&&k.offset.lengthSq()>1e-6){
+        const hull=this.fixtures?.get(k.room)
+        if(hull)deflect(k,shape,modules[k.room],hull)
+      }
       k.root.updateMatrixWorld(true)
       // Never fill the view with the inside of a gorilla.
       k.root.visible=k.radius<.3||!k.room||local.distanceTo(k.root.position)>.34

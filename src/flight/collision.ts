@@ -286,7 +286,7 @@ export class Hull {
     }
     return closest
   }
-  resolve(point:Vector3,velocity:Vector3,radius=evaClearance) {
+  resolve(point:Vector3,velocity:Vector3,radius=evaClearance,restitution=0) {
     for(let pass=0;pass<4;pass++){
       let hits=0
       for(const s of this.surfaces){
@@ -301,7 +301,7 @@ export class Hull {
         normal.divideScalar(d)
         point.addScaledVector(normal,radius-d+.0005)
         const inward=velocity.dot(normal)
-        if(inward<0)velocity.addScaledVector(normal,-inward)
+        if(inward<0)velocity.addScaledVector(normal,-inward*(1+restitution))
         hits++
       }
       if(!hits)break

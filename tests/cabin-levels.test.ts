@@ -292,6 +292,43 @@ test('BEAM has a clear aisle to the net and eight exposed tank positions behind 
   }
 })
 
+test('Kibo Logistics keeps a clear aisle to the cloth flag and two loaded bays on each wall',async()=>{
+  const room=await model('rooms/logistics'),{levels}=await baked('rooms/logistics')
+  const ray=new Raycaster(),axis=new Vector3(0,0,1)
+  ray.firstHitOnly=true
+  const finishes=['paint','metal','rubber','soft','anodized','spun','polymer']
+  for(const {tier,solids} of surfaces(room,levels,finishes)){
+    const hit=()=>ray.intersectObjects(solids,false)[0]
+    ray.ray.direction.copy(axis)
+    for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+      const x=i*.065,y=j*.065,r=Math.hypot(x,y)
+      ray.ray.origin.set(x,y,-1.62)
+      const flag=hit(),where='at '+[i,j]+', tier '+tier
+      assert.ok(flag&&flag.point.z>1.49&&flag.point.z<1.59&&flag.object instanceof Mesh&&
+        flag.object.material.name==='soft','obstructed aisle or torn flag '+where)
+      if(r<.211||r>.255){
+        const color=flag.object.geometry.attributes.color,a=flag.face!.a
+        assert.equal(color.getX(a)>2*color.getY(a),r<.234,'flag disc '+where)
+      }
+    }
+    // Rack longitudinal axes are parallel to the aisle. The two
+    // exposed steel cylinders are in the far starboard bay.
+    for(const [face,across] of [[-.36,-.24],[.34,.15],[-.41,.31],[.42,.39]].entries()){
+      const angle=face*Math.PI/2
+      ray.ray.direction.set(0,-1,0).applyAxisAngle(axis,angle)
+      for(const [bay,y] of across.entries()){
+        const tank=face===1&&bay===1
+        for(const offset of tank?[-.23,.225]:[face===3&&!bay?.341:.18]){
+          ray.ray.origin.set(y,0,(bay?1:-1)*.652+offset).applyAxisAngle(axis,angle)
+          const item=hit(),where='on wall '+face+', bay '+bay+', tier '+tier
+          assert.ok(item&&item.distance>.53&&item.distance<1,'missing load '+where)
+          if(tank)assert.ok(item.object instanceof Mesh&&item.object.material.name==='spun','covered cylinder '+where)
+        }
+      }
+    }
+  }
+})
+
 test('each panel of the Kibo noren clears the padded cuff up to its top hem',async()=>{
   const room=await model('rooms/harmony'),{levels}=await baked('rooms/harmony')
   const node=modules.harmony,door=node.openings.find(p=>p.destination===modules.kibo)!

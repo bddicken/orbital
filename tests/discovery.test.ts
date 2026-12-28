@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
-import {Group,Mesh,PerspectiveCamera,ShaderMaterial,Texture,TextureLoader,Vector3} from 'three'
+import {Group,Matrix4,Mesh,PerspectiveCamera,ShaderMaterial,Texture,TextureLoader,Vector3} from 'three'
+import {MeshBVH} from 'three-mesh-bvh'
 import {cabinAssets} from './cabin-assets'
 import {stationOperators} from './crew-asset'
 import {Hull} from '../src/flight/collision'
@@ -153,6 +154,42 @@ test('Unity prepares the water once and keeps it off screen until its shader is 
   assert.equal(downloads,1)
   assert.equal(links,1)
   k.water.dispose(k.root)
+})
+
+test('a nudge and a spin keep the brick station clear of the overhead cargo',async()=>{
+  const room=modules.logistics,hull=await hullOf(room.id)
+  const cabin=new Group()
+  cabin.position.copy(room.center)
+  cabin.quaternion.copy(room.rotation)
+  cabin.updateMatrixWorld()
+  const props=new Keepsakes({cabins:new Map([[room.id,cabin]])} as unknown as Interior,{} as never,hulls)
+  const k=props.find('brick-station')!
+  props.all.splice(0,props.all.length,k)
+  const model=await assets.keepsake(k.egg.model)
+  const parts:Mesh[]=[]
+  model.traverse(o=>{
+    if(!(o instanceof Mesh))return
+    o.geometry.boundsTree=new MeshBVH(o.geometry,{indirect:true})
+    parts.push(o)
+  })
+  k.bounds.setFromObject(model)
+  k.root.add(model)
+  k.ready=true
+  k.state.rate=2.3
+  const below=k.home.clone().add(new Vector3(0,-.13,0)).applyMatrix4(room.transform)
+  const local=new Matrix4()
+  let travel=0
+  for(let i=1;i<=120;i++){
+    props.update(true,room.id,below,0,i*50)
+    travel=Math.max(travel,k.offset.y)
+    for(const surface of hull.surfaces)for(const part of parts){
+      local.multiplyMatrices(surface.inverse,part.matrixWorld)
+      assert.ok(!surface.tree.intersectsGeometry(part.geometry,local),'clipped rack at step '+i)
+    }
+  }
+  assert.ok(travel>.14&&travel<.31,'the model must actually drift and contact the load')
+  for(let i=121;i<=360;i++)props.update(true,room.id,room.center,0,i*50)
+  assert.ok(k.offset.length()<.003,'returns to its berth after a nudge')
 })
 
 test('floating objects behind the wall beside an open hatch do not animate the current room',()=>{

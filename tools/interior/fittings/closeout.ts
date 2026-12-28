@@ -132,20 +132,24 @@ export function stowageCard(b:Build,p:XYZ,serial:number,angle=0,w=.083){
   },[0,0,angle])
 }
 
+export function firePortTile(){
+  return tile('Fire port',148,98,g=>{
+    g.fillStyle='#f3efe6';g.fillRect(0,0,148,98)
+    g.save();g.beginPath();g.rect(0,0,148,98);g.rect(15,15,118,68);g.clip('evenodd')
+    g.fillStyle='#c02f24'
+    for(let x=-100;x<160;x+=20){g.beginPath();g.moveTo(x,98);g.lineTo(x+10,98);g.lineTo(x+108,0);g.lineTo(x+98,0);g.fill()}
+    g.restore()
+    g.fillStyle='#b4261c';g.textAlign='center'
+    g.font='bold 12px Helvetica, sans-serif';g.fillText('EMERGENCY USE',74,36,112)
+    g.font='bold 20px Helvetica, sans-serif';g.fillText('FIRE PORT',74,60,112)
+    g.font='bold 11px Helvetica, sans-serif';g.fillText('KEEP CLEAR',74,76,112)
+  })
+}
+
 // Red-hatched access point for the extinguisher nozzle, with its plug.
 export function firePort(b:Build,p:XYZ){
   b.at(p,()=>{
-    b.decal([-.028,0,.0006],.074,.049,tile('Fire port',148,98,g=>{
-      g.fillStyle='#f3efe6';g.fillRect(0,0,148,98)
-      g.save();g.beginPath();g.rect(0,0,148,98);g.rect(15,15,118,68);g.clip('evenodd')
-      g.fillStyle='#c02f24'
-      for(let x=-100;x<160;x+=20){g.beginPath();g.moveTo(x,98);g.lineTo(x+10,98);g.lineTo(x+108,0);g.lineTo(x+98,0);g.fill()}
-      g.restore()
-      g.fillStyle='#b4261c';g.textAlign='center'
-      g.font='bold 12px Helvetica, sans-serif';g.fillText('EMERGENCY USE',74,36,112)
-      g.font='bold 20px Helvetica, sans-serif';g.fillText('FIRE PORT',74,60,112)
-      g.font='bold 11px Helvetica, sans-serif';g.fillText('KEEP CLEAR',74,76,112)
-    }))
+    b.decal([-.028,0,.0006],.074,.049,firePortTile())
     b.disc([.034,0,.0012],.0205,.0026,0xb8b4ab,'paint',28)
     b.disc([.034,0,.0022],.0168,.0024,0xa5281f,'paint',28)
     b.disc([.034,0,.003],.0112,.0022,0x8f8d88,'paint',24)

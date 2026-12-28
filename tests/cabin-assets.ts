@@ -13,6 +13,7 @@ export function cabinAssets(root:URL){
   }
   return {
     distant:()=>load('cabins.glb'),
+    keepsake:(model:string)=>load('keepsakes/'+model+'.glb'),
     room:(id:RoomId)=>load('rooms/'+id+'.glb'),
     detail:(id:RoomId)=>load('detail/'+id+'.glb'),
     async all(){

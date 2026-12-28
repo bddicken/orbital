@@ -1,8 +1,8 @@
-import {Build,Random,type XYZ} from '../mesh'
+import {Build,Random,type Rect,type XYZ} from '../mesh'
 import {tile} from '../atlas'
 import {cover,metal as m,screw} from './mechanical'
 import {webbing} from './restraints'
-import {sheet} from './flexible'
+import {facets,sheet} from './flexible'
 import {line} from './lines'
 import {stock,legend} from './markings'
 import {annulus} from './rings'
@@ -30,7 +30,7 @@ function inventory(key:number){
 // Twelve separately tensioned fabric bins. Coordinates on the pocket,
 // inventory card, perimeter binding and hook patches all use the same
 // bulging surface. The hanging pull is held at the outer folded seam.
-function bin(b:Build,n:number,w:number,h:number){
+export function stowageBin(b:Build,n:number,w:number,h:number,card?:Rect){
   const r=new Random(91+n*1289),sign=n%2?1:-1
   const phi=r.range(0,6.28),puff=r.range(.019,.042)
   const cloth=r.pick([0xe0ded4,0xe2e0d7,0xdad8ce,0xe7e5de,0xdcd9d1])
@@ -43,9 +43,15 @@ function bin(b:Build,n:number,w:number,h:number){
     return [w*x*.491+.0016*atEdge*Math.sin(x*5+phi),h*y*.489-.006*atEdge*(1-x*x)+
       .003*Math.sin(phi+3*x-y),.012+rise+puff*slack+.0032*Math.sin(6*x+4*y+phi)+wrinkle]
   }
-  const stamp=(x:number,y:number,u:number,v:number,z:number)=>(s:number,t:number)=>
-    field(x+(2*s-1)*u/w,y+(2*t-1)*v/h,z)
-  sheet(b,18,12,(u,v)=>field(2*u-1,2*v-1),cloth,'canvas')
+  const fabric=(u:number,v:number)=>field(2*u-1,2*v-1)
+  const stamp=(x:number,y:number,u:number,v:number,z:number)=>{
+    const face=card?facets(fabric,18,12,z):undefined
+    return (s:number,t:number)=>{
+      const a=x+(2*s-1)*u/w,c=y+(2*t-1)*v/h
+      return face?face(.5+a*.5,.5+c*.5):field(a,c,z)
+    }
+  }
+  sheet(b,18,12,fabric,cloth,'canvas')
   // Trim and gusset share the exact perimeter vertices of the textile.
   const ring:XYZ[]=[]
   for(const s of [1,-1]){
@@ -55,11 +61,33 @@ function bin(b:Build,n:number,w:number,h:number){
   b.strip(ring.map(([x,y])=>[x,y,-.046]),ring,0xbab5aa,'soft')
   b.cable([...ring,ring[0]],.00248,0xbcb7a9,'soft',68,5)
   const u=-.367*sign,v=.222+r.range(-.08,.08)
-  sheet(b,8,6,stamp(u,v,.176,.114,.0021),m.tape,'canvas')
-  sheet(b,8,6,stamp(u,v,.161,.103,.00342),0xebeff3,'laminate',inventory(n))
+  if(card){
+    // A sewn pocket with a folded hem. Its centre follows the triangular
+    // facets of the compressed load, including the valleys of the folds.
+    const pocket=stamp(u,v,.176,.114,.004)
+    const outside=stamp(u,v,.19,.128,-.0032)
+    const border=(pt:typeof pocket)=>{
+      const rim:XYZ[]=[]
+      for(const s of [0,1]){
+        for(let i=0;i<10;i++)rim.push(pt(s+(1-2*s)*i/10,s))
+        for(let i=0;i<8;i++)rim.push(pt(1-s,s+(1-2*s)*i/8))
+      }
+      return rim
+    }
+    b.loft([border(outside),border(pocket)],m.tape)
+    sheet(b,10,8,pocket,0xf2f2e9,'laminate',card)
+  }else{
+    sheet(b,8,6,stamp(u,v,.176,.114,.0021),m.tape,'canvas')
+    sheet(b,8,6,stamp(u,v,.161,.103,.00342),0xebeff3,'laminate',inventory(n))
+  }
   for(let j=0;j<4;j++){
     const x=(j-1.5)*.455
-    sheet(b,4,3,stamp(x,-.576,.066,.028,.00255),0xc2bfb1,'canvas')
+    const hook=stamp(x,-.576,.066,.028,.00255)
+    sheet(b,4,3,hook,0xc2bfb1,'canvas')
+    if(card)for(const s of [0,1])sheet(b,4,1,(t,v)=>{
+      const [a,c,d]=hook(t,s)
+      return [a,c,d-.006*(s?v:1-v)]
+    },0xc2bfb1,'soft')
     b.detail(()=>{
       for(const s of pair)b.cable(Array.from({length:5},(_,k)=>stamp(x,-.576,.061,.023,.0038)(k*.25,.5+s*.5)),
         .00072,m.shell,'soft',5,5)
@@ -83,7 +111,7 @@ export function zsr(b:Build,w:number,h:number){
     const pitch=(h-.067)/6,span=(w-.04)/2
     for(let n=0;n<12;n++){
       const x=(n%2?1:-1)*.5*span,y=pitch*(2.5-(n>>1))
-      b.at([x,y,0],()=>bin(b,n,span-.009,pitch-.004))
+      b.at([x,y,0],()=>stowageBin(b,n,span-.009,pitch-.004))
     }
     for(const s of pair){
       const x=(w*.5-.018)*s

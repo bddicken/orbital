@@ -56,7 +56,7 @@ export const eggs:Egg[]=[
     source:['JAXA','https://humans-in-space.jaxa.jp/en/biz-lab/news/detail/004595.html']},
   {id:'brick-station',name:'Brick station',model:'bricks',action:'Spin',
     hint:'Look for a station inside the station, up in Kibo’s attic.',
-    spots:[{room:'logistics',at:[-.18,.42,.72],turn:[2.45,.35,.25]}],
+    spots:[{room:'logistics',at:[-.18,.33,.72],turn:[2.45,.35,.25]}],
     text:'Satoshi Furukawa built a LEGO model of the station while living on it in 2011. Loose bricks could get into equipment, so he worked in a sealed glovebox. The plastic was also a fire risk, and the finished model could only stay out in the open cabin for two hours.',
     source:['collectSPACE','http://www.collectspace.com/news/news-022412a.html']},
   {id:'chess',name:'Velcro chess',model:'chess',action:'Next move',

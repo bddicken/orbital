@@ -36,7 +36,7 @@ export class Discovery {
   private checked=-Infinity
   onFound:(egg:Keepsake)=>void=()=>{}
   constructor(private sim:Simulation){
-    this.keepsakes=new Keepsakes(sim.interior,sim.exterior)
+    this.keepsakes=new Keepsakes(sim.interior,sim.exterior,sim.pilot.fixtures)
   }
   get available(){
     const {sim}=this

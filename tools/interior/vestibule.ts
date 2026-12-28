@@ -121,7 +121,10 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
     for(const t of both)b.box([s*.343+.042*t,y,.052],[.027,.054,.055],0xb7b5ac,'metal')
     if(w>r+.386){
       const x=(r+.218+w)*.5*s
-      b.box([x,.011,.014],[w-r-.25,1.446,.026],paint)
+      // In the JLP the controls and tape stand on an uninterrupted
+      // plate between the two sill harnesses.
+      if(room.id==='logistics')b.box([x,.011,.0134],[w-r-.25,1.446,.03],paint)
+      else b.box([x,.011,.014],[w-r-.25,1.446,.026],paint)
       controls(b,[x,-.356,.029],.213,.334,s===1?7:2)
       b.decal([x,.372,.029],.229,.059,label(s===1?'HATCH VIEW':'CBM POWER', '#e0ddd3','#2d3438',160,35))
       for(let j=0;j<4;j++){
@@ -143,6 +146,10 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
   flag(b,.401,plaque,raised+.017,dest.mark,.119)
   if(h>r+.327){
     nameplate(b,[0,-r-.228,.017],.436,.061,.018,label('NO STEP  /  KEEP CLEAR','#efc142','#2c2621'))
+    if(room.id==='logistics')for(const s of both){
+      // The sealing land steps down behind the feet of the lower rail.
+      b.box([s*.2915,-r-.137,.021],[.053,.056,.028],p.alum,'metal',.004)
+    }
     handle(b,0,-r-.137,.034,.553,blue)
     b.box([-.65,.77,.025],[.20,.136,.04],p.alum,'metal')
     controls(b,[-.65,.77,.046],.193,.128,3)
