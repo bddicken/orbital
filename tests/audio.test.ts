@@ -6,7 +6,8 @@ import {Quarters} from '../src/station/quarters'
 import {CabinMechanisms,type Motion} from '../src/station/mechanisms'
 import {Shutters} from '../src/station/cupola'
 import {cabinSound} from '../src/station/acoustics'
-import {CabinFoley,type Voice} from '../src/station/cabin-foley'
+import type {Voice} from '../src/audio-voice'
+import {CabinFoley} from '../src/station/cabin-foley'
 import {Pilot} from '../src/flight/pilot'
 
 test('acoustic response follows the tunnel axis and the two faces of every seal',()=>{

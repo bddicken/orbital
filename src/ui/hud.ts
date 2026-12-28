@@ -283,6 +283,7 @@ export class Hud {
       case 'cabin-light':case 'lamp':
         if(sim.mode==='eva'){
           sim.pilot.lamp=!sim.pilot.lamp
+          sim.audio.lamp(sim.pilot.lamp)
           actionButton('lamp').setAttribute('aria-pressed',String(sim.pilot.lamp))
         }else if(sim.mode==='inside'){
           this.notify(sim.interior.lighting.next())

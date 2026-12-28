@@ -1,3 +1,4 @@
+import {pan,releaseVoice,type StartVoice,type Voice} from '../audio-voice'
 import {Vector3,type Mesh} from 'three'
 import type {Tasks} from '../crew/tasks'
 import type {Workstations} from './workstations'
@@ -27,29 +28,10 @@ const contacts={
   fold:{start:['strip',null],run:'fold',end:['press',null]},
   stage:{start:['relay','relay'],run:'stage',end:['index','index']},
 } as const
-export interface Voice{
-  source:AudioBufferSourceNode
-  mix:GainNode
-  balance:StereoPannerNode
-}
-type Play=(cue:Cue,gain:number,pan:number,rate:number,cycle:boolean)=>Voice|undefined
-
 const roller=modules.tranquility.world(-1.097,-.699,-1.92325)
 // The 880 ms loop contains nine slat contacts.
 const beltRate=beltSpeed*.88/(9*slatPitch)
-const at=new Vector3(),delta=new Vector3(),right=new Vector3()
-export function pan(pilot:Pilot,point:Vector3){
-  delta.subVectors(point,pilot.position)
-  right.set(1,0,0).applyQuaternion(pilot.attitude)
-  return .72*delta.dot(right)/Math.max(.36,delta.length())
-}
-
-export function releaseVoice({source,mix}:Voice){
-  const now=source.context.currentTime
-  mix.gain.setTargetAtTime(0,now,.012)
-  source.stop(now+.072)
-}
-
+const at=new Vector3(),right=new Vector3()
 // Only actual motion reports travel. Selecting a view, preparing a
 // room or trying to open a blocked rack cannot produce contact sounds.
 export class CabinFoley {
@@ -60,7 +42,7 @@ export class CabinFoley {
   private depressed:(Vector3|undefined)[]=[undefined,undefined]
   private key=0
   private wheel={range:Infinity,from:0,to:0,point:at.clone()}
-  constructor(private pilot:Pilot,private play:Play){}
+  constructor(private pilot:Pilot,private play:StartVoice<Cue>){}
   shutter(index:number,from:number,to:number){
     if(this.pilot.room.id!=='cupola')return
     // The grouped shutter control can drive all seven at once. Listen

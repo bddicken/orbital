@@ -1664,7 +1664,7 @@ export class Simulation {
     if(inside)this.audio.listen()
     const walker=eva&&this.avatar.active?this.avatar.outside:undefined
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
-    if(eva)this.audio.hands(this.suit.squeeze(0),this.suit.squeeze(1))
+    if(eva)this.audio.walk(dt,this.suit.squeeze(0),this.suit.squeeze(1))
     if(!inside)exterior.details(camera)
     // Distant sections of a cabin draw fewer triangles. The choice is made
     // once for this eye and holds in every pass of the frame.

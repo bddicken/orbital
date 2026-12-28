@@ -1,3 +1,4 @@
+import {SuitSounds,suitCues} from './flight/suit-sounds'
 import type {Keepsake} from './discovery/keepsakes'
 import {KeepsakeSounds} from './discovery/sounds'
 import {CabinAcoustics} from './station/acoustics'
@@ -13,10 +14,12 @@ const clips={
   detent:0,release:1,seal:2,hinge:3,fabric:4,stop:5,seat:6,lock:7,
   grip:8,unhook:9,snap:10,wind:11,rewind:12,peel:13,
   sleeve:24,pull:25,loosen:26,
+  ...suitCues,
   catch:27,rollers:28,unseat:29,gasket:30,secure:31,
 }
 type Clip=keyof typeof clips
 const effort:Partial<Record<Clip,number>>={
+  leftGrip:.16,rightGrip:.16,boots:.12,brake:.19,
   grip:.16,unhook:.08,wind:.29,rewind:.29,rollers:.22,secure:.21,pull:.2,peel:.12,
 }
 type HatchMotion=Pick<Passage,'lever'|'pressure'|'cover'|'grip'|'pull'>
@@ -65,11 +68,11 @@ export class Ambience {
   private playing=new Map<AudioBufferSourceNode,GainNode>()
   private pending?:Promise<void>
   private mode:Mode='orbit'
-  private left?:boolean
-  private right?:boolean
+  private movement:SuitSounds
   enabled=false
   volume=.52
   constructor(private pilot:Pilot){
+    this.movement=new SuitSounds(pilot,this.play.bind(this))
     this.foley=new CabinFoley(pilot,(cue,gain,pan,rate,cycle)=>this.sound(cabinCues[cue],gain,pan,rate,cycle))
   }
   get equipment(){
@@ -104,7 +107,7 @@ export class Ambience {
       return mix
     }
     // The mechanical sounds and breaths can arrive independently.
-    void load('contact',7).then(buffer=>{this.contacts=buffer}).catch(()=>{})
+    void load('contact',8).then(buffer=>{this.contacts=buffer}).catch(()=>{})
     const breaths=load('breath',1).catch(()=>undefined)
     const [cabin,suit]=await Promise.all([load('ambient',2),load('helmet',3)])
     this.objects=new KeepsakeSounds(this.pilot,ctx,this.sound.bind(this))
@@ -129,6 +132,7 @@ export class Ambience {
     this.mix()
   }
   private quiet(){
+    this.movement.clear()
     this.foley.clear()
     this.objects?.clear()
     if(!this.playing.size)return
@@ -141,7 +145,6 @@ export class Ambience {
   }
   enter(mode:Mode){
     this.quiet()
-    this.left=this.right=undefined
     this.mode=mode
     this.mix()
   }
@@ -155,11 +158,11 @@ export class Ambience {
     this.cabin?.gain.setTargetAtTime(this.mode==='inside'?volume:0,at,fade)
     this.suit?.gain.setTargetAtTime(this.mode==='eva'?volume:0,at,fade)
   }
-  private play(clip:Clip,level=1,pan=0,rate=1){
+  private play(clip:Clip,level=1,pan=0,rate=1,cycle=false){
     if(this.mode!=='eva')return
     const work=effort[clip]
     if(work&&this.enabled&&!document.hidden)this.breathing?.work(work)
-    this.sound(clips[clip],level,pan,rate)
+    return this.sound(clips[clip],level,pan,rate,cycle)
   }
   private sound(offset:number,level:number,pan:number,rate:number,cycle=false,seconds=.99){
     const ctx=this.context
@@ -226,21 +229,17 @@ export class Ambience {
       if(lever>.173&&pose.lever<=.173)this.play('lock')
     }
   }
-  // Finger closure is limited by the thumb clearing the bar. A brief
-  // reach that never seats a glove should not make a contact sound.
-  hands(left:number,right:number){
-    this.left=this.hand(this.left,left,-1)
-    this.right=this.hand(this.right,right,1)
+  walk(dt:number,left:number,right:number){
+    if(this.mode==='eva'&&this.enabled&&this.contacts&&this.context?.state==='running'&&!document.hidden)
+      this.movement.update(dt,left,right)
   }
-  private hand(held:boolean|undefined,closure:number,side:number){
-    const closed=closure>(held?.025:.13)
-    if(held!==undefined&&held!==closed)
-      this.play(closed?'grip':'unhook',.79,.26*side,1+.055*side)
-    return closed
+  lamp(on:boolean){
+    this.play(on?'lampOn':'lampOff',on?.62:.71,.18,1)
   }
   clip(distance:number){
+    this.movement.resetLine()
     // At a remote attachment only the impulse at the harness is felt.
     if(distance<1.1)this.play('snap',.92,-.17)
-    else this.play('grip',.48,-.21,.72)
+    else this.play('harness',.66,-.21,.94)
   }
 }

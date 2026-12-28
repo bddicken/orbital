@@ -68,12 +68,12 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       const buffer=sim.audio.contacts
       const samples=buffer.getChannelData(0),rate=buffer.sampleRate
       // The bell spans two seconds and each strum spans three.
-      const slots=[...Array(59).keys(),60,61,62,65,68,71]
+      const slots=[...Array(59).keys(),60,61,62,65,68,71,...Array.from({length:14},(_,i)=>74+i)]
       for(const i of slots){
         if(!samples.subarray(rate*i,rate*(i+1)).some(x=>Math.abs(x)>.05))return false
       }
       return true
-    }),'all 65 cues decode')
+    }),'all 79 cues decode')
     const hits=await page.evaluate(()=>{
       const {contacts,breathing}=sim.audio
       const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
@@ -296,11 +296,14 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.ok(skipped.hook&&skipped.open===side&&skipped.elapsed>0&&skipped.elapsed<.25)
     assert.deepEqual(await cues(),[24,8,27,28,9,25,29,26,10],'no extra contact when skipping the turn')
     await page.evaluate(()=>sim.go('eva/rail'))
-    await wait(()=>!sim.waiting&&sim.audio.left===false&&sim.pilot.handrailAt(sim.pilot.forward))
+    await wait(()=>!sim.waiting&&sim.audio.movement.left===false&&sim.pilot.handrailAt(sim.pilot.forward))
     assert.ok(await page.evaluate(()=>sim.suit.walker.orlan),'moving to a rail preserves the current suit')
+    await page.keyboard.press('l')
+    await page.keyboard.press('l')
+    assert.deepEqual(await cues(),[74,75],'a separate contact for each helmet lamp position')
     await page.evaluate(()=>sim.pilot.grab())
     await wait(()=>sim.suit.squeeze(0)>.9&&sim.suit.squeeze(1)>.9)
-    assert.deepEqual(await cues(),[8,8],'one contact per glove')
+    assert.deepEqual((await cues()).sort(),[81,82],'one contact per glove')
     await page.evaluate(()=>{
       const clip=sim.pilot.clip
       sim.pilot.clip=()=>false
@@ -312,7 +315,25 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.deepEqual(await cues(),[10],'hook closes')
     await page.evaluate(()=>sim.pilot.pushOff())
     await wait(()=>!sim.suit.squeeze(0)&&!sim.suit.squeeze(1))
-    assert.deepEqual(await cues(),[9,9],'both gloves release')
+    await wait(()=>window.cues.includes(78))
+    assert.deepEqual(await cues(),[83,84,78],'both gloves release before line runs out')
+    await page.evaluate(()=>sim.go('eva/arm'))
+    await wait(()=>sim.armRide.speed>.012)
+    assert.deepEqual(await cues(),[85],'arriving on the moving arm, boots already secured')
+    await page.evaluate(()=>sim.attach())
+    await wait(()=>sim.armRide.paused&&!sim.audio.playing.size)
+    assert.equal(await page.evaluate(()=>sim.action),'Release boots')
+    await page.evaluate(()=>sim.interact())
+    await wait(()=>!sim.pilot.ride&&window.cues.length>0)
+    assert.deepEqual(await cues(),[77],'feet slide clear')
+    assert.equal(await page.evaluate(()=>{
+      const down=sim.armRide.arm.feet.clone().sub(sim.pilot.position).normalize()
+      const target=sim.target(down,false)
+      target?.perform()
+      return target?.label
+    }),'Ride Canadarm2')
+    await wait(()=>sim.pilot.ride&&window.cues.includes(76))
+    assert.equal((await cues())[0],76,'deliberately boarding seats the boots')
     await page.keyboard.press('v')
     assert.ok(await page.evaluate(()=>!sim.audio.enabled&&!sim.audio.playing.size))
     const riding=await page.evaluate(async()=>{
@@ -321,10 +342,14 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       return sim.sortie==='arm'&&sim.suit.elapsed>=before
     })
     assert.ok(riding,'boarding the arm preserves time in the suit')
+    await page.keyboard.press('l')
+    await page.evaluate(()=>sim.interact())
+    await wait(()=>!sim.pilot.ride)
+    assert.deepEqual(await cues(),[],'lamp and release stay muted')
     await page.evaluate(async()=>{await sim.go('crewlock');await sim.go('eva/quest',1,true)})
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, tether and mute passed')
+    console.log(target,'Bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }

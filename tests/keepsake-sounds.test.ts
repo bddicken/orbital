@@ -5,7 +5,7 @@ import {eggs} from '../src/discovery/eggs'
 import {Keepsake} from '../src/discovery/keepsakes'
 import {KeepsakeSounds} from '../src/discovery/sounds'
 import {Pilot} from '../src/flight/pilot'
-import type {Voice} from '../src/station/cabin-foley'
+import type {Voice} from '../src/audio-voice'
 
 function fixture(id:string){
   const item=new Keepsake(eggs.find(e=>e.id===id)!)

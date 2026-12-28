@@ -1,9 +1,8 @@
 import {Vector3} from 'three'
 import type {Pilot} from '../flight/pilot'
-import {pan,releaseVoice,type Voice} from '../station/cabin-foley'
+import {pan,releaseVoice,type StartVoice,type Voice} from '../audio-voice'
 import type {Keepsake} from './keepsakes'
 
-type Start=(clip:number,gain:number,pan:number,rate:number,cycle?:boolean,duration?:number)=>Voice|undefined
 // Offsets in the shared effects bank. One open chord per touch.
 const guitar=[62,65,68,71] // E, A, G, D
 const bell=58
@@ -22,7 +21,7 @@ export class KeepsakeSounds {
   private active=new Set<Playing>()
   private chord=0
   private last=-1
-  constructor(private pilot:Pilot,private ctx:Pick<AudioContext,'currentTime'>,private start:Start){}
+  constructor(private pilot:Pilot,private ctx:Pick<AudioContext,'currentTime'>,private start:StartVoice){}
 
   touch(item:Keepsake){
     if(!item.room)return
