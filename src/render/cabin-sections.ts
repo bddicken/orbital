@@ -15,26 +15,31 @@ export type SectionView=(frustum:Frustum)=>Frustum
 // A section that has changed keeps its new list until the eye has moved
 // a little further, so that a slow drift does not flicker between two.
 const slack=1.22
-const detail={eye:new Vector3(),allowed:0,stamp:0}
+const detail={eye:new Vector3(),allowed:0,frame:0,revision:0}
 /** Choose reductions for the frame about to be drawn. `allowed` is the
  * deviation accepted one metre from the eye, in metres: a share of the
  * size of a pixel there. Zero draws everything in full, as does a room
  * without baked reductions. */
 export function sectionDetail(eye?:Vector3,allowed=0){
-  detail.stamp++
-  detail.allowed=eye?allowed:0
+  // A turn changes visibility, but only a change of eye, projection or
+  // resolution can change the error budget of a stationary fitting.
+  detail.frame++
+  const budget=eye?allowed:0
+  if(budget!==detail.allowed||eye&&budget>0&&!detail.eye.equals(eye))detail.revision++
+  detail.allowed=budget
   if(eye)detail.eye.copy(eye)
 }
 
-function choose(options:(SectionLevel|undefined)[],world:Box3,last:number,budget=detail.allowed){
-  if(budget>0&&options.length){
+// Index zero is the full draw. Keep the same precision and hysteresis
+// for an isolated fitting and for a row of a sectioned mesh.
+function choose(errors:Float64Array,world:Box3,last:number,budget:number,start=0,width=errors.length){
+  if(budget>0){
     const allowed=world.distanceToPoint(detail.eye)*budget
-    for(let t=options.length-1;t>=0;t--){
-      const level=options[t]
-      if(level&&level.error<=allowed*(t<=last?slack:1))return t
+    for(let t=width-1;t>0;t--){
+      if(errors[start+t]<=allowed*(t<=last?slack:1))return t
     }
   }
-  return -1
+  return 0
 }
 
 // The sphere of a long handrail or a thin control panel can reach well
@@ -84,7 +89,7 @@ function singleDraw(source:Mesh,levels:MeshLevels,view?:SectionView){
   const options:SectionLevel[]=[],indices:BufferAttribute[]=[]
   let count=0,last=full.index.count
   for(const [i,level] of levels.sections[0].entries()){
-    if(!level||level.count>=last)continue
+    if(level.count>=last)continue
     indices.push(levels.tiers[i])
     options.push({start:count,count:level.count,error:level.error})
     count+=level.count
@@ -100,18 +105,19 @@ function singleDraw(source:Mesh,levels:MeshLevels,view?:SectionView){
   const box=new Box3(),within=clipped(source,view,box)
   const image=drawMesh(source,new BufferAttribute(data,1)),g=image.geometry
   image.name=source.name+' reductions'
-  let tier=-1,stamp=-1
+  const errors=new Float64Array([0,...options.map(o=>o.error)])
+  let tier=0,stamp=-1
   source.intersectsFrustum=frustum=>{
     g.groups.length=0
     if(!within(frustum))return false
-    if(stamp!==detail.stamp){
-      stamp=detail.stamp
+    if(stamp!==detail.frame){
+      stamp=detail.frame
       // A whole instrument can change at once, including its bright
       // hardware. Keep the error smaller than for individual rack cells.
-      tier=choose(options,box,tier,detail.allowed*.76)
+      tier=choose(errors,box,tier,detail.allowed*.76)
     }
-    if(tier<0)return true
-    g.groups.push(groups[tier])
+    if(!tier)return true
+    g.groups.push(groups[tier-1])
     return false
   }
   image.intersectsFrustum=()=>g.groups.length>0
@@ -130,82 +136,89 @@ function sectionDraw(source:Mesh,sections:number[],view?:SectionView,levels?:Mes
       ?undefined:sectionBatches(image,index,sections.length/7)
     return {image,g:image.geometry,batch,runs:new Map<number,GeometryGroup>()}
   }
-  const ranges:{start:number;end:number;local:Box3;world:Box3;tier:number}[]=[]
-  let start=0
-  for(let i=0;i<sections.length;i+=7){
+  const count=sections.length/7
+  if(!full.index||!Number.isInteger(count))throw Error('Bad draw ranges in '+source.name)
+  // CabinLevels accepts only complete rows. Column zero holds the
+  // original mesh. Every other column holds a reduction in mesh order.
+  const levelsHere=levels?.sections.length===count?levels:undefined
+  const width=1+(levelsHere?.tiers.length??0)
+  const model=new Matrix4()
+  let dirty=true,revision=-1
+  const ranges:{local:Box3;world:Box3;tier:number}[]=[]
+  const pick=new Uint8Array(count)
+  // One extra row ends every list. Differences in this table give
+  // the size of a whole run, even when the cells have different sizes.
+  const starts=new Uint32Array(width*(count+1))
+  const firstTier=new Uint8Array(width*count)
+  // Keep numeric tables for the hot path. The nested manifest rows
+  // can then be collected once the draw meshes have been attached.
+  const errors=new Float64Array(width*count)
+  for(let i=0;i<count;i++){
     const local=new Box3()
-    local.min.fromArray(sections,i+1).multiplyScalar(1/32767)
-    local.max.fromArray(sections,i+4).multiplyScalar(1/32767)
+    local.min.fromArray(sections,i*7+1).multiplyScalar(1/32767)
+    local.max.fromArray(sections,i*7+4).multiplyScalar(1/32767)
     // Inflate by two quantisation steps to cover rounding in the GPU.
     local.expandByScalar(2/32767)
-    const end=start+sections[i]
-    ranges.push({start,end,local,world:new Box3(),tier:-1})
-    start=end
+    ranges.push({local,world:new Box3(),tier:0})
+    const base=i*width
+    let size=sections[i*7]
+    starts[base+width]=starts[base]+size
+    for(let k=1;k<width;k++){
+      const level=levelsHere!.sections[i][k-1]
+      const index=base+k
+      starts[index+width]=level.start+level.count
+      errors[index]=level.error
+      // A copy of a finer list can go in the same run as its neighbour.
+      firstTier[index]=level.count===size?firstTier[index-1]:k
+      size=level.count
+    }
   }
-  if(!full.index||start!==full.index.count)throw Error('Bad draw ranges in '+source.name)
+  if(starts[count*width]!==full.index.count)throw Error('Bad draw ranges in '+source.name)
   const whole=draw(full.index)
-  // One more draw-only child for each reduction, all on the same vertices.
-  const reduced=levels?.sections.length===ranges.length?levels.tiers.map(index=>index.count?draw(index):undefined):[]
+  const lists=[whole,...(levelsHere?.tiers.map(draw)??[])]
   const {image,g}=whole
-  const model=new Matrix4()
-  let dirty=true,stamp=-1
-  const pick=new Int8Array(ranges.length).fill(-1)
-  // One open run for the whole list and one for each reduction.
-  const lists=[whole,...reduced]
-  const from=lists.map(()=>0),to=lists.map(()=>0)
-  const open=lists.map(()=>false),blocked=lists.map(()=>false)
-  const flush=(k:number)=>{
-    if(!open[k])return
-    open[k]=false
-    const target=lists[k]!
-    const key=from[k]*16777216+(to[k]-from[k])
+  const flush=(k:number,from:number,to:number)=>{
+    const target=lists[k]
+    const key=from*16777216+(to-from)
     let span=target.runs.get(key)
     if(!span){
       // Spans already handed to a draw list are never changed, so the
       // cache can be emptied once a long flight has filled it.
       if(target.runs.size>2048)target.runs.clear()
-      span={start:from[k],count:to[k]-from[k],materialIndex:0}
+      span={start:from,count:to-from,materialIndex:0}
       target.runs.set(key,span)
     }
     target.g.groups.push(span)
   }
-  const size=(i:number,tier:number)=>tier<0?ranges[i].end-ranges[i].start:levels!.sections[i][tier]!.count
   // Neighbouring sections often differ by one step, and every change of
-  // list is another submission. A short run takes the finer list of a
-  // neighbour instead: a few more triangles, never a larger deviation.
-  const smooth=(count:number)=>{
+  // list is another submission. Join a short run to a finer neighbour
+  // for a few more triangles without increasing the deviation.
+  const smooth=()=>{
     for(let a=0;a<count;){
       const tier=pick[a]
-      let b=a+1,indices=size(a,tier)
-      while(b<count&&pick[b]===tier){indices+=size(b,tier);b++}
-      if(tier>=0&&indices<2400){
+      let b=a+1
+      while(b<count&&pick[b]===tier)b++
+      if(tier&&starts[b*width+tier]-starts[a*width+tier]<2400){
         const before=a?pick[a-1]:tier,after=b<count?pick[b]:tier
-        // The coarser of the two finer neighbours joins a run for the least.
-        const finer=Math.max(before<tier?before:-2,after<tier?after:-2)
-        if(finer>-2){
-          let held=true
-          if(finer>=0)for(let k=a;k<b&&held;k++)held=!!levels!.sections[k][finer]
-          if(held)for(let k=a;k<b;k++)pick[k]=finer
-        }
+        // Prefer the closer tier when both neighbours are finer.
+        const finer=Math.max(before<tier?before:-1,after<tier?after:-1)
+        if(finer>=0)for(let k=a;k<b;k++)pick[k]=finer
       }
       a=b
     }
   }
-  // Resolve short runs once in mesh order before clipping. Letting a
+  // Resolve short runs in mesh order before clipping. Letting a
   // disappearing neighbour change the chosen tier made a stationary
   // rack pop during a pan, or disagree with its own shadow.
   const select=()=>{
-    const count=ranges.length
-    // A section that gains nothing from a reduction holds the same
-    // triangles in several lists. Keep each run in one list for as long
-    // as every section in it can be drawn from that list.
-    let first=0,low=-1,high=-1
-    for(let i=0;i<ranges.length;i++){
+    // Keep a run together while all its cells can use the same list.
+    let first=0,low=0,high=width-1
+    for(let i=0;i<count;i++){
       const range=ranges[i]
-      const most=range.tier=choose(levels!.sections[i],range.world,range.tier)
-      let least=most
-      while(least>=0&&size(i,least)===size(i,least-1))least--
-      if(!i||Math.max(low,least)>Math.min(high,most)){
+      const most=choose(errors,range.world,range.tier,detail.allowed,i*width,width)
+      range.tier=most
+      const least=firstTier[i*width+most]
+      if(least>high||most<low){
         for(let n=first;n<i;n++)pick[n]=high
         first=i
         low=least
@@ -216,7 +229,7 @@ function sectionDraw(source:Mesh,sections:number[],view?:SectionView,levels?:Mes
       }
     }
     for(let n=first;n<count;n++)pick[n]=high
-    if(count>1)smooth(count)
+    if(first>0)smooth()
   }
   image.intersectsFrustum=frustum=>{
     const original=frustum
@@ -225,48 +238,34 @@ function sectionDraw(source:Mesh,sections:number[],view?:SectionView,levels?:Mes
       model.copy(image.matrixWorld)
       for(const {world,local} of ranges)world.copy(local).applyMatrix4(model)
       dirty=false
-      stamp=-1
+      revision=-1
     }
-    for(const list of lists)if(list)list.g.groups.length=0
-    if(reduced.length&&stamp!==detail.stamp){
+    for(const list of lists)list.g.groups.length=0
+    if(width>1&&revision!==detail.revision){
       select()
-      stamp=detail.stamp
+      revision=detail.revision
     }
-    for(let i=0;i<ranges.length;i++){
+    let last=-1,from=0,to=0
+    for(let i=0;i<count;i++){
       if(!frustum.intersectsBox(ranges[i].world))continue
-      const tier=pick[i],k=tier+1
-      let a=ranges[i].start,b=ranges[i].end
-      if(tier>=0){
-        const level=levels!.sections[i][tier]!
-        a=level.start
-        b=a+level.count
+      const tier=pick[i],index=i*width+tier
+      const start=starts[index]
+      // Bridge short gaps of culled cells to save a submission. Flush
+      // at each switch because every list contains every visible cell.
+      if(last!==tier||start-to>=1704){
+        if(last>=0)flush(last,from,to)
+        last=tier
+        from=start
       }
-      // This section is drawn from one list. No run in another list that
-      // also holds it may be carried across it, or it would be drawn twice.
-      for(let other=0;other<lists.length;other++)
-        if(other!==k&&open[other]&&(other===0||levels!.sections[i][other-1]))blocked[other]=true
-      // Drawing a few hundred trivially rejected triangles costs
-      // less than another submission. Coalesce across short gaps.
-      if(open[k]&&a>=to[k]&&(a===to[k]||!blocked[k]&&a-to[k]<1704))to[k]=b
-      else{
-        flush(k)
-        open[k]=true
-        from[k]=a
-        to[k]=b
-      }
-      blocked[k]=false
+      to=starts[index+width]
     }
-    for(let k=0;k<lists.length;k++){
-      flush(k)
-      const list=lists[k]
-      if(list&&'planes' in original)list.batch?.(list.g.groups,original)
-    }
+    if(last>=0)flush(last,from,to)
+    if('planes' in original)for(const list of lists)list.batch?.(list.g.groups,original)
     return g.groups.length>0
   }
   source.intersectsFrustum=()=>false
-  for(const tier of reduced){
-    if(!tier)continue
-    // The test above has just filled these for the same pass: Three
+  for(const tier of lists.slice(1)){
+    // The test above has just filled these for the same pass. Three
     // visits the children of a mesh in order, and this one comes after.
     tier.image.intersectsFrustum=()=>tier.g.groups.length>0
   }

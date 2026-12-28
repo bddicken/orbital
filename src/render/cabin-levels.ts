@@ -26,8 +26,8 @@ export interface SectionLevel {start:number;count:number;error:number}
  * reduction still merge into a single draw. */
 export interface MeshLevels {
   tiers:BufferAttribute[]
-  /** By section, then by tier. Absent where a section keeps a finer one. */
-  sections:(SectionLevel|undefined)[][]
+  /** One complete row per section. Repeated counts reuse finer geometry. */
+  sections:SectionLevel[][]
   bytes:number
 }
 
@@ -96,11 +96,11 @@ export class CabinLevels {
     for(const row of rows)for(let i=0;i<row.length;i+=4)totals[row[i]]=(totals[row[i]]??0)+row[i+1]
     const tiers=Array.from(totals,count=>new array(count??0))
     const fill=tiers.map(()=>0)
-    const out:(SectionLevel|undefined)[][]=[]
+    const out:SectionLevel[][]=[]
     let cursor=this.offsets.get(key)!
     try{
       for(const row of rows){
-        const levels:(SectionLevel|undefined)[]=[]
+        const levels:SectionLevel[]=[]
         for(let i=0;i<row.length;i+=4){
           const [tier,count,bytes,error]=row.slice(i,i+4)
           const target=tiers[tier].subarray(fill[tier],fill[tier]+count)

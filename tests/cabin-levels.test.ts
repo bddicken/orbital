@@ -104,11 +104,16 @@ test('the reductions beside every cabin were baked from the build that is there 
         checkReceiver(o,found?.tiers??[],path)
         if(!found)return
         const vertices=g.attributes.position.count
+        // The renderer joins whole runs by subtracting the offsets of
+        // their two ends. Every tier must cover all cells in mesh order.
+        const ends=found.tiers.map(()=>0)
         found.sections.forEach((options,i)=>{
+          assert.equal(options.length,ends.length)
           let prior=parts?parts[7*i]:g.index!.count
           full+=prior
           options.forEach((level,tier)=>{
-            if(!level)return
+            assert.equal(level.start,ends[tier])
+            ends[tier]+=level.count
             assert.ok(level.count<=prior&&level.count%3===0)
             assert.ok(level.error>=0&&level.error<=levelTolerances[tier]*1.0001,path+' deviates by '+level.error)
             const index=found.tiers[tier]
@@ -118,6 +123,7 @@ test('the reductions beside every cabin were baked from the build that is there 
           })
           far+=prior
         })
+        assert.deepEqual(ends,found.tiers.map(tier=>tier.count))
       })
       for(const key of Object.keys(header.meshes))assert.ok(keys.has(key),path+' has changed since its reductions were baked. '+rebuild)
     }
@@ -725,7 +731,6 @@ test('a reduction draws only vertices of its own section',async()=>{
       for(let k=start;k<start+parts[7*i];k++)own.add(g.index!.getX(k))
       start+=parts[7*i]
       options.forEach((level,tier)=>{
-        if(!level)return
         for(let k=level.start;k<level.start+level.count;k++)assert.ok(own.has(found.tiers[tier].getX(k)))
         checked++
       })
@@ -757,6 +762,7 @@ test('distant sections draw their reductions, near ones every triangle, and all 
   scene.updateMatrixWorld(true)
   const hosts=sectioned(scene).sort((a,b)=>b.geometry.index!.count-a.geometry.index!.count)
   cabinSections(room,undefined,levels)
+  scene.updateMatrixWorld(true)
   const host=hosts[0],full=host.geometry.index!.count
   const draws=host.children.filter(o=>o instanceof Mesh&&Array.isArray(o.material)) as Mesh[]
   assert.ok(draws.length>=3,'the full list and at least two reductions')
@@ -773,7 +779,7 @@ test('distant sections draw their reductions, near ones every triangle, and all 
   // From thirty metres every section is at its coarsest.
   const centre=new Vector3()
   host.geometry.boundingBox!.getCenter(centre).applyMatrix4(host.matrixWorld)
-  const pixel=.75*2/(1178*1.73)
+  const pixel=.6*2/(1178*1.73)
   sectionDetail(centre.clone().add(new Vector3(0,0,30)),pixel)
   frame=drawn()
   const far=frame.indices.reduce((a,b)=>a+b,0)
@@ -791,6 +797,18 @@ test('distant sections draw their reductions, near ones every triangle, and all 
   const inside=frame.indices.reduce((a,b)=>a+b,0)
   assert.ok(frame.indices[0]>.25*full,'near sections in full')
   assert.ok(inside>far&&inside<=full)
+  // Keep the eye and resolution fixed across frames. A moved parent
+  // must still invalidate the world boxes and the choice of reductions.
+  sectionDetail(centre.clone(),pixel)
+  assert.deepEqual(drawn().indices,frame.indices)
+  scene.position.z+=30
+  scene.updateMatrixWorld(true)
+  sectionDetail(centre,pixel)
+  assert.equal(drawn().indices.reduce((a,b)=>a+b,0),far)
+  scene.position.z-=30
+  scene.updateMatrixWorld(true)
+  sectionDetail(centre,pixel)
+  assert.deepEqual(drawn().indices,frame.indices)
   // An eye pressed against the wall, or a very fine picture, leaves nothing reduced.
   sectionDetail(centre,pixel*.001)
   frame=drawn()
@@ -896,6 +914,15 @@ test('a moving payload uses its baked reductions while contact and instrument ca
   assert.equal(both(),far)
   assert.equal(draw.geometry.groups[0],group)
   assert.equal(host.geometry.index,index)
+  // A moving fitting must still update while the visitor is stationary.
+  scene.position.addScalar(25)
+  scene.updateMatrixWorld(true)
+  sectionDetail(inside.clone().addScalar(25),.001)
+  assert.equal(both(),full)
+  scene.position.addScalar(-25)
+  scene.updateMatrixWorld(true)
+  sectionDetail(inside.clone().addScalar(25),.001)
+  assert.equal(both(),far)
   const copy=instrumentCopy(host) as Mesh
   assert.equal(copy.geometry.index,index)
   assert.equal(copy.children.length,0)
@@ -933,6 +960,7 @@ test('a pan alone cannot promote a short run to the tier of a neighbour entering
   const all=render(-1)
   assert.ok(new Set(all).size>1)
   for(const parity of [0,1]){
+    sectionDetail(eye.clone(),.0013)
     const some=render(parity)
     all.forEach((tier,k)=>{if(k%2===parity)assert.equal(some[k],tier,'changed section '+k)})
   }
