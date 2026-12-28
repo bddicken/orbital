@@ -5,6 +5,7 @@ import type {Room} from './layout'
 // of each is its aisle face, +Y points to the head and -Z into the rack.
 export const quarterZ=-2.105
 export const quarterWidth=1.146
+export const bagX=.36,bagZ=-.698
 export const aisleHalf=.762
 export const hatchX=.025,hatchY=.044
 export const leaves=[

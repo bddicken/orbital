@@ -1,5 +1,5 @@
 import {paddle,tieRing,utilityWall,ventilationPanel} from './fittings/crew-quarters'
-import {aisleHalf,berths,hatchX,hatchY,leaves,quarterWidth,type Berth} from '../../src/station/berths'
+import {aisleHalf,bagX,bagZ,berths,hatchX,hatchY,leaves,quarterWidth,type Berth} from '../../src/station/berths'
 import {Build,Random,TAU,X,Y,palette as p,type Paint,type XYZ} from './mesh'
 import {bolts,handle,vent} from './equipment'
 import {label} from './atlas'
@@ -105,7 +105,7 @@ function backWall(b:Build,r:Random,n:number){
       b.box([s*.518,y,-.784],[.011,.051,.052],0xb8b6aa,'soft')
     }
   }
-  b.at([.36,0,-.698],()=>{
+  b.at([bagX,0,bagZ],()=>{
     b.box([0,0,-.132],[.679,1.706,.042],0x9b9a90,'soft',.019)
     b.box([0,.652,-.089],[.528,.32,.104],0xe2dfd0,'soft',.041)
     sleepRestraint(b,r,[0x20589e,0x956347,0x657589,0x2f6581][n])

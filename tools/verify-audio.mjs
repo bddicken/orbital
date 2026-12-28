@@ -76,12 +76,12 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       const buffer=sim.audio.contacts
       const samples=buffer.getChannelData(0),rate=buffer.sampleRate
       // The bell spans two seconds and each strum spans three.
-      const slots=[...Array(59).keys(),60,61,62,65,68,71,...Array.from({length:26},(_,i)=>74+i)]
+      const slots=[...Array(59).keys(),60,61,62,65,68,71,...Array.from({length:32},(_,i)=>74+i)]
       for(const i of slots){
         if(!samples.subarray(rate*i,rate*(i+1)).some(x=>Math.abs(x)>.05))return false
       }
       return true
-    }),'all 91 cues decode')
+    }),'all 97 cues decode')
     const hits=await page.evaluate(()=>{
       const {contacts}=sim.audio
       const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
@@ -334,6 +334,22 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     }))
     await wait(()=>sim.interior.quarters.doors.every(d=>!d.moving)&&!sim.audio.playing.size)
     assert.deepEqual(await cues(),[17,18,23],'quarter door opens')
+    // The fan and quilt belong to the same berth, on different walls.
+    await page.evaluate(()=>{
+      const p=sim.pilot
+      window.berth=p.quarters.doors[0]
+      p.position.copy(window.berth.berth.world(p.room,.025,.044,.665))
+      p.useBerth(window.berth,true)
+    })
+    await wait(()=>sim.pilot.berth===window.berth&&!sim.pilot.traveling&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[104],'settling by the sleep restraint')
+    await page.evaluate(()=>sim.pilot.useBerth(window.berth,false))
+    await wait(()=>!sim.pilot.berth&&!sim.pilot.traveling&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[105],'sliding clear of the quilt')
+    await page.evaluate(()=>sim.pilot.glide('destiny'))
+    await wait(()=>sim.pilot.room.id==='destiny'&&!sim.pilot.traveling&&!sim.audio.playing.size)
+    const sleeve=await cues()
+    assert.ok(sleeve.length===1&&sleeve[0]>=100&&sleeve[0]<=103,'one sleeve movement through the pressure seal')
     await page.evaluate(()=>sim.go('crewlock'))
     for(const [dest,expected] of [['eva/quest',[24,8,0,11,1,9,25,2,3,26,13,4,5,10]],['crewlock',[4,5,24,25,3,6,26,8,12,7,9]]]){
       const {begin,duration}=await page.evaluate(async dest=>{
@@ -358,10 +374,20 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       assert.ok(pace>1&&pace<1.1,'moderate breathing response after working the latch')
       assert.ok(await page.evaluate(()=>sim.mode===sim.audio.mode&&!sim.audio.playing.size))
     }
-    await page.evaluate(async()=>{await sim.go('eva/quest',1,true);sim.skipPassage()})
-    await wait(()=>!sim.passage&&sim.mode==='eva')
+    // Sample the suit clock during the skip itself. The renderer can
+    // keep advancing it while a busy browser returns a test result.
+    const departure=await page.evaluate(async()=>{
+      await sim.go('eva/quest',1,true)
+      const start=sim.suit.elapsed
+      sim.skipPassage()
+      const skipped=sim.suit.elapsed
+      for(let i=0;i<30&&sim.passage;i++)await new Promise(requestAnimationFrame)
+      return {start,skipped,finished:!sim.passage&&sim.mode==='eva',elapsed:sim.suit.elapsed}
+    })
+    assert.equal(departure.start,0,'a new departure resets the suit clock')
+    assert.equal(departure.skipped,0,'skipping the animation adds no time')
+    assert.ok(departure.finished&&departure.elapsed>0&&departure.elapsed<.25)
     assert.deepEqual(await cues(),[],'skipping cannot play queued impacts')
-    assert.ok(await page.evaluate(()=>sim.suit.elapsed<1),'a new departure resets the timer and skips only the animation')
     assert.ok(await page.evaluate(()=>!sim.suit.walker.orlan&&!sim.orlan),'Quest loads only the EMU')
     assert.deepEqual(['breath','helmet','orlan'].map(requests),[1,1,0],'no Orlan download through Quest')
     await page.evaluate(()=>sim.go('poisk'))
@@ -479,6 +505,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.audio.context.state==='suspended')
     assert.ok(await page.evaluate(()=>!sim.audio.ventilation.current))
     assert.deepEqual(errors,[])
-    console.log(target,'EMU and Orlan fans, audio suspension, drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
+    console.log(target,'Clothing, EMU and Orlan fans, audio suspension, drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }

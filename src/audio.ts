@@ -1,5 +1,6 @@
 import type {Vector3} from 'three'
 import {CabinReflections} from './station/cabin-reflections'
+import {CabinCloth} from './flight/cabin-cloth'
 import {ContactSounds} from './flight/contact-sounds'
 import {SuitVentilation} from './flight/suit-ventilation'
 import {SuitSounds,suitCues} from './flight/suit-sounds'
@@ -82,9 +83,11 @@ export class Ambience {
   private mode:Mode='orbit'
   private movement:SuitSounds
   private contact:ContactSounds
+  private cloth:CabinCloth
   enabled=false
   volume=.52
   constructor(private pilot:Pilot){
+    this.cloth=new CabinCloth(pilot,this.sound.bind(this))
     this.contact=new ContactSounds(pilot,this.sound.bind(this))
     this.movement=new SuitSounds(pilot,this.play.bind(this))
     this.foley=new CabinFoley(pilot,(cue,...args)=>this.sound(cabinCues[cue],...args))
@@ -97,7 +100,10 @@ export class Ambience {
   }
   listen(controls?:CabinMechanisms){
     if(!this.enabled||this.mode!=='inside'||document.hidden)return
-    if(this.context)this.contact.update(this.context.currentTime,false)
+    if(this.context){
+      this.contact.update(this.context.currentTime,false)
+      this.cloth.update(this.context.currentTime)
+    }
     this.systems?.update(this.pilot,controls)
     this.acoustics?.update(this.pilot.position,this.pilot.quarters)
     this.foley.update()
@@ -120,7 +126,7 @@ export class Ambience {
     this.objects=new KeepsakeSounds(this.pilot,ctx,this.sound.bind(this))
     this.effects=bus()
     this.reflections=new CabinReflections(this.pilot,ctx,this.effects)
-    void load('contact',9).then(buffer=>{this.contacts=buffer}).catch(()=>{})
+    void load('contact',10).then(buffer=>{this.contacts=buffer}).catch(()=>{})
     // Decode only the surroundings we actually visit. Keep the wearer
     // on an independent clock when changing the life support hardware.
     this.loadCabin=()=>{
@@ -159,6 +165,7 @@ export class Ambience {
   private quiet(){
     this.pilot.impact=undefined
     this.contact.clear()
+    this.cloth.clear()
     this.systems?.clear()
     this.reflections?.clear()
     this.movement.clear()
