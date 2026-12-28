@@ -15,6 +15,7 @@ import {PoiskDoor} from './poisk-door'
 import {Sightlines} from './sightlines'
 import type {Hull} from '../flight/collision'
 import type {ConsoleLocation,Workstations} from './workstations'
+import {cargoMesh} from '../render/cargo-mesh'
 import {cabinTexture} from '../render/cabin-texture'
 import {cabinMaterial,cabinMaterials,type CabinMaterials} from '../render/cabin-material'
 import {CabinReflections,helmetProbe,instrumentGlass,siliconeOil} from '../render/cabin-reflections'
@@ -46,6 +47,7 @@ import {CabinLighting} from './lighting'
 
 function equipment(key:string,atlas:Texture) : Material {
   const options={vertexColors:true,side:DoubleSide}
+  if(key==='netting')return cargoMesh()
   if(key==='oil')return siliconeOil()
   if(key==='optical')return new MeshStandardMaterial({
     metalness:1,roughness:.062,transparent:true,opacity:.048,depthWrite:false,
@@ -213,8 +215,8 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=8'),
-      cabinTexture('./interior/equipment'+suffix+'?rev=6'),
+      cabinModel('./interior/cabins.glb?rev=9'),
+      cabinTexture('./interior/equipment'+suffix+'?rev=7'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
       this.lighting.daylight.prepare(),
@@ -425,7 +427,7 @@ export class Interior {
         if(!(o instanceof Mesh))return
         const key=o.material.name
         if(!hidden.has(o)&&!['lamp','growLight','screen','print'].includes(key))solids.push(o)
-        if(!limited&&key!=='window'&&key!=='instrumentGlass'&&key!=='optical'&&key!=='film'&&key!=='oil'&&key!=='lamp'&&key!=='growLight'&&key!=='print')o.castShadow=true
+        if(!limited&&key!=='netting'&&key!=='window'&&key!=='instrumentGlass'&&key!=='optical'&&key!=='film'&&key!=='oil'&&key!=='lamp'&&key!=='growLight'&&key!=='print')o.castShadow=true
         o.receiveShadow=!limited
         o.material=finish(key,room.id,o.geometry)
       })

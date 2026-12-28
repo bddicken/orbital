@@ -1,7 +1,7 @@
 import {writeSync} from 'node:fs'
 
 export const selfLit=(key:string)=>key==='lamp'||key==='growLight'||key==='screen'
-export const transparent=(key:string)=>key==='window'||key==='instrumentGlass'||key==='optical'||key==='film'||key==='oil'
+export const transparent=(key:string)=>key==='netting'||key==='window'||key==='instrumentGlass'||key==='optical'||key==='film'||key==='oil'
 
 // Binary records read by radiance.read(). Use the same reflectance and
 // transparency for the room bake and for the surfaces beyond the hatch.

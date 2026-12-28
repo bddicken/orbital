@@ -42,7 +42,7 @@ for(const dir of [folder,folder+'bays/',output,output+'detail/',output+'light/',
 await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready])
 await prepareSuit()
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
-const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate','spun']
+const finishes=['metal','anodized','paint','soft','rubber','polymer','grip','lamp','print','screen','window','visor','braid','tracer','leaf','fruit','growLight','instrumentGlass','optical','film','oil','machined','laminate','spun','netting']
 function bundle(title:string){
   const doc=new Document(),scene=doc.createScene(title)
   const buffer=doc.createBuffer()
@@ -59,7 +59,7 @@ function bundle(title:string){
         .setAttribute('COLOR_0',attr('VEC3',batch.colors))
         .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(new Uint32Array(batch.indices)))
       if(batch.normals.length)p.setAttribute('NORMAL',attr('VEC3',batch.normals))
-      if(key==='print'||key==='laminate'||key==='screen'||key==='braid'||key==='tracer'||key==='leaf'||key==='fruit'||key==='machined'||key==='spun'||key==='lamp')p.setAttribute('TEXCOORD_0',attr('VEC2',batch.uv))
+      if(key==='print'||key==='laminate'||key==='screen'||key==='braid'||key==='tracer'||key==='leaf'||key==='fruit'||key==='machined'||key==='spun'||key==='netting'||key==='lamp')p.setAttribute('TEXCOORD_0',attr('VEC2',batch.uv))
       const cloth=key==='soft'?batch.weave():undefined
       if(cloth)p.setAttribute('_SEWN',doc.createAccessor().setBuffer(buffer)
         .setType('VEC4').setArray(cloth).setNormalized(true))

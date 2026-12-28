@@ -102,7 +102,7 @@ export function rim(b:Build,room:Room,w:number,h:number,cut:number,port:Opening)
   },[0,0,TAU*j/4])
   for(const s of both){
     const x=s*Math.min(w-.06,r+.199)
-    verticalRail(b,x,cut===1?.436:Math.min(1.18,1.82*r))
+    if(room.id!=='beam')verticalRail(b,x,cut===1?.436:Math.min(1.18,1.82*r))
     // Flush latch slots, push plates, seal inspection labels and hinge blocks.
     const side=s>0?1:-1
     if(w>r+.229&&cut!==1){

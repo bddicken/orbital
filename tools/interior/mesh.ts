@@ -9,7 +9,7 @@ import type {XYZ} from '../../src/station/layout'
 import type {WorkSite} from '../../src/crew/station'
 import type {Motion} from '../../src/station/mechanisms'
 export type {XYZ}
-export type Finish='metal'|'anodized'|'spun'|'machined'|'paint'|'soft'|'rubber'|'polymer'|'grip'|'lamp'|'print'|'braid'|'tracer'|'leaf'|'fruit'|'growLight'|'instrumentGlass'|'hardware'|'optical'|'film'|'laminate'|'oil'|'screen'|'window'|'visor'|'ceramic'|'core'|'peeled'|'pvr'|'service'|'shield'|'mullion'|'glazing'
+export type Finish='metal'|'anodized'|'spun'|'netting'|'machined'|'paint'|'soft'|'rubber'|'polymer'|'grip'|'lamp'|'print'|'braid'|'tracer'|'leaf'|'fruit'|'growLight'|'instrumentGlass'|'hardware'|'optical'|'film'|'laminate'|'oil'|'screen'|'window'|'visor'|'ceramic'|'core'|'peeled'|'pvr'|'service'|'shield'|'mullion'|'glazing'
 export type Rect=[number,number,number,number]
 export type Paint=number|string|Color
 export const V=(a:XYZ)=>new Vector3(...a)
@@ -187,6 +187,14 @@ export class Build {
     return [this,...this.bays.values()].flatMap(part=>[...part.batches.values()])
   }
   readonly assemblies:{name:string;at:XYZ;size:[number,number];bay:string}[]=[]
+  // For a small enclosure, several visible walls can share one draw
+  // per finish. Larger rooms still cull their bays independently.
+  private sharedBay?:string
+  groupFittings(name:string,draw:()=>void){
+    const previous=this.sharedBay
+    this.sharedBay=name
+    try{draw()}finally{this.sharedBay=previous}
+  }
   private bay?:string
   private extra=false
   fitting(name:string,at:XYZ,width:number,height:number,run:()=>void){
@@ -197,7 +205,7 @@ export class Build {
     const axis=normal.toArray().map(Math.abs)
     const index=axis.indexOf(Math.max(...axis))
     const wall='XYZ'[index]+(normal.getComponent(index)>0?'+':'-')
-    this.bay=wall+' '+(index===2?0:Math.round(pos[2]/2.08))
+    this.bay=this.sharedBay??wall+' '+(index===2?0:Math.round(pos[2]/2.08))
     this.assemblies.push({name,at:pos,size:[width,height],bay:this.bay})
     this.at(at,run)
     this.bay=previous

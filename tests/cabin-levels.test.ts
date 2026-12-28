@@ -252,6 +252,46 @@ test('BEAM’s flexible liner meets the rigid hatch plate through the folds',asy
   }
 })
 
+test('BEAM has a clear aisle to the net and eight exposed tank positions behind it',async()=>{
+  const room=await model('rooms/beam'),{levels}=await baked('rooms/beam')
+  const ray=new Raycaster(),axis=new Vector3(0,0,1)
+  ray.firstHitOnly=true
+  const finishes=['rubber','soft','paint','anodized','metal','polymer','netting']
+  for(const {tier,solids} of surfaces(room,levels,finishes)){
+    const hit=()=>ray.intersectObjects(solids,false)[0]
+    for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
+      ray.ray.origin.set(.08*i,.08*j,-1.52)
+      ray.ray.direction.copy(axis)
+      const face=hit()
+      assert.ok(face&&face.point.z>1.11&&face.point.z<1.17,'obstruction before net at '+i+','+j+', tier '+tier)
+    }
+    const net=solids.find(o=>!Array.isArray(o.material)&&o.material.name==='netting')
+    assert.ok(net?.geometry.hasAttribute('uv'),'missing woven surface')
+    for(let q=0;q<4;q++){
+      for(const s of [-1,1]){
+        const a=Math.PI*(q/2-3/8)
+        ray.ray.origin.set(-s*.117,.65,1.2).applyAxisAngle(axis,-a)
+        const mark=hit()
+        assert.ok(mark&&mark.point.z>1.47&&mark.object instanceof Mesh&&mark.object.material.name==='rubber',
+          'missing tank position '+q+','+s+', tier '+tier)
+        ray.ray.origin.set(0,0,s*.52)
+        ray.ray.direction.set(1,0,0).applyAxisAngle(axis,q*Math.PI/2)
+        const bag=hit()
+        assert.ok(bag&&bag.distance>.5&&bag.distance<.72,'missing stowage at '+q+','+s+', tier '+tier)
+        ray.ray.direction.copy(axis)
+      }
+    }
+    // Probe the port duct from inside its bore. A split between two
+    // turns of the helical skin would let the ray reach the aisle.
+    for(let i=0;i<241;i++){
+      ray.ray.origin.set(-.49,-.449,.61-i*.0057)
+      ray.ray.direction.set(1,0,0).applyAxisAngle(axis,i*2.4)
+      const wall=hit()
+      assert.ok(wall&&wall.distance>.047&&wall.distance<.12,'open duct at '+i+', tier '+tier)
+    }
+  }
+})
+
 test('each panel of the Kibo noren clears the padded cuff up to its top hem',async()=>{
   const room=await model('rooms/harmony'),{levels}=await baked('rooms/harmony')
   const node=modules.harmony,door=node.openings.find(p=>p.destination===modules.kibo)!

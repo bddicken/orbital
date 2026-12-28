@@ -115,6 +115,9 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
   const {kind,cloth,edge,tape,web,ink}=look
   const a=s.range(0,TAU),c=s.range(0,TAU),small=Math.min(w,h)
   const firm=kind==='transfer'||kind==='labelled',net=kind==='net',big=kind==='large'
+  // The full-height BEAM stowage faces need more than one sample per
+  // fold, especially where the cloth gathers at the ends of a seam.
+  const moduleBag=wish.kind==='large'&&code!==undefined
   const fullness=firm?s.range(.7,.95):s.range(.9,1.29),crease=big?1.45:firm?.62:1
   const straps=kind==='transfer'||kind==='flap'||kind==='labelled'
   const across=kind==='transfer'&&w>h*1.25
@@ -131,7 +134,10 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
         big?.55*Math.exp(-((Math.abs(x)-.36)**2)*420)+.55*Math.exp(-((Math.abs(y)-.36)**2)*420):0
       const wrinkle=crease*(.0036*Math.sin(9*x+4*y+a)+.0033*Math.sin(11*y-4*x+c)+
         .0026*Math.sin(13*y+5*x+a+2*Math.cos(6*x)))*(.24+.76*rim)
-      const depth=d*(.813+.103*slack)+.016*fullness*Math.sin(Math.PI*(1-rim)*.68)+wrinkle-Math.min(.014,d*.087)*press*slack
+      const gather=moduleBag?.008*(.24+rim)*(
+        Math.sin(15*y+3*x+a)*Math.sin(9*x-2*y+c)+
+        .46*Math.cos(19*x+7*y+a)*Math.sin(11*y+c)):0
+      const depth=gather+d*(.813+.103*slack)+.016*fullness*Math.sin(Math.PI*(1-rim)*.68)+wrinkle-Math.min(.014,d*.087)*press*slack
       if(net)return [x*w*.467*(1-.023*yy*yy),y*h*.46*(1-.025*xx*xx),depth]
       return [x*w*.467*(1-.062*yy*yy)+.006*Math.sin(3*y+a)*xx,
         y*h*.46*(1-.065*xx*xx)+.0045*Math.sin(4*x+c)*yy,depth]
@@ -146,7 +152,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       for(let i=0;i<m;i++)out.push(at(0,1-i/m))
       return out
     }
-    const columns=net?10:w<.52?12:14,rows=net?8:h<.51?10:12,X=w*.467,Y=h*.46
+    const columns=moduleBag?26:net?10:w<.52?12:14,rows=moduleBag?24:net?8:h<.51?10:12,X=w*.467,Y=h*.46
     const rim=(k:number,z=0)=>border(columns,rows,(u,v)=>{
       const p=drape(k*(2*u-1),k*(2*v-1));p[2]+=z;return p
     })
@@ -281,6 +287,9 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
     b.loft([welt(1.11,-.004),welt(1.1,.0117),welt(1,.0107)],kind==='labelled'?0xb9bdbd:0xc9c6bb)
     textile(b,card(1,.0107),n,m,0xfffefa,own??(slim?cargoTag(index):kind==='labelled'?cargoStencil(index):cargoCard(index)))
 
+    // The module bags are identifiable from the hatch. Keep their
+    // broad inventory strokes even when close-up fittings are off.
+    if(moduleBag)marker(b,at(0,-.51,.0036),code,.085,ink,.0052)
     b.fitting('Cargo bag',[0,0,0],w,h,()=>b.detail(()=>{
       const flat=(q:Patch,n:number,m:number,c:Paint,print?:Rect)=>{
         if(print)return textile(b,q,n,m,c,print)
@@ -342,7 +351,7 @@ export function bag(b:Build,r:Random,center:XYZ,w:number,h:number,d:number,rotat
       }
       if(big){
         const scale=Math.min(size,h*.12,w*.67/(serial.length*.72))
-        number(0,-.51,scale)
+        if(!moduleBag)number(0,-.51,scale)
         // Continuous quilt seams turn at the same knots as the panel.
         // Leave the bottom field clear for the large marker inscription.
         for(const q of pair){

@@ -318,7 +318,7 @@ export function cabin(b:Build,room:Room){
     bulkheadItems(b,room.length/2)
   }
   if(room.id==='bishop')return bishop(b,room)
-  if(room.id==='beam')return beam(b,room,r)
+  if(room.id==='beam')return b.groupFittings('BEAM',()=>beam(b,room,r))
   if(room.id==='prichal')return prichal(b,room,r)
   if(room.id==='rassvet')return rassvet(b,room,r)
   if(room.id==='poisk')return poisk(b,room)

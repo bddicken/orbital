@@ -8,7 +8,7 @@ import {Build} from './mesh'
 // Only the lamp optics need normals. The other parts use the diffuse
 // field with the same adaptation and colour temperature as a crossing.
 const flags:SimplifierFlags[]=['Prune','Permissive','ErrorAbsolute']
-const skip=new Set(['window','screen','optical','film','oil','instrumentGlass'])
+const skip=new Set(['netting','window','screen','optical','film','oil','instrumentGlass'])
 
 export function distantModel(primitives:Primitive[],room:Room){
   const model=new Build(),solid:Primitive[]=[]

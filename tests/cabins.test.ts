@@ -216,6 +216,21 @@ test('printed signs follow their mounting plates and the folds of the BEAM liner
   check('destiny',4,(p,a)=>p.y>.8&&Math.abs(p.z)>3.7&&a>.025)
 })
 
+test('the visitor can float between the BEAM bags and comes to rest at the restraint net',()=>{
+  const room=modules.beam,hull=pilot.fixtures.get(room.id)!
+  const net=hull.surfaces.find(({mesh})=>!Array.isArray(mesh.material)&&mesh.material.name==='netting')?.mesh
+  assert.ok(net&&!Array.isArray(net.material)&&net.material.transparent&&!net.material.depthWrite)
+  assert.ok(!net.castShadow,'the open weave casts a solid disc')
+  pilot.enter(room.id)
+  pilot.position.copy(room.world(0,0,-1.22))
+  pilot.target.setFromUnitVectors(forward,room.axis)
+  pilot.attitude.copy(pilot.target)
+  for(let i=0;i<240;i++)pilot.tick(go,1/60)
+  const at=room.local(pilot.position)
+  assert.ok(at.z>.88&&at.z<.98&&Math.hypot(at.x,at.y)<.06,at.toArray().join(','))
+  assert.ok(!hull.near(pilot.position,bodyRadius-.002))
+})
+
 test('a push toward a real science rack stops short of the glovebox',()=>{
   const room=modules.destiny
   pilot.enter(room.id)
