@@ -166,7 +166,7 @@ export class ExteriorLevels {
   constructor(private station?:Object3D,private sunStep=0){
     if(station)this.shells=new ShellOcclusion()
   }
-  async load(path='./models/exterior-levels.bin?rev=41'){
+  async load(path='./models/exterior-levels.bin?rev=42'){
     try{
       const response=await fetch(path)
       if(!response.ok)return

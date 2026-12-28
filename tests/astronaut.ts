@@ -17,6 +17,7 @@ import {cabins,accessible,type Opening} from '../src/station/layout'
 import type {Controls} from '../src/flight/controls'
 import type {Canadarm} from '../src/station/canadarm'
 import {railChecker} from './rail-contact'
+import {connections} from './attachments'
 
 export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspect:number,crew:Operator[],
   manual?:{input:Controls,offset:number},only?:Opening){
@@ -114,6 +115,50 @@ export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspe
   }
 }
 
+// Check the delivered cards, tabs, binding and band after skinning. Tiny
+// gaps at a print boundary are visible edge-on when the elbow bends.
+function cuff(body:Spacewalker,eye:Vector3){
+  const points:number[]=[],indices:number[]=[],print:number[]=[]
+  const v=new Vector3(),n=new Vector3()
+  let sleeve=-1
+  for(const m of body.meshes){
+    const {attributes:{skinIndex,skinWeight},index}=m.geometry
+    if(!index||Array.isArray(m.material))continue
+    const bone=m.skeleton.bones.indexOf(body.bones.ElbowL)
+    const label=m.material.name==='emu-print'
+    const ids=new Map<number,number>()
+    for(let i=0;i<skinIndex.count;i++){
+      if(skinIndex.getX(i)!==bone&&!(skinWeight.getY(i)>0&&skinIndex.getY(i)===bone))continue
+      // The sleeve blends across the elbow. The book is rigid.
+      if(m.material.name==='emu-soft'&&skinWeight.getY(i)>.1&&skinWeight.getY(i)<.9)sleeve=points.length/3
+      ids.set(i,points.length/3)
+      m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld)
+      points.push(v.x,v.y,v.z)
+    }
+    for(let i=0;i<index.count;i+=3){
+      const a=ids.get(index.getX(i)),b=ids.get(index.getX(i+1)),c=ids.get(index.getX(i+2))
+      if(a===undefined||b===undefined||c===undefined)continue
+      indices.push(a,b,c)
+      if(label)print.push(a,b,c)
+    }
+  }
+  const root=connections(points,indices)
+  assert.ok(sleeve>=0)
+  const cloth=root(sleeve)
+  assert.ok(print.length&&print.every(i=>root(i)===cloth),'checklist and index tabs secured to the sleeve')
+  const a=new Vector3(),b=new Vector3(),c=new Vector3()
+  let area=0
+  for(let i=0;i<print.length;i+=3){
+    a.fromArray(points,3*print[i])
+    b.fromArray(points,3*print[i+1]).sub(a)
+    c.fromArray(points,3*print[i+2]).sub(a)
+    n.crossVectors(b,c)
+    area+=n.length()/2
+    assert.ok(n.normalize().dot(v.copy(eye).sub(a).normalize())>.43,'card faces the wearer')
+  }
+  assert.ok(Math.abs(area-.1143*.0984-5*.0127*.0186)<.0002,'printed area of the page and five tabs')
+}
+
 export async function spacewalk(load:(id:string)=>Promise<Group>,pilot:Pilot,arm:Canadarm,orlan=false){
   const [scene,glove,hardware]=await Promise.all([
     load(orlan?'crew/orlan':'crew/emu'),load(orlan?'orlan-glove':'eva-glove'),load('tether'),
@@ -166,6 +211,7 @@ export async function spacewalk(load:(id:string)=>Promise<Group>,pilot:Pilot,arm
   for(const id of Object.keys(sorties) as Sortie[]){
     pilot.exit(id)
     draw(id,true)
+    if(!orlan&&id==='quest')cuff(body,pilot.position)
     if(id!=='quest')assert.ok(tether.onRail,id+' starts at a modeled handrail')
     const home=pilot.attitude.clone()
     for(let j=0;j<axes.length*96;j++){
@@ -205,6 +251,7 @@ export async function spacewalk(load:(id:string)=>Promise<Group>,pilot:Pilot,arm
   for(let j=0;j<52;j++){
     if(j>19)pilot.attitude.multiply(new Quaternion().setFromAxisAngle(q.set(0,0,1),.032))
     draw('Destiny')
+    if(!orlan&&j===18)cuff(body,pilot.position)
     if(j<20)for(const a of body.arms)checkRail(a.glove.root,j>15)
     if(j>17)for(const a of body.arms){
       const hand=a.glove.contact(p).applyMatrix4(body.model.matrixWorld)

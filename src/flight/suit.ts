@@ -16,7 +16,7 @@ import type {Interior} from '../station/interior'
 const next=new Vector3()
 // The two views share one body from this revision onward. In older
 // cached files the helmet could not be hidden independently.
-const pressureSuit=(orlan:boolean)=>orlan?model('crew/orlan',1):model('crew/emu',3)
+const pressureSuit=(orlan:boolean)=>orlan?model('crew/orlan',1):model('crew/emu',4)
 
 function wristTag(side:number) {
   const canvas=document.createElement('canvas')

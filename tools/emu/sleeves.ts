@@ -1,10 +1,11 @@
 import {CatmullRomCurve3,Matrix4,QuadraticBezierCurve3,Vector3} from 'three'
 import {Build,TAU,type XYZ} from '../interior/mesh'
-import {patch,idTag} from './insignia'
+import {patch} from './insignia'
+import {checklist} from './checklist'
 import {armDimensions,type Garment} from './assembly'
 import {
-  O,white,thread,foam,nylon,ivory,alu,steel,teflon,
-  edge,panel,rivet,gauss,lerp,smoothstep,
+  white,thread,foam,ivory,steel,teflon,
+  edge,panel,gauss,lerp,smoothstep,
 } from './textile'
 
 const {sin,cos,PI}=Math
@@ -96,9 +97,14 @@ function sleeve(b:Build,s:number){
   const surface=(u:number,v:number,lift:number)=>atlas(
     lerp(end,start,v),angle+(.5-u)*(s<0?1.075:.914),lift)
   panel(b,18,21,(u,v)=>surface(1.172*u-.086,1.183*v-.091,.00392),foam)
+  // Return all four sides of the pocket to the underlying sleeve.
+  // Match the panel grid so a deep fold cannot open a gap at the seam.
   for(const j of [0,1]){
-    edge(b,t=>surface(1.17*j-.085,1.175*t-.087,.00461),19,.0016,thread)
-    edge(b,t=>surface(1.17*t-.085,1.175*j-.087,.00461),19,.0016,thread)
+    const margin=(v:number)=>lerp(.00392,-.0025,v)
+    panel(b,21,1,(u,v)=>surface(1.172*j-.086,1.183*u-.091,margin(j?1-v:v)),ivory)
+    panel(b,18,1,(u,v)=>surface(1.172*u-.086,1.183*j-.091,margin(j?v:1-v)),ivory)
+    edge(b,t=>surface(1.172*j-.086,1.183*t-.091,.00461),21,.0016,thread)
+    edge(b,t=>surface(1.172*t-.086,1.183*j-.091,.00461),18,.0016,thread)
   }
   panel(b,23,24,(u,v)=>surface(u,v,.0068),0xffffff,'print',patch(mark))
   // Two webbing darts and the release ring at the inside of the elbow.
@@ -118,25 +124,8 @@ function wrist(b:Build,s:number){
     b.sphere([0,0,.011],[.0748,.0753,.06],ivory,'soft')
     b.disc([0,0,.018],.076,.018,thread,'soft')
     b.hoop([0,0,.017],.075,.00271,teflon,'soft',35)
-    if(s<0){
-      // A small, tethered wrist checklist on the left forearm. The map
-      // faces its wearer. Its metal backing is visible from the side.
-      b.at([-.036,.086,.144],()=>{
-        b.box(O,[.119,.017,.151],0x262629,'rubber',.005)
-        b.box([0,.01,0],[.113,.009,.147],steel,'metal',.003)
-        b.box([0,.019,0],[.108,.016,.139],0xc07524,'soft',.005)
-        b.at([0,.029,0],()=>{
-          b.box(O,[.09,.119,.004],white,'soft')
-          b.decal([0,.013,.003],.08,.081,patch('station'))
-          b.decal([0,-.041,.003],.076,.019,idTag('EV 1   •   13'))
-          for(let i=-3;i<4;i++){
-            b.hoop([i*.011,.059,.003],.0063,.001,alu,'metal',9)
-          }
-        },[-PI/2,0,0])
-        for(const v of [-.062,.062])rivet(b,[.049,.018,v],.003)
-      },[.04,.113,.32])
-      for(const t of [.092,.202])b.hoop([0,0,t],.092,.0049,nylon,'soft',44)
-    }else{
+    if(s<0)checklist(b)
+    else{
       // The small tool loop stays on the sleeve. The inspection
       // mirror moves with the glove on the other side of the bearing.
       b.cable([[.054,.064,.094],[.087,.064,.059],[.097,.022,.076],
