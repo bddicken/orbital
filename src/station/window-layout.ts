@@ -29,6 +29,12 @@ export interface Aperture {
 const z=new Vector3(0,0,1)
 const y=new Vector3(0,1,0)
 
+// The flat panes reflect a light field traced from nine points on the
+// glass. Focus at the main fixtures, in metres along the inward normal.
+// The Cupola has a separate, live capture from inside its dome.
+export const portFocus:Partial<Record<RoomId,number>>={destiny:2.6,kibo:4.2,nauka:2.17,zvezda:2.55,poisk:2}
+export const portSampling={spacing:.683,concentration:3.25,resolution:256}
+
 function circle(center:Vector3,outward:Vector3,up:Vector3,radius:number,depth:number):Aperture{
   return {center,outward,up,height:2*radius,bottom:2*radius,top:2*radius,round:true,depth}
 }

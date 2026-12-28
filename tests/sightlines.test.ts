@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Box3,CubeCamera,Frustum,Group,Matrix4,PerspectiveCamera,Sphere,Vector3,Vector4,WebGLCoordinateSystem,WebGLCubeRenderTarget,type Camera} from 'three'
 import {cabins,deckWindows,labPitch,modules,poiskPorts} from '../src/station/layout'
 import {Sightlines} from '../src/station/sightlines'
+import {PoiskShades} from '../src/station/poisk'
 import {windowsOf} from '../src/station/window-layout'
 import {windows,type Viewpoint} from '../src/station/viewpoints'
 
@@ -292,6 +293,42 @@ test('the rectangle includes the visible rim of each deck and airlock window eve
         assert.ok(x>=rect.x&&x<=rect.x+rect.z&&y>=rect.y&&y<=rect.y+rect.w,room.id)
       }
     }
+  }
+})
+
+test('each Poisk plug exposes its full pressure ring from lift-off until reseating',()=>{
+  const room=modules.poisk,shades=new PoiskShades()
+  const sight=new Sightlines(),rect=new Vector4(),eye=new PerspectiveCamera(77,1,.021,800)
+  for(const {center,normal,side} of poiskPorts)for(const [w,h] of [[1436,819],[407,881]]){
+    eye.aspect=w/h
+    eye.updateProjectionMatrix()
+    eye.position.copy(center).addScaledVector(normal,-1.1).addScaledVector(room.up,.11)
+    eye.up.copy(room.axis)
+    eye.lookAt(center)
+    eye.rotateZ(.41)
+    eye.rotateY(-.19)
+    eye.updateMatrixWorld()
+    const draw=()=>{
+      sight.update(room,eye,shades.pane)
+      assert.equal(sight.window,'poisk')
+      return sight.windowRect(w,h,rect)
+    }
+    const seated=draw()
+    shades.exit(-side,1)
+    assert.equal(draw(),seated)
+    for(const travel of [.001,.23,.67,1,.79,.22,.001]){
+      shades.exit(side,travel)
+      assert.ok(draw()>seated)
+      for(let i=0;i<72;i++){
+        const a=i*Math.PI/36
+        const p=center.clone().addScaledVector(room.up,.5*Math.cos(a)).addScaledVector(room.axis,.5*Math.sin(a)).project(eye)
+        if(Math.abs(p.x)>1||Math.abs(p.y)>1)continue
+        const x=(1+p.x)*w*.5,y=(1+p.y)*h*.5
+        assert.ok(x>=rect.x&&x<=rect.x+rect.z&&y>=rect.y&&y<=rect.y+rect.w)
+      }
+    }
+    shades.exit(side,0)
+    assert.equal(draw(),seated)
   }
 })
 

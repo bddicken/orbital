@@ -1,7 +1,19 @@
 import fs from 'node:fs'
 import type {Document,Primitive} from '@gltf-transform/core'
 import type {RoomId} from '../../src/station/layout'
-import {receivesSun,windowsOf} from '../../src/station/window-layout'
+import {portFocus,portSampling,receivesSun,windowsOf} from '../../src/station/window-layout'
+
+export function portLayout(id:RoomId){
+  const focus=portFocus[id]
+  if(!focus)return
+  const panes=windowsOf(id).map(({center,outward,up,bottom,round})=>{
+    if(!round)throw Error('Expected a round pressure pane in '+id)
+    return {center:center.toArray(),outward:outward.toArray(),up:up.toArray(),radius:bottom/2}
+  })
+  if(!panes.length||panes.length>2||panes.some(p=>p.radius!==panes[0].radius))
+    throw Error('Expected one pane or a matched pair in '+id)
+  return {focus,...portSampling,panes}
+}
 
 // Divide a circular or tapered aperture into short rectangular lights.
 // Their combined radiant intensity is the projected area of the opening

@@ -53,3 +53,11 @@ packed=np.rint(packed*levels)/levels
 path=Path('public/interior/pane.webp')
 Image.fromarray(np.uint8(np.clip(packed*255+.5,0,255))).save(path,lossless=True,method=6)
 print(path,path.stat().st_size,'bytes')
+
+# The smaller round windows share a separate 512² patch at close to
+# the same physical pitch. Keep their load independent of the Cupola.
+path=path.parent/'optics'/'surface.webp'
+path.parent.mkdir(exist_ok=True)
+patch=packed[512:1024,512:1024]
+Image.fromarray(np.uint8(np.clip(patch*255+.5,0,255))).save(path,lossless=True,method=6)
+print(path,path.stat().st_size,'bytes')

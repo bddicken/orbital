@@ -10,6 +10,7 @@ const full:Bounds={left:-1.02,right:1.02,bottom:-1.02,top:1.02}
 const {kibo}=modules
 const ports=[-1,1].map(s=>kibo.world(s*kibo.radius/2,.756,kibo.length/2))
 const deckOpening=.44
+const poiskBore=.505
 const decks=(['destiny','zvezda','nauka'] as const).map(id=>{
   const room=modules[id],deck=deckWindows[id]!,height=deck.height??room.radius
   return {id,normal:room.up,radius:deck.radius,depth:deck.depth,mouth:room.world(0,-height,deck.offset),
@@ -179,13 +180,13 @@ export class Sightlines {
     this.begin(modules.poisk,camera)
     const {normal,center}=poiskPorts[side>0?1:0]
     if(toEye.subVectors(this.eye,center).dot(normal)<=0)return false
-    const area=this.through(full,center,normal,.505)
+    const area=this.through(full,center,normal,poiskBore)
     if(!area)return false
     this.visible.add('poisk')
     this.restrict('poisk',area)
     return true
   }
-  update(room:Room,camera:Camera){
+  update(room:Room,camera:Camera,releasedPane=-1){
     this.begin(room,camera)
     const tube=transitAt(this.eye)
     if(tube){
@@ -195,7 +196,13 @@ export class Sightlines {
     const cap=this.areas.get('cupola')
     if(cap)for(const port of dome)this.include('cupola',this.through(cap,port.center,port.normal,port.halfWidth,port.halfHeight))
     const airlock=this.areas.get('poisk')
-    if(airlock)for(const p of poiskPorts)this.include('poisk',this.through(airlock,p.center,p.normal,.212))
+    // A cabin frame can be drawn while a plug is off its seat. The
+    // exterior must fill the whole pressure ring, including the crescent
+    // uncovered before the pane has swung clear.
+    if(airlock)for(let i=0;i<poiskPorts.length;i++){
+      const p=poiskPorts[i]
+      this.include('poisk',this.through(airlock,p.center,p.normal,i===releasedPane?poiskBore:.212))
+    }
     const lab=this.areas.get('kibo')
     if(lab)for(const p of ports)this.include('kibo',this.through(lab,p,kibo.axis,.25))
     for(const {id,normal,mouth,glass,radius,depth} of decks){

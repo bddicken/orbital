@@ -1,4 +1,4 @@
-import {daylight,lightBores,transmitted,screenTransfer} from './interior/window-light'
+import {daylight,lightBores,portLayout,transmitted,screenTransfer} from './interior/window-light'
 import {volumeGrid} from './interior/volume'
 import {receivesSun} from '../src/station/window-layout'
 import {lightPoses} from '../src/station/cabin-assets'
@@ -92,6 +92,7 @@ const taskLights=new Set<string>()
 const signals=new Set<RoomId>()
 const portables=new Set<RoomId>()
 const glazing:RoomId[]=[]
+const ports=new Set<RoomId>()
 const consoles=new Set<RoomId>()
 const triangles=(list:Primitive[])=>list.reduce((n,p)=>n+p.getIndices()!.getCount()/3,0)
 // Only the light solver needs the sheet coordinates. Its result is an
@@ -234,6 +235,11 @@ for(const room of cabins){
     glazing.push(room.id)
     fs.writeFileSync(folder+room.id+'.panes',JSON.stringify(panes))
     fs.writeFileSync(folder+room.id+'.apertures',JSON.stringify(lightBores(room.id)))
+    const field=portLayout(room.id)
+    if(field){
+      ports.add(room.id)
+      fs.writeFileSync(folder+room.id+'.ports',JSON.stringify(field))
+    }
   }
   // Only keep one cabin's close-up mesh in memory. The light bake and
   // atlas packer need the complete set of fittings before export.
@@ -258,6 +264,12 @@ if(portables.size)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
   ['tools/interior/work_light.py',...(rebake?['--rebake']:[]),...portables],{stdio:'inherit'})
 if(glazing.length)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
   ['tools/interior/sky.py',...(rebake?['--rebake']:[]),...glazing],{stdio:'inherit'})
+if(ports.size){
+  execFileSync(process.env.PYTHON||'.work/venv/bin/python',
+    ['tools/interior/port_field.py',...(rebake?['--rebake']:[]),...ports],{stdio:'inherit'})
+  fs.mkdirSync(output+'optics/',{recursive:true})
+  for(const id of ports)fs.copyFileSync(folder+id+'.port.webp',output+'optics/'+id+'.webp')
+}
 if(!fast)execFileSync(process.env.PYTHON||'.work/venv/bin/python',
   ['tools/interior/probe_volume.py',...(rebake?['--rebake']:[]),...prepared.keys()],{stdio:'inherit'})
 if(!fast)execFileSync(process.env.PYTHON||'.work/venv/bin/python',

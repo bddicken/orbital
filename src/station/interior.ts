@@ -20,6 +20,7 @@ import {cabinTexture} from '../render/cabin-texture'
 import {cabinMaterial,cabinMaterials,type CabinMaterials} from '../render/cabin-material'
 import {CabinReflections,helmetProbe,instrumentGlass,siliconeOil} from '../render/cabin-reflections'
 import {DisplayGlass} from '../render/display-glass'
+import {PortGlass} from '../render/port-glass'
 import {CabinLightmaps} from '../render/cabin-lightmaps'
 import {OccupiedRooms} from '../render/probe-volume'
 import {OccupantLight,type Occupant} from '../render/occupant-light'
@@ -29,7 +30,7 @@ import {braidedSteel} from '../render/braided-steel'
 import {plantMaterial} from '../render/plants'
 import {machined} from '../render/machined'
 import {coatedOptics} from '../render/coated-optics'
-import {windowsOf} from './window-layout'
+import {portFocus,windowsOf} from './window-layout'
 import {serviceBacking} from './service-window'
 import {mirrorRoom} from '../render/room-mirror'
 import type {FineLight} from '../render/fine-light'
@@ -159,6 +160,8 @@ export class Interior {
   private glass?:DisplayGlass
   private faceplates=new Map<RoomId,MeshStandardMaterial>()
   private glazing?:MeshBasicMaterial
+  private ports=new Map<RoomId,PortGlass>()
+  private activePort?:PortGlass
   private probes=new Map<RoomId,WebGLCubeRenderTarget>()
   private assets?:Promise<void>
   private finish!:Finish
@@ -182,6 +185,7 @@ export class Interior {
     }
     this.fittings?.release(id)
     this.lightmaps.release(id)
+    this.ports.get(id)?.release()
     this.lighting.panels.release(id)
     const model=group.children[0]
     const fixed=new Set<Mesh>()
@@ -283,8 +287,9 @@ export class Interior {
       // even on phones without panel fields. Cloning a lit material here
       // would lose the shader hooks for lamp visibility and diffuse light.
       const helmet=key==='visor'&&(room==='quest'||room==='poisk')
+      const port=key==='window'&&room&&portFocus[room]
       const variant=baked?key+' lit '+(panels||page||helmet?room:'')+(page?' mapped':'')+(powered?' powered':'')+(sewn?' sewn':'')+
-        (day?' daylight '+day.id:'')+(screens?' screen '+screens.id:''):key==='optical'||helmet?key+' '+room:key
+        (day?' daylight '+day.id:'')+(screens?' screen '+screens.id:''):key==='optical'||helmet||port?key+' '+room:key
       if(!materials.has(variant)){
         const material=(key==='leaf'||key==='fruit')?plantMaterial(key==='leaf',this.airflow,limited):
           key==='machined'||key==='spun'?machined(limited,key==='spun'):equipment(key,atlas)
@@ -303,7 +308,11 @@ export class Interior {
           coatedOptics(material)
         }
         if(key==='lamp')this.lighting.fixtures(material as MeshBasicMaterial)
-        if(key==='window'&&material instanceof MeshBasicMaterial)this.glazing=material
+        if(key==='window'&&material instanceof MeshBasicMaterial){
+          this.glazing??=material
+          material.color=this.glazing.color
+          if(port&&room)this.ports.set(room,new PortGlass(room,material,this.lighting,limited))
+        }
         if(baked&&material instanceof MeshStandardMaterial){
           cabinIrradiance(material,this.lighting.transport,this.lighting.response.shadows,
             {page,powered,day,screens,panels})
@@ -474,7 +483,9 @@ export class Interior {
   isolate(pressure:number,cover:number,lever:number,active:boolean,side=0){
     if(side){
       this.poiskInboard.visible=active
-      this.poiskDoors[side>0?1:0].set(lever,pressure)
+      const index=side>0?1:0,door=this.poiskDoors[index]
+      door.set(lever,pressure)
+      this.ports.get('poisk')?.move(index,door.panel.matrix,pressure)
       this.lighting.daylight.poisk.exit(side,pressure)
     }else{
       this.inboard.visible=active
@@ -556,7 +567,7 @@ export class Interior {
    * an arrival is revealed, and nothing appears after the visitor has. */
   furnish(id:RoomId,detail:Quality,lighting:number,now:number,renderer:WebGLRenderer){
     return Promise.all([this.fittings?.require(id,detail,now),this.lightmaps.require(id,now,lighting>0),
-      this.reflections?.prepare(id,renderer),
+      this.reflections?.prepare(id,renderer),this.ports.get(id)?.prepare(),
       lighting>=2?this.lighting.panels.prepare(id,true):undefined])
   }
   needsVisor(id:RoomId){return this.faceplates.has(id)&&!this.probes.has(id)}
@@ -567,6 +578,12 @@ export class Interior {
     if(panels&&this.downloads.lightmaps)void this.lighting.panels.prepare(room.id)
     this.lighting.daylight.select(room.id,detailed)
     this.reflections?.select(renderer,room,performance.now())
+    const port=this.ports.get(room.id)
+    if(this.activePort!==port){
+      this.activePort?.release()
+      this.activePort=port
+    }
+    if(this.downloads.lightmaps)void port?.prepare()
     // Keep the resident map in use until the shader transition ends.
     if(!detailed||this.downloads.lightmaps)this.lightmaps.update(room.id,performance.now(),detailed)
     const material=this.faceplates.get(room.id)
@@ -595,7 +612,7 @@ export class Interior {
   }
   visibleFrom(room:Room,camera:Camera){
     this.home=room.id
-    this.showCabins(this.sightlines.update(room,camera))
+    this.showCabins(this.sightlines.update(room,camera,this.lighting.daylight.poisk.pane))
     return this.sightlines.window
   }
   showCabins(visible:ReadonlySet<RoomId>){
