@@ -77,7 +77,7 @@ export class WaterBall {
   private energy=0
   private phase=0
   static async load(radius:number,lamps:CabinLighting,room:Room){
-    const map=await cabinTexture('./interior/light/water.webp')
+    const map=await cabinTexture('./interior/light/water.webp?rev=1')
     map.wrapS=RepeatWrapping
     return new WaterBall(radius,lamps,room,map)
   }

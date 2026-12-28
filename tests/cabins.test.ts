@@ -19,7 +19,7 @@ import {keyPitch,keys as lightKeys} from '../src/station/ssla'
 import {Shutters,shutterIndices} from '../src/station/cupola'
 import {spindles} from '../src/station/shutter-controls'
 import {questOffset,withinOpening} from '../src/station/quest'
-import {cabins, modules, bodyRadius,deckWindows,transferRing,labPitch,accessible,poiskPorts,poiskHatchZ} from '../src/station/layout'
+import {cabins, modules, bodyRadius,deckWindows,transferRing,labPitch,accessible,poiskPorts,poiskHatchZ,type XYZ} from '../src/station/layout'
 import {windowIds,windows} from '../src/station/viewpoints'
 import {hatchX,hatchY,leaves,quarterWidth,quarterZ} from '../src/station/berths'
 import {evaClearance,Hull} from '../src/flight/collision'
@@ -104,6 +104,34 @@ test('Leonardo leaves a continuous aisle from the hatch to the rear cargo',()=>{
   const room=modules.leonardo,hull=pilot.fixtures.get(room.id)!
   for(let z=-room.length/2;z<=1.66;z+=.01){
     assert.ok(!hull.near(room.world(0,0,z),bodyRadius+.035),'obstruction at '+z)
+  }
+})
+
+test('the sloping aisle through PMA-1 stays clear of cargo, cords and ducting',()=>{
+  const room=modules.unity,hull=pilot.fixtures.get(room.id)!
+  const {a,b}=room.openings.find(o=>o.destination===modules.zarya)!.connection
+  const eye=new Vector3()
+  for(let i=0;i<=360;i++){
+    assert.ok(!hull.near(eye.lerpVectors(a,b,i/360),bodyRadius+.11),'obstruction at sample '+i)
+  }
+})
+
+test('Unity has no hidden point lights and all three PMA-1 emitters follow their diffusers',()=>{
+  const room=modules.unity,model=interior.cabins.get(room.id)!.children[0]
+  const sources=model.userData.lamps as {at:XYZ;u?:XYZ;v?:XYZ}[]
+  assert.ok(sources.every(l=>l.u&&l.v))
+  const tunnel=sources.filter(({at})=>at[2]<-room.length/2)
+  assert.equal(tunnel.length,3)
+  const lamps:Mesh[]=[]
+  model.traverse(m=>{if(m instanceof Mesh&&m.material.name==='lamp')lamps.push(m)})
+  for(const {at,u,v} of tunnel){
+    const x=new Vector3(...u!).applyQuaternion(room.rotation),y=new Vector3(...v!).applyQuaternion(room.rotation)
+    const inward=x.clone().cross(y).normalize(),back=inward.clone().negate()
+    for(const [a,b] of [[0,0],[.72,.72],[.72,-.72],[-.72,-.72],[-.72,.72]]){
+      const from=room.world(...at).addScaledVector(x,a).addScaledVector(y,b).addScaledVector(inward,.08)
+      const [hit]=new Raycaster(from,back,0,.13).intersectObjects(lamps,false)
+      assert.ok(hit&&Math.abs(hit.distance-.08)<.002,'misaligned diffuser at '+at)
+    }
   }
 })
 
@@ -895,6 +923,23 @@ test('the T2 console faces the runner and is reachable past the rail from the ai
       assert.ok(reach<1.1&&!hull.raycast(eye,ray.normalize(),reach-.01))
     }
   }
+})
+
+test('the Unity galley lamp is reachable from the aisle and aims at the tabletop',()=>{
+  const room=modules.unity,hull=pilot.fixtures.get(room.id)!
+  const model=interior.cabins.get(room.id)!.children[0]
+  const [source]=model.userData.work as ConsoleLocation[]
+  const lamp=new WorkLight(source,new ScreenLight(source.channel,source.work))
+  lamp.housing.applyMatrix4(room.transform)
+  lamp.housing.updateMatrixWorld(true)
+  const center=room.world(...source.at),normal=new Vector3(...source.normal).applyQuaternion(room.rotation)
+  for(const eye of [room.world(.01,.382,-1.232),room.world(.044,.062,-.37),room.world(.057,.037,-1.31),
+    room.world(.12,.18,-1.606),room.world(-.016,-.02,-1.73)]){
+    assert.ok(accessible(eye)&&!hull.near(eye,bodyRadius))
+    assert.ok(lamp.hit(new Raycaster(eye,center.clone().sub(eye).normalize(),.002,1.46),hull))
+  }
+  const hit=hull.contact(center,normal,2)
+  assert.ok(hit&&hit.point.distanceTo(room.world(-.658,-.124,-1.703))<.03)
 })
 
 test('the ARED lamp is reachable from the aisle and lights both foot pads past the lift bar',()=>{

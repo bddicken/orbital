@@ -311,7 +311,9 @@ export class Build {
   }
   box(p:XYZ,size:XYZ,c:Paint,f:Finish='paint',round=0){
     if(round>0) {
-      const key=[...size,round].map(x=>x.toFixed(4)).join()
+      // Buckles on different strap widths can differ by less than
+      // 0.1 mm. Rounding here made their shape depend on build order.
+      const key=[...size,round].join()
       if(!softBox.has(key))softBox.set(key,new RoundedBoxGeometry(...size,1,round))
       this.piece(softBox.get(key)!,new Matrix4().makeTranslation(...p),c,f)
     }else this.piece(box,new Matrix4().makeScale(...size).setPosition(...p),c,f)

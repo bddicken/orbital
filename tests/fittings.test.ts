@@ -15,7 +15,7 @@ const detail=new URL('../public/interior/detail/',import.meta.url)
 function served(){
   const previous=globalThis.fetch,requests:string[]=[]
   globalThis.fetch=(async(input:string)=>{
-    const name=String(input).split('/').pop()!
+    const name=new URL(input,detail).pathname.split('/').pop()!
     if(name.endsWith('.glb'))requests.push(name)
     const bytes=await readFile(new URL(name,detail))
     return new Response(new Uint8Array(bytes))

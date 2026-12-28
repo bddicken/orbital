@@ -111,7 +111,7 @@ test('Unity prepares the water once and keeps it off screen until its shader is 
   let downloads=0,links=0,release!:()=>void
   const waiting=new Promise<void>(done=>{release=done})
   t.mock.method(TextureLoader.prototype,'loadAsync',async(path:string)=>{
-    assert.equal(path,'./interior/light/water.webp')
+    assert.equal(path,'./interior/light/water.webp?rev=1')
     downloads++
     const map=new Texture()
     map.image={width:1536,height:768}

@@ -691,6 +691,15 @@ test('restraints wrap the loaded strip including wide faces and streamed fitting
   },[.87,-.59,1.92])
 })
 
+test('small differences in buckle width survive the rounded box cache across rooms',()=>{
+  for(const width of [.041763,.041849,.041763]){
+    const room=new Build()
+    room.box([0,0,0],[width,width,.036],0xaaaaaa,'metal',.008)
+    const box=new Box3().setFromArray(room.batch('metal').positions)
+    assert.ok(Math.abs(box.max.x-box.min.x-width)<1e-7)
+  }
+})
+
 test('the return on a cargo belt closes behind the parcel without loose anchors',()=>{
   const b=new Build(),load=new Restraints(b)
   b.box([0,0,.16],[.45,.65,.32],0x888888)
