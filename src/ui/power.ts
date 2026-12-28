@@ -23,11 +23,11 @@ const diagram=`<div id="systems-map" aria-label="Station viewed from above">
   <i class="girder"></i>
   <svg viewBox="0 0 180 280" aria-hidden="true" class="station-outline">
     <defs>
-      <linearGradient id="shield-tint"><stop stop-color="#425873"/><stop offset=".42" stop-color="#758aa6"/><stop offset="1" stop-color="#324965"/></linearGradient>
-      <linearGradient id="shield-end" x2="0" y2="100%"><stop stop-color="#788eac"/><stop offset=".64" stop-color="#415677"/><stop offset="1" stop-color="#314765"/></linearGradient>
+      <linearGradient id="shield-tint"><stop stop-color="#565656"/><stop offset=".42" stop-color="#8b8b8b"/><stop offset="1" stop-color="#464646"/></linearGradient>
+      <linearGradient id="shield-end" x2="0" y2="100%"><stop stop-color="#8b8b8b"/><stop offset=".64" stop-color="#565656"/><stop offset="1" stop-color="#464646"/></linearGradient>
     </defs>
-    <g stroke="#8ba4bb" stroke-width="1.1" stroke-linejoin="round" fill="url(#shield-tint)">
-      <path d="m90 9-5 6h10zM87 24h6v20h-6z" fill="#9abfd2"/>
+    <g stroke="#a9a9a9" stroke-width="1.1" stroke-linejoin="round" fill="url(#shield-tint)">
+      <path d="m90 9-5 6h10zM87 24h6v20h-6z" fill="#bebebe"/>
       <path d="M84 42h12v12l4 5v18l-3 4v6h-14v-6l-3-4V59l4-5z"/>
       <rect x="78.5" y="87" width="23" height="48" rx="6"/>
       <path d="M67 63h49v11H67z"/>
@@ -40,9 +40,9 @@ const diagram=`<div id="systems-map" aria-label="Station viewed from above">
       <rect x="42" y="147" width="31" height="20" rx="4" fill="url(#shield-end)"/>
       <rect x="108" y="150" width="22" height="18" rx="6" fill="url(#shield-end)"/>
       <path d="M47 167h18v23H47zm23 82h9v6h-9zm31 0h9v6h-9z"/>
-      <path d="M14 245h55v15H14zm96 0h58v15h-58z" fill="#34476b"/>
+      <path d="M14 245h55v15H14zm96 0h58v15h-58z" fill="#464646"/>
       <path d="M31 246v13m19-13v13m75-13v13m21-13v13M30 58v21m21-21v21m73-20v20m16-20v20M79 99h22m-22 11h22m-22 11h22m-21 80h20m-20 13h20" fill="none" opacity=".75"/>
-      <path d="M5 131h170v18H5z" fill="#283e59"/>
+      <path d="M5 131h170v18H5z" fill="#3c3c3c"/>
       <path d="m6 132 17 16 17-16 17 16 17-16 17 16 17-16 17 16 17-16 17 16 15-16m-95 0v16m23-16v16" fill="none"/>
     </g>
   </svg>
@@ -64,13 +64,13 @@ function moduleWing(name:ServiceWing,side:'port'|'starboard'){
     const strips=long||i===0?2:4
     const path=Array.from({length:strips-1},(_,j)=>`M${(j+1)*w/strips} 2V${h}`).join('')
     const leaf=`<rect x=".65" y="2" width="${w-1.3}" height="${h-2}" rx=".32"/>
-      <path d="${path}M1 ${h*.55}H${w-1}" stroke="#97abc8" stroke-width=".65"/>`
+      <path d="${path}M1 ${h*.55}H${w-1}" stroke="#a9a9a9" stroke-width=".65"/>`
     panels.push(`<g transform="translate(${x} ${y}) ${folded?'skewY(-29)':''}">
       ${leaf}<g transform="scale(1 -1)">${leaf}</g></g>`)
   }
   return `<button data-joint="${name}-${side}" class="module-wing ${side}" aria-label="${name} ${side}" title="${name} ${side}">
-    <svg viewBox="0 -32 150 64" aria-hidden="true" fill="#28425f" stroke="#c1e1ee" stroke-width="1.1" stroke-linecap="round">
-      <path d="M0 0h${folded?75:long?147:130}" stroke="#9bbed6" stroke-width="2.4"/>
+    <svg viewBox="0 -32 150 64" aria-hidden="true" fill="#3c3c3c" stroke="#dedede" stroke-width="1.1" stroke-linecap="round">
+      <path d="M0 0h${folded?75:long?147:130}" stroke="#bebebe" stroke-width="2.4"/>
       <g transform="${folded?'translate(-11 4) scale(1.24 .85)':''}">${panels.join('')}</g>
       ${long?'<path d="M147 0h3m-3 14h3"/>':''}
     </svg></button>`

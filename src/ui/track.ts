@@ -12,11 +12,21 @@ export const clock=(ms:number)=>new Date(ms).toISOString().slice(11,19)
 export const date=(ms:number)=>new Date(ms).toLocaleString('en-GB',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric'})
 export const label=(ms:number)=>date(ms)+' · '+clock(ms)+' UTC'
 
+const hudTrack={past:'#fffb',future:'#fff',marker:[[8,'#fff4'],[4.55,'#111'],[3.22,'#fff']]} as const
+// The cabin's flight display keeps its night palette independently of the HUD.
+const maps={
+  mini:{...hudTrack,land:'#dedede',sea:'transparent',lines:'transparent',grid:''},
+  panel:{...hudTrack,land:'#676767',sea:'#222',lines:'#4b4b4b',grid:'#ffffff1e'},
+  monitor:{land:'#526e88',sea:'#0c2033',lines:'#314d64',grid:'#b0d7ec26',
+    past:'#d5e7faae',future:'#99f4f0',marker:[[8,'#79eef752'],[4.55,'#081825'],[3.22,'#a2fff6'],[1.58,'#ffffff']]},
+} as const
+type MapView=keyof typeof maps
+
 // Maps use the same evolving Earth-fixed frame as the rendered globe. Cache
 // propagation samples to keep a moving ground track cheap while time advances.
 export class Track {
   private points=new Map<number,Position>()
-  private maps=new Map<number,HTMLCanvasElement>()
+  private bases=new Map<MapView,HTMLCanvasElement>()
   private revision=-1
   private shade=document.createElement('canvas')
   private sunTime=-Infinity
@@ -25,16 +35,17 @@ export class Track {
     if(!this.points.has(ms))this.points.set(ms,this.orbit.ground(ms))
     return this.points.get(ms)!
   }
-  private base(large:boolean) {
-    const w=large?1700:560
-    if(!this.maps.has(w)) {
+  private base(view:MapView) {
+    if(!this.bases.has(view)) {
+      const {land,sea,lines,grid}=maps[view]
+      const w=view==='mini'?560:1700
       const canvas=document.createElement('canvas')
       canvas.width=w
       canvas.height=w/2
       const ctx=canvas.getContext('2d')!
-      this.geography.paint(ctx,w,w/2,large?'#526e88':'#99b5c9',large?'#0c2033':'transparent',large?'#314d64':'transparent')
-      if(large){
-        ctx.strokeStyle='#b0d7ec26'
+      this.geography.paint(ctx,w,w/2,land,sea,lines)
+      if(grid){
+        ctx.strokeStyle=grid
         ctx.lineWidth=1.25
         ctx.beginPath()
         for(let i=1;i<12;i++){
@@ -45,9 +56,9 @@ export class Track {
         }
         ctx.stroke()
       }
-      this.maps.set(w,canvas)
+      this.bases.set(view,canvas)
     }
-    return this.maps.get(w)!
+    return this.bases.get(view)!
   }
   private shadow(frame:OrbitFrame){
     if(Math.abs(frame.when-this.sunTime)<48000)return this.shade
@@ -75,26 +86,29 @@ export class Track {
     ctx.putImageData(img,0,0)
     return this.shade
   }
-  draw(canvas:HTMLCanvasElement,frame:OrbitFrame,large=false){
+  draw(canvas:HTMLCanvasElement,frame:OrbitFrame,view:MapView){
     if(this.orbit.revision!==this.revision||this.points.size>1100){
       this.revision=this.orbit.revision
       this.points.clear()
     }
     const w=canvas.width,h=canvas.height
+    const large=view!=='mini'
+    const {past,future,marker}=maps[view]
     const ctx=canvas.getContext('2d')!
     ctx.save()
     ctx.clearRect(0,0,w,h)
     ctx.globalAlpha=large?1:.69
-    ctx.drawImage(this.base(large),0,0,w,h)
-    ctx.globalAlpha=1
+    ctx.drawImage(this.base(view),0,0,w,h)
+    if(view==='panel')ctx.globalAlpha=.46
     if(large)ctx.drawImage(this.shadow(frame),0,0,w,h)
+    ctx.globalAlpha=1
     const unit=large?w/835:w/176
     const cx=xPos(frame)*w,cy=yPos(frame)*h
     const step=30_000
     const n=Math.floor(frame.period*.5/step)
     for(const sign of [-1,1]){
       ctx.lineWidth=unit*(large?1.65:1.03)
-      ctx.strokeStyle=sign<0?'#d5e7faae':'#99f4f0'
+      ctx.strokeStyle=sign<0?past:future
       if(sign<0)ctx.setLineDash([2*unit,2.45*unit])
       else ctx.setLineDash([])
       let x=cx,y=cy
@@ -118,7 +132,7 @@ export class Track {
     for(const x of [cx,cx-w,cx+w]){
       if(x< -15*unit||x>w+15*unit)continue
       const size=large?1.55:1
-      for(const [radius,fill] of [[8,'#79eef752'],[4.55,'#081825'],[3.22,'#a2fff6'],[1.58,'#ffffff']] as const) {
+      for(const [radius,fill] of marker) {
         ctx.fillStyle=fill
         ctx.beginPath()
         ctx.arc(x,cy,unit*radius*size,0,Math.PI*2)

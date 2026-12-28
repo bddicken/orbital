@@ -199,7 +199,7 @@ export class ObservationPanel {
     const cover=cloud<.18?'Mostly clear':cloud<.51?'Scattered clouds':cloud<.82?'Partly cloudy':'Mostly cloudy'
     content.innerHTML=`<div class="pass-layout">
       <div class="pass-preview">
-        <canvas id="pass-map" width="1136" height="568" role="img" aria-label="Predicted orbit in blue and selected ground point in gold"
+        <canvas id="pass-map" width="1136" height="568" role="img" aria-label="Predicted orbit with the selected location marked by a gold crosshair"
           title="Choose location"></canvas>
         <div id="pass-facts"></div>
       </div>
@@ -229,7 +229,7 @@ export class ObservationPanel {
 
   private map(site:Target,ms:number){
     const canvas=el<HTMLCanvasElement>('pass-map')
-    this.sim.track.draw(canvas,this.sim.orbit.frame(ms),true)
+    this.sim.track.draw(canvas,this.sim.orbit.frame(ms),'panel')
     mark(canvas,site)
   }
   private show(pass:Pass){

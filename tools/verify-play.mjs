@@ -109,6 +109,20 @@ for(const target of targets){
     const grid=()=>tune.locator('svg rect').count()
     await command('graphics')
     await check('graphics')
+    // Check the actual bundle. A prefixed-only filter can leave the moving
+    // scene sharp behind the controls even when the development CSS works.
+    const surfaceIssues=await page.evaluate(()=>{
+      const supported=CSS.supports('backdrop-filter','blur(1px)')||CSS.supports('-webkit-backdrop-filter','blur(1px)')
+      const blur=supported&&!matchMedia('(prefers-reduced-transparency:reduce)').matches
+      return ['.modes','.tools','.time-widget','#panel','.location','.ground'].filter(selector=>{
+        const style=getComputedStyle(document.querySelector(selector))
+        const filter=style.backdropFilter||style.webkitBackdropFilter||''
+        const floating=selector==='.location'||selector==='.ground'
+        return filter.includes('blur(')!==(blur&&!floating)||style.borderWidth!=='0px'||
+          floating&&(style.backgroundColor!=='rgba(0, 0, 0, 0)'||style.backgroundImage!=='none')
+      })
+    })
+    assert.deepEqual(surfaceIssues,[],'Unexpected background, blur or border on the flight controls')
     assert.equal(await tune.getAttribute('aria-expanded'),'true')
     const presets=page.locator('#panel [data-quality]')
     const names=await presets.evaluateAll(buttons=>buttons.map(b=>b.textContent))
