@@ -46,17 +46,23 @@ test('glare clears the window bore, a transparent pane and the moving station be
   const hull=new Hull(),cabin=new Hull()
   const {center,outward,right,depth,bottom}=stationWindows('kibo')[0]
   const eye=center.clone().addScaledVector(outward,-.66)
-  const shutter=new Mesh(new BoxGeometry(.19,.19,.19))
+  const shutter=new Mesh(new BoxGeometry(.19,.19,.002))
   const pane=new Mesh(new BoxGeometry(.04,.04,.04),new MeshBasicMaterial({transparent:true}))
   pane.position.copy(center).addScaledVector(outward,-depth)
   pane.updateMatrixWorld()
   await cabin.prepare([pane])
   await hull.prepare([shutter])
   const test=(origin=eye,dir=outward)=>visibleDisc(origin,dir,.00465,hull,{port:{id:'kibo'},cabin})
-  // A portion of the pressure shell beyond the glass is cut away.
-  shutter.position.copy(center).addScaledVector(outward,.17)
+  // The cut clears the hull skin. A thin plate just outside the cut
+  // already blocks the Sun, even inside the ordinary camera ray bias.
+  shutter.position.copy(center).addScaledVector(outward,.001)
   shutter.updateMatrixWorld()
   assert.equal(test(),1)
+  for(const offset of [.012,.17]){
+    shutter.position.copy(center).addScaledVector(outward,offset)
+    shutter.updateMatrixWorld()
+    assert.equal(test(),0)
+  }
   shutter.position.copy(center).addScaledVector(outward,1.3)
   shutter.updateMatrixWorld()
   assert.equal(test(),0)

@@ -1,4 +1,5 @@
-import {Build,Random,TAU,outline,palette as p,type XYZ} from './mesh'
+import {Build,Random,V,Y,palette as p,type XYZ} from './mesh'
+import {modules} from '../../src/station/layout'
 import {handle,fan,laptop,vent} from './equipment'
 import {coiled,terminal,loom,serviceLoop} from './harness'
 import {label,tile} from './atlas'
@@ -7,8 +8,9 @@ import {controller} from './fittings/hand-controls'
 import {hook,taskLamp} from './fittings/arms'
 import {pumpPanel} from './fittings/pump-panel'
 import {controls} from './fittings/controls'
+import {utilities} from './fittings/utilities'
 import {cover,grab,screw} from './fittings/mechanical'
-import {legend,warning} from './fittings/markings'
+import {legend} from './fittings/markings'
 import {closeout,perforated,seatTrack} from './fittings/closeout'
 import {handrail} from './fittings/handrail'
 import {cargoBag} from './fittings/cargo-bag'
@@ -18,6 +20,8 @@ import {scissors,handTorch} from './fittings/tool-board'
 import {line} from './fittings/lines'
 import {pad} from './fittings/restraints'
 import {sheet} from './fittings/flexible'
+import {kiboAxis,kiboGlass} from '../../src/station/window-layout'
+import {jemPost,jemSeam,jemWindow} from './fittings/jem-window'
 import {flagLine,jemAirlock} from './fittings/jem-airlock'
 import {plate} from './instruments'
 import {bag} from './textiles'
@@ -96,13 +100,13 @@ export function columbusEnd(b:Build,r:Random,radius:number){
 }
 
 function workbench(b:Build,r:Random){
-  b.box([0,-.272,.469],[.989,.047,.682],0x174c81,'paint',.01)
-  b.box([0,-.3,.791],[.977,.036,.055],0x244a6d,'metal',.008)
+  b.box([0,-.272,.355],[.989,.047,.454],0x174c81,'paint',.01)
+  b.box([0,-.3,.563],[.977,.036,.055],0x244a6d,'metal',.008)
   for(let i=-1;i<=1;i++){
-    b.box([i*.319,-.247,.47],[.309,.009,.641],0x285877,'metal')
+    b.box([i*.319,-.247,.356],[.309,.009,.413],0x285877,'metal')
     for(const s of [-1,1]){
-      b.box([i*.319+s*.147,-.241,.465],[.013,.008,.644],0x96774f,'metal')
-      for(let j=0;j<14;j++)b.rod([i*.319+s*.147,-.241,j*.044+.193],[i*.319+s*.147,-.235,j*.044+.193],.003,p.silver,'metal',6)
+      b.box([i*.319+s*.147,-.241,.351],[.013,.008,.416],0x96774f,'metal')
+      for(let j=0;j<14;j++)b.rod([i*.319+s*.147,-.241,j*.028+.183],[i*.319+s*.147,-.235,j*.028+.183],.003,p.silver,'metal',6)
     }
   }
   for(const s of [-1,1]){
@@ -111,27 +115,27 @@ function workbench(b:Build,r:Random){
     cover(b,[x,-.553,.108],.066,.082,.012,p.alum,'metal',.008)
     for(const t of [-1,1]){
       b.box([x+t*.0245,-.553,.128],[.006,.05,.052],p.silver,'metal',.002)
-      b.box([x+t*.0245,-.327,.672],[.006,.05,.046],p.silver,'metal',.002)
+      b.box([x+t*.0245,-.327,.488],[.006,.05,.046],p.silver,'metal',.002)
     }
     b.rod([x-.033,-.553,.137],[x+.033,-.553,.137],.0075,p.bolt,'metal',16)
-    b.rod([x-.033,-.337,.672],[x+.033,-.337,.672],.0075,p.bolt,'metal',16)
-    b.rod([x,-.553,.137],[x,-.337,.672],.0185,p.silver,'metal',24)
+    b.rod([x-.033,-.337,.488],[x+.033,-.337,.488],.0075,p.bolt,'metal',16)
+    b.rod([x,-.553,.137],[x,-.337,.488],.0185,p.silver,'metal',24)
     b.detail(()=>{for(const [i,k] of [[1,1],[-1,1],[1,-1],[-1,-1]])screw(b,x+i*.022,-.553+k*.032,.108,.0042)})
-    b.rod([x,-.316,.139],[x,-.316,.804],.019,p.alum)
-    b.box([x,-.341,.58],[.073,.074,.111],p.dark,'metal',.011)
-    b.rod([x,-.318,.746],[x,-.232,.746],.016,0xc3c8bb)
+    b.rod([x,-.316,.139],[x,-.316,.576],.019,p.alum)
+    b.box([x,-.341,.472],[.073,.074,.111],p.dark,'metal',.011)
+    b.rod([x,-.318,.518],[x,-.232,.518],.016,0xc3c8bb)
   }
-  b.box([.284,-.226,.638],[.169,.033,.084],p.rubber,'rubber',.007)
+  b.box([.284,-.226,.493],[.169,.033,.084],p.rubber,'rubber',.007)
   for(let i=0;i<6;i++){
     const x=.22+.026*i,y=r.range(-.118,-.071)
-    b.rod([x,-.211,.641],[x+.009,y,.634],.008,[0x2b66be,p.red,p.gold,p.white,0x115681,p.black][i],'paint',20)
+    b.rod([x,-.211,.496],[x+.009,y,.489],.008,[0x2b66be,p.red,p.gold,p.white,0x115681,p.black][i],'paint',20)
     // A snug cap with its pocket clip.
-    b.rod([x+.0068,y-.031,.6353],[x+.0092,y+.003,.6339],.0091,[0x2b66be,p.red,p.gold,0x3b4046,0x115681,p.black][i],'polymer',20)
-    b.sphere([x+.0092,y+.003,.6339],[.0091,.0032,.0091],[0x2b66be,p.red,p.gold,0x3b4046,0x115681,p.black][i],'polymer')
-    b.box([x+.008,y-.012,.6451],[.0034,.026,.0016],p.silver,'metal',.0006)
+    b.rod([x+.0068,y-.031,.4903],[x+.0092,y+.003,.4889],.0091,[0x2b66be,p.red,p.gold,0x3b4046,0x115681,p.black][i],'polymer',20)
+    b.sphere([x+.0092,y+.003,.4889],[.0091,.0032,.0091],[0x2b66be,p.red,p.gold,0x3b4046,0x115681,p.black][i],'polymer')
+    b.box([x+.008,y-.012,.5001],[.0034,.026,.0016],p.silver,'metal',.0006)
   }
   // Notes held flat by two elastic bands, with a pen tucked under one.
-  b.at([-.134,-.2405,.548],()=>{
+  b.at([-.134,-.2405,.36],()=>{
     cover(b,[0,0,.004],.262,.325,.005,0x35506d,'rubber',.01)
     page(b,[0,-.004,.0045],'notes',{w:.224,hold:'none',curl:.012,spare:3})
     for(const y of [.128,-.137])b.box([0,y,.0105],[.27,.0065,.0022],0x24282d,'rubber')
@@ -150,11 +154,11 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
       const tint=near?0xd2cec1:0xcdcfcc,z=.097
       const plain=(y:number,ph:number,k:number,extra={})=>closeout(b,[0,y,z],cw,ph-.005,{code:code+'_'+'ABCD'[k],seed:(i+2)*17+k*5+side,tint,cards:2,pads:4,...extra})
       if(i===0){
-        plain(.84,.33,0,{hinge:-1,cards:2});plain(-.06,.36,1,{track:[-.18,.02,-.22],cards:2});plain(-.415,.34,2,{port:[.26,0],hinge:1,cards:3})
+        plain(.84,.33,0,{hinge:-1,cards:2});plain(-.06,.36,1,{track:[-.125,.02,-.15],cards:2});plain(-.415,.34,2,{port:[.18,0],hinge:1,cards:3})
       }else if(!near){
-        plain(.925,.16,0,{cards:1,pads:2,flags:false});plain(-.13,.32,1,{track:[-.3,0,.18]});plain(-.44,.29,2,{port:[.26,0]})
+        plain(.925,.16,0,{cards:1,pads:2,flags:false});plain(-.13,.32,1,{track:[-.204,0,.128]});plain(-.44,.29,2,{port:[.18,0]})
       }else{
-        plain(.735,.54,0,{cards:1,pads:3,hinge:1});plain(.2,.52,1,{track:[-.25,-.02,-.26],cards:side<0?1:3,pads:side<0?2:4});plain(-.33,.53,2,{port:[.27,.04],cards:3,pads:5,hinge:1})
+        plain(.735,.54,0,{cards:1,pads:3,hinge:1});plain(.2,.52,1,{track:[-.15,-.02,-.176],cards:side<0?1:3,pads:side<0?2:4});plain(-.33,.53,2,{port:[.185,.04],cards:3,pads:5,hinge:1})
       }
     })
   })
@@ -163,16 +167,22 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
       b.box([s*h*.154,0,.107],[.023,w-.038,.044],0xb2b5af,'metal')
       seatTrack(b,[s*h*.154,0,.134],w-.05,true,.022)
     }
-    plate(b,i===1?'interfaces':'power',[0,-.727,.1],h*.302,.262)
-    if(i===0)controls(b,[0,.407,.101],h*.298,.5,side>0?2:3)
+    // Retain the installed circuits when changing the closeout width.
+    // Use stable serials here instead of seeding switches from position.
+    const serial=(side<0?[231,328,426]:[373,471,568])[i+1]
+    utilities(b,i===1?'interfaces':'power',[0,-.727,.1],h*.302,.262,{serial,columns:4})
+    if(i===0)controls(b,[0,.407,.101],h*.298,.5,side>0?2:3,false,
+      side>0?{serial:1611,columns:6}:{serial:592})
     else if(i===side){
       plate(b,'control',[0,.441,.104],h*.294,.794)
-      terminal(b,[.261,.494,.103],.033)
-      terminal(b,[.166,.494,.103],.033)
-      b.cable([[.261,.494,.157],[.292,.506,.24],[.307,.757,.242],[.039,.877,.246],[-.265,.89,.187],[-.367,.828,.117]],.009,0xe2e0d6)
+      const s=-side
+      terminal(b,[s*.179,.494,.103],.033)
+      terminal(b,[s*.11,.494,.103],.033)
+      b.cable([[s*.179,.494,.157],[s*.213,.506,.202],[s*.225,.757,.176],[s*.013,.877,.179],
+        [-s*.186,.89,.149],[-s*.244,.828,.117]],.009,0xe2e0d6)
     }else{
-      controls(b,[.148,.69,.098],.343,.255,4)
-      const x=side<0?-.23:-.26
+      controls(b,[.12,.69,.098],.285,.255,4,false,{serial:side<0?372:1511})
+      const x=side<0?-.149:-.16
       page(b,[x,.7,.098],side<0?'timeline':'robotics',{w:.225,angle:side*.03,hold:side<0?'clip':'tape',curl:.026,spare:2})
       handrail(b,[-.03,.433,.099],.4)
       if(side<0){
@@ -181,30 +191,30 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
         scissors(b,[.086,.242,.1065],.12)
         handTorch(b,[.14,.24,.119],.04,true)
         pen(b,[.192,.242,.11],0xa62a20,1.53,true)
-      }else page(b,[.27,.205,.098],'stowage',{w:.18,angle:-.05,hold:'sleeve'})
+      }else page(b,[.168,.205,.098],'stowage',{w:.18,angle:-.05,hold:'sleeve'})
     }
     // The bags beside the end cone cover the middle of their panels.
     const bagged=i===side
-    if(!bagged)terminal(b,[-.187,.022,.101],.031)
-    serviceLoop(b,r,bagged?.35:.287,.077,.101,bagged?.14:.239,-1,2)
+    if(!bagged)terminal(b,[-.175,.022,.101],.031)
+    serviceLoop(b,r,bagged?.228:.19,.077,.101,bagged?.115:.174,-1,2)
   })
   if(side===-1){
-    b.fitting('Maintenance bench',[.603,0,0],1,.8,()=>workbench(b,r))
+    b.fitting('Maintenance bench',[.426,0,0],1,.8,()=>workbench(b,r))
     for(const k of [-1,1]){
       const x=.27+k*.303,y=.379+k*.121
       laptop(b,[x,y,.407],[.112,-.213*k,.014*k],
         {foot:[x,k<0?.095:.131,k<0?.094:.097],elbow:[x,.12,.279],side:k,
           power:[k>0?[.17,.083,.0965]:[-.34,-.1,.0965]]},k===1?1:2,1.004)
     }
-    b.fitting('Lens bag',[-.938,.048,.1],.43,.55,()=>cargoBag(b,[0,0,0],.43,.55,.24,{seed:61,angle:.049,marks:['Spare lens','J1177'],bands:[-.12,.12].map(x=>({x,tint:0x2b5488,reach:.31,foot:.03}))}))
-    b.fitting('Cable hook',[-.93,.436,.1],.1,.1,()=>hook(b,.2))
-    coiled(b,r,[-.93,.4,.272],.13,p.black,4,true)
-    b.fitting('Outboard handrail',[1.222,-.008,0],.1,1,()=>handrail(b,[0,0,.138],.946,true))
+    b.fitting('Lens bag',[-.4,-.199,.1],.43,.55,()=>cargoBag(b,[0,0,0],.43,.55,.24,{seed:61,angle:.049,marks:['Spare lens','J1177'],bands:[-.12,.12].map(x=>({x,tint:0x2b5488,reach:.31,foot:.03}))}))
+    b.fitting('Cable hook',[-.393,.224,.1],.1,.1,()=>hook(b,.2))
+    coiled(b,r,[-.393,.235,.235],.109,p.black,4,true)
+    b.fitting('Outboard handrail',[.908,-.008,0],.1,1,()=>handrail(b,[0,0,.138],.946,true))
   }else{
     b.fitting('Arm control desk',[0,0,0],.8,.5,()=>{
     // Folding control desk on two brackets, lipped so nothing drifts off.
-    b.box([-.58,-.135,.307],[.7,.03,.405],0x4c5359,'metal',.006)
-    b.at([-.58,-.1185,.307],()=>{
+    b.box([-.476,-.135,.307],[.7,.03,.405],0x4c5359,'metal',.006)
+    b.at([-.476,-.1185,.307],()=>{
       cover(b,[0,0,.012],.694,.4,.014,0x2a3036,'rubber',.016)
       for(const t of [-1,1]){
         b.rod([-.33,t*.192,.021],[.33,t*.192,.021],.0075,p.silver,'metal',12)
@@ -219,7 +229,7 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
       legend(b,[0,-.112,.0125],.12,.0145,'ARM CONTROL')
     },[-Math.PI/2,0,0])
     for(const t of [-1,1]){
-      const x=-.58+t*.24
+      const x=-.476+t*.24
       b.box([x,-.2,.118],[.045,.17,.02],p.silver,'metal',.004)
       b.rod([x,-.262,.125],[x,-.155,.42],.0125,p.alum,'metal',14)
       b.rod([x-.02,-.155,.42],[x+.02,-.155,.42],.011,p.bolt,'metal',12)
@@ -227,17 +237,25 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
     // Translation is on the left and rotation on the right, as at every
     // arm station.
     for(const s of [-1,1]){
-      const x=-.58+s*.268
+      const x=-.476+s*.268
       b.at([x,-.0445,.352],()=>controller(b,s),[-1.18,0,s*-.16])
       b.box([x,-.092,.33],[.1,.045,.075],0x33393e,'metal',.008)
     }
     })
-    laptop(b,[-.589,.369,.301],[.15,.188,.034],{
-      foot:[-.558,.483,.0965],elbow:[-.515,.386,.175],power:[[-.949,0,.0965]],
+    laptop(b,[-.462,.369,.301],[.15,.188,.034],{
+      foot:[-.442,.483,.0965],elbow:[-.427,.386,.175],power:[[-.892,0,.0965]],
     },2,1.18)
-    b.fitting('Satellite case',[.684,.047,.1],.57,.74,()=>cargoBag(b,[0,0,0],.57,.74,.26,{seed:67,angle:.061,marks:['Satellite case','ZERO G ONLY'],bands:[-.17,.17].map(x=>({x,tint:0xcbb27c,reach:.41,foot:.03}))}))
-    b.rod([.831,.509,.122],[.809,.672,.36],.017,p.bolt)
-    telephoto(b,[.826,.633,.378],[.062,-.819,.137],.267)
+    b.fitting('Satellite case',[.417,-.219,.1],.57,.625,()=>cargoBag(b,[0,0,0],.57,.625,.26,{seed:67,angle:.061,marks:['Satellite case','ZERO G ONLY'],bands:[-.17,.17].map(x=>({x,tint:0xcbb27c,reach:.41,foot:.03}))}))
+    // Mount the lens on the upper track. Aim the camera through the
+    // aft pane, with enough space for an observer beneath the barrel.
+    const camera:XYZ=[-.186,.865,.342]
+    const glass:XYZ=[h*.5+kiboGlass.recess,kiboGlass.height,modules.kibo.radius-kiboAxis(1)]
+    const pin:XYZ=[-.204,.84,.161]
+    cover(b,[-.204,.84,.112],.084,.079,.027,p.alum,'metal',.007)
+    b.rod([-.204,.84,.112],pin,.024,p.bolt)
+    b.rod(pin,[-.186,.813,.325],.013,p.silver)
+    b.sphere([-.186,.813,.325],[.023,.023,.023],p.rubber,'rubber')
+    b.face(camera,V(camera).sub(V(glass)).normalize(),Y,()=>telephoto(b,[0,0,0],[0,0,0],.267))
     b.fitting('Outboard handrail',[.001,-.1,0],.1,.7,()=>handrail(b,[0,0,.1],.7,true))
   }
 }
@@ -248,7 +266,7 @@ export function jemOutboard(b:Build,r:Random,w:number,h:number,side:number,top:b
 function jemSlab(b:Build,w:number,h:number,top:boolean){
   b.box([0,0,.02],[w,h,.047],0x787d7c,'metal')
   b.fitting('Outboard closeouts',[0,0,0],w,h,()=>{
-    const m=Math.ceil(h/.749),row=h/m,z=.055
+    const m=top?3:4,row=h/m,z=.055
     for(const s of [-1,1]){
       b.box([s*.965,0,.048],[.032,h-.02,.036],p.silver,'metal')
     }
@@ -258,8 +276,8 @@ function jemSlab(b:Build,w:number,h:number,top:boolean){
       for(const [k,share] of cuts.entries()){
         const pw=share*1.888,cx=x+pw*.5;x+=pw
         if(top&&i<2&&k===(cuts.length>2?1:0)){
-          closeout(b,[cx,y+.09-row*.02,z],pw-.005,.3,{code:'JPM1O'+(7+i),seed:i*3+k,cards:0,pads:0,flags:false})
-          controls(b,[cx,y+.09-row*.02,z+.002],Math.min(.7,pw-.07),.25,i+9)
+          closeout(b,[cx,y+.12*row,z],pw-.005,row*.454,{code:'JPM1O'+(7+i),seed:i*3+k,cards:0,pads:0,flags:false})
+          controls(b,[cx,y+.12*row,z+.002],Math.min(.7,pw-.07),row*.397,i+9,false,{serial:i===0?1344:1405})
           closeout(b,[cx,y-row*.29,z],pw-.005,row*.38,{code:'JPM1O'+(7+i)+'_B',seed:i*3+k+40,cards:2,pads:3,hinge:1})
           closeout(b,[cx,y+row*.415,z],pw-.005,row*.13,{code:'JPM1O'+(7+i)+'_C',seed:i*3+k+60,cards:0,pads:1,flags:false})
         }else closeout(b,[cx,y,z],pw-.005,row-.036,{code:'JPM1'+(top?'O':'D')+(7+i)+'_'+'ABC'[k],seed:i*7+k*3+(top?50:0),tint:(i+k)%2?0xd2cec1:0xcdcfcc,
@@ -275,29 +293,13 @@ function jemSlab(b:Build,w:number,h:number,top:boolean){
 }
 
 export function kiboEnd(b:Build,r:Random,rad:number){
-  const seat=.756
   for(const sign of [-1,1]){
-    const x=sign*rad/2
-    const wall=outline(rad*.5,rad*.387,0,0,64,x,rad*.613)
-    const port=(d:number,z:number)=>outline(d,d,z,1,64,x,seat)
-    b.strip(wall,port(.37,0),0xd8d7cd)
-    b.strip(port(.37,0),port(.336,.016),0xb7b4a5,'metal')
-    b.strip(port(.336,.016),port(.312,.023),0x985e4e,'rubber')
-    b.strip(port(.312,.023),port(.274,.03),p.alum,'metal')
-    b.strip(port(.274,.03),port(.248,.041),0x4a4c48,'rubber')
-    b.strip(port(.248,.041),port(.236,.018),p.silver,'metal')
-    b.strip(port(.236,.018),port(.236,-.18),p.dark,'rubber')
-    b.disc([x,.756,-.18],.236,.005,0xb2cae4,'window',48)
-    for(let i=0;i<32;i++){
-      const a=i*TAU/32
-      b.disc([x+Math.cos(a)*.294,seat+.294*Math.sin(a),.033],.008,.011,p.bolt,'metal',6)
-    }
-    nameplate(b,[x,seat-.409,.009],.254,.045,.011,label(sign===1?'JEM  /  FWD':'JEM  /  AFT','#f1eee6','#273641',168,31))
-    b.box([sign*1.084,.011,.082],[.319,1.064,.174],0xd4d4ce,'soft',.036)
-    handle(b,sign*.904,-.011,.098,.861,p.gray,true)
-    bag(b,r,[sign*.974,-.669,.164],.376,.519,.27,.156*sign)
+    jemWindow(b,rad,sign)
+    nameplate(b,[-kiboAxis(-sign)-sign*.207,kiboGlass.height-.382,.02],.132,.026,.018,label(sign===1?'JEM  /  FWD':'JEM  /  AFT','#f1eee6','#273641',168,31))
+    jemPost(b,sign)
+    bag(b,r,[sign*.974,-.966,.164],.376,.519,.27,.156*sign)
   }
-  b.box([0,(-rad+rad*.226)*.5,-.052],[rad*2,rad*1.226,.109],0xcecfc6)
+  b.box([0,(jemSeam-rad)*.5,-.052],[rad*2,rad+jemSeam,.109],0xcecfc6)
   b.fitting('Airlock pump panel',[0,.624,0],.23,.34,()=>pumpPanel(b))
   // The experiment lock projects into the work bay. Its inner hatch
   // has a small inspection port, a pressure dial and an offset crank.
@@ -315,26 +317,7 @@ export function kiboEnd(b:Build,r:Random,rad:number){
     b.cable([[.186,.74,1.04],[.212,.735,1.03],[.222,.712,.93],[.19,.7,.5],[.12,.754,.141],[.02,.79,.05],[0,.813,.029]],.0085,p.black,'rubber',40,10)
     b.rod([.155,.74,1.04],[.192,.74,1.04],.0135,p.gray,'metal',18)
   })
-  flagLine(b,[0,1.19,.01],1.72)
-  for(const sign of [-1,1]){
-    // Shutter knobs, and the brackets that hold the window covers.
-    const x=sign*rad/2
-    b.fitting('Shutter knob',[x+sign*.3,seat-.31,.004],.07,.07,()=>{
-      b.disc([0,0,.012],.014,.024,p.alum,'metal',20)
-      turnedKnob(b)
-    })
-    b.fitting('Window bracket',[x-sign*.17,seat-.375,.02],.12,.08,()=>b.at([0,0,0],()=>{
-      cover(b,[0,0,.012],.12,.075,.02,0xb9b6ac,'metal',.01)
-      warning(b,[0,.004,.0126],.075,'impact')
-      for(const s of [-1,1])for(const t of [-1,1])screw(b,s*.048,t*.026,.012,.0048)
-    },[0,0,sign*.12]))
-  }
-}
-function turnedKnob(b:Build){
-  b.disc([0,0,.032],.031,.02,0xa8747a,'paint',28)
-  b.disc([0,0,.043],.024,.004,0xb98389,'paint',28)
-  b.detail(()=>{for(let i=0;i<14;i++)b.disc([.031*Math.cos(TAU*i/14),.031*Math.sin(TAU*i/14),.032],.0045,.0195,0x98656b,'paint',8)})
-  screw(b,0,0,.045,.0062)
+  flagLine(b,[0,1.056,.015],2.088)
 }
 
 // Printed cloth sewn round the edge, bellied out by the air behind it.

@@ -606,6 +606,22 @@ test('both Poisk shades can be reached, reverse mid-stroke and park clear of the
   }
 })
 
+test('both Kibo windows can be approached over the airlock without hitting the camera or bags',()=>{
+  const room=modules.kibo,hull=pilot.fixtures.get('kibo')!
+  const start=room.world(0,.63,2.55)
+  for(const pane of windowsOf('kibo')){
+    const eye=room.world(pane.center.x,windows.lab.eye[1],windows.lab.eye[2])
+    for(let i=0;i<=80;i++){
+      const point=start.clone().lerp(eye,i/80)
+      assert.ok(accessible(point))
+      assert.equal(hull.near(point,bodyRadius),undefined,'obstruction approaching Kibo window '+pane.center.x+' at step '+i)
+    }
+    const glass=room.world(pane.center.x,pane.center.y,pane.center.z)
+    const hit=hull.raycast(eye,glass.clone().sub(eye).normalize())
+    assert.ok(hit&&hit.distanceTo(glass)<.001)
+  }
+})
+
 test('each observation preset is clear of equipment and looks through a real pane',()=>{
   const camera=new PerspectiveCamera(76,1.6,.021,800)
   const ray=new Raycaster()

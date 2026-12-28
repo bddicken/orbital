@@ -106,7 +106,7 @@ function fluidPair(b:Build,w:number,h:number,kind:'water'|'purge',live:boolean,i
   })
 }
 
-function utilityRow(b:Build,key:Utility,w:number,h:number,serial:number,low:boolean){
+function utilityRow(b:Build,key:Utility,w:number,h:number,serial:number,low:boolean,columns?:number){
   if(w<.138||h<.044){
     port(b,[0,0,0],Math.min(w*.219,h*.259,.017),key==='power'?'power':'blank')
     return
@@ -136,7 +136,7 @@ function utilityRow(b:Build,key:Utility,w:number,h:number,serial:number,low:bool
     }
     return
   }
-  const slots=Math.max(1,Math.min(5,Math.round(w/.204)))
+  const slots=columns??Math.max(1,Math.min(5,Math.round(w/.204)))
   for(let i=0;i<slots;i++){
     const x=(i+.5-slots*.5)*w/slots
     const span=w/slots-.004
@@ -149,14 +149,14 @@ function utilityRow(b:Build,key:Utility,w:number,h:number,serial:number,low:bool
   }
 }
 
-function widePanel(b:Build,key:Utility,w:number,h:number,id:number){
+function widePanel(b:Build,key:Utility,w:number,h:number,id:number,columns?:number){
   enclosure(b,w,h,id%2?m.shell:m.deck)
   if(h>.344){
     const tall=h*.242
     const span=w-.033
     const mid=h*.5-tall-.018
     for(const sign of sides)b.at([0,sign*(h*.5-tall*.5-.012),.005],()=>{
-      utilityRow(b,key,span,tall-.008,id+(sign===1?1:0),sign===-1)
+      utilityRow(b,key,span,tall-.008,id+(sign===1?1:0),sign===-1,columns)
     })
     cover(b,[0,0,.015],span-.004,mid*2,.014,m.deck)
     vent(b,[-span*.251,0,.015],span*.412,mid*1.476,true)
@@ -170,17 +170,17 @@ function widePanel(b:Build,key:Utility,w:number,h:number,id:number){
     const y=(rows*.5-i-.5)*H
     b.at([0,y,.0056],()=>{
       if(i===1&&key==='air')utilityRow(b,'connectors',w-.033,H-.004,id+7,true)
-      else utilityRow(b,key,w-Math.min(.033,w*.122),H-.004,id+i,i>0)
+      else utilityRow(b,key,w-Math.min(.033,w*.122),H-.004,id+i,i>0,columns)
     })
   }
   if(w>.517)for(const s of sides)b.detail(()=>screw(b,s*(w/2-.008),0,.005,.0037))
 }
 
-export function utilities(b:Build,key:Utility,at:XYZ,w:number,h:number){
+export function utilities(b:Build,key:Utility,at:XYZ,w:number,h:number,panel?:{serial:number;columns:number}){
   const p=b.point(at)
-  const serial=Math.abs(Math.floor(p.x*317+p.y*471+109*p.z))
+  const serial=panel?.serial??Math.abs(Math.floor(p.x*317+p.y*471+109*p.z))
   b.fitting(key,at,w,h,()=>{
-    if(h>w*1.47)b.at([0,0,0],()=>widePanel(b,key,h,w,serial),[0,0,Math.PI*.5])
-    else widePanel(b,key,w,h,serial)
+    if(h>w*1.47)b.at([0,0,0],()=>widePanel(b,key,h,w,serial,panel?.columns),[0,0,Math.PI*.5])
+    else widePanel(b,key,w,h,serial,panel?.columns)
   })
 }

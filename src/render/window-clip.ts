@@ -1,11 +1,12 @@
 import {Matrix4,Plane,Vector3,Vector4,type PerspectiveCamera} from 'three'
 import type {Hull} from '../flight/collision'
-import type {RoomId} from '../station/layout'
+import {modules,type RoomId} from '../station/layout'
+import {kiboGlass} from '../station/window-layout'
 import {worf} from '../station/worf'
 
 // In Kibo and the deck windows the exterior model continues beyond
 // the glass. Rays and the near plane must clear the same hull skin.
-const kibo=[new Plane(new Vector3(0,0,-1),-13.48)]
+const kibo=[new Plane(new Vector3(0,0,-1),modules.kibo.end.z-kiboGlass.recess-.003)]
 const nauka=[new Plane(new Vector3(-1,0,0),-25.389)]
 // Just beyond the outer debris pane, on the cabin side of the lid.
 const lab=[new Plane(new Vector3(0,-1,0),worf.center.y-worf.glass-.003)]
@@ -14,6 +15,11 @@ export const noCut:Plane[]=[]
 export function windowCut(id:RoomId){
   return id==='cupola'||id==='poisk'?noCut:id==='kibo'?kibo:id==='nauka'?nauka:id==='destiny'?lab:deck
 }
+
+// At a clipped pane rays already start outside the skin. Keep the
+// same 3 mm bias as window_transfer.py so even a thin shutter close
+// to the glass can shade the room and hide the image of the Sun.
+export const outerRayBias=.003
 
 // Exclude the Cupola shell and the Poisk glass that the cabin replaces.
 // The Poisk pressure hull has open bores and still shades both hatches.

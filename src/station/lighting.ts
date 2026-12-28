@@ -7,7 +7,7 @@ import {CabinPanels,panel} from '../render/cabin-panels'
 import {fixtureRange} from '../render/cabin-irradiance'
 import {SunMask,sunDistance,sunMaskLayer} from '../render/sun-mask'
 import type {WindowShadows} from '../render/window-shadows'
-import {incidentSun,sunWhite} from './window-layout'
+import {incidentSun,kiboAxis,kiboGlass,sunWhite} from './window-layout'
 import {ScreenField,type ScreenLight} from '../render/screen-meter'
 import type {ConsoleLocation} from './workstations'
 import type {Profile} from '../flight/profile'
@@ -40,12 +40,13 @@ const lock={id:'crewlock' as const,origin:questMouth,normal:new Vector3(0,-1,0),
 const poisk=poiskPorts.map(({center,normal},pane)=>({id:'poisk' as const,origin:center,normal,
   bounce:3.71*Math.PI*poiskGlass.radius**2,cone:.086,dome:false,pane}))
 // Both Kibo windows fit on one projection centred between the bores.
-const kibo={id:'kibo' as const,origin:modules.kibo.world(0,.756,modules.kibo.length/2-.04),
+const kiboRim=(side:number)=>modules.kibo.world(kiboAxis(side),kiboGlass.height,modules.kibo.length/2-kiboGlass.lip)
+const kibo={id:'kibo' as const,origin:kiboRim(0),
   normal:modules.kibo.axis,cone:.078,dome:false}
 const portals=[
   {id:'cupola' as const,origin:modules.cupola.world(0,0,.428),normal:modules.cupola.axis,bounce:1.99,cone:.102,dome:true},
-  ...[-1,1].map(s=>({id:'kibo' as const,origin:modules.kibo.world(s*modules.kibo.radius/2,.756,modules.kibo.length/2-.04),
-    normal:modules.kibo.axis,bounce:.625,cone:.113,dome:false})),
+  ...[-1,1].map(s=>({id:'kibo' as const,origin:kiboRim(s),
+    normal:modules.kibo.axis,bounce:3.71*Math.PI*kiboGlass.radius**2,cone:.113,dome:false})),
   ...poisk,
   ...(['destiny','zvezda','nauka'] as const).map(id=>{
     const room=modules[id],deck=deckWindows[id]!

@@ -4,7 +4,7 @@ import {Box3,CubeCamera,Frustum,Group,Matrix4,PerspectiveCamera,Sphere,Vector3,V
 import {cabins,deckWindows,labPitch,modules,poiskHatchZ,poiskPorts} from '../src/station/layout'
 import {Sightlines} from '../src/station/sightlines'
 import {poiskGlass,PoiskShades} from '../src/station/poisk'
-import {windowsOf} from '../src/station/window-layout'
+import {kiboAxis,kiboGlass,windowsOf} from '../src/station/window-layout'
 import {windows,type Viewpoint} from '../src/station/viewpoints'
 
 function volume(camera:PerspectiveCamera){
@@ -203,9 +203,10 @@ test('the Kibo scissor contains both clear openings at every roll and releases t
       assert.equal(view.window,'kibo')
       const area=view.windowRect(w,h,rect)
       assert.ok(area>0&&area<.08)
-      for(const side of [-1,1])for(let i=0;i<32;i++){
+      for(const pane of windowsOf('kibo'))for(let i=0;i<32;i++){
         const a=i*Math.PI/16
-        const p=room.world(side*room.radius/2+.236*Math.cos(a),.756+.236*Math.sin(a),z).project(camera)
+        const p=pane.center.clone().add(new Vector3(Math.cos(a),Math.sin(a),0).multiplyScalar(.254))
+          .applyMatrix4(room.transform).project(camera)
         const x=(p.x+1)*w*.5,y=(p.y+1)*h*.5
         assert.ok(x>rect.x&&x<rect.x+rect.z&&y>rect.y&&y<rect.y+rect.w)
       }
@@ -216,6 +217,29 @@ test('the Kibo scissor contains both clear openings at every roll and releases t
   view.update(room,camera)
   assert.equal(view.window,undefined)
   assert.equal(view.windowRect(1512,982,rect),0)
+})
+
+test('looking across the Kibo bulkhead hides the porch until a ray can clear both ends of a sleeve',()=>{
+  const room=modules.kibo,view=new Sightlines(),rect=new Vector4()
+  const camera=new PerspectiveCamera(58,1.6,.021,800)
+  for(const side of [-1,1]){
+    const x=kiboAxis(side),z=room.length/2,y=kiboGlass.height
+    camera.position.copy(room.world(0,y,z-.106))
+    camera.up.copy(room.up)
+    camera.lookAt(room.world(x,y,z))
+    camera.updateMatrixWorld()
+    view.update(room,camera)
+    assert.equal(view.window,undefined)
+    assert.equal(view.windowRect(960,600,rect),0)
+    camera.position.copy(room.world(x-side*.25,y,z-.106))
+    const glass=room.world(x,y,z+kiboGlass.recess)
+    camera.lookAt(glass)
+    camera.updateMatrixWorld()
+    view.update(room,camera)
+    assert.equal(view.window,'kibo')
+    assert.ok(view.windowRect(960,600,rect)>0)
+    assert.ok(rect.x<480&&rect.x+rect.z>480&&rect.y<300&&rect.y+rect.w>300)
+  }
 })
 
 test('the deep deck window in Destiny stays hidden behind its rim, even on a diagonal',()=>{

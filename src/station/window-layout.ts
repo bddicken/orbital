@@ -29,6 +29,14 @@ export interface Aperture {
 const z=new Vector3(0,0,1)
 const y=new Vector3(0,1,0)
 
+// NASA lists two 20-inch windows on the JEM port bulkhead. The lip
+// stands proud of the stitched wall. The pressure stack extends behind
+// the rim into the mounting collar. Depths fitted to ISS019-E-013699.
+// IGOAL 219 and 220 locate the cover centres. The pair is 4 mm
+// aft of the nominal module axis. Positive local X points aft.
+export const kiboGlass={radius:.254,height:.456,recess:.18,lip:.034,seal:.02}
+export const kiboAxis=(side:number)=>.004+side*.899
+
 // The flat panes reflect a light field traced from nine points on the
 // glass. Focus at the main fixtures, in metres along the inward normal.
 // The Cupola has a separate, live capture from inside its dome.
@@ -50,8 +58,9 @@ export function windowsOf(id:RoomId):Aperture[]{
       y.clone().negate(),z.clone(),deck.radius,deck.depth)]
   }
   if(id==='kibo'){
-    return [-1,1].map(s=>circle(new Vector3(s*room.radius*.5,.756,room.length*.5+.18),
-      z.clone(),y.clone(),.236,.198))
+    const {height,recess,radius,lip}=kiboGlass
+    return [-1,1].map(s=>circle(new Vector3(kiboAxis(s),height,room.length*.5+recess),
+      z.clone(),y.clone(),radius,recess+lip))
   }
   if(id==='poisk'){
     return [-1,1].map(s=>circle(new Vector3(s*poiskGlass.front,0,poiskHatchZ),

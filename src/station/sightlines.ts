@@ -1,14 +1,12 @@
 import {Frustum,Matrix4,Sphere,Vector3,Vector4,type Camera} from 'three'
 import {DoorViews,hatchRadius,padding} from './door-view'
-import {stationWindows,windowsOf} from './window-layout'
+import {stationWindows,windowsOf,type Aperture} from './window-layout'
 import {deckWindows,modules,poiskPorts,transitAt,tunnelOwner,type Room, type RoomId} from './layout'
 
 interface Bounds {left:number;right:number;bottom:number;top:number}
 type WindowRoom='cupola'|'poisk'|'kibo'|'destiny'|'zvezda'|'nauka'
 const full:Bounds={left:-1.02,right:1.02,bottom:-1.02,top:1.02}
-// The two bores in Kibo's outboard bulkhead, in the plane of the end wall.
-const {kibo}=modules
-const ports=[-1,1].map(s=>kibo.world(s*kibo.radius/2,.756,kibo.length/2))
+const ports=stationWindows('kibo').map(p=>({...p,mouth:p.center.clone().addScaledVector(p.outward,-p.depth)}))
 const deckOpening=.44
 const poiskBore=.505
 const poiskPanes=stationWindows('poisk')
@@ -19,7 +17,8 @@ const decks=(['destiny','zvezda','nauka'] as const).map(id=>{
 })
 // A sphere spanning both Kibo bores, or the mouth of a deck window.
 const portsByRoom:Partial<Record<WindowRoom,Sphere>>={
-  kibo:new Sphere(ports[0].clone().lerp(ports[1],.5),kibo.radius*.5+.31)
+  kibo:new Sphere(ports[0].mouth.clone().lerp(ports[1].center,.5),
+    Math.hypot((ports[0].mouth.distanceTo(ports[1].mouth)+ports[0].height)*.5,ports[0].depth*.5)+.05)
 }
 for(const {id,mouth} of decks)portsByRoom[id]=new Sphere(mouth,deckOpening+.05)
 // Bound the actual inner glass, including the reflective area inside
@@ -31,6 +30,16 @@ const dome=windowsOf('cupola').map(p=>({
   halfWidth:Math.max(p.top,p.bottom)*.5,halfHeight:p.height*.5,
 }))
 const side=new Vector3(),up=new Vector3(),toEye=new Vector3()
+
+// At grazing angles the two projected rectangles can overlap even
+// when no ray clears both circular rims. Use the same allowance for
+// the pressure rings as through() and leave an eye inside the bore alone.
+function blocked(eye:Vector3,{center,outward,depth,height}:Aperture){
+  const offset=toEye.subVectors(eye,center),d=-offset.dot(outward)
+  if(d<=depth)return false
+  const limit=(height*.5+padding)*(2*d-depth)
+  return (offset.lengthSq()-d*d)*depth*depth>limit*limit
+}
 // A plane clips a convex polygon into at most one extra vertex.
 // Two buffers allow every hatch to reuse the same scratch space.
 const polygon=()=>Array.from({length:10},()=>new Vector4())
@@ -202,21 +211,17 @@ export class Sightlines {
     // uncovered before the pane has swung clear.
     if(airlock)for(let i=0;i<poiskPorts.length;i++){
       const p=poiskPorts[i]
-      if(i!==releasedPane){
-        // A look up the Russian segment can overlap a Poisk window
-        // on screen but see only the side of its deep well. Project
-        // both circular rims onto the glass before choosing a hull cut.
-        const {center,outward,depth,height}=poiskPanes[i]
-        const eye=toEye.subVectors(this.eye,center),d=-eye.dot(outward)
-        if(d>depth){
-          const limit=(height*.5+padding)*(2*d-depth)
-          if((eye.lengthSq()-d*d)*depth*depth>limit*limit)continue
-        }
-      }
+      if(i!==releasedPane&&blocked(this.eye,poiskPanes[i]))continue
       this.include('poisk',this.through(airlock,p.center,p.normal,i===releasedPane?poiskBore:.212))
     }
     const lab=this.areas.get('kibo')
-    if(lab)for(const p of ports)this.include('kibo',this.through(lab,p,kibo.axis,.25))
+    if(lab)for(const p of ports){
+      if(blocked(this.eye,p))continue
+      const radius=p.height*.5
+      const near=toEye.subVectors(p.mouth,this.eye).dot(p.outward)>.025
+        ?this.through(lab,p.mouth,p.outward,radius):lab
+      if(near)this.include('kibo',this.through(near,p.center,p.outward,radius))
+    }
     for(const {id,normal,mouth,glass,radius,depth} of decks){
       const area=this.areas.get(id)
       if(!area)continue

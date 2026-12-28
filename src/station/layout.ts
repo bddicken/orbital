@@ -113,7 +113,7 @@ const rooms=[
   new Room('unity','Unity','Node 1','node',[-6.75,-4.85,0],[-2.2,-4.85,0],1.32,'N1','US'),
   new Room('destiny','Destiny','U.S. Laboratory','lab',[-1.46,-4.85,0],[6.12,-4.85,0],1.23,'LAB','US'),
   new Room('harmony','Harmony','Node 2','node',[6.96,-4.85,0],[12.84,-4.85,0],1.28,'N2','US'),
-  new Room('kibo','Kibo','Japanese Experiment Module','lab',[10.96,-4.85,-2.54],[10.96,-4.85,-12.84],1.36,'JPM','JP'),
+  new Room('kibo','Kibo','Japanese Experiment Module','lab',[10.96,-4.85,-2.54],[10.96,-4.85,-12.04],1.36,'JPM','JP'),
   new Room('logistics','Kibo Logistics','Experiment Logistics Module','store',[10.96,-2.47,-9.95],[10.96,.86,-9.95],1.24,'JLP','JP'),
   new Room('columbus','Columbus','European Laboratory','lab',[10.96,-4.85,2.55],[10.96,-4.85,8.73],1.22,'COL','EU'),
   new Room('tranquility','Tranquility','Node 3','node',[-4.45,-4.85,-2.57],[-4.45,-4.85,-8.58],1.32,'N3','US'),

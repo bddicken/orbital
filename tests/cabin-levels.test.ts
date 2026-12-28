@@ -11,6 +11,7 @@ import {cabinSections,sectionDetail} from '../src/render/cabin-sections'
 import {instrumentCopy} from '../src/station/instrument-scene'
 import {deckWindows,modules,poiskHatchZ} from '../src/station/layout'
 import {poiskGlass} from '../src/station/poisk'
+import {windowsOf} from '../src/station/window-layout'
 import {meshKey} from '../src/render/levels'
 
 const root=new URL('../public/interior/',import.meta.url)
@@ -218,6 +219,30 @@ test(id+' has a clear aperture and a continuous retaining ring at every level',a
         assert.ok(hit,label)
         assert.equal(!Array.isArray(hit.object.material)&&hit.object.material.name==='window',r<radius,label)
         if(r<radius)assert.ok(Math.abs(hit.point.y-(deck-depth))<.003,label)
+      }
+    }
+  }
+})
+
+test('the two Kibo pressure stacks leave the light apertures clear and cover the wall openings at every level',async()=>{
+  const path='rooms/kibo',room=await model(path),{levels}=await baked(path)
+  const panes=windowsOf('kibo')
+  assert.equal(panes.length,2)
+  const ray=new Raycaster(new Vector3(),new Vector3(0,0,1),0,.7)
+  ray.firstHitOnly=true
+  for(const {tier,solids} of surfaces(room,levels,['metal','machined','spun','paint','soft','rubber','window'])){
+    for(const {center,depth,height} of panes){
+      assert.equal(height,.508)
+      for(let i=0;i<64;i++){
+        const angle=(i+.21)*Math.PI/32,x=Math.cos(angle),y=Math.sin(angle)
+        for(const r of [0,.236,.2536,.2544,.257,.27,.284,.317,.35,.367,.37,.38,.405]){
+          ray.ray.origin.set(center.x+x*r,center.y+y*r,center.z-depth-.089)
+          const hit=ray.intersectObjects<Mesh>(solids,false)[0]
+          const where='Kibo '+center.x+', radius '+r+', detail '+tier
+          assert.ok(hit,where)
+          assert.equal(!Array.isArray(hit.object.material)&&hit.object.material.name==='window',r<height*.5,where)
+          if(r<height*.5)assert.ok(Math.abs(center.z-hit.point.z)<.0004,where)
+        }
       }
     }
   }

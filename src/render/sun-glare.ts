@@ -8,7 +8,7 @@ import type {OrbitFrame} from '../orbit'
 import type {RoomId} from '../station/layout'
 import {receivesSun,stationWindows,type Aperture} from '../station/window-layout'
 import {discAxes,stationSun} from './solar'
-import {windowBlockers,windowCut} from './window-clip'
+import {outerRayBias,windowBlockers,windowCut} from './window-clip'
 
 // The same angular falloff at a window and out on the truss. Cover the
 // small bright core and the much fainter scatter over the field of view.
@@ -107,6 +107,7 @@ function windowDistance(eye:Vector3,dir:Vector3,port:Port){
 export function visibleDisc(eye:Vector3,direction:Vector3,radius:number,hull:Hull,
   {actor,port,cabin}:Foreground={},height=radius){
   discAxes(direction,x,y)
+  const near=port&&windowCut(port.id).length?outerRayBias:undefined
   const count=17
   let clear=0,total=0,exterior:ReturnType<typeof windowBlockers>|undefined
   for(let i=0;i<count;i++){
@@ -127,7 +128,7 @@ export function visibleDisc(eye:Vector3,direction:Vector3,radius:number,hull:Hul
       }
       origin=outside.copy(eye).addScaledVector(ray,distance)
     }
-    if(!actor?.blocksLight(eye,ray)&&!cabin?.blocksLight(eye,ray)&&!hull.blocksLight(origin,ray,exterior))clear+=weight
+    if(!actor?.blocksLight(eye,ray)&&!cabin?.blocksLight(eye,ray)&&!hull.blocksLight(origin,ray,exterior,near))clear+=weight
   }
   return clear/total
 }

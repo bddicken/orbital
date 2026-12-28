@@ -17,7 +17,8 @@ import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify} from 'meshoptim
 import {strict as assert} from 'node:assert'
 import {meshKey} from '../src/render/levels'
 import {levelTolerances,minLevelIndices,type CabinLevelManifest} from '../src/render/cabin-levels'
-import {deckWindows,modules,type RoomId} from '../src/station/layout'
+import {deckWindows,type RoomId} from '../src/station/layout'
+import {kiboGlass,windowsOf} from '../src/station/window-layout'
 
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 loader.register(parser=>{
@@ -154,26 +155,32 @@ function jointLocks(scene:Group){
 // Keep only the narrow band along the optical path at full resolution.
 function protectBore(scene:Group,id:RoomId,joints:ReturnType<typeof jointLocks>){
   const deck=deckWindows[id]
-  if(!deck)return
-  const y=-(deck.height??modules[id].radius),radius=deck.radius+margin
+  if(!deck&&id!=='kibo')return
   // Include the retainers behind the scratch pane. An edge collapse
   // there can swing a long triangle in front of the glass even when
   // every vertex on the cabin side of it is locked.
-  const bounds=new Box3(new Vector3(-radius,y-deck.depth-(deck.sleeve??0)-margin,deck.offset-radius),
-    new Vector3(radius,y+margin,deck.offset+radius))
-  scene.traverse(o=>{
-    if(!(o instanceof Mesh)||!o.geometry.index||o.geometry.index.count<minLevelIndices)return
-    const g:BufferGeometry=o.geometry,p=g.attributes.position
-    if(!g.boundingBox)g.computeBoundingBox()
-    if(!bounds.intersectsBox(g.boundingBox!.clone().applyMatrix4(o.matrixWorld)))return
-    let lock=joints.get(g)
-    for(let i=0;i<p.count;i++){
-      v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld)
-      if(!bounds.containsPoint(v)||v.x*v.x+(v.z-deck.offset)**2>radius*radius)continue
-      if(!lock)joints.set(g,lock=new Uint8Array(p.count))
-      lock[i]=1
-    }
-  })
+  const back=(deck?.sleeve??0)+margin
+  for(const {center,outward,depth,height} of windowsOf(id)){
+    // Protect both walls of Kibo's folded seal. On a coarse mesh the
+    // back runs of rubber can form chords across the clear diameter.
+    const radius=height*.5+margin+(id==='kibo'?kiboGlass.seal:0)
+    const mouth=center.clone().addScaledVector(outward,-depth)
+    const bounds=new Box3().expandByPoint(mouth).expandByPoint(center).expandByScalar(radius+back)
+    scene.traverse(o=>{
+      if(!(o instanceof Mesh)||!o.geometry.index||o.geometry.index.count<minLevelIndices)return
+      const g:BufferGeometry=o.geometry,p=g.attributes.position
+      if(!g.boundingBox)g.computeBoundingBox()
+      if(!bounds.intersectsBox(g.boundingBox!.clone().applyMatrix4(o.matrixWorld)))return
+      let lock=joints.get(g)
+      for(let i=0;i<p.count;i++){
+        v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).sub(center)
+        const axial=v.dot(outward)
+        if(axial>back||axial< -depth-margin||v.lengthSq()-axial*axial>radius*radius)continue
+        if(!lock)joints.set(g,lock=new Uint8Array(p.count))
+        lock[i]=1
+      }
+    })
+  }
 }
 
 function address(p:BufferGeometry['attributes'][string],k:number){

@@ -51,7 +51,7 @@ export const eggs:Egg[]=[
     source:['NASA','https://www.nasa.gov/missions/station/iss-research/nasa-lets-ketchup-on-international-space-station-tomato-research/']},
   {id:'int-ball',name:'Int-Ball',model:'int-ball',action:'Say hello',
     hint:'A round robot in the Japanese lab is keeping an eye on you.',
-    spots:[{room:'kibo',at:[.52,.66,2.72],turn:[0,Math.PI,0]}],
+    spots:[{room:'kibo',at:[.52,.66,3.12],turn:[0,Math.PI,0]}],
     text:'Meet Kibo’s flying camera. Int-Ball is a 20 cm robot that moves with small fans and is steered by controllers in Japan. It takes photos and video so that the crew does not have to. The two ring-shaped lights beside its camera give it a face.',
     source:['JAXA','https://humans-in-space.jaxa.jp/en/biz-lab/news/detail/004595.html']},
   {id:'brick-station',name:'Brick station',model:'bricks',action:'Spin',

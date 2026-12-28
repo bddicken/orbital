@@ -255,11 +255,18 @@ test('the Kibo platform shades the lab or warms it as the Sun moves, with a sky-
   const lids=fields.shutters=new Shutters()
   const dome=fields.register('cupola')
   const sky=new Daylight('kibo',true)
-  const lit=orbit.frame(Date.parse('2026-12-19T05:32:48Z'))
+  // Late in the sunlit pass both windows receive a warm return from
+  // the platform, with different views past the airlock and arm.
+  const lit=frame('06:31')
   fields.update(lit)
   sky.update(lit)
-  const port=lab.weights[0]
-  assert.ok(port.y>1.5*sky.weights[0].y&&port.x>port.z)
+  const [port,aft]=lab.weights
+  for(const [i,pane] of lab.weights.entries()){
+    assert.ok(sky.weights[i].y>.1)
+    assert.ok(pane.y>1.5*sky.weights[i].y&&pane.x>pane.z)
+  }
+  fields.update(orbit.frame(Date.parse('2026-12-19T05:32:48Z')))
+  assert.ok(aft.y>1.25*port.y&&port.x>port.z)
   lids.all(0,true)
   fields.update(lit)
   assert.ok(dome.weights.every(v=>v.lengthSq()===0))
@@ -509,7 +516,11 @@ test('an illuminated patch stays fixed across the room and follows the sunlit Po
       assert.equal(station.id,id)
       assert.ok(level>1)
       if(id==='poisk')assert.ok(beam.target.position.clone().sub(room.center).dot(outward)>1)
-      if(id==='kibo')near(room.local(beam.target.position).x,0)
+      if(id==='kibo'){
+        const midpoint=panes[0].center.clone().lerp(panes[1].center,.5)
+        near(beam.target.position.x,midpoint.x)
+        near(beam.target.position.y,midpoint.y)
+      }
       beam.shadow.needsUpdate=false
       lamps.update(room.world(.4,0,room.length/2-.5),sky,200)
       assert.ok(beam.position.equals(sun))
@@ -571,7 +582,7 @@ test('the station casts a penumbra through one Kibo port without shading the oth
   const center=a.center.clone().lerp(b.center,.5)
   const direction=a.outward
   const sun={direction,color:new Color(),mean:1,radiusX:.00465,radiusY:.00465}
-  const blade=new Mesh(new BoxGeometry(.8,.8,.08))
+  const blade=new Mesh(new BoxGeometry(.8,.8,.002))
   scene.add(blade)
   await hull.prepare([blade])
   const map=new WindowShadows(scene,hull)
@@ -594,7 +605,11 @@ test('the station casts a penumbra through one Kibo port without shading the oth
     assert.ok(data)
     return data[4*(Math.floor(p.x*width)+Math.floor(p.y*width)*width)]/255
   }
-  near(cast(.22),1)
+  // Clear the pressure shell, but include hardware just beyond the glass.
+  near(cast(-.1),1)
+  near(cast(.001),1)
+  near(cast(.012),0)
+  near(cast(.22),0)
   near(cast(3),0)
   const partial=cast(16,.4)
   assert.ok(partial>.42&&partial<.58)

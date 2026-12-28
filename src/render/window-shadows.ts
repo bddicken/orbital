@@ -8,7 +8,7 @@ import type {Radiators} from '../station/thermal'
 import {receivesSun,stationWindows} from '../station/window-layout'
 import {discAxes,type ApparentDisc} from './solar'
 import type {SunMask} from './sun-mask'
-import {windowBlockers,windowCut} from './window-clip'
+import {outerRayBias,windowBlockers,windowCut} from './window-clip'
 
 const side=128
 const half=side/2
@@ -106,7 +106,7 @@ export class WindowShadows {
     const {direction}=sun
     this.direction.copy(direction)
     const panes=stationWindows(id)
-    const cut=windowCut(id)[0]
+    const cut=windowCut(id)[0],near=cut?outerRayBias:undefined
     const pitch=2*mask.position.distanceTo(beam.position)*Math.tan(beam.angle)/side
     across.set(1,0,0).applyQuaternion(mask.quaternion)
     up.set(0,1,0).applyQuaternion(mask.quaternion)
@@ -161,7 +161,7 @@ export class WindowShadows {
             const s=pattern[j]
             start.copy(point).addScaledVector(across,s.u*dx).addScaledVector(up,s.v*dy)
             start.multiplyScalar(-gap/start.dot(n)).add(beam.position).addScaledVector(s.dir,offset/s.dir.dot(n))
-            if(!this.hull.blocksLight(start,s.dir,candidates))light++
+            if(!this.hull.blocksLight(start,s.dir,candidates,near))light++
             if(j===3&&light>0&&light<4)samples=pattern.length
           }
           const intensity=light/samples

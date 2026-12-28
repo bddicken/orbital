@@ -60,8 +60,8 @@ export function breakers(b:Build,w:number,h:number,serial:number){
   }
 }
 
-function outlets(b:Build,w:number,h:number,serial:number,data:boolean){
-  const nx=Math.max(1,Math.min(6,Math.floor(w/(data?.091:.08))))
+function outlets(b:Build,w:number,h:number,serial:number,data:boolean,columns?:number){
+  const nx=columns??Math.max(1,Math.min(6,Math.floor(w/(data?.091:.08))))
   const ny=Math.max(1,Math.min(3,Math.floor(h/.088)))
   const dx=w/nx,dy=h/ny
   const r=Math.min(dx*.183,dy*.184,.0177)
@@ -169,10 +169,11 @@ function jumper(b:Build,w:number,h:number,id:number){
   })
 }
 
-export function controls(b:Build,at:XYZ,w:number,h:number,number:number,wired:boolean|'top'=false){
+export function controls(b:Build,at:XYZ,w:number,h:number,number:number,wired:boolean|'top'=false,
+  panel?:{serial:number;columns?:number}){
   const mode=Math.abs(number)%6
   const {x,y,z}=b.point(at)
-  const serial=Math.abs(Math.round(421*x+259*z+37*y)+number*41)
+  const serial=panel?.serial??Math.abs(Math.round(421*x+259*z+37*y)+number*41)
   const name=usa[mode]
   const tint=[0xbdbdb6,0xd7d6ca,0xd9d8ce,0xc5c9c6,0xafa99a]
   b.fitting(name,at,w,h,()=>{
@@ -192,7 +193,7 @@ export function controls(b:Build,at:XYZ,w:number,h:number,number:number,wired:bo
     b.at([0,(-edge*bank-header)*.5,.005],()=>{
       if(mode===3)breakers(b,W,H,serial)
       else if(mode===1)returnAir(b,W,H,serial)
-      else if(mode===2||mode===0)outlets(b,W,H,serial,mode===2)
+      else if(mode===2||mode===0)outlets(b,W,H,serial,mode===2,panel?.columns)
       else access(b,W,H,serial,mode===4)
     })
   })

@@ -14,6 +14,7 @@ import {separate} from '../tools/interior/layers'
 import {lamp,panel,strap} from '../tools/interior/fittings/rassvet-panel'
 import {glovebox} from '../tools/interior/fittings/glavboks'
 import {flagLine} from '../tools/interior/fittings/jem-airlock'
+import {hole,sheet,stamp} from '../tools/interior/fittings/punch'
 import {avionics} from '../tools/interior/fittings/bishop-bay'
 import {plaque} from '../tools/interior/fittings/lettering'
 import {airCleaner} from '../tools/interior/fittings/zarya-equipment'
@@ -479,6 +480,36 @@ test('bag straps, zipper and inventory pocket stay sewn to the fabric across dif
       const hit=tree.raycastFirst(ray,DoubleSide)
       assert.ok(hit&&z-hit.point.z>.003&&z-hit.point.z<.016,'inventory card clears and follows the lid')
     }
+  }
+})
+
+test('both faces of a punched wheel are free of collapsed triangles and the bores keep their walls',()=>{
+  // The symmetric wells on the Kibo furnace wheel produce aligned
+  // triangulation bridges. A line can register as a hit far from the wheel.
+  for(const thickness of [0,.005]){
+    const b=new Build(),profile=sheet(.068,.068,.019)
+    for(let i=0;i<15;i++){
+      const t=i*Math.PI*2/15
+      hole(profile,.0245*Math.sin(t),.0245*Math.cos(t),.00391)
+    }
+    hole(profile,0,0,.0061)
+    stamp(b,profile,0,thickness,0xffffff,'metal',5)
+    const {positions,indices}=b.batches.get('metal')!
+    const face=new Triangle()
+    let front=0,back=0,wall=0
+    for(let i=0;i<indices.length;i+=3){
+      face.a.fromArray(positions,3*indices[i])
+      face.b.fromArray(positions,3*indices[i+1])
+      face.c.fromArray(positions,3*indices[i+2])
+      assert.ok(face.getArea()>1e-12)
+      if(face.a.z!==face.b.z||face.a.z!==face.c.z)wall++
+      else if(face.a.z<-.001)back++
+      else front++
+    }
+    assert.ok(front>0)
+    assert.equal(back,thickness?front:0)
+    // Eight outside edges and ten segments around each of sixteen holes.
+    assert.equal(wall,thickness?2*(8+16*10):0)
   }
 })
 

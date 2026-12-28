@@ -1,19 +1,30 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {PerspectiveCamera,Plane,Vector3} from 'three'
-import {WindowClip} from '../src/render/window-clip'
+import {WindowClip,windowCut} from '../src/render/window-clip'
+import {stationWindows} from '../src/station/window-layout'
+
+test('both Kibo sightlines align with the IGOAL cover axes and clear the outer pane',()=>{
+  const cut=windowCut('kibo')[0]
+  const panes=stationWindows('kibo')
+  assert.equal(panes.length,2)
+  // JEM_PM_Details_WindowCover_Fwd and _Aft, in station metres.
+  for(const [i,x] of [11.854762,10.057023].entries()){
+    const {center,outward}=panes[i]
+    assert.ok(Math.hypot(center.x-x,center.y+4.393875)<.001)
+    assert.ok(outward.dot(cut.normal)>.999999)
+    assert.ok(cut.distanceToPoint(center)<0)
+    assert.ok(cut.distanceToPoint(center.clone().addScaledVector(outward,.01))>0)
+  }
+})
 
 for(const reversed of [false,true])test('a port cuts away the hull without moving the image or losing distant station parts'+(reversed?', with the depth range reversed':''),()=>{
   const lens=new PerspectiveCamera(76,1.84,.021,280),clip=new WindowClip()
   // The far plane is at 0 and the near plane at 1, or -1 and 1 as usual.
   const near=(z:number)=>reversed?z>1:z< -1,within=(z:number)=>reversed?z>=-1e-10:z<=1+1e-10
   ;(lens as unknown as {_reversedDepth:boolean})._reversedDepth=reversed
-  for(const [normal,offset] of [
-    [new Vector3(0,0,-1),-13.48],
-    [new Vector3(0,-1,0),-7.28],
-    [new Vector3(-1,0,0),-25.389],
-  ] as const){
-    const plane=new Plane(normal,offset)
+  for(const id of ['kibo','destiny','zvezda','nauka'] as const){
+    const plane=windowCut(id)[0],{normal,constant:offset}=plane
     lens.position.copy(normal).multiplyScalar(-offset-1.3)
     lens.up.set(.37,.72,.58).normalize()
     lens.lookAt(lens.position.clone().add(normal))

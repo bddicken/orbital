@@ -117,7 +117,7 @@ test('the portable shader omits the coating and rejects late or mismatched refle
   assert.equal(disposed,1)
   glass.release()
   await glass.prepare(async file=>{
-    assert.equal(file,'./interior/optics/kibo.webp?rev=1')
+    assert.equal(file,'./interior/optics/kibo.webp?rev=2')
     return current
   })
   resolve(stale)
