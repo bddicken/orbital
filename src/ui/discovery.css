@@ -7,7 +7,7 @@
 @keyframes sight{from{opacity:0}}
 #sight i{color:var(--accent);display:flex}
 #sight.read i{color:var(--faint)}
-#sight.egg i,#fact.egg .kind{color:#744000}
+#sight.egg i,#fact.egg .kind{color:#ffda91}
 #sight kbd{height:22px;min-width:22px;font-size:12px}
 #sight-frame{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .16s;overflow:hidden}
 #sight-frame.on{opacity:1}
@@ -43,7 +43,7 @@
 .entries button:hover,.hunt button:hover{background-color:var(--hover);color:var(--accent)}
 .entries .glyph{color:var(--accent)}
 .panel .hunt .egg{display:block;text-align:left;margin:0;padding:8px 0;font-size:13px;line-height:1.42;color:var(--faint)}
-.hunt .egg.read b{font-weight:550;color:#744000}
+.hunt .egg.read b{font-weight:550;color:#ffda91}
 .hunt small{margin-left:8px;font-size:12px}
 
 @media(max-width:700px) and (orientation:portrait),(max-width:535px){

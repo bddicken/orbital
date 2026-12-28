@@ -12,12 +12,11 @@ export const clock=(ms:number)=>new Date(ms).toISOString().slice(11,19)
 export const date=(ms:number)=>new Date(ms).toLocaleString('en-GB',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric'})
 export const label=(ms:number)=>date(ms)+' · '+clock(ms)+' UTC'
 
+const hudTrack={past:'#fffb',future:'#fff',marker:[[8,'#fff4'],[4.55,'#111'],[3.22,'#fff']]} as const
 // The cabin's flight display keeps its night palette independently of the HUD.
 const maps={
-  mini:{land:'#dedede',sea:'transparent',lines:'transparent',grid:'',
-    past:'#fffb',future:'#fff',marker:[[8,'#fff4'],[4.55,'#111'],[3.22,'#fff']]},
-  panel:{land:'#bdbdbd',sea:'#f0f0f0',lines:'#929292',grid:'#00000018',
-    past:'#000b',future:'#181818',marker:[[8,'#0003'],[4.55,'#fff'],[3.22,'#111']]},
+  mini:{...hudTrack,land:'#dedede',sea:'transparent',lines:'transparent',grid:''},
+  panel:{...hudTrack,land:'#676767',sea:'#222',lines:'#4b4b4b',grid:'#ffffff1e'},
   monitor:{land:'#526e88',sea:'#0c2033',lines:'#314d64',grid:'#b0d7ec26',
     past:'#d5e7faae',future:'#99f4f0',marker:[[8,'#79eef752'],[4.55,'#081825'],[3.22,'#a2fff6'],[1.58,'#ffffff']]},
 } as const

@@ -5,45 +5,39 @@
 .explore{flex:1 0 auto;display:flex;flex-direction:column}
 .explore>*{flex:none}
 
-.deck{
-  container-type:size;flex:1 0 300px;margin:4px 0 0;position:relative;isolation:isolate
-}
+.deck{container-type:size;flex:1 0 300px;margin:4px 0 0;position:relative;isolation:isolate}
 .deck>svg{width:100%;height:100%;position:absolute;inset:0;z-index:-1;fill:none}
 .deck :is(line,path){vector-effect:non-scaling-stroke}
-.tunnel{stroke:#fffb;stroke-width:7}
-.route{stroke:var(--accent);stroke-width:2.5;stroke-dasharray:3 7;stroke-linecap:round;opacity:0}
+.tunnel{stroke:#8a8a8a;stroke-width:13}
+.bore{stroke:#262626;stroke-width:9}
+.route{stroke:var(--accent);stroke-width:3;stroke-dasharray:3 7;stroke-linecap:round;opacity:0}
 .route.path{opacity:1;animation:route .7s linear infinite}
 @keyframes route{to{stroke-dashoffset:-10}}
 
 .deck>button{
-  position:absolute;transform:translate(-50%,-50%);top:var(--y);left:var(--x);width:var(--w);height:min(var(--h),22cqw);
-  isolation:isolate;color:var(--accent);--label-gap:clamp(5px,1.7cqh,11px);
-  font-size:13px;line-height:1.1;letter-spacing:-.022em;font-weight:600
+  position:absolute;transform:translate(-50%,-50%);top:var(--y);left:var(--x);width:var(--w);height:min(var(--h),25cqw);
+  flex-direction:column;gap:1px;isolation:isolate;color:#fff;
+  font-size:13px;line-height:1.3;letter-spacing:-.012em;font-weight:590;text-shadow:0 1px 3px #000d,0 0 9px #000b
 }
-.deck>.round{width:min(18cqh,18cqw);height:auto;aspect-ratio:1;--label-gap:19%}
-.hull{
-  position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:15px;
-  background:#f3f3f3;box-shadow:0 2px 6px #0002,0 6px 15px #0000000c;transition:box-shadow .18s
-}
+/* Docking collars show at each end, behind the hull. */
+.deck>button::before{content:"";position:absolute;z-index:-2;inset:22% -5px;border-radius:3px;background:linear-gradient(#dadada,#777 55%,#484848)}
+.deck>.upright::before{inset:-4px 28%;background:linear-gradient(90deg,#484848,#dadada 40%,#666)}
+.deck>.round{width:min(18cqh,18cqw);height:auto;aspect-ratio:1}
+.deck>.round::before{display:none}
+.hull{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:12px;background:#292929;box-shadow:0 3px 10px #0006;transition:box-shadow .18s}
 .round .hull{border-radius:50%}
 [data-room=bishop] .hull{border-radius:44% 44% 9px 9px/62% 62% 9px 9px}
 [data-room=beam] .hull{border-radius:24px/50%}
-/* Fade each photo into the light hull just above its name. */
-.hull img{
-  display:block;width:100%;height:calc(100% - var(--label-gap) - .55em);object-fit:cover;
-  mask-image:linear-gradient(#000 22%,#000d 46%,transparent 98%);
-  opacity:.8;filter:saturate(.65) brightness(1.12);transition:filter .2s,opacity .2s,transform .3s
-}
-.deck .module-name{position:absolute;bottom:var(--label-gap);white-space:nowrap}
-.deck>button.path .hull{box-shadow:0 0 10px 2px #fffd}
+.hull img{display:block;width:100%;height:100%;object-fit:cover;filter:brightness(.65) saturate(.72);transition:filter .2s,transform .3s}
+/* Light falls across the cylinder, whichever way it points. */
+.hull::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 9px #ffffff3b;border-radius:inherit;background:radial-gradient(ellipse 62% 44% at 50% 52%,#0009,transparent),linear-gradient(#fff3,transparent 24%,#0003 58%,#0009)}
+.upright .hull::after{background:radial-gradient(ellipse 62% 40% at 50% 52%,#0009,transparent),linear-gradient(90deg,#0008,transparent 30%,#ffffff1a 44%,transparent 64%,#0009)}
+.round .hull::after{background:radial-gradient(ellipse 70% 34% at 50% 52%,#0009,transparent),radial-gradient(circle at 36% 28%,#fff3,transparent 42%,#0009)}
+.deck>button.path .hull{box-shadow:0 0 11px #fffa}
 .deck>button:is(:hover,:focus-visible){z-index:2}
-.deck>button:is(:hover,:focus-visible) .hull{box-shadow:0 3px 10px #0004}
-.deck>button:is(:hover,:focus-visible) img{filter:none;opacity:1;transform:scale(1.06)}
-.deck>button>.glyph{
-  position:absolute;top:-4px;right:-4px;padding:3px;border-radius:50%;
-  color:white;background:#171717;box-shadow:0 2px 6px #0003;stroke-width:2.2
-}
-.deck>.round>.glyph{top:4%;right:4%}
+.deck>button:is(:hover,:focus-visible) .hull{box-shadow:0 0 12px #fffa}
+.deck>button:is(:hover,:focus-visible) img{filter:brightness(.95);transform:scale(1.07)}
+.deck>button[aria-current=location] .hull{box-shadow:0 0 13px 2px #fffa}
 .deck-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:36px;margin-top:14px}
 #room-detail{display:flex;align-items:baseline;gap:10px;min-width:0;white-space:nowrap}
 #room-detail b{font-size:15px;font-weight:590;letter-spacing:-.02em}
@@ -59,13 +53,7 @@
   [data-panel=station] .panel-header .tool{margin-right:0}
   .deck{margin-inline:-8px}
   .deck>button{font-size:clamp(8.5px,2.45vw,12px);letter-spacing:-.03em}
-  .hull{border-radius:11px}
-  .deck>button>.glyph{width:16px;height:16px;padding:2px}
-  .tunnel{stroke-width:5}
-}
-@container(max-height:367px){
-  .deck>button{font-size:clamp(8.5px,2.45vw,12px)}
-  .deck>.round{font-size:clamp(8.5px,2.45vw,11px)}
+  .tunnel{stroke-width:10}.bore{stroke-width:7}
 }
 @media(max-width:380px){
   .station-tabs button{padding-inline:clamp(4px,calc(7vw - 19px),6px);font-size:clamp(10.5px,3.2vw,11.5px)}

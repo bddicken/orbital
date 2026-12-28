@@ -13,17 +13,18 @@
   src:url('@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
 }
 :root{
-  color-scheme:light;
-  --accent:#0a0a0a;
-  --text:#000;
-  --secondary:#191919;
-  --faint:#202020;
-  --well:#0000000e;
-  --hover:#ffffff38;
-  --pressed:#ffffff94;
-  --lift:0 1px 5px #00000017;
-  --soft-edge:inset 0 1px 4px #ffffff40;
-  --focus:0 0 6px 2px #0008,inset 0 0 8px #fffb;
+  color-scheme:dark;
+  --accent:#fff;
+  --text:#f6f6f6;
+  --secondary:#e5e5e5;
+  --faint:#d1d1d1;
+  --ink:#151515;
+  --well:#0003;
+  --hover:#ffffff1a;
+  --pressed:#ffffff30;
+  --lift:0 1px 6px #0003;
+  --soft-edge:inset 0 1px 5px #ffffff1c;
+  --focus:0 0 7px 2px #fff9,inset 0 0 8px #fff5;
   --mono:'IBM Plex Mono',ui-monospace,monospace;
   --margin:clamp(16px,2.3vw,42px);
   --top:max(env(safe-area-inset-top),clamp(15px,2.9vh,36px));
@@ -32,15 +33,13 @@
 /* Keep the scene's light and shade without picking up the blue of the ocean. */
 @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
   :root{
-    --surface:rgb(255 255 255 / 46%);
-    --sheet:rgb(255 255 255 / 54%);
-    --frost:blur(16px) saturate(24%) brightness(90%);
-    /* Large panels can span both black sky and sunlit Earth. */
-    --sheet-frost:blur(24px) saturate(24%) contrast(46%) brightness(108%);
+    --surface:rgb(25 25 25 / 58%);
+    --sheet:rgb(15 15 15 / 66%);
+    --frost:blur(9px) saturate(32%) brightness(86%);
   }
 }
 @media(prefers-reduced-transparency:reduce){
-  :root{--surface:#e5e5e5;--sheet:#f1f1f1;--frost:none;--sheet-frost:none}
+  :root{--surface:#232323;--sheet:#1a1a1a;--frost:none}
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -65,16 +64,15 @@ body:not(.ready) #hud{visibility:hidden}
 .immersive #hud{opacity:0}
 /* Keep the standard declaration last so it survives CSS minification. */
 .glass,#action-box button,#sight,#notice,.small-loading,#reveal,#joystick,.panel,#fact{
-  color:var(--text);background-color:var(--surface,#e5e5e5);
-  box-shadow:var(--soft-edge),0 3px 12px #0002;
+  color:var(--text);background-color:var(--surface,#232323);
+  box-shadow:var(--soft-edge),0 3px 12px #0003;
   -webkit-backdrop-filter:var(--frost,none);
   backdrop-filter:var(--frost,none)
 }
 .panel,#fact{
-  --frost:var(--sheet-frost,none);
-  background-color:var(--sheet,#f1f1f1);
-  box-shadow:var(--soft-edge),0 10px 36px #0003;
-  scrollbar-width:thin;scrollbar-color:#0004 transparent
+  background-color:var(--sheet,#1a1a1a);
+  box-shadow:var(--soft-edge),0 10px 36px #0005;
+  scrollbar-width:thin;scrollbar-color:#fff4 transparent
 }
 .glass{border-radius:32px;padding:5px}
 header,.footer{position:absolute;left:max(env(safe-area-inset-left),var(--margin));right:max(env(safe-area-inset-right),var(--margin));display:flex;justify-content:space-between}
@@ -116,9 +114,9 @@ body:not([data-mode=orbit]) .ground,[data-mode=orbit] .flight{display:none}
 #signal,#back-live{gap:6px;display:inline-flex;align-items:center;font-size:11px;font-weight:540;letter-spacing:.015em;height:24px}
 #signal{margin-left:5px}
 /* A solid bar is live. Any other clock shows its outline. */
-#signal i,#back-live i{width:3px;height:13px;background:#033a1f;border-radius:2px;flex:none}
-#signal.simulated i,#back-live[data-live=false] i{width:4px;background:none;border:1px solid #033a1f}
-#signal.simulated i{border-color:#4f2806}
+#signal i,#back-live i{width:3px;height:13px;background:#86ebba;border-radius:2px;flex:none}
+#signal.simulated i,#back-live[data-live=false] i{width:4px;background:none;border:1px solid #86ebba}
+#signal.simulated i{border-color:#f7bf81}
 #clock{height:38px;border-radius:22px;padding:0 13px;gap:6px}
 .time-widget:has(#play:not([hidden])) #clock{padding-right:6px}
 /* The green bar is enough while the clock is live. */
@@ -136,14 +134,14 @@ body:not([data-mode=orbit]) .ground,[data-mode=orbit] .flight{display:none}
 [data-panel] #action-box{visibility:hidden}
 [data-panel]:not([data-panel=menu],[data-panel=time],[data-panel=shutters],[data-panel=graphics]) #hud{opacity:0}
 kbd{font:400 11px/1 var(--mono);border-radius:6px;min-width:21px;height:21px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;color:var(--accent);background:var(--pressed)}
-#context kbd,#sight kbd{border-radius:50%;background:var(--accent);color:white;font-weight:bold;height:27px;min-width:27px;font-size:13px}
+#context kbd,#sight kbd{border-radius:50%;background:var(--accent);color:var(--ink);font-weight:bold;height:27px;min-width:27px;font-size:13px}
 #notice{top:calc(var(--top) + 61px);left:50%;transform:translateX(-50%)}
 .touch-walk,#joystick{display:none}
 .crossing .touch-walk,.crossing #joystick,.crossing .flight{visibility:hidden}
 #veil{position:fixed;inset:0;background:#080808;pointer-events:none;opacity:0;z-index:2}
 .small-loading,#notice{position:fixed;border-radius:22px;z-index:20;padding:10px 17px;pointer-events:none;opacity:0;font-size:13px;text-align:center;width:max-content;max-width:92vw;transition:opacity .18s}
 .small-loading{top:47%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;transition:none}
-.small-loading span{width:16px;height:16px;border-radius:50%;border:2px solid #0003;border-top-color:var(--accent);animation:spin 1.1s linear infinite}
+.small-loading span{width:16px;height:16px;border-radius:50%;border:2px solid #fff4;border-top-color:var(--accent);animation:spin 1.1s linear infinite}
 @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 .loading-view .small-loading,#notice.visible{opacity:1}
 #reveal{position:fixed;z-index:6;top:var(--top);right:var(--margin);width:42px;height:42px;border-radius:50%;opacity:0;visibility:hidden;transition:opacity .23s,visibility .23s}
@@ -153,7 +151,7 @@ kbd{font:400 11px/1 var(--mono);border-radius:6px;min-width:21px;height:21px;dis
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:-1px;padding:0;border:0;white-space:nowrap}
 @media(hover:hover){
   .modes button:hover:not([aria-pressed=true]),.tool:hover:not([aria-pressed=true]),#clock:hover,.chooser button:hover,.touch-walk button:hover{background-color:var(--hover);color:var(--accent)}
-  #action-box button:hover,#reveal:hover{background-color:color-mix(in srgb,var(--surface,#e5e5e5),white 30%)}
+  #action-box button:hover,#reveal:hover{background-color:color-mix(in srgb,var(--surface,#232323),#555 35%)}
 }
 
 @media(max-width:1100px){
@@ -252,7 +250,7 @@ kbd{font:400 11px/1 var(--mono);border-radius:6px;min-width:21px;height:21px;dis
     transition:background-color .18s,box-shadow .18s,opacity .25s
   }
   #joystick span{
-    position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#fffd;
+    position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#fffa;
     box-shadow:0 1px 6px #0004;transform:translate(var(--dx,0),var(--dy,0));transition:transform .16s,background-color .18s
   }
   #joystick svg{
