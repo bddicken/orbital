@@ -1668,6 +1668,7 @@ export class Simulation {
     camera.updateMatrixWorld()
     this.hover()
     this.discovery.update(now)
+    const spinning=inside&&this.interior.mechanisms.blower?.advance(now)
     if(inside)this.audio.listen(this.interior.mechanisms)
     const walker=eva&&this.avatar.active?this.avatar.outside:undefined
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
@@ -1702,7 +1703,8 @@ export class Simulation {
     if(inside){
       const props=this.discovery.keepsakes.motion(camera,now)
       const beltMoving=driving&&this.interior.sightlines.visible.has('tranquility')
-      const moving=beltMoving||props==='lively'||this.capture||!!pilot.traveling||!!pilot.tracking||this.time.rate>1||
+      const fanMoving=spinning&&this.interior.sightlines.visible.has('zvezda')
+      const moving=beltMoving||fanMoving||props==='lively'||this.capture||!!pilot.traveling||!!pilot.tracking||this.time.rate>1||
         this.interior.quarters.doors.some(door=>door.moving)
       const outside=view&&!this.covered(view)&&this.time.rate>0&&this.interior.sightlines.windowFraction>.01
       const working=this.crew.frame(this.interior,pilot,camera)

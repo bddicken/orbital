@@ -46,7 +46,7 @@ type Track=Voice&{
   filter?:BiquadFilterNode
   level:number
   side:number
-  cutoff:number
+  tone:number
   rate:number
   seen:number
 }
@@ -58,7 +58,7 @@ export class CabinSystems {
   private frame=0
   private next=0
   constructor(private ctx:AudioContext,private buffer:AudioBuffer,private output:AudioNode){}
-  private start(item:Machine,side:number,cutoff:number,rate:number):Track{
+  private start(item:Machine,side:number,tone:number,rate:number):Track{
     const ctx=this.ctx,source=ctx.createBufferSource(),mix=ctx.createGain(),balance=ctx.createStereoPanner()
     const offset=offsets[item.sound]
     source.buffer=this.buffer
@@ -68,11 +68,17 @@ export class CabinSystems {
     source.playbackRate.value=rate
     mix.gain.value=0
     balance.pan.value=side
-    const filter=item.cover?ctx.createBiquadFilter():undefined
+    const filter=item.cover||item.sound==='fan'?ctx.createBiquadFilter():undefined
     if(filter){
-      filter.type='lowpass'
-      filter.frequency.value=cutoff
-      filter.Q.value=-3
+      if(item.sound==='fan'){
+        filter.type='highshelf'
+        filter.frequency.value=760
+        filter.gain.value=tone
+      }else{
+        filter.type='lowpass'
+        filter.frequency.value=tone
+        filter.Q.value=-3
+      }
       source.connect(filter).connect(mix)
     }else source.connect(mix)
     mix.connect(balance).connect(this.output)
@@ -80,24 +86,29 @@ export class CabinSystems {
     // should not start phase-locked whenever a hatch comes into view.
     const phase=Math.abs(item.at.x+item.at.y*.77+item.at.z*.31)
     source.start(ctx.currentTime,source.loopStart+(ctx.currentTime*rate+phase)%3.3)
-    const track={source,mix,balance,filter,side,level:0,cutoff,rate,seen:this.frame}
+    const track={source,mix,balance,filter,side,level:0,tone,rate,seen:this.frame}
     this.tracks.set(item,track)
     return track
   }
-  private hear(item:Machine,pilot:Pilot,weight:number,opening=1,speed=1){
-    const d=pilot.position.distanceTo(item.at)
+  private hear(item:Machine,pilot:Pilot,weight:number,opening=1,speed=1,at=item.at,axis?:Vector3){
+    const d=pilot.position.distanceTo(at)
     if(d>3.8)return
     const falloff=(1-MathUtils.smoothstep(d,2.2,3.8))/Math.sqrt(1+1.35*d*d)
-    const gain=weight*item.level*falloff*(.71+.29*opening)*speed*speed
+    // Airflow is brighter directly in the outlet stream. The low motor
+    // tone carries around the sides of the shroud as well.
+    const air=axis?(1-MathUtils.smoothstep(d,.48,1.55))*
+      MathUtils.smoothstep(delta.subVectors(pilot.position,at).dot(axis)/Math.max(.01,d),.45,.955):0
+    const gain=weight*item.level*falloff*(.71+.29*opening)*speed*speed*(1+.43*air)
     if(gain<.009)return
-    const side=pan(pilot,item.at)
-    const cutoff=890+opening*5950
+    const side=pan(pilot,at)
+    const tone=item.sound==='fan'?5.6*air:890+opening*5950
     const rate=item.rate*speed
-    const track=this.tracks.get(item)??this.start(item,side,cutoff,rate)
+    const track=this.tracks.get(item)??this.start(item,side,tone,rate)
     track.seen=this.frame
     const now=this.ctx.currentTime
     // The rotors coast down a little longer than they take to spin up.
-    const ramp=rate===track.rate?.08:rate>track.rate?.19:.29
+    // The visible blower already carries its own inertia.
+    const ramp=item.sound==='fan'?.031:rate===track.rate?.08:rate>track.rate?.19:.29
     if(rate!==track.rate){
       track.source.playbackRate.setTargetAtTime(rate,now,ramp)
       track.rate=rate
@@ -110,15 +121,21 @@ export class CabinSystems {
       track.balance.pan.setTargetAtTime(side,now,.044)
       track.side=side
     }
-    if(track.filter&&Math.abs(track.cutoff-cutoff)>15){
-      track.filter.frequency.setTargetAtTime(cutoff,now,.055)
-      track.cutoff=cutoff
+    if(track.filter&&Math.abs(track.tone-tone)>(axis?.04:15)){
+      const param=axis?track.filter.gain:track.filter.frequency
+      param.setTargetAtTime(tone,now,.055)
+      track.tone=tone
     }
   }
   private room(id:RoomId,pilot:Pilot,weight:number,controls?:CabinMechanisms){
     if(weight<.004)return
     const items=sources[id]
     if(items)for(const item of items){
+      if(item.sound==='fan'&&controls?.blower){
+        const {speed,outlet,airflow}=controls.blower
+        this.hear(item,pilot,weight,1,speed,outlet,airflow)
+        continue
+      }
       const cover=item.cover&&controls?.rooms.get(id)?.find(p=>p.motion.name===item.cover)
       this.hear(item,pilot,weight,cover?cover.fraction:item.cover?0:1)
     }

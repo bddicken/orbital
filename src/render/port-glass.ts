@@ -10,7 +10,7 @@ import {stageTexture} from './staged-upload'
 
 const blank=new DataTexture(new Uint8Array([0,0,0,255]),1,1)
 blank.needsUpdate=true
-const path=(name:string)=>'./interior/optics/'+name+'.webp?rev='+(name==='kibo'?3:name==='nauka'?2:1)
+const path=(name:string)=>'./interior/optics/'+name+'.webp?rev='+(name==='kibo'?3:name==='nauka'||name==='zvezda'?2:1)
 const coating={value:blank as Texture}
 let loading:Promise<void>|undefined
 function polish(){

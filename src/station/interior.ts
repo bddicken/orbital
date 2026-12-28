@@ -1,5 +1,5 @@
 import {
-  DoubleSide, Group, Material,
+  DoubleSide, FrontSide, Group, Material,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Scene,
   SRGBColorSpace, Texture, Vector3, type Camera, type Object3D, type WebGLCubeRenderTarget, type WebGLRenderer,
 } from 'three'
@@ -71,6 +71,13 @@ function equipment(key:string,atlas:Texture) : Material {
     roughness:key==='visor'?.15:key==='metal'?.326:key==='anodized'?.38:key==='soft'?.94:.69,
     map:key==='print'||key==='laminate'?atlas:null,
   })
+  if(key==='impeller'){
+    // The blades are closed shells. Drawing the underside through the
+    // upper face during the fade would reveal the triangle order.
+    material.side=FrontSide
+    material.transparent=true
+    material.depthWrite=false
+  }
   if(key==='laminate'){
     // A clear overprint on an opaque pouch has one optical interface.
     // Shade the ink and its glossy top surface together.
@@ -186,6 +193,7 @@ export class Interior {
       if(this.needsVisor(room)&&modules[room].openings.some(h=>h.destination.id===id))return false
     }
     if(id==='tranquility')this.workstations?.treadmill.mount()
+    if(id==='zvezda')this.mechanisms.blower?.mount()
     this.fittings?.release(id)
     this.lightmaps.release(id)
     this.ports.get(id)?.release()
@@ -223,7 +231,7 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=23'),
+      cabinModel('./interior/cabins.glb?rev=24'),
       cabinTexture('./interior/equipment'+suffix+'?rev=11'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
@@ -446,6 +454,13 @@ export class Interior {
       fresh.traverse(o=>{
         if(!(o instanceof Mesh))return
         const key=o.material.name
+        if(key==='impeller'){
+          // The guard and hub enclose the blades even when fully stopped.
+          o.material=finish(key,room.id,o.geometry)
+          o.receiveShadow=!limited
+          this.mechanisms.blower?.mount(o)
+          return
+        }
         // The backing deck is the fixed contact surface. All the slats
         // and their rivets move together in one draw over it.
         if(key==='tread')this.workstations?.treadmill.mount(o)

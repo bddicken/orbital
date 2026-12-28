@@ -288,15 +288,15 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       pilot.position.copy(pilot.room.world(-.19,.26,-2.75))
       window.motor=()=>[...sim.audio.systems.tracks.values()].find(v=>v.filter)
     })
-    await wait(()=>window.motor()?.cutoff<1000)
+    await wait(()=>window.motor()?.tone<1000)
     assert.ok(await page.evaluate(()=>{
       window.pump=window.motor().source
       return window.quilt.toggle(sim.pilot.position)
     }))
-    await wait(()=>window.quilt.fraction===1&&window.motor()?.cutoff>6000)
+    await wait(()=>window.quilt.fraction===1&&window.motor()?.tone>6000)
     assert.deepEqual(await cues(),[44,43],'peel and fold')
     assert.ok(await page.evaluate(()=>window.quilt.toggle(sim.pilot.position)))
-    await wait(()=>window.quilt.fraction===0&&window.motor()?.cutoff<1000)
+    await wait(()=>window.quilt.fraction===0&&window.motor()?.tone<1000)
     assert.ok(await page.evaluate(()=>window.motor().source===window.pump),'opening and closing leaves the pump running')
     assert.deepEqual(await cues(),[43,45],'fold and press')
     await page.evaluate(()=>sim.go('window/lab'))
@@ -339,6 +339,22 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.equal(await furnace(),'Unload furnace')
     await wait(()=>sim.interior.mechanisms.rooms.get('kibo').find(m=>m.motion.name==='Kobairo exchange').fraction===0)
     assert.deepEqual(await cues(),[35,48,42,39,40,39,40,48,41,39,40],'unlock, lift, return, release and park')
+    await page.evaluate(()=>sim.discovery.visit('service-fan'))
+    await wait(()=>sim.action==='Stop fan'&&sim.audio.systems.tracks.size===2)
+    await page.evaluate(()=>{
+      const air=sim.interior.mechanisms.blower
+      const source=type=>[...sim.audio.systems.tracks].find(([m])=>m.sound===type)?.[1]
+      window.fanTest={air,source,duct:source('duct').source}
+      sim.interact()
+    })
+    await wait(()=>fanTest.air.speed<.4&&fanTest.air.rotor.visible)
+    await wait(()=>fanTest.air.speed===0&&!fanTest.source('fan'))
+    assert.deepEqual(await cues(),[37],'the blower stops with one switch click')
+    assert.equal(await page.evaluate(()=>sim.action),'Start fan')
+    await page.evaluate(()=>sim.interact())
+    await wait(()=>fanTest.air.speed===1&&!fanTest.air.rotor.visible&&fanTest.source('fan')?.rate===1)
+    assert.ok(await page.evaluate(()=>fanTest.source('duct').source===fanTest.duct),'the other duct keeps running')
+    assert.deepEqual(await cues(),[37],'the switch clicks on the return stroke')
     await page.evaluate(()=>sim.go('window/service'))
     await wait(()=>!sim.waiting&&sim.interior.ready('zvezda'))
     const cover=()=>page.evaluate(()=>{
@@ -554,6 +570,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.audio.context.state==='suspended')
     assert.ok(await page.evaluate(()=>!sim.audio.ventilation.current))
     assert.deepEqual(errors,[])
-    console.log(target,'Camera shutter, clothing, EMU and Orlan fans, audio suspension, drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
+    console.log(target,'Zvezda fan, camera shutter, clothing, EMU and Orlan fans, audio suspension, drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }

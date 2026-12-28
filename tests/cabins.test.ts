@@ -2076,3 +2076,62 @@ test('the Columbus service loops stay seated and stop the slide before reaching 
   advance(slide,eye)
   check()
 })
+
+test('the local fan coasts behind its grille and keeps the switch position through a reversal',()=>{
+  const room=modules.zvezda,hull=pilot.fixtures.get(room.id)!
+  const {mechanisms}=interior
+  const blower=mechanisms.blower
+  assert.ok(blower)
+  const {control,outlet}=blower
+  const eye=room.world(.335,.12,-3.914)
+  assert.equal(hull.near(eye,bodyRadius),undefined)
+  assert.ok(accessible(eye))
+  for(const point of [outlet,control.mount.getWorldPosition(new Vector3())]){
+    const ray=point.clone().sub(eye).normalize()
+    assert.equal(mechanisms.resolve(room.id,eye,ray,hull)?.label,'Stop fan')
+    assert.equal(mechanisms.resolve(room.id,eye,ray.negate(),hull),undefined)
+  }
+  let blade:Mesh|undefined
+  interior.cabins.get(room.id)!.traverse(o=>{
+    if(o instanceof Mesh&&o.material.name==='impeller')blade=o
+  })
+  assert.ok(blade)
+  assert.equal(blade.visible,false)
+  assert.equal(blower.advance(0),false)
+  const toggle=()=>{
+    assert.ok(control.toggle(eye))
+    for(let i=0;i<3&&control.moving;i++)mechanisms.update(room.id,.05,eye,hull)
+    assert.ok(!control.moving)
+  }
+  toggle()
+  assert.equal(control.label,'Start fan')
+  blower.advance(100)
+  blower.advance(800)
+  assert.ok(blower.speed>.26&&blower.speed<.29)
+  assert.ok(blade.visible)
+  const vertex=new Vector3().fromBufferAttribute(blade.geometry.getAttribute('position'),0)
+  const start=blade.localToWorld(vertex.clone())
+  assert.ok(start.distanceTo(outlet)<.081)
+  blower.advance(845)
+  const end=blade.localToWorld(vertex.clone())
+  assert.ok(start.distanceTo(end)>.012)
+  assert.ok(Math.abs(start.distanceTo(outlet)-end.distanceTo(outlet))<1e-6)
+  const before=blower.speed
+  toggle()
+  blower.advance(845)
+  assert.equal(blower.speed,before)
+  blower.advance(935)
+  assert.ok(blower.speed>before&&blower.speed<1)
+  toggle()
+  blower.advance(935)
+  blower.advance(5500)
+  assert.equal(blower.speed,0)
+  assert.ok(blade.visible)
+  assert.equal(blower.advance(5600),false)
+  toggle()
+  blower.advance(5600)
+  blower.advance(7700)
+  assert.equal(blower.speed,1)
+  assert.equal(blade.visible,false)
+  assert.equal(control.label,'Stop fan')
+})

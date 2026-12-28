@@ -70,6 +70,12 @@ export class CabinFoley {
     }
     part.bounds.getCenter(at).applyMatrix4(part.mount.matrixWorld)
     const {name,angle,shift,contained,carrier,hoses}=part.motion
+    if(part.motion.blower){
+      if((from>=.5)!==(part.fraction>=.5)){
+        this.play('rocker',.71,pan(this.pilot,at),part.fraction>=.5?.89:1.06,false,undefined,at)
+      }
+      return
+    }
     if(part.motion.fan!==undefined){
       // The return from high to low passes the centre detent.
       const to=part.fraction
