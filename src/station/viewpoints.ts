@@ -20,7 +20,7 @@ export const windows={
   cargo:{room:'cupola',name:'Cupola · Cygnus',eye:[-.386,.028,.018],aim:[-1.386,.012,.897],up:'back',zoom:1.212},
   limb:{room:'cupola',name:'Cupola · Horizon',eye:[.13,0,.141],aim:[1,0,.424],up:'back',zoom:1.84},
   nadir:{room:'cupola',name:'Cupola · Nadir',eye:[0,0,.192],aim:[0,0,.86],up:'ceiling',zoom:1.24},
-  worf:deck('destiny','Destiny · WORF',-.844,2.63),
+  worf:deck('destiny','Destiny · WORF',-.844,2.33),
   lab:{room:'kibo',name:'Kibo · Porch',eye:[-.68,.918,4.737],aim:[-.68,.743,5.31],up:'ceiling',zoom:2.18},
   aft:{room:'cupola',name:'Cupola · Aft',eye:[-.065,-.113,.117],aim:[-.5,-.866,.465],up:'back',zoom:1.64},
   service:deck('zvezda','Zvezda · Earth',-.959,2.53),

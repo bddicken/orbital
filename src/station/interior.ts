@@ -155,6 +155,7 @@ export class Interior {
   private reflections?:CabinReflections
   private glass?:DisplayGlass
   private faceplates=new Map<RoomId,MeshStandardMaterial>()
+  private glazing?:MeshBasicMaterial
   private probes=new Map<RoomId,WebGLCubeRenderTarget>()
   private assets?:Promise<void>
   private finish!:Finish
@@ -212,8 +213,8 @@ export class Interior {
   private async initialize(limited:boolean){
     const suffix=limited?'-small.webp':'.webp'
     const [shells,atlas,surfaces]=await Promise.all([
-      cabinModel('./interior/cabins.glb?rev=6'),
-      cabinTexture('./interior/equipment'+suffix+'?rev=4'),
+      cabinModel('./interior/cabins.glb?rev=7'),
+      cabinTexture('./interior/equipment'+suffix+'?rev=5'),
       cabinMaterials(limited),
       limited?undefined:this.lighting.panels.initialize(this.scene),
       this.lighting.daylight.prepare(),
@@ -299,6 +300,7 @@ export class Interior {
           coatedOptics(material)
         }
         if(key==='lamp')this.lighting.fixtures(material as MeshBasicMaterial)
+        if(key==='window'&&material instanceof MeshBasicMaterial)this.glazing=material
         if(baked&&material instanceof MeshStandardMaterial){
           cabinIrradiance(material,this.lighting.transport,this.lighting.response.shadows,
             {page,powered,day,screens,panels})
@@ -361,6 +363,8 @@ export class Interior {
         if(room.id==='poisk'&&pane!==undefined){
           this.poiskDoors[pane].panel.add(mechanism.mount)
           mechanism.onLight(progress=>this.lighting.daylight.poisk.move(pane,progress))
+        }else if(room.id==='destiny'&&pane===0){
+          mechanism.onLight(progress=>this.lighting.daylight.worf.move(progress))
         }
         yield
       }
@@ -604,6 +608,9 @@ export class Interior {
     this.airflow.value=now*.001
     this.lighting.update(position,frame,now,this.reflections?.luminance,camera)
     this.reflections?.adjust(now,this.lighting.output)
+    // The faint reflected tint is light from the cabin. A constant
+    // unlit colour leaves a luminous ring even with the lamps switched off.
+    if(this.glazing)this.lighting.windowTint(this.glazing)
     if(this.workstations)this.workstations.brightness=this.lighting.screen
     for(const [id,mat] of this.faceplates)
       mat.envMapIntensity=(id==='poisk'?.72:.89)*(.04+.96*this.lighting.output)

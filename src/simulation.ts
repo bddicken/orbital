@@ -32,7 +32,7 @@ import {Overview} from './flight/overview'
 import {inspectEquipment,type Equipment} from './flight/inspection'
 import {Site} from './flight/site'
 import {Pilot,sorties,type Sortie} from './flight/pilot'
-import {arrivalView,cabinFov} from './flight/cabin-arrival'
+import {arrivalView,cabinFov,frameWindow} from './flight/cabin-arrival'
 import {CabinStream} from './station/cabin-stream'
 import {findAurora,clearView} from './flight/skywatch'
 import {Passage} from './flight/airlock'
@@ -1009,7 +1009,7 @@ export class Simulation {
       }else if(mode==='inside'){
         this.lastRoom=room
         if(view){
-          this.pilot.observe(view)
+          this.pilot.observe(frameWindow(view,this.camera.aspect))
           // Explicit window destinations stay useful with shades enabled.
           // Return to the saved choice as soon as the visitor moves away.
           if(!this.graphics.values.windows)this.windowSeat=this.pilot.position.clone()
@@ -1017,10 +1017,11 @@ export class Simulation {
             const shutters=this.exterior.shutters
             if(view===windows.dome)shutters.all(1,true)
             else shutters.view(view===windows.limb?0:view===windows.aft?4:6)
-          }else if(view===windows.hatch){
-            const shade=this.interior.mechanisms.rooms.get('poisk')?.find(m=>m.motion.shade===1)
+          }else if(view===windows.hatch||view===windows.worf){
+            const pane=view===windows.hatch?1:0
+            const shade=this.interior.mechanisms.rooms.get(room)?.find(m=>m.motion.shade===pane)
             if(shade?.parkShade()){
-              this.pilot.fixtures.get('poisk')?.update()
+              this.pilot.fixtures.get(room)?.update()
               this.interior.lighting.changed()
             }
           }
@@ -1479,6 +1480,9 @@ export class Simulation {
         pilot.openPoisk?pilot.fixtures.get('poisk'):undefined,
     })
   }
+  private covered(view:RoomId){
+    return view==='destiny'&&this.interior.lighting.daylight.worf.closed===1&&this.exterior.labCover.children.length>0
+  }
   private throughWindow(view:RoomId,frame:OrbitFrame,now:number){
     const {renderer,camera,exterior,interior}=this
     const {z:w,w:h}=renderer.getViewport(this.windowSize)
@@ -1499,16 +1503,22 @@ export class Simulation {
       // of a neighbouring window does not need new close-up maps on Low.
       const nearby=this.shown.detail!==0||view===this.pilot.room.id||area>=.01
       const moving=!!this.pilot.traveling||this.pilot.velocity.lengthSq()>.01
-      const stream=this.capture||!!this.pilot.tracking||nearby&&this.refresh.stream(now,camera,moving)
-      this.space.render(frame,camera,now,false,!this.capture&&area>.2?'window':undefined,stream)
-      // At high playback speeds the ground changes faster than the meter.
-      if(!this.limited&&this.shown.lighting>=2&&this.time.rate<=5)void this.space.earthshine.measure(renderer,now)
+      // The closed shield spans the full cone through the deep bore.
+      // Its cabin-facing blanket still needs a draw and current lighting.
+      const sealed=this.covered(view)
+      const stream=!sealed&&(this.capture||!!this.pilot.tracking||nearby&&this.refresh.stream(now,camera,moving))
+      if(!sealed){
+        this.space.render(frame,camera,now,false,!this.capture&&area>.2?'window':undefined,stream)
+        // At high playback speeds the ground changes faster than the meter.
+        if(!this.limited&&this.shown.lighting>=2&&this.time.rate<=5)void this.space.earthshine.measure(renderer,now)
+      }
       exterior.light(frame,now,view==='cupola',view==='poisk')
       const cuts=windowCut(view)
       oblique=!!cuts.length&&this.windowClip.clip(camera,cuts[0])
       renderer.clippingPlanes=oblique?noCut:cuts
       const port=!this.capture&&!this.pilot.tracking&&area<.08?interior.sightlines.singlePort:undefined
-      exterior.window(renderer,camera,stream&&!this.pilot.traveling&&interior.ready(view),port)
+      if(sealed)exterior.lining(renderer,camera)
+      else exterior.window(renderer,camera,stream&&!this.pilot.traveling&&interior.ready(view),port)
     }finally{
       if(oblique)this.windowClip.restore(camera)
       renderer.clippingPlanes=planes
@@ -1641,7 +1651,7 @@ export class Simulation {
       const props=this.discovery.keepsakes.motion(camera,now)
       const moving=props==='lively'||this.capture||!!pilot.traveling||!!pilot.tracking||this.time.rate>1||
         this.interior.quarters.doors.some(door=>door.moving)
-      const outside=view&&this.time.rate>0&&this.interior.sightlines.windowFraction>.01
+      const outside=view&&!this.covered(view)&&this.time.rate>0&&this.interior.sightlines.windowFraction>.01
       const working=this.crew.frame(this.interior,pilot,camera)
       const screens=this.interior.workstations
       const settled=!this.avatar.active&&!screens?.animated&&(enhanced||!outside)

@@ -131,30 +131,47 @@ Finish hardware(vec3 baseColor,vec2 uv){
   float rough=surface.b*.621+.067+stain+s.roughness*.78;
   float metallic=section==2.?.28:.57;
   float amount=1.-smoothstep(8.,32.,range);
+  // Two adjacent shields carry rectangular fiducials instead of round
+  // ones. The sheet has only seven texels across each black centre.
+  bool labTargets=section==1.&&cell.y==9.&&(cell.x==2.||cell.x==3.);
+  vec2 labelCenter=vec2(.87,.685);
   // The target locations come from the lab's own painted texture. Read
   // one point inside the white ring, then resolve the two sharp circles
   // in metres so close inspection does not reveal magnified pixels.
   if(section==1.||section==3.){
     vec2 p=f-.5;
     vec2 corner=abs(p.x)>abs(p.y)?vec2(sign(p.x)*.224,0.):vec2(0.,sign(p.y)*.209);
-    vec2 delta=(p-corner)*size;
+    vec2 target=(p-corner)*size;
     vec2 sampleUv=(cell+.5+corner+vec2(section==3.?.044:.055,0.))/uPlate.zw+uPlate.xy;
     float present=smoothstep(.691,.857,textureLod(map,sampleUv,0.).g);
-    float radius=length(delta);
+    float radius=length(target);
     float aa=clamp(length(fwidth(tile))*.4,.00035,.028);
     float mask=present*(1.-smoothstep(.127-aa,.127+aa,radius));
+    if(labTargets){
+      // Preserve the unequal margins of the three white strips and
+      // the fourth target above its partner on the tall backing.
+      bool pair=cell.x==3.&&f.x>.47;
+      float u=cell.x==2.?.2165:.207;
+      vec2 center=pair?vec2(.739,.536):vec2(u,.834);
+      vec2 halfSize=pair?vec2(.192,.456):vec2(.1795,.159);
+      vec2 edge=(abs(f-center)-halfSize)*size;
+      mask=1.-smoothstep(-aa,aa,max(edge.x,edge.y));
+      vec2 dotAt=pair?vec2(.727,f.y<.551?.284:.819):vec2(u,.829);
+      radius=length((f-dotAt)*size);
+      delta*=1.-mask;
+      labelCenter=cell.x==2.?vec2(.9,.829):vec2(.14,.284);
+    }
     float white=smoothstep(.043-aa,.043+aa,radius);
-    cover=mix(cover,mix(vec3(.008,.009,.012),vec3(.863,.86,.821),white),mask);
+    vec3 paint=mix(vec3(.008,.009,.012),vec3(.863,.86,.821),white);
+    cover=mix(cover,paint*mix(vec3(1.),brushed,.31),mask);
     rough=mix(rough,.551,mask);
     metallic*=1.-mask;
     level+=.042*mask;
-    if(section==1.&&cell.y<.5&&cell.x==2.&&f.x>.565)amount=0.;
-    if(section==1.&&cell.y>8.5&&cell.x>1.&&cell.x<4.)amount=0.;
   }
   if(section==2.&&gray<.132)amount*=smoothstep(.041,.132,gray);
   // A separate stencil atlas allows sub-centimetre type on the individual
   // panels without requiring a multi-gigapixel texture of the station.
-  vec2 tag=vec2(f.y-.685,.87-f.x)*size.yx/vec2(.187,.041)+.5;
+  vec2 tag=vec2(f.y-labelCenter.y,labelCenter.x-f.x)*size.yx/vec2(.187,.041)+.5;
   if(section==2.)tag=(f-vec2(.381,.865))*size/vec2(.187,.041)+.5;
   vec2 st=(clamp(letters,vec2(0.),vec2(7.,47.))+clamp(tag,.009,.991))/vec2(8.,64.);
   vec3 code=textureGrad(uCodes,panelUV(st),dFdx(tag)/uPanelGrid,dFdy(tag)/uPanelGrid).rgb;

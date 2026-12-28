@@ -2,6 +2,7 @@ import {Build, outline, palette as p, TAU, type XYZ} from './mesh'
 import {label,tile} from './atlas'
 import {dots,fasteners,stowageCard,type Spot} from './fittings/closeout'
 import {legend,stock,warning} from './fittings/markings'
+import {labOpening} from './fittings/worf'
 import {annulus} from './fittings/rings'
 import {port} from './fittings/ports'
 import {pad} from './fittings/restraints'
@@ -71,7 +72,7 @@ function worfSide(b:Build,x:number,s:number,h:number){
         b.decal([0,0,.0015],.094,.056,tile('Shutter reminder',176,105,g=>{
           g.fillStyle='#fff';g.fillRect(0,0,176,105);g.fillStyle='#23262b';g.textAlign='center'
           g.font='30px "Bradley Hand","Marker Felt",Helvetica,sans-serif'
-          g.fillText('LAB shutter',88,44,164);g.fillText('OPEN',88,82,164)
+          g.fillText('Check',88,44,164);g.fillText('LAB shutter',88,82,164)
         }),0xe8c437)
       },[0,0,-.06])
       b.at([.128,-.262,z],()=>{
@@ -100,23 +101,26 @@ export function viewingPort(b:Build,room:Room,w:number,h:number,tint=0x8d9272){
   const {radius,depth}=deckWindows[room.id]!
   const ring=(r:number,z:number)=>outline(r,r,z,1,64)
   const mouth=us?.423:.317
-  const box=(size:number,z:number)=>outline(size,size,z,us?.36:1,64)
-  const q=us?.154:.081
-  b.strip(outline(w*.5,h*.5,0,0,64),box(mouth+.05,0),us?0xd1d3ce:tint)
-  b.strip(box(mouth+.05,0),box(mouth+.049,q-.021),p.bolt,'metal')
-  b.strip(box(mouth+.049,q-.021),box(mouth+.036,q),p.white)
-  b.strip(box(mouth+.036,q),box(mouth+.012,q),p.gray,'metal')
-  b.strip(box(mouth+.012,q),box(mouth,q-.012),p.black,'rubber')
-  b.strip(box(mouth,q-.012),box(mouth,-.133),0x3a3d3b,'rubber')
-  b.strip(box(mouth,-.133),ring(radius+.099,-depth+.073),us?0x24282d:0x767658,'metal')
-  b.strip(ring(radius+.099,-depth+.073),ring(radius+.067,-depth+.036),0x682e28,'paint')
-  b.strip(ring(radius+.067,-depth+.036),ring(radius+.035,-depth+.033),p.alum,'metal')
-  b.strip(ring(radius+.035,-depth+.033),ring(radius+.013,-depth+.028),0x36383a,'rubber')
-  b.strip(ring(radius+.013,-depth+.028),ring(radius,-depth),p.gray,'metal')
-  b.disc([0,0,-depth],radius,.003,0xbfd1de,'window',64)
-  for(let j=0;j<32;j++){
-    const a=TAU*j/32
-    b.disc([(radius+.05)*Math.cos(a),(radius+.05)*Math.sin(a),-depth+.037],.0055,.006,p.bolt,'metal',6)
+  if(us)labOpening(b,w,h,depth,radius)
+  else{
+    const box=(size:number,z:number)=>outline(size,size,z,1,64)
+    const q=.081
+    b.strip(outline(w*.5,h*.5,0,0,64),box(mouth+.05,0),tint)
+    b.strip(box(mouth+.05,0),box(mouth+.049,q-.021),p.bolt,'metal')
+    b.strip(box(mouth+.049,q-.021),box(mouth+.036,q),p.white)
+    b.strip(box(mouth+.036,q),box(mouth+.012,q),p.gray,'metal')
+    b.strip(box(mouth+.012,q),box(mouth,q-.012),p.black,'rubber')
+    b.strip(box(mouth,q-.012),box(mouth,-.133),0x3a3d3b,'rubber')
+    b.strip(box(mouth,-.133),ring(radius+.099,-depth+.073),0x767658,'metal')
+    b.strip(ring(radius+.099,-depth+.073),ring(radius+.067,-depth+.036),0x682e28,'paint')
+    b.strip(ring(radius+.067,-depth+.036),ring(radius+.035,-depth+.033),p.alum,'metal')
+    b.strip(ring(radius+.035,-depth+.033),ring(radius+.013,-depth+.028),0x36383a,'rubber')
+    b.strip(ring(radius+.013,-depth+.028),ring(radius,-depth),p.gray,'metal')
+    b.disc([0,0,-depth],radius,.003,0xbfd1de,'window',64)
+    for(let j=0;j<32;j++){
+      const a=TAU*j/32
+      b.disc([(radius+.05)*Math.cos(a),(radius+.05)*Math.sin(a),-depth+.037],.0055,.006,p.bolt,'metal',6)
+    }
   }
   for(const s of [-1,1]){
     handle(b,s*(mouth+.09),.012,.078,.477,us?p.blue:p.green,true)

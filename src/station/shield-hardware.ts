@@ -126,7 +126,11 @@ function positions(mesh:Mesh,section:number,tile:Vector4){
       const ab=(dx*c.y-dy*c.x)/det,ac=(dy*b.x-dx*b.y)/det
       if(ab<-.000001||ac<-.000001||ab+ac>1.000001)continue
       const tx=sx/tile.z+tile.x,ty=sy/tile.w+tile.y
-      if(section===1&&(tx>=.568||y===0&&x===2&&fx>.565||y>8&&x>1&&x<4))continue
+      if(section===1){
+        if(tx>=.568)continue
+        // The rectangular optical targets mask the corner sockets.
+        if(y===9&&(x===2||x===3)&&((fy>.675&&fx<.396)||(x===3&&fx>.547&&fy>.08)))continue
+      }
       if(section===2&&(ty>=.704||Math.hypot(tx-.5,ty-.16)<.078))continue
       if(section===3&&(tx<=.386||tx>=.766||ty<=.402||ty>=.611))continue
       if(section===4&&tx>=.376)continue

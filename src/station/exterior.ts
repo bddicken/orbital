@@ -21,6 +21,7 @@ import {PayloadDetail} from '../render/payload-detail'
 import {InstanceView} from '../render/instances'
 import {mastView} from '../render/mast'
 import {movePoiskSkin} from './poisk-door'
+import {positionWorf,worf} from './worf'
 import {blanketPivot,blanketTravel,hatchWeights} from './quest'
 import type {JointAngles} from './angles'
 import {installCoolers} from './pvr'
@@ -63,6 +64,10 @@ function environment(renderer:WebGLRenderer) {
   return result.texture
 }
 
+// Only the seated shield and its outer retaining ring are visible
+// through WORF. Keep their light set and material programs at the stop.
+const liningLayer=3
+
 export class Exterior {
   readonly scene=new Scene()
   readonly body=new Group()
@@ -82,6 +87,7 @@ export class Exterior {
   cabin?:CabinLighting
   private readonly hatchLight=new Vector4(0,0,0,0)
   private readonly cabinPower=new Vector4()
+  private readonly labPower=new Vector4()
   private shutterState=-1
   markings!:Texture
   readonly sun=new DirectionalLight(0xfff6ea,3.15)
@@ -103,6 +109,9 @@ export class Exterior {
   private poisk:Mesh[]=[]
   private openPoisk=0
   readonly poiskSkins=[new Group(),new Group()]
+  readonly labCover=new Group()
+  private labWindow:Mesh[]=[]
+  private labClosed=0
   private hidePoisk=false
   private cupola?:Object3D
   private hideCupola=false
@@ -134,6 +143,7 @@ export class Exterior {
     install()
     renderer.domElement.addEventListener('webglcontextrestored',install)
     this.scene.add(this.body,this.sun,this.sun.target,this.fill,this.ambient,this.lamp,this.lamp.target)
+    for(const light of [this.sun,this.fill,this.ambient,this.lamp])light.layers.enable(liningLayer)
     this.body.add(this.station)
     this.sun.castShadow=true
     shadow.camera.layers.enable(castSections)
@@ -160,10 +170,10 @@ export class Exterior {
     const mobile=this.mobileMaps
     const load=(url:string)=>mobile?mobile.load(url):new TextureLoader().loadAsync(url)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      mobile?stationModel(mobileFile('station.glb')):model('station',34),model('visitors',6),load('./models/hardware.webp?rev=6'),
+      mobile?stationModel(mobileFile('station.glb')):model('station',35),model('visitors',6),load('./models/hardware.webp?rev=6'),
       model('hardware',4),load('./models/markings.webp?rev=4'),
       new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',7),model('cooling',2),model('pvr'),model('service',2),model('cupola',2),
-      mobile?stationModel(mobileFile('worksites.glb')):model('worksites',17),
+      mobile?stationModel(mobileFile('worksites.glb')):model('worksites',18),
       finish.load(this.filtering,this.limited,mobile),this.levels.load(mobile?mobileFile('exterior-levels.bin'):undefined),
       this.nearby.bounced.load(this.limited),this.nearby.work.load(),
     ])
@@ -175,6 +185,7 @@ export class Exterior {
     await mobile?.prepare([gltf,worksites])
     const anisotropy=this.limited?2:8
     const transparent=new MeshDepthMaterial({depthWrite:false,colorWrite:false})
+    let windowFinish:MeshStandardMaterial|undefined
     const prepare=(o:Object3D,solid=true)=>{
       if(!(o instanceof Mesh))return
       if(solid)this.meshes.push(o)
@@ -206,7 +217,7 @@ export class Exterior {
         mat.side=glazing?FrontSide:DoubleSide
         mat.transparent=false
         mat.depthWrite=true
-        finish.finish(mat)
+        finish.finish(mat,mat===windowFinish?this.labPower:undefined)
         if(o.geometry.attributes._visibility)finish.visibility(mat)
         if(o.geometry.attributes._hatch&&this.cabin)finish.hatch(mat,this.hatchLight,this.cabin.transport)
         if(o.geometry.attributes._cabin)finish.cabin(mat,this.cabinPower)
@@ -216,6 +227,16 @@ export class Exterior {
       }
     }
     worksites.scene.updateMatrixWorld(true)
+    // Keep the extra optical paths local to these two draws. Clone
+    // before prepare installs the renderer hooks on the shared material.
+    for(const part of worksites.scene.children){
+      if(part instanceof Mesh&&part.userData.layer==='solid'&&
+        (part.userData.shutterCover||part.userData.worksite===worf.port)){
+        windowFinish??=part.material.clone()
+        part.material=windowFinish
+        this.labWindow.push(part)
+      }
+    }
     worksites.scene.traverse(part=>{
       if(!(part instanceof Mesh))return
       const solid=part.userData.layer==='solid'
@@ -232,11 +253,13 @@ export class Exterior {
     for(const item of [...worksites.scene.children]){
       const side=item.userData.poiskSide
       if(side)this.poiskSkins[side>0?1:0].add(item)
+      else if(item.userData.shutterCover)this.labCover.add(item)
     }
     for(const skin of this.poiskSkins){
       skin.matrixAutoUpdate=false
       worksites.scene.add(skin)
     }
+    worksites.scene.add(this.labCover)
     this.station.add(worksites.scene)
     gltf.scene.traverse(prepare)
     vehicles.scene.traverse(prepare)
@@ -302,6 +325,7 @@ export class Exterior {
     // render can be a visor face, a depth pass or a camera on the station.
     this.scene.onBeforeRender=(renderer,scene,camera)=>{
       this.nearby.monitor.value=renderer.getRenderTarget() instanceof FeedTarget
+      if(camera.layers.mask===1<<liningLayer)return
       if(this.station.visible){
         const projection=stationProjection(renderer,camera)
         if(this.closeups&&!this.nearby.monitor.value&&!scene.overrideMaterial)
@@ -323,6 +347,22 @@ export class Exterior {
   private closeups=true
   // Keep resident textures while a hatch sweeps past. Let the actual
   // window bounds select close-up imagery when the view settles.
+  lining(renderer:WebGLRenderer,camera:Camera){
+    const {shadowMap}=renderer
+    const {autoUpdate,needsUpdate}=shadowMap,mask=camera.layers.mask
+    // Use the original solids even if the previous view culled them.
+    // Leave pending shadow refreshes for the next exterior view.
+    for(const mesh of this.labWindow)mesh.layers.enable(liningLayer)
+    camera.layers.set(liningLayer)
+    shadowMap.autoUpdate=shadowMap.needsUpdate=false
+    try{renderer.render(this.scene,camera)}
+    finally{
+      shadowMap.autoUpdate=autoUpdate
+      shadowMap.needsUpdate=needsUpdate
+      camera.layers.mask=mask
+      for(const mesh of this.labWindow)mesh.layers.disable(liningLayer)
+    }
+  }
   window(renderer:WebGLRenderer,camera:Camera,stream:boolean,port?:Sphere){
     this.portShadow.port=port
     this.closeups=stream
@@ -352,11 +392,18 @@ export class Exterior {
     hatchWeights(this.hatchLight,pressure,cover)
   }
   light(frame:OrbitFrame,now:number,insideCupola=false,insidePoisk=false){
+    const closed=this.cabin?.daylight.worf.closed??0
+    if(this.labClosed!==closed){
+      this.labClosed=closed
+      positionWorf(this.labCover,closed)
+      this.sun.shadow.needsUpdate=true
+    }
     for(const piece of this.poisk)piece.visible=!insidePoisk&&piece.userData.poiskSide!==this.openPoisk
     if(this.cupola)this.cupola.visible=!insideCupola
     this.shutters.base.visible=!insideCupola
     const {source,color,intensity,work,adaptation,shadows}=exteriorLight(frame)
     domePower(this.cabinPower,this.cabin,adaptation,this.exposure)
+    if(this.cabin)this.cabin.windowReturn(this.labPower,closed)
     const key=source.direction
     lightUp(key,this.sun.shadow.camera.up)
     this.sun.position.copy(key).multiplyScalar(110)

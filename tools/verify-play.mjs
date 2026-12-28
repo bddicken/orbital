@@ -292,6 +292,26 @@ for(const target of targets){
     await click('[data-angle="150"]')
     await wait(()=>document.querySelectorAll('[data-pane][aria-pressed=true]').length===7)
     await panel('close')
+    if(respond){
+      phase='lab shutter'
+      await command('station')
+      await panel('window-tab')
+      await place('window/worf')
+      await at('Destiny')
+      await wait(()=>!sim.waiting&&sim.interior.ready('destiny'))
+      const wheel=await page.evaluate(()=>{
+        const part=sim.interior.mechanisms.rooms.get('destiny').find(p=>p.motion.shade===0)
+        const point=part.mount.getWorldPosition(sim.pilot.position.clone()).project(sim.camera)
+        return [innerWidth*(1+point.x)/2,innerHeight*(1-point.y)/2]
+      })
+      await wait(point=>document.elementFromPoint(...point)?.id==='flight',wheel)
+      if(touch)await page.touchscreen.tap(...wheel)
+      else await page.mouse.click(...wheel)
+      await wait(()=>sim.interior.lighting.daylight.worf.closed===1)
+      if(touch)await page.touchscreen.tap(...wheel)
+      else await page.mouse.click(...wheel)
+      await wait(()=>sim.interior.lighting.daylight.worf.closed===0)
+    }
     if(touch)await page.setViewportSize(viewport)
     phase='clock'
     await command('time')
@@ -320,7 +340,9 @@ for(const target of targets){
     await check('guide')
     assert.ok(await page.locator('.entries [data-visit]').count()>=50)
     assert.equal(await page.locator('.hunt [data-visit]').count(),0)
-    await click('.guide details:has([data-visit="glovebox"]) summary')
+    // The guide expands the current room, which can already be Destiny.
+    if(!await page.locator('[data-visit="glovebox"]').isVisible())
+      await click('.guide details:has([data-visit="glovebox"]) summary')
     await click('[data-visit="glovebox"]')
     await wait(()=>document.getElementById('fact-title')?.textContent==='Science glovebox')
     assert.equal(await page.locator('body').getAttribute('data-mode'),'inside')

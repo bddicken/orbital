@@ -12,6 +12,8 @@ export type Spot=[number,number]
 // the round pockets of a seat track. Each is a small dark facet lying a
 // coat of paint above the plate, so a whole field stays one cheap piece.
 export function dots(b:Build,points:Spot[],z:number,r:number,tint:Paint=m.gun,finish:Finish='rubber',sides=6){
+  // On short end panels the labels can occupy the entire insert row.
+  if(!points.length)return
   const pos:number[]=[],normal:number[]=[],index:number[]=[]
   for(const [x,y] of points){
     const base=pos.length/3
@@ -98,10 +100,15 @@ const stock=['Cable, network, 3 m','Filter, return air','Wipes, dry','Tape, grey
   'Seat track studs','Bracket, camera','Gloves, nitrile, M','Bags, zip, large','Battery, lamp','Lamp assembly',
   'Hose, flexible, 1.5 m','Fuse kit','Swabs, sterile','Sample bags','Clamp, multi-use','Cable ties','Fasteners, spare',
   'Air duct, 2 m','Towels, dry']
-// Twenty cards serve every bay. The atlas is shared by the whole station,
-// so a card names a shelf position and its contents, not the rack.
+// Keep the original sheet order independent of which rack first uses
+// a card. A change in one bay must not move labels on cached room meshes.
+const cardOrder=[10,4,7,12,17,8,15,3,1,19,6,2,5,0,11,16,14,18,9,13]
+let cards:Map<number,ReturnType<typeof tile>>|undefined
 export function stowageTile(serial:number){
-  const key=Math.abs(serial)%20
+  cards??=new Map(cardOrder.map(key=>[key,makeCard(key)]))
+  return cards.get(Math.abs(serial)%cardOrder.length)!
+}
+function makeCard(key:number){
   return tile('Stowage card '+key,150,96,g=>{
     const r=new Random(4021+key*77)
     g.fillStyle='#f6f6f0';g.fillRect(0,0,150,96)

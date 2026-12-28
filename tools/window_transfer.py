@@ -51,10 +51,11 @@ def sky_visibility(scene, clear, eye, direction):
     return visible.sum(axis=1)/np.maximum(1, clear.sum(axis=1))
 
 
-def lid_visibility(base, dome, panes):
-    """Four sightline masks, in the same order as windowTransfers."""
+def lid_visibility(base, covers, panes):
+    """Angular sightline masks, in the same order as windowTransfers."""
     with open(base+'.lids', 'rb') as file:
-        for lid, ports in zip(dome['lids'], [(0,), (6, 2, 3)]):
+        for lid in covers['lids']:
+            ports = lid['ports']
             vertices, faces, offset = [], [], 0
             for _ in range(lid['count']):
                 n, m = np.fromfile(file, np.int32, 2)
@@ -66,7 +67,7 @@ def lid_visibility(base, dome, panes):
             triangles = np.concatenate(faces)
             rays = [sky_rays(panes[i]) for i in ports]
             masks = [[] for _ in ports]
-            for angle in np.linspace(0., dome['arc'], dome['steps']+1):
+            for angle in np.linspace(0., lid['arc'], covers['steps']+1):
                 tilt = Rotation.from_rotvec(np.array(lid['axis'])*angle)
                 scene = rtcore_scene.EmbreeScene()
                 geo = TriangleMesh(scene, np.float32(tilt.apply(local))+pin, triangles)
@@ -136,5 +137,5 @@ def window_light(base, vertices, faces, station, colors):
         light = returned(port, view, paint, station, sources)
         output.extend([sky, np.sqrt(light).ravel()])
         print('Window', room, 'sky visibility', round(np.dot(sky, port['rays'][3::4]), 3), flush=True)
-    output.extend(lid_visibility(base, layout['dome'], panes))
+    output.extend(lid_visibility(base, layout['covers'], panes))
     np.rint(255*np.concatenate(output)).clip(0, 255).astype(np.uint8).tofile(base+'.windows')

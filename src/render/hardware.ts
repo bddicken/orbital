@@ -11,6 +11,8 @@ import hullPrint from './hull-print.glsl?raw'
 import handhold from './handhold.glsl?raw'
 import relief from './relief-normal.glsl?raw'
 import fittings from './fittings.glsl?raw'
+import labWindow from './lab-window.glsl?raw'
+import {worf} from '../station/worf'
 import wear from './wear.glsl?raw'
 import rigid from './rigid.glsl?raw'
 import insulation from './insulation.glsl?raw'
@@ -344,16 +346,21 @@ export class Hardware {
       }
     }
   }
-  private fittings(material:MeshStandardMaterial){
-    material.customProgramCacheKey=()=>material.name
+  private fittings(material:MeshStandardMaterial,lab?:Vector4){
+    material.customProgramCacheKey=()=>material.name+(lab?' WORF':'')
     material.onBeforeCompile=shader=>{
       shader.uniforms.uMetalGrain={value:this.grain}
       shader.uniforms.uShields={value:this.cloth}
       shader.uniforms.uEarthshine={value:this.earthshine}
+      if(lab){
+        const {x,y,z}=worf.center
+        shader.uniforms.uLabBore={value:new Vector4(x,y-worf.glass,z,worf.radius)}
+        shader.uniforms.uLabPower={value:lab}
+      }
       shader.vertexShader='varying vec2 vFinish;\n'+surfaceCoordinates(shader.vertexShader)
         .replace('#include <begin_vertex>','#include <begin_vertex>\n vFinish=uv;')
       shader.fragmentShader=shader.fragmentShader
-        .replace('void main() {',relief+wear+insulation+fittings+earthReflection+'\nvoid main() {')
+        .replace('void main() {',relief+wear+insulation+fittings+earthReflection+(lab?labWindow:'')+'\nvoid main() {')
         .replace('#include <normal_fragment_maps>',`
           fitSurface(diffuseColor.rgb,normal,roughnessFactor,metalnessFactor);
           float occlusion=diffuseColor.a;
@@ -361,13 +368,21 @@ export class Hardware {
         `)
         .replace('#include <emissivemap_fragment>',`
           #include <emissivemap_fragment>
-          if(vFinish.x<.15)totalEmissiveRadiance+=earthReflection(normal,1.,vFinish.x)*vec3(.87,1.,1.19);
+          ${lab?`
+            vec3 offset=cameraPosition-transpose(mat3(viewMatrix))*vViewPosition-uLabBore.xyz;
+            if(vFinish.x<.15)totalEmissiveRadiance+=labGlass(normal,offset,vFinish.x);`:
+          'if(vFinish.x<.15)totalEmissiveRadiance+=earthReflection(normal,1.,vFinish.x)*vec3(.87,1.,1.19);'}
         `)
         .replace('#include <aomap_fragment>',`
           reflectedLight.indirectDiffuse*=occlusion;
           reflectedLight.indirectSpecular*=occlusion;
           reflectedLight.directSpecular*=mix(1.,occlusion,.32);
         `)
+      if(lab)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        if(vFinish.x>.72)
+          outgoingLight=labLining(normal,nonPerturbedNormal,offset,diffuseColor.rgb*occlusion,outgoingLight);
+        #include <opaque_fragment>
+      `)
     }
   }
   private panel(material:MeshStandardMaterial){
@@ -517,9 +532,9 @@ export class Hardware {
         `)
     }
   }
-  finish(m:MeshStandardMaterial) {
+  finish(m:MeshStandardMaterial,lab?:Vector4) {
     const name=m.name
-    if(name==='EVA fittings')return this.fittings(m)
+    if(name==='EVA fittings')return this.fittings(m,lab)
     if(name==='EVA stencil'){
       m.polygonOffset=true
       m.polygonOffsetFactor=-1

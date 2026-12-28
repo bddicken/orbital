@@ -11,6 +11,7 @@ import {MeshoptEncoder as encoder,MeshoptSimplifier as simplify,type SimplifierF
 import {meshKey,minIndices,type Manifest,type Section} from '../src/render/levels'
 import {fittedCuff} from '../src/crew/gauntlet'
 import {junction} from '../src/station/mast-layout'
+import {worf,worfPin} from '../src/station/worf'
 import {opaqueRegion} from './hardware-mask'
 import {surfaces} from './surface-indices'
 import {textureSeams} from './texture-seams'
@@ -265,6 +266,19 @@ function craneRails(mesh:Mesh){
   return Uint8Array.from({length:p.count},(_,i)=>{
     v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld)
     return +ends.some(end=>end.distanceToSquared(v)<.048**2)
+  })
+}
+
+// The moving knuckle has only half a millimetre of pin clearance. A
+// larger silhouette error can also bring the rim into the glass.
+function labSeams(mesh:Mesh){
+  const p=mesh.geometry.attributes.position
+  return Uint8Array.from({length:p.count},(_,i)=>{
+    v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld)
+    const journal=Math.abs(v.z-worfPin.z)<.081&&Math.hypot(v.x-worfPin.x,v.y-worfPin.y)<.024
+    const glass=mesh.userData.worksite===worf.port&&
+      Math.abs(Math.hypot(v.x-worf.center.x,v.z-worf.center.z)-worf.radius)<.007
+    return +(journal||glass)
   })
 }
 
@@ -539,6 +553,7 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     const sleeve=file==='hardware'&&['Shoulder pitch','Elbow pitch'].includes(o.parent?.userData.part)&&pair.includes(mat)
     const seam=sleeve?materialSeam(o,pair):file==='visitors'?materialSeam(o):
       o.userData.worksite?.endsWith(' Strela')?craneRails(o):
+      o.userData.worksite===worf.port||o.userData.worksite===worf.lid?labSeams(o):
       mat==='EVA handrail'&&o.name.includes('BETA_ROT')?new Uint8Array(o.geometry.attributes.position.count):
       part==='Blanket base'&&mat==='exterior-metal'?socketFaces(o):backing(o,marks)
     const ship=o.parent?.userData.craft

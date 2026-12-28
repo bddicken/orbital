@@ -66,6 +66,20 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.evaluate(()=>sim.exterior.shutters.set(1,.55))
     await wait(()=>sim.exterior.shutters.open[1]===.55&&!sim.audio.playing.size)
     assert.deepEqual(await cues(),[14,15],'partial rotation has no stop')
+    await page.evaluate(()=>sim.go('window/worf'))
+    await wait(()=>!sim.waiting&&sim.interior.ready('destiny'))
+    assert.equal(await page.evaluate(()=>{
+      const wheel=sim.interior.mechanisms.rooms.get('destiny').find(p=>p.motion.shade===0)
+      const eye=sim.pilot.position
+      const control=sim.target(wheel.mount.getWorldPosition(eye.clone()).sub(eye).normalize(),false)
+      control?.perform()
+      return control?.label
+    }),'Close lab shutter')
+    await wait(()=>sim.interior.lighting.daylight.worf.closed===1&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[14,15,16],'lab handwheel release, rotation and stop')
+    await page.evaluate(()=>sim.go('window/worf'))
+    await wait(()=>!sim.waiting&&sim.interior.lighting.daylight.worf.closed===0)
+    assert.deepEqual(await cues(),[],'returning to the open lab window is silent')
     await page.evaluate(()=>sim.go('harmony'))
     await wait(()=>!sim.waiting&&sim.interior.ready('harmony'))
     assert.ok(await page.evaluate(()=>{
@@ -161,6 +175,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Cupola, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
+    console.log(target,'Cupola, Destiny, Harmony, Quest and Poisk passages, glove contacts, tether and mute passed')
   }finally{await browser.close()}
 }

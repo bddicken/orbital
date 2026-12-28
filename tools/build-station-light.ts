@@ -11,6 +11,7 @@ import {compactGrid,grid,incident,layers,probeBox} from '../src/render/station-l
 import {workLamps,workMapSize,workSamples} from '../src/render/work-lights'
 import {sightlines} from '../src/station/daylight'
 import {openingArc,Shutters} from '../src/station/cupola'
+import {positionWorf,worf,worfPin} from '../src/station/worf'
 import {stationWindows} from '../src/station/window-layout'
 import {windowCut} from '../src/render/window-clip'
 import {lidBytes,lidSteps,paneBytes,transferSide,windowRooms} from '../src/render/window-transfer'
@@ -40,7 +41,8 @@ function geometry(node:Mesh){
 
 // The six side lids repeat in their own window coordinates. The large
 // circular lid can also cross the sightlines of the two adjacent panes.
-async function domeLids(base:string){
+const labCover=new Group()
+async function windowLids(base:string,labIndex:number){
   const bytes=await readFile('public/models/cupola.glb')
   const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
   const dome=new Shutters(),station=new Group()
@@ -53,10 +55,15 @@ async function domeLids(base:string){
     hinge.traverse(o=>{if(o instanceof Mesh)parts.push(geometry(o))})
     const pin=new Vector3().setFromMatrixPosition(hinge.matrixWorld)
     const axis=new Vector3(0,1,0).transformDirection(hinge.matrixWorld)
-    return {pin:pin.toArray(),axis:axis.toArray(),count:parts.length-start}
+    return {pin:pin.toArray(),axis:axis.toArray(),count:parts.length-start,ports:i===0?[0]:[6,2,3],arc:openingArc}
   })
+  const start=parts.length
+  positionWorf(labCover,1)
+  labCover.traverse(o=>{if(o instanceof Mesh)parts.push(geometry(o))})
+  if(parts.length===start||labIndex<0)throw Error('Missing Destiny shutter')
+  lids.push({pin:worfPin.toArray(),axis:[0,0,-1],count:parts.length-start,ports:[labIndex],arc:worf.arc})
   await writeFile(base+'.lids',Buffer.concat(parts))
-  return {lids,arc:openingArc,steps:lidSteps}
+  return {lids,steps:lidSteps}
 }
 for(const file of ['station','worksites','visitors','hardware']){
   const prefix=inputs.includes(file)?output:'public/models/'
@@ -66,9 +73,13 @@ for(const file of ['station','worksites','visitors','hardware']){
   // when a staged visitor model is being evaluated before publication.
   const paint=reflectance(parser,prefix+'hardware.webp')
   scene.updateMatrixWorld(true)
-  for(const part of scene.children){
+  for(const part of [...scene.children]){
     if(file==='station'&&!['habitat','Cupola'].includes(part.userData.joint))continue
     if(file==='worksites'&&(part.userData.layer!=='solid'||part.userData.joint))continue
+    if(file==='worksites'&&part.userData.shutterCover){
+      labCover.add(part)
+      continue
+    }
     if(file==='hardware'&&part.userData.part!=='Crew lock')continue
     part.traverse(node=>{
       if(!(node instanceof Mesh)||node.material.name==='exterior-glazing')return
@@ -93,8 +104,8 @@ const panes=windowRooms.flatMap(id=>stationWindows(id).map(p=>{
 }))
 if(!only){
   await writeFile(base+'.rgb',Buffer.concat(await Promise.all(colors)))
-  const dome=await domeLids(base)
-  await writeFile(base+'.ports',JSON.stringify({panes,shells,side:transferSide,dome}))
+  const covers=await windowLids(base,panes.findIndex(p=>p.id==='destiny'))
+  await writeFile(base+'.ports',JSON.stringify({panes,shells,side:transferSide,covers}))
 }
 const lights=workLamps.map(({origin,basis,samples,bounds})=>
   [origin.toArray(),basis.elements,samples.map(p=>p.toArray()),bounds.toArray()])

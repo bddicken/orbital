@@ -5,7 +5,7 @@ const rooms=['destiny','harmony','kibo','logistics','columbus','unity','tranquil
 const times={
   ...Object.fromEntries(rooms.map(r=>['cabin-'+r,r==='cupola'?'06:06':'06:12'])),
   aurora:'14:20',arm:'05:48',
-  'window-dome':'06:28','window-cargo':'06:16','window-limb':'05:57','window-nadir':'06:18','window-worf':'06:11',
+  'window-dome':'06:28','window-cargo':'06:16','window-limb':'05:57','window-nadir':'06:18','window-worf':'16:42',
   'window-service':'06:16','window-orbital':'06:24','window-hatch':'06:27','window-lab':'06:17','window-aft':'06:25',
   dragon:'05:53',cygnus:'06:23',progress95:'06:04',progress96:'05:50',progress97:'05:43',soyuz:'06:26',
   truss:'06:13',rail:'06:07',quest:'06:18',poisk:'05:54',cupola:'06:26',kibo:'06:14',arrays:'05:54',aft:'06:31',

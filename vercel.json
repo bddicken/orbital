@@ -12,9 +12,15 @@
       "permanent": false
     },
     {
-      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(crewlock[.-].*)",
+      "source": "/:app(orbital|iss)/interior/:folder(rooms|detail|light)/:file(crewlock[.-].*|destiny[.-].*|exterior[.]bin)",
       "missing": [{ "type": "query", "key": "rev" }],
       "destination": "/orbital/interior/legacy/:folder/:file",
+      "permanent": false
+    },
+    {
+      "source": "/:app(orbital|iss)/interior/light/exterior.bin",
+      "has": [{ "type": "query", "key": "rev", "value": "[1-5]" }],
+      "destination": "/orbital/interior/legacy/light/exterior.bin",
       "permanent": false
     }
   ],

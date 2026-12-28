@@ -157,13 +157,16 @@ export function laboratory(b:Build,room:Room,r:Random){
   const L=room.length*.5,rad=room.radius,flat=rad*.74,width=2*flat
   const jem=room.id==='kibo',n=room.id==='columbus'?4:6
   const radial=room.openings.find(o=>o.face==='ceiling')
-  const begin=jem?radial!.offset-.914-5*pitch:-n*pitch/2
-  const finish=begin+n*pitch
   ends(b,room,r)
   for(const vertical of [true,false])for(const side of [-1,1]){
     const inward=(vertical?X:Y).clone().multiplyScalar(-side)
     const origin:XYZ=vertical?[side*rad,0,0]:[0,side*rad,0]
     const top=!vertical&&side>0
+    // Index the entire deck to the observation bore, leaving full-width
+    // ISPRs on both sides. The end closeouts absorb the asymmetric gap.
+    const port=!vertical&&!top&&deckWindows[room.id]
+    const begin=jem?radial!.offset-.914-5*pitch:port?port.offset-(port.section+.5)*pitch:-n*pitch/2
+    const finish=begin+n*pitch
     const end=top&&radial?radial.offset+.914:finish
     const place=(along:number,fn:()=>void)=>b.at(vertical?[side*along,0,0]:[0,along,0],fn)
     b.face(origin,inward,vertical?Y:Z,()=>{

@@ -2,6 +2,7 @@ import {MathUtils,Vector3} from 'three'
 import type {OrbitFrame} from '../orbit'
 import {Shutters} from './cupola'
 import {PoiskShades} from './poisk'
+import {WorfShutter} from './worf'
 import type {RoomId} from './layout'
 import {WindowGlints} from '../render/window-glints'
 import {SkyReflections} from '../render/sky-reflections'
@@ -102,7 +103,7 @@ export class Daylight {
       const rays=sightlines(glass)
       if(!hull)return rays
       const samples=hull[i].sky(rays)
-      if(id==='cupola'){
+      if(id==='cupola'||id==='destiny'){
         const source=samples.slice()
         source.set(rays)
         this.uncovered.push(source)
@@ -120,7 +121,8 @@ export class Daylight {
     if(moved&&this.hull){
       const lids=shutters instanceof Shutters?shutters.open:undefined
       for(const [i,rays] of this.samples.entries()){
-        this.returned[i]=this.hull[i].shade(this.uncovered[i],rays,lids?.[i]??1,lids?.[6]??1)
+        const opening=shutters instanceof WorfShutter?1-shutters.closed:lids?.[i]??1
+        this.returned[i]=this.hull[i].shade(this.uncovered[i],rays,opening,lids?.[6]??1)
       }
     }
     if(map&&(map!==this.map||moved)){
@@ -160,6 +162,7 @@ export class WindowFields {
   private hull?:Map<RoomId,WindowTransfer[]>
   shutters?:Shutters
   readonly poisk=new PoiskShades()
+  readonly worf=new WorfShutter()
   planet?:EarthSample
   private first?:number
   portable=false
@@ -169,7 +172,7 @@ export class WindowFields {
   get solar(){return this.active}
   async prepare(){
     try{
-      const response=await fetch('./interior/light/exterior.bin?rev=5')
+      const response=await fetch('./interior/light/exterior.bin?rev=6')
       if(response.ok)this.hull=windowTransfers(await inflatedResponse(response))
     }catch{
       // A missed download leaves the unobstructed sky estimate in use.
@@ -211,7 +214,9 @@ export class WindowFields {
     for(const sky of ports)power+=sky.y
     return power/ports.length
   }
-  private covers(id:RoomId){return id==='cupola'?this.shutters:id==='poisk'?this.poisk:undefined}
+  private covers(id:RoomId){
+    return id==='cupola'?this.shutters:id==='poisk'?this.poisk:id==='destiny'?this.worf:undefined
+  }
   update(frame:OrbitFrame,shadows?:WindowShadows,now=performance.now()){
     this.active?.update(frame,this.covers(this.active.id),shadows)
     // The exterior view can stop drawing when looking back into the room.

@@ -230,7 +230,7 @@ test('lamp visibility streams once per room, with no stale textures after a cros
   lights.release(room.id)
   let file=''
   await field.prepare(async path=>{file=path;return current},true)
-  assert.equal(file,'./interior/light/destiny.lamps.webp')
+  assert.equal(file,'./interior/light/destiny.lamps.webp?rev=1')
   finish(old)
   await pending
   assert.equal(released,1)

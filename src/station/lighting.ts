@@ -1,5 +1,5 @@
 import {
-  AmbientLight, Color, Group, HemisphereLight, MathUtils, Mesh, PointLight, SpotLight, Vector3, type Camera, type MeshBasicMaterial, type Scene,
+  AmbientLight, Color, Group, HemisphereLight, MathUtils, Mesh, PointLight, SpotLight, Vector3, type Vector4, type Camera, type MeshBasicMaterial, type Scene,
 } from 'three'
 import type {OrbitFrame} from '../orbit'
 import {CabinResponse} from '../render/cabin-response'
@@ -247,6 +247,13 @@ export class CabinLighting extends LuminaireControls {
   // Leave headroom for the image of a lamp above a white rack. Only the
   // switchable cabin circuit uses this exposure, including its reflections.
   get output(){return this.response.exposure*this.brightness}
+  windowTint(material:MeshBasicMaterial){
+    material.color.setHex(0x88b8cf).multiply(this.current).multiplyScalar(this.output)
+  }
+  windowReturn(out:Vector4,closed:number){
+    const {r,g,b}=this.current,k=.135*this.output
+    out.set(r*k,g*k,b*k,closed)
+  }
   screen=1
   constructor(private scene:Scene){
     super()

@@ -417,6 +417,37 @@ test('a Poisk crossing clears the suit, keeps the opposite seal and exposes only
   }
 })
 
+test('the Destiny handwheel controls the external shutter without occluding the bore',()=>{
+  const room=modules.destiny,hull=pilot.fixtures.get('destiny')!
+  const {mechanisms,lighting}=interior
+  const cover=lighting.daylight.worf
+  const wheel=mechanisms.rooms.get('destiny')!.find(m=>m.motion.shade===0)!
+  const eye=room.world(...windows.worf.eye)
+  const knob=wheel.mount.getWorldPosition(new Vector3())
+  const select=(point:Vector3)=>mechanisms.resolve(room.id,eye,point.clone().sub(eye).normalize(),hull)
+  const tick=(n:number)=>{
+    for(let j=0;j<n;j++)mechanisms.update(room.id,.05,eye,hull)
+  }
+  assert.equal(select(room.world(0,-2.2,deckWindows.destiny!.offset)),undefined)
+  assert.equal(select(knob)?.label,'Close lab shutter')
+  assert.ok(wheel.toggle(eye))
+  tick(44)
+  assert.ok(cover.closed>0&&cover.closed<1)
+  assert.ok(cover.transmission()>0&&cover.transmission()<1)
+  assert.ok(wheel.toggle(eye))
+  tick(45)
+  assert.equal(cover.closed,0)
+  assert.ok(wheel.toggle(eye))
+  tick(65)
+  assert.equal(select(knob)?.label,'Open lab shutter')
+  assert.equal(cover.closed,1)
+  assert.equal(wheel.moving,false)
+  assert.ok(wheel.parkShade())
+  hull.update()
+  assert.equal(cover.closed,0)
+  assert.equal(wheel.parkShade(),false)
+})
+
 test('both Poisk shades can be reached, reverse mid-stroke and park clear of the glass',()=>{
   const room=modules.poisk,hull=pilot.fixtures.get('poisk')!
   const {mechanisms,lighting}=interior

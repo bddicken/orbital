@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import revisions from '../src/render/mobile-assets.json'
+import {checkLabWindow} from './lab-window'
 import {Mesh} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -58,6 +59,10 @@ test('compact models retain station attachments, original signs and valid sectio
       return {name:'testViews',loadBufferView:i=>Promise.resolve(output[i].buffer)}
     })
     const model=await loader.parseAsync(scene!,'')
+    if(name==='worksites'){
+      model.scene.updateMatrixWorld(true)
+      checkLabWindow(model.scene.children.filter((m):m is Mesh=>m instanceof Mesh))
+    }
     const seen=new Set()
     let sections=0
     model.scene.traverse(mesh=>{

@@ -36,7 +36,9 @@ interface DeckWindow {
 // service-module deck begins after the transfer compartment to Nauka.
 export const labPitch=1.101 // 41.3 inch ISPR plus two seat tracks
 export const deckWindows:Partial<Record<RoomId,DeckWindow>>={
-  destiny:{section:3,offset:labPitch/2,radius:.25,depth:.645},
+  // The exterior fitting sits at station X 2.588, between the two
+  // short rails on the nadir side. The scratch pane is inside the rack.
+  destiny:{section:3,offset:.258,radius:.254,depth:.871},
   nauka:{section:-1,offset:5.23,radius:.201,depth:.482,height:.78},
   zvezda:{section:5,offset:-4.84+5.5*(11.32/10),radius:.2032,depth:.43},
 }

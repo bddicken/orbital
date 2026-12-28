@@ -34,9 +34,11 @@ import {poisk} from './worksites/poisk'
 import {poiskEquipment} from './worksites/poisk-equipment'
 import {poiskRails} from './worksites/poisk-rails'
 import {strela} from './worksites/strela'
+import {labWindow} from './worksites/worf'
+import {worf} from '../src/station/worf'
 
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
-  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk(),poiskEquipment(),poiskRails(),...strela(),equipmentLock(),gasTanks(),...kibo()]
+  ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk(),poiskEquipment(),poiskRails(),...strela(),equipmentLock(),gasTanks(),...kibo(),...labWindow()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
@@ -115,6 +117,7 @@ function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mou
     const axes=layer==='solid'?[...site.fixtures.flatMap(b=>b.gripAxes),...site.fixtures.flatMap(b=>b.pathAxes)]:[]
     const curves=layer==='solid'?site.fixtures.flatMap(b=>b.gripPaths):[]
     scene.addChild(doc.createNode(name).setMesh(mesh).setExtras({worksite:site.name,layer,fittings,poiskSide:site.poiskSide,
+      shutterCover:site.name===worf.lid||undefined,
       spans:runs.length?runs:undefined,gripAxes:axes.some(Boolean)?axes:undefined,
       gripPaths:curves.length?curves:undefined}))
   }
@@ -142,9 +145,8 @@ const groups:{box:Box3;site:Worksite}[]=[]
 const point=new Vector3(),span=new Box3()
 for(const area of work){
   assemble(area,'solid')
-  // The two pressure plugs travel independently. Their fasteners and
-  // stencils must follow the plug instead of the surrounding structure.
-  if(area.poiskSide){
+  // Keep the trim and ink on each moving part in its own frame.
+  if(area.poiskSide||area.name===worf.lid){
     assemble(area,'trim')
     assemble(area,'lettering')
     continue

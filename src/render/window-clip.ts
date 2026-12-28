@@ -1,15 +1,18 @@
 import {Matrix4,Plane,Vector3,Vector4,type PerspectiveCamera} from 'three'
 import type {Hull} from '../flight/collision'
 import type {RoomId} from '../station/layout'
+import {worf} from '../station/worf'
 
 // In Kibo and the deck windows the exterior model continues beyond
 // the glass. Rays and the near plane must clear the same hull skin.
 const kibo=[new Plane(new Vector3(0,0,-1),-13.48)]
 const nauka=[new Plane(new Vector3(-1,0,0),-25.389)]
+// Just beyond the outer debris pane, on the cabin side of the lid.
+const lab=[new Plane(new Vector3(0,-1,0),worf.center.y-worf.glass-.003)]
 const deck=[new Plane(new Vector3(0,-1,0),-7.28)]
 export const noCut:Plane[]=[]
 export function windowCut(id:RoomId){
-  return id==='cupola'||id==='poisk'?noCut:id==='kibo'?kibo:id==='nauka'?nauka:deck
+  return id==='cupola'||id==='poisk'?noCut:id==='kibo'?kibo:id==='nauka'?nauka:id==='destiny'?lab:deck
 }
 
 // Exclude the Cupola shell and the Poisk glass that the cabin replaces.

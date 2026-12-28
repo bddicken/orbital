@@ -66,7 +66,7 @@ export function standoffSlab(b:Build,room:Room,w:number,h:number,top:boolean,fro
     for(const [i,share] of shares.entries()){
       const pw=inner*share,cx=x+pw*.5;x+=pw
       closeout(b,[cx,0,z],pw-.005,h-.03,{code:code+'_'+'ABC'[i],seed:seed+i*5,tint:i%2?other:tint,cards:deep?3:1,pads:deep?4:2,
-        port:!top&&i===shares.length-1?[pw*.2,-h*.33]:undefined,hinge:deep&&i===0?1:undefined,
+        port:!top&&i===shares.length-1?[pw*.2,Math.max(-h*.33,-h*.5+.064)]:undefined,hinge:deep&&i===0?1:undefined,
         avoid:top?[...pair.map((s):[number,number,number,number]=>[s*w*.352-cx,-h*.09,w*.18,h*.7]),[-cx,h*.2,.76,.06],[-cx,-h*.12-.06,w*.46,.2]]:[[-w*.4-cx,-h*.3,.12,.09]]})
     }
     if(top){
@@ -80,12 +80,14 @@ export function standoffSlab(b:Build,room:Room,w:number,h:number,top:boolean,fro
         .0082,{jacket:'tracer',ties:[.26,.55,.8],tags:[[.42,'J 118']]})
       handrail(b,[0,h*.2,z],.71)
     }else{
-      handrail(b,[deep?-w*.21:0,deep?h*.18:0,z],deep?.56:.7)
+      // The end of the last rack already has a rail. On Destiny's short
+      // aft strip leave the hand clearance between that rail and the hatch.
+      if(h>.24)handrail(b,[deep?-w*.21:0,deep?h*.18:0,z],deep?.56:.7)
       if(deep){
         perforated(b,[w*.24,h*.24,z+.0005],w*.27,.16,0xb4b7b3)
         seatTrack(b,[w*.02,-h*.29,z+.004],.36)
       }
-      stowageCard(b,[-w*.4,-h*.3,z],seed*3,.02)
+      stowageCard(b,[-w*.4,Math.max(-h*.3,-h*.5+.066),z],seed*3,.02)
     }
   })
 }

@@ -100,7 +100,7 @@ export const exhibits:Exhibit[]=[
     text:'Think of this as a power strip for science. Each EXPRESS rack offers standard lockers with electricity, data, cooling and vacuum connections, so a small experiment can be swapped in within hours. Controllers on the ground run most of them around the clock. The crew only steps in to load samples or fix something.',
     source:['NASA','https://www.nasa.gov/news-release/nasa-express-racks-achieve-1-million-hours-of-service-on-space-station/']},
   {id:'worf',name:'Lab window',topic:'Views',
-    zones:[deck('destiny',[.06,1.06],[-.62,.62],.82,1.9)],
+    zones:[deck('destiny',[-.242,.758],[-.62,.62],.82,1.97)],
     text:'The window in the floor of Destiny is made from optical glass so clear that telescopes and research cameras can shoot straight through it. It is 51 cm across and points at Earth. The surrounding box can be closed off so that cabin light does not reflect in the glass.',
     source:['NASA','https://www.nasa.gov/wp-content/uploads/2017/09/np-2015-05-022-jsc-iss-guide-2015-update-111015-508c.pdf']},
   {id:'life-support-rack',name:'Oxygen recycler',topic:'Systems',

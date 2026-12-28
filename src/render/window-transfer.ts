@@ -8,7 +8,8 @@ export const skySamples=320,transferSide=32
 export const paneBytes=skySamples+3*transferSide**2
 export const lidSteps=30
 const lidStride=(lidSteps+1)*skySamples
-export const lidBytes=4*lidStride
+// Cupola side and crown, two neighbouring bores, Destiny nadir.
+export const lidBytes=5*lidStride
 
 const a=new Vector3(),b=new Vector3()
 
@@ -89,7 +90,8 @@ export function windowTransfers(bytes:Uint8Array){
     const start=offset
     offset+=paneBytes
     const pane=bytes.subarray(start,offset)
-    return id==='cupola'?new WindowTransfer(pane,lid(i===6?1:0),i===2||i===3?lid(i):undefined):new WindowTransfer(pane)
+    if(id==='cupola')return new WindowTransfer(pane,lid(i===6?1:0),i===2||i===3?lid(i):undefined)
+    return new WindowTransfer(pane,id==='destiny'?lid(4):undefined)
   }))
   if(bytes.length!==offset+lidBytes)throw Error('Invalid exterior window lighting')
   return table

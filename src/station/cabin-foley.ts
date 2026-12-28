@@ -43,7 +43,9 @@ export class CabinFoley {
   }
   rack(part:Mechanism,from:number){
     part.bounds.getCenter(at).applyMatrix4(part.mount.matrixWorld)
-    this.motion(part,part.motion.angle?'hinge':'rollers',from,part.fraction,at,part.motion.shade!==undefined?.49:.83)
+    const wheel=part.id==='destiny'&&part.motion.shade===0
+    this.motion(part,wheel?'wheel':part.motion.angle?'hinge':'rollers',from,part.fraction,at,
+      wheel?.77:part.motion.shade!==undefined?.49:.83)
   }
   door(door:QuarterDoor,from:number){
     this.motion(door,'hinge',from,door.fraction,door.berth.world(modules.harmony),1)

@@ -99,6 +99,32 @@ test('Poisk shades dim only their own window and cover the actual fraction of th
   assert.ok(adaptation[0]>adaptation[1])
 })
 
+test('the WORF cover progressively shades a paused Earth and clears both open stops',()=>{
+  const transfer=windowTransfers(inflateSync(readFileSync('public/interior/light/exterior.bin')))
+  const cover=new WindowFields().worf
+  const map={when:day.when,epoch:day.epoch,side:64,pixels:new Uint8Array(4*64*64).fill(105)}
+  for(const hull of [transfer.get('destiny'),undefined]){
+    const room=new Daylight('destiny',true,hull)
+    const measure=(angle:number)=>{
+      cover.move(1-angle/180)
+      room.update(day,cover,map,.86)
+      return room.weights[0].y
+    }
+    const full=measure(180)
+    assert.ok(full>.2)
+    assert.ok(measure(100)>.9*full)
+    assert.ok(measure(60)>.3*full&&measure(60)<.8*full)
+    let last=0
+    for(let angle=0;angle<=180;angle+=2){
+      const y=measure(angle)
+      assert.ok(y>=last-.0005,'throughput reversed at '+angle)
+      last=y
+    }
+    assert.equal(measure(0),0)
+    near(measure(180),full)
+  }
+})
+
 test('the Poisk shades also gate reflected station light and a sampled Earth on a paused orbit',()=>{
   const transfer=windowTransfers(inflateSync(readFileSync('public/interior/light/exterior.bin')))
   const room=new Daylight('poisk',true,transfer.get('poisk'))

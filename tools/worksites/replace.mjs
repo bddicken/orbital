@@ -115,6 +115,10 @@ const swaps=new Map([
   ]]],
   ['541/ELC_Base',[237,range(194,197)]],
   ['545/MLI.Generic',[13,[12]]],
+  // The US Lab window has a separate optical port and hinged shield.
+  ['548/ELC_Base',[1,[0]]],
+  ['548/MLI.Generic',[1,[0]]],
+  ['549/ELC_Base',[2,[0,1]]],
   ['553/ELC_Base',[509,[36,37,...range(260,302),330,334,...range(355,384),400,...range(405,407),...range(409,412)]]],
   // The channels, bores, clevises and claw on top of Z1, its forward
   // berthing ring and bracket, the visual targets and both Ku-band boxes.
