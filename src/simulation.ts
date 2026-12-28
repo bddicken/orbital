@@ -1648,7 +1648,6 @@ export class Simulation {
         const equipment=this.audio.equipment
         if(driving)equipment?.treadmill(belt.fraction)
         equipment?.operator(pilot.crew.has(pilot.room.id)?this.crew.task(pilot.room.id):undefined,now)
-        this.audio.listen()
       }
       if(watch&&!pilot.tracking&&frame.when>watch.pass.until&&frame.when-watch.pass.until<4000)
         this.announcements('End of pass')
@@ -1662,6 +1661,7 @@ export class Simulation {
     camera.updateMatrixWorld()
     this.hover()
     this.discovery.update(now)
+    if(inside)this.audio.listen()
     const walker=eva&&this.avatar.active?this.avatar.outside:undefined
     this.suit.update(eva,camera,pilot,now,dt,1,walker)
     if(eva)this.audio.hands(this.suit.squeeze(0),this.suit.squeeze(1))

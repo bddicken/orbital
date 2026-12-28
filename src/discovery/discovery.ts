@@ -132,9 +132,13 @@ export class Discovery {
   touch(k:Keepsake){
     const {sim}=this
     const reply=this.keepsakes.act(k,sim.camera.position)
+    if(reply===false)return
+    sim.audio.touch(k)
     if(sim.mode==='orbit')sim.approach(k.world(point),Math.max(2.4,k.radius*4.2))
     const first=this.record(k.egg.id)
     if(reply&&!first)sim.announcements(reply)
+    if(!sim.audio.enabled&&(k.egg.id==='bell'||k.egg.id==='guitar'))
+      sim.announcements('Turn on Sound in the menu to hear the '+k.egg.id)
   }
   async visit(id:string){
     const {sim}=this

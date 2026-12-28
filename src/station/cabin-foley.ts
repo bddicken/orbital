@@ -38,10 +38,16 @@ const roller=modules.tranquility.world(-1.097,-.699,-1.92325)
 // The 880 ms loop contains nine slat contacts.
 const beltRate=beltSpeed*.88/(9*slatPitch)
 const at=new Vector3(),delta=new Vector3(),right=new Vector3()
-function pan(pilot:Pilot,point:Vector3){
+export function pan(pilot:Pilot,point:Vector3){
   delta.subVectors(point,pilot.position)
   right.set(1,0,0).applyQuaternion(pilot.attitude)
   return .72*delta.dot(right)/Math.max(.36,delta.length())
+}
+
+export function releaseVoice({source,mix}:Voice){
+  const now=source.context.currentTime
+  mix.gain.setTargetAtTime(0,now,.012)
+  source.stop(now+.072)
 }
 
 // Only actual motion reports travel. Selecting a view, preparing a
@@ -217,9 +223,7 @@ export class CabinFoley {
     // Also stop on a mid-stroke obstruction or a partial shutter angle.
     for(const [key,sound] of this.running){
       if(sound.frame===this.frame)continue
-      const {mix,source}=sound.voice,now=source.context.currentTime
-      mix.gain.setTargetAtTime(0,now,.012)
-      source.stop(now+.072)
+      releaseVoice(sound.voice)
       this.running.delete(key)
     }
     this.frame++

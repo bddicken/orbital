@@ -1,3 +1,5 @@
+import type {Keepsake} from './discovery/keepsakes'
+import {KeepsakeSounds} from './discovery/sounds'
 import {CabinAcoustics} from './station/acoustics'
 import {CabinFoley,cabinCues} from './station/cabin-foley'
 import type {Pilot} from './flight/pilot'
@@ -5,7 +7,7 @@ import type {Mode} from './flight/controls'
 import type {Passage} from './flight/airlock'
 import type {PoiskPassage} from './flight/poisk-passage'
 
-// One second per cue, including a quiet margin at each end. The sound
+// One second per suit cue, including a quiet margin at each end. Sound
 // stays with the astronaut, even when the camera orbits the suit.
 const clips={
   detent:0,release:1,seal:2,hinge:3,fabric:4,stop:5,seat:6,lock:7,
@@ -59,6 +61,7 @@ export class Ambience {
   private acoustics?:CabinAcoustics
   private breathing?:Breathing
   private foley:CabinFoley
+  private objects?:KeepsakeSounds
   private playing=new Map<AudioBufferSourceNode,GainNode>()
   private pending?:Promise<void>
   private mode:Mode='orbit'
@@ -72,10 +75,14 @@ export class Ambience {
   get equipment(){
     if(this.mode==='inside'&&this.enabled&&this.contacts&&!document.hidden)return this.foley
   }
+  touch(item:Keepsake){
+    if(this.equipment&&this.context?.state==='running')this.objects?.touch(item)
+  }
   listen(){
     if(!this.enabled||this.mode!=='inside'||document.hidden)return
     this.acoustics?.update(this.pilot.position,this.pilot.quarters)
     this.foley.update()
+    this.objects?.update()
   }
   private async create() {
     const ctx=this.context!
@@ -97,9 +104,10 @@ export class Ambience {
       return mix
     }
     // The mechanical sounds and breaths can arrive independently.
-    void load('contact',6).then(buffer=>{this.contacts=buffer}).catch(()=>{})
+    void load('contact',7).then(buffer=>{this.contacts=buffer}).catch(()=>{})
     const breaths=load('breath',1).catch(()=>undefined)
     const [cabin,suit]=await Promise.all([load('ambient',2),load('helmet',3)])
+    this.objects=new KeepsakeSounds(this.pilot,ctx,this.sound.bind(this))
     this.effects=ctx.createGain()
     this.effects.connect(ctx.destination)
     this.cabin=loop(cabin,true)
@@ -122,6 +130,7 @@ export class Ambience {
   }
   private quiet(){
     this.foley.clear()
+    this.objects?.clear()
     if(!this.playing.size)return
     const now=this.context!.currentTime
     for(const [source,mix] of this.playing){
@@ -152,7 +161,7 @@ export class Ambience {
     if(work&&this.enabled&&!document.hidden)this.breathing?.work(work)
     this.sound(clips[clip],level,pan,rate)
   }
-  private sound(offset:number,level:number,pan:number,rate:number,cycle=false){
+  private sound(offset:number,level:number,pan:number,rate:number,cycle=false,seconds=.99){
     const ctx=this.context
     if(!this.enabled||!this.contacts||!this.effects||!ctx||ctx.state!=='running'||document.hidden)return
     const source=ctx.createBufferSource(),mix=ctx.createGain(),balance=ctx.createStereoPanner()
@@ -169,7 +178,7 @@ export class Ambience {
       source.loopStart=offset+.06
       source.loopEnd=offset+.94
       source.start(ctx.currentTime,source.loopStart)
-    }else source.start(ctx.currentTime,offset,.99)
+    }else source.start(ctx.currentTime,offset,seconds)
     return {source,mix,balance}
   }
 

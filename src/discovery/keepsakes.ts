@@ -13,7 +13,6 @@ import type {Exterior} from '../station/exterior'
 import {modules,type Room,type RoomId} from '../station/layout'
 import {eggs,festive,type Egg} from './eggs'
 import {opening,place,ranks} from './chess'
-import {chirp,ringBell,strumGuitar,velcro} from './sounds'
 
 const {clamp,damp,smoothstep}=MathUtils
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -29,7 +28,8 @@ interface Behaviour {
   start?(k:Keepsake):void
   /** `eye` is in the keepsake's parent frame. */
   update?(k:Keepsake,dt:number,now:number,eye:Vector3):void
-  act(k:Keepsake,eye:Vector3):string|void
+  /** Return false if another action is still in progress. */
+  act(k:Keepsake,eye:Vector3):string|void|false
 }
 
 /** One prop with a home position. Loose ones drift, get nudged by a
@@ -152,7 +152,7 @@ const behaviours:Record<string,Behaviour>={
       drift(k,now,.006)
       k.root.quaternion.multiply(q.setFromAxisAngle(y,.05*calm*Math.sin(now*.0009)))
     },
-    act(k){k.state.wave=2.6;k.state.seen=1;chirp(170,95,.26,.16)},
+    act(k){k.state.wave=2.6;k.state.seen=1},
   },
   guitar:{
     update(k,dt,now){
@@ -160,14 +160,14 @@ const behaviours:Record<string,Behaviour>={
       k.pose()
       drift(k,now,.008)
     },
-    act(k){strumGuitar();k.state.kickv=(k.state.kickv??0)+1.6},
+    act(k){k.state.kickv=(k.state.kickv??0)+1.6},
   },
   bell:{
     update(k,dt){
       const part=k.parts.get('swing')
       if(part)part.rotation.x=swing(k,'arc',7.4,.95,dt)
     },
-    act(k){ringBell();k.state.arcv=(k.state.arcv??0)+3.1},
+    act(k){k.state.arcv=(k.state.arcv??0)+3.1},
   },
   tomatoes:{
     update(k,dt,now){
@@ -176,7 +176,7 @@ const behaviours:Record<string,Behaviour>={
       k.pose()
       drift(k,now,.004)
     },
-    act(k){k.state.squashv=(k.state.squashv??0)+4.6;chirp(240,150,.09,.07)},
+    act(k){k.state.squashv=(k.state.squashv??0)+4.6},
   },
   'int-ball':{
     update(k,dt,now,eye){
@@ -197,7 +197,7 @@ const behaviours:Record<string,Behaviour>={
       eyes.scale.set(1,height,1)
       eyes.position.y=.012*(1-height)
     },
-    act(k){k.state.trick=1.5;chirp(880,1320,.09,.07);setTimeout(()=>chirp(1180,1760,.12,.07),110)},
+    act(k){k.state.trick=1.5},
   },
   'brick-station':{
     update(k,dt,now){
@@ -232,8 +232,7 @@ const behaviours:Record<string,Behaviour>={
       }
     },
     act(k){
-      if(k.pieces.some(man=>man.t<1))return
-      velcro()
+      if(k.pieces.some(man=>man.t<1))return false
       const move=opening[k.state.ply??0]
       const slide=(man:Keepsake['pieces'][number],square:string)=>{
         const [a,b]=place(square)
@@ -261,7 +260,7 @@ const behaviours:Record<string,Behaviour>={
       k.pose()
       drift(k,now,.03)
     },
-    act(k){k.state.squashv=(k.state.squashv??0)+3.4;chirp(620,980,.13,.07)},
+    act(k){k.state.squashv=(k.state.squashv??0)+3.4},
   },
   'water-ball':{
     update(k,dt,now){
@@ -272,7 +271,6 @@ const behaviours:Record<string,Behaviour>={
     act(k,eye){
       k.water!.poke(v.subVectors(eye,k.root.position),.85)
       k.velocity.addScaledVector(v.normalize(),-.09)
-      chirp(310,720,.11,.1)
     },
   },
   spatula:{
@@ -291,7 +289,7 @@ const behaviours:Record<string,Behaviour>={
         part.rotation.z=.05*calm*Math.sin(now*.0005+i*2.3)
       }
     },
-    act(k){k.state.arcv=(k.state.arcv??0)+1.5;chirp(1568,1568,.35,.05);setTimeout(()=>chirp(2093,2093,.5,.05),130)},
+    act(k){k.state.arcv=(k.state.arcv??0)+1.5},
   },
 }
 // The rest hang still until somebody touches them.

@@ -22,9 +22,11 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.addInitScript(()=>{
       localStorage.setItem('orbital.preferences.1',JSON.stringify({quality:'fast'}))
       window.cues=[]
+      window.starts=0
       window.typing=[]
       const start=AudioBufferSourceNode.prototype.start
       AudioBufferSourceNode.prototype.start=function(when,offset){
+        window.starts++
         if(this.buffer===window.sim?.audio.contacts){
           const bus=window.operator?window.typing:window.cues
           bus.push(Math.floor(offset))
@@ -36,6 +38,21 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     const cues=()=>page.evaluate(()=>window.cues.splice(0))
     await page.goto(host+'?renderer='+(target==='chromium'?'webgpu':'webgl'))
     await wait(()=>window.ready)
+    const visit=async id=>{
+      await page.evaluate(async id=>{
+        const k=sim.discovery.keepsakes.find(id)
+        await sim.go(k.room)
+        await sim.discovery.keepsakes.load(k)
+        window.object=k
+      },id)
+      await wait(()=>!sim.waiting&&window.object.ready&&window.object.root.parent&&window.object.root.visible)
+    }
+    const touch=(times=1)=>page.evaluate(n=>{
+      while(n-->0)sim.discovery.touch(window.object)
+    },times)
+    await visit('guitar')
+    await touch()
+    assert.equal(await page.evaluate(()=>window.starts),0,'a muted strum starts no voices')
     assert.equal(audio.length,0,'sound requires opt-in')
     await page.keyboard.press('v')
     await wait(()=>sim.audio.contacts&&sim.audio.cabin&&sim.audio.suit&&sim.audio.breathing)
@@ -50,11 +67,13 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       }
       const buffer=sim.audio.contacts
       const samples=buffer.getChannelData(0),rate=buffer.sampleRate
-      for(let i=0;i<51;i++){
+      // The bell spans two seconds and each strum spans three.
+      const slots=[...Array(59).keys(),60,61,62,65,68,71]
+      for(const i of slots){
         if(!samples.subarray(rate*i,rate*(i+1)).some(x=>Math.abs(x)>.05))return false
       }
       return true
-    }),'all 51 cues decode')
+    }),'all 65 cues decode')
     const hits=await page.evaluate(()=>{
       const {contacts,breathing}=sim.audio
       const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
@@ -70,6 +89,30 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     })
     assert.ok(hits.times.every(t=>t>.018&&t<.16)&&hits.times[2]<.085,'timely contact with the hardware')
     assert.ok(hits.breath>22&&hits.pace===1,'quiet breathing at rest')
+    await touch(4)
+    assert.deepEqual(await cues(),[62,65,68,71],'one strum per touch, no automatic notes')
+    await visit('chess')
+    await touch(2)
+    assert.deepEqual(await cues(),[55],'one piece lifted, busy board ignores second touch')
+    await wait(()=>window.object.pieces.every(p=>p.t===1))
+    assert.deepEqual(await cues(),[56],'piece seated on the board')
+    await visit('bell')
+    await touch()
+    await wait(()=>window.cues.length===2)
+    assert.deepEqual(await cues(),[58,58],'swing and return strike')
+    await page.evaluate(async()=>{
+      sim.discovery.touch(window.object)
+      await sim.audio.toggle()
+    })
+    assert.deepEqual(await cues(),[58],'mute silences the return contact')
+    assert.ok(await page.evaluate(()=>!sim.audio.playing.size))
+    await page.evaluate(()=>sim.audio.toggle())
+    await wait(()=>window.object.state.arc<0)
+    assert.deepEqual(await cues(),[],'unmuting cannot revive a pending strike')
+    await visit('int-ball')
+    await touch(2)
+    await wait(()=>window.object.state.trick===0&&!sim.audio.playing.size)
+    assert.deepEqual(await cues(),[57],'one set of fans runs through the turn and stops')
     await page.evaluate(()=>sim.go('cupola'))
     await wait(()=>!sim.waiting&&sim.mode==='inside'&&sim.interior.ready('cupola'))
     await page.evaluate(()=>sim.exterior.shutters.all(1,true))
@@ -282,6 +325,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.passage?.pressure>.1)
     assert.deepEqual(await cues(),[],'muted passage')
     assert.deepEqual(errors,[])
-    console.log(target,'Cabin controls, crew keys, sample exchange, EVA hatches, gloves, tether and mute passed')
+    console.log(target,'Bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, tether and mute passed')
   }finally{await browser.close()}
 }
