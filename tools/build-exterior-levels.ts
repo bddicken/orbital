@@ -17,6 +17,7 @@ import {surfaces} from './surface-indices'
 import {textureSeams} from './texture-seams'
 import {strict as assert} from 'node:assert'
 
+type Fixture={worksite?:string;layer?:string}|undefined
 type Opacity=Awaited<ReturnType<typeof opaqueRegion>>
 const masks=new Map<number,Opacity>()
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -80,7 +81,7 @@ function keepJoints(pos:Float32Array,idx:Uint32Array,lock:Uint8Array){
 
 // Spatially separate disconnected assemblies. Keep welded seams together
 // so two levels can never open a crack between adjoining triangles.
-function clusters(pos:Float32Array,idx:Uint32Array,fixture:boolean,dense:boolean,protect?:Uint8Array){
+function clusters(pos:Float32Array,idx:Uint32Array,fixture:Fixture,dense:boolean,protect?:Uint8Array){
   // A tray or a bank of plugs can be across the module from another
   // one in the same mesh. Keep those spatial cells tighter than trusses.
   const [target,span,minimum,width]=fixture?[5700,2.6,3540,1.3]:
@@ -126,6 +127,10 @@ function clusters(pos:Float32Array,idx:Uint32Array,fixture:boolean,dense:boolean
   type Island=NonNullable<ReturnType<typeof islands.get>>
   for(const s of islands.values())s.box.getCenter(s.center)
   const groups:Uint32Array[]=[]
+  // Trim batches span several modules. Prefer gaps between assemblies
+  // over equal triangle counts, so adding a bank of screws doesn't
+  // scatter nearby details across independently drawn cells.
+  const balance=fixture?.layer==='trim'?.18:.84
   function divide(set:Island[]){
     const box=new Box3()
     let triangles=0
@@ -142,7 +147,7 @@ function clusters(pos:Float32Array,idx:Uint32Array,fixture:boolean,dense:boolean
     for(let i=1;i<set.length;i++){
       count+=set[i-1].indices.length
       const gap=set[i].center[axis]-set[i-1].center[axis]
-      const score=gap/extent-Math.abs(.5-count/triangles)*.84
+      const score=gap/extent-Math.abs(.5-count/triangles)*balance
       if(score>best){split=i;best=score}
     }
     divide(set.slice(0,split))
@@ -321,7 +326,7 @@ const stabilizers={
   minimum:(t:number)=>2*t,
 }
 
-function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false,opaque?:Opacity,housing?:string){
+function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:Fixture,mat:string,[sx,sy]=[1,1],shared=false,seam?:Uint8Array,wrapped=false,opaque?:Opacity,housing?:string){
   const {position:p,normal:n,uv,color}=geometry.attributes
   const orig=new Uint32Array(geometry.index!.array)
   // Small fittings need just one conservative reduction for the whole-
@@ -493,7 +498,10 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:boolean
     // Resist collapsing sharp folds or jumping between atlas islands.
     // Never prune a whole disconnected bracket, handle or strut.
     const rails=rail?railLevels(high,attrs,reduce):undefined
-    const bands=profile?.steps??tolerances
+    // Stay below the 6.3 mm radius of the leads. At larger tolerances
+    // the jackets break up, even across otherwise straight spans.
+    const harness=fixture?.worksite==='Destiny rigid umbilical'&&high.some(i=>uv.getX(i)>.75)
+    const bands=harness?tolerances.filter(t=>t<.0063):profile?.steps??tolerances
     for(const [step,tolerance] of bands.entries()){
       const distant=shared?step>=2:tolerance>.022
       const [reduced,error]=rails?rails(tolerance,distant):reduce(high,tolerance,distant)
@@ -564,7 +572,7 @@ for(const file of ['station','worksites','visitors','hardware','cooling','pvr','
     for(const source of sources){
       const key=meshKey(source)
       assert.ok(!manifest[key],'Duplicate source '+key)
-      const parts=build(source,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites',mat,
+      const parts=build(source,o.matrixWorld.getMaxScaleOnAxis(),suit,file==='worksites'?o.userData:undefined,mat,
         o.material.userData.uvScale,shared,seam,wrapped,masks.get(o.material.userData.index),file==='truss'?part:undefined)
       if(parts.length===1&&!parts[0].levels.length)continue
       manifest[key]=parts

@@ -88,6 +88,12 @@ for (const [nodeId,node] of rawNodes.entries()){
     transformPrimitive(p,node.getWorldMatrix())
     fitPlacards(p,nodeId)
     measurePorts(p,nodeId)
+    if(nodeId===544&&p.getMaterial()?.getName()==='ELC_Base'){
+      const pos=p.getAttribute('POSITION').getArray()
+      const wires=[...components(p)].slice(0,4).map(c=>cablePath(c.vertices,pos,true))
+      if(wires.some((w,i)=>w?.points.length!==[33,30,29,33][i]))throw Error('Unexpected lab harness')
+      fs.writeFileSync('.work/lab-harness.json',JSON.stringify(wires))
+    }
     if(nodeId===545&&p.getMaterial()?.getName()==='MLI.Generic'){
       const line=[...components(p)][12]
       const run=cablePath(line.vertices,p.getAttribute('POSITION').getArray())

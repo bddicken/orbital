@@ -5,7 +5,7 @@ import numpy as np
 from embreex import rtcore_scene
 from embreex.mesh_construction import TriangleMesh
 
-from surface_fit import ProbeGrid, calibrate, fit_flood, stencil
+from surface_fit import ProbeGrid, calibrate, fit_flood, receivers, stencil
 from window_transfer import octahedron, returned, sky_rays, sky_visibility
 
 
@@ -44,6 +44,26 @@ class StationLight(unittest.TestCase):
         cover = field[0, 2, 2, 2]
         self.assertGreater(cover[3], 0.)
         self.assertLessEqual(cover[1], -.34*cover[3]+1.e-6)
+
+    def test_distant_hardware_does_not_move_local_work_light_samples(self):
+        # The broad triangle crosses the box, but all three of its
+        # vertices lie outside. A vertex-only overlap test loses it.
+        points = np.float32([[-2, -2, 0], [2, -2, 0], [0, 2, 0],
+                             [8, -2, 0], [12, -2, 0], [10, 2, 0]])
+        faces = np.int32([[3, 4, 5], [0, 1, 2]])
+        scene = rtcore_scene.EmbreeScene()
+        sheet = TriangleMesh(scene, points, faces)
+        def sample(triangles):
+            return receivers(scene, points, triangles, np.float32([[0, 0, 1], [0, 0, -1]]),
+                             [0, 0, 0, 2], exponent=9)
+        p, n = sample(faces[1:])
+        other, normals = sample(faces)
+        self.assertGreater(len(p), 100)
+        self.assertTrue(np.all(np.abs(p)<1.))
+        self.assertEqual(set(n[:, 2]), {-1., 1.})
+        np.testing.assert_array_equal(other, p)
+        np.testing.assert_array_equal(normals, n)
+        self.assertEqual(len(sample(faces[:1])[0]), 0)
 
     def test_work_light_correction_respects_direction_and_range(self):
         volume = np.zeros((5, 5, 5, 4), np.float32)

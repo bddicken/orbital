@@ -144,7 +144,7 @@ for(const [i,{origin,forward,basis,samples}] of workLamps.entries()){
     }
   }
 }
-assert.equal(pilot.handrails.count,2203)
+assert.equal(pilot.handrails.count,2205)
 function checkGrip(span:number[],normal:Vector3,cover:Mesh,distance=.56){
   const inward=normal.clone().negate()
   const mid=new Vector3().fromArray(span).add(new Vector3().fromArray(span,3)).multiplyScalar(.0005)
@@ -161,6 +161,16 @@ function checkGrip(span:number[],normal:Vector3,cover:Mesh,distance=.56){
   assert.ok(!hull.obstruction(mid.clone().addScaledVector(inward,.024),mid.clone().addScaledVector(inward,.062),.006))
   return grip
 }
+await t.test('each end of the rigid umbilical takes one glove and clears the tether hook',()=>{
+  const rig=meshes.find(m=>m.userData.worksite==='Destiny rigid umbilical')!
+  const normal=new Vector3(0,-.9948355,-.1015004).normalize()
+  assert.equal(rig.userData.spans.length,2)
+  for(const span of rig.userData.spans){
+    const grip=checkGrip(span,normal,rig,.46)
+    assert.equal(grip.twoHands,false)
+    assert.ok(grip.fit&&Math.abs(grip.fit.section.wide.z)>.99)
+  }
+})
 await t.test('the two short Kibo boom grips admit one glove and have room behind the rail for a tether hook',()=>{
   const boom=meshes.find(m=>m.userData.worksite==='Kibo main arm')!
   const spans:number[][]=boom.userData.spans

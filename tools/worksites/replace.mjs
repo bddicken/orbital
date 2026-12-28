@@ -114,6 +114,9 @@ const swaps=new Map([
     ...range(2,10),...range(16,20),...range(22,30),34,35,36,41,...range(44,58),60,61,...range(64,79),
   ]]],
   ['541/ELC_Base',[237,range(194,197)]],
+  // PDGF rigid umbilical, including the four stowage connectors.
+  ['544/ELC_Base',[246,range(0,245)]],
+  ['544/MLI.Generic',[4,range(0,3)]],
   ['545/MLI.Generic',[13,[12]]],
   // The US Lab window has a separate optical port and hinged shield.
   ['548/ELC_Base',[1,[0]]],

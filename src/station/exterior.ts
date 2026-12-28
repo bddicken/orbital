@@ -170,10 +170,10 @@ export class Exterior {
     const mobile=this.mobileMaps
     const load=(url:string)=>mobile?mobile.load(url):new TextureLoader().loadAsync(url)
     const [gltf,vehicles,hardware,outboard,markings,fabric,truss,cooling,pvr,service,dome,worksites]=await Promise.all([
-      mobile?stationModel(mobileFile('station.glb')):model('station',35),model('visitors',6),load('./models/hardware.webp?rev=6'),
+      mobile?stationModel(mobileFile('station.glb')):model('station',36),model('visitors',6),load('./models/hardware.webp?rev=6'),
       model('hardware',4),load('./models/markings.webp?rev=4'),
       new TextureLoader().loadAsync('./interior/fabrics.png'),model('truss',7),model('cooling',2),model('pvr'),model('service',2),model('cupola',2),
-      mobile?stationModel(mobileFile('worksites.glb')):model('worksites',18),
+      mobile?stationModel(mobileFile('worksites.glb')):model('worksites',19),
       finish.load(this.filtering,this.limited,mobile),this.levels.load(mobile?mobileFile('exterior-levels.bin'):undefined),
       this.nearby.bounced.load(this.limited),this.nearby.work.load(),
     ])

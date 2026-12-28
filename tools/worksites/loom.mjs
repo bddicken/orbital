@@ -4,7 +4,7 @@
 import {Vector3} from 'three'
 import {components} from '../islands.mjs'
 
-export function cablePath(vertices,xyz){
+export function cablePath(vertices,xyz,triangular=false){
   if(vertices.length<90||vertices.length>5400)return
   const ids=new Map(),links=new Map()
   for(let i=0;i<vertices.length;i+=3){
@@ -17,6 +17,14 @@ export function cablePath(vertices,xyz){
     for(const a of row)for(const b of row)if(a!==b)links.get(a).add(b)
   }
   let first=[...links.values()].find(row=>row.size>=4&&row.size<=16&&[...row].every(v=>links.get(v).size===5))
+  // The four wires on the lab's rigid umbilical have triangular
+  // sections. Each endpoint has three four-valent corners and no fan.
+  if(triangular){
+    const rim=[...links.keys()].filter(i=>links.get(i).size===4)
+    if(rim.length!==6)return
+    first=new Set(rim.filter(i=>i===rim[0]||links.get(rim[0]).has(i)))
+    if(first.size!==3)return
+  }
   // The long line over Destiny has alternating diagonals. Vertex
   // degree alone fails at its cap. The fan centre still sits on the
   // centroid of an almost regular pentagon after source quantization.

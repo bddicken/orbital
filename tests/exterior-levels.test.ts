@@ -6,6 +6,7 @@ import {Box3,BoxGeometry,BufferGeometry,CubeCamera,Frustum,InstancedMesh,Matrix4
 import {MeshBVH} from 'three-mesh-bvh'
 import {ArrayDrive} from '../src/station/arrays'
 import {connections} from './attachments'
+import {checkLabHarness} from './lab-harness'
 import {FeedTarget} from '../src/render/feed-target'
 import {MeshoptEncoder,MeshoptSimplifier} from 'meshoptimizer'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -196,6 +197,15 @@ async function materialEdges(file:string){
   const levels=(mesh:Mesh)=>indices(mesh).map(list=>boundary(mesh,list))
   return {scene,levels,indices}
 }
+
+test('the four Destiny leads remain separate and continuous at all orbital levels',async()=>{
+  const {scene,indices}=await materialEdges('worksites')
+  const rig=scene.children.find(o=>o.userData.worksite==='Destiny rigid umbilical'&&o.userData.layer==='solid')
+  assert.ok(rig instanceof Mesh)
+  const tiers=indices(rig)
+  assert.ok(tiers.length>=3)
+  checkLabHarness(rig,tiers)
+})
 
 test('both Strela carriers stay connected and their two open hoops survive all orbital levels',async()=>{
   const {scene,indices}=await materialEdges('worksites')

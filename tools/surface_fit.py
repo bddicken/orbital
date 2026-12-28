@@ -27,17 +27,34 @@ class ProbeGrid:
         return np.float32(p-inside*self.extra)
 
 
-def receivers(scene, vertices, triangles, directions):
+def receivers(scene, vertices, triangles, directions, box=None, *, exponent=None):
     """Sample by area, including the backs of thin blankets and radiators."""
+    # The work lights have their own small lattices. Sample each one
+    # independently so that changing a bracket on the other side of the
+    # station does not redistribute the samples in this work area.
+    local = box is not None
+    if local:
+        centre, radius = np.asarray(box[:3]), box[3]*.5+.14
+        corners = vertices[triangles]
+        overlap = np.all(corners.min(axis=1)<centre+radius, axis=1)
+        overlap &= np.all(corners.max(axis=1)>centre-radius, axis=1)
+        triangles = triangles[overlap]
+        del corners
     a, b, c = vertices[triangles.T]
     area = np.cumsum(np.linalg.norm(np.cross(b-a, c-a), axis=1), dtype=np.float64)
-    r, x, y, flip = qmc.Sobol(4, seed=5346).random_base2(19).T
+    if not len(area) or area[-1] == 0:
+        return vertices[:0], vertices[:0]
+    order = exponent if exponent is not None else (17 if local else 19)
+    r, x, y, flip = qmc.Sobol(4, seed=5346).random_base2(order).T
     tri = np.searchsorted(area, r*area[-1])
     u, v = np.sqrt(x[:, None]), y[:, None]
     point = np.float32((1.-u)*a[tri] + u*((1.-v)*b[tri]+v*c[tri]))
     normal = np.cross(b[tri]-a[tri], c[tri]-a[tri])
     normal /= np.maximum(1.e-10, np.linalg.norm(normal, axis=1, keepdims=True))
     normal[flip < .33] *= -1.
+    if local:
+        inside = np.all(np.abs(point+.13*normal-centre)<box[3]*.5, axis=1)
+        point, normal = point[inside], normal[inside]
 
     # Exclude inward-facing surfaces buried in sealed pressure vessels.
     origin = point + .006*normal
@@ -47,7 +64,11 @@ def receivers(scene, vertices, triangles, directions):
         facing = np.sum(normal*direction, axis=1)
         j = np.flatnonzero(facing > 0.)
         beam[:len(j)] = direction
-        exposed[j] += facing[j]*(scene.run(origin[j], beam[:len(j)], query='DISTANCE') > 5.)
+        if len(j):
+            distance = scene.run(origin[j], beam[:len(j)], query='DISTANCE')
+            # The local bake has no later solar obstruction mask. Exclude
+            # the inside of closed modules and deep cavities here.
+            exposed[j] += facing[j]*(distance > (45. if local else 5.))
     keep = exposed > .14
     return point[keep], normal[keep]
 
@@ -130,10 +151,10 @@ def fit_flood(volume, coords, normal, target):
     # behind a thin obstruction that a single cell cannot resolve.
     error = target-predicted
     error[(target < .00001) & (predicted < 0.)] = 0.
-    gain = np.sqrt(.002/np.maximum(.002, np.abs(error)))
+    gain = np.sqrt(.004/np.maximum(.004, np.abs(error)))
     grad = (.97+1.26*d/m)[:, None]*normal - .42*v/m[:, None]
     slope = np.column_stack((grad, .94-.42*q/m))
-    moments += correct(weights, slope*gain[:, None], (error*gain)[:, None], 1.)[:, :, 0]
+    moments += correct(weights, slope*gain[:, None], (error*gain)[:, None], .5)[:, :, 0]
     field[probes] = bounded(moments)
 
 

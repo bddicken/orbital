@@ -96,18 +96,18 @@ def ramp(a, b, x):
 # Integrate one diffuse return from the two reflectors. The beam
 # profile and range follow work-light.glsl. Use one aperture sample
 # per direction, and check the entire segment back to the emitter.
-def floodlight(origin, matrix, samples, box, receivers, normals, obstruction, size):
-    nx, ny, nz = size
-    width, count = nx//2, 768
-    step = np.float32(box[3])/np.float32([width, ny, nz])
-    probes = lattice(width, ny, nz, step, box[:3])
-    # Also measure the lobe directly on the exposed hardware within
-    # each box. Match the shader's .13 m bias away from the surface.
-    reach = (receivers+.13*normals-box[:3])/box[3]
-    # Stop at the outer half texel, matching workBounce.
-    keep = (obstruction < .984) & (np.max(np.abs(reach), axis=1) < .5 - 1./nx)
-    facing = normals[keep]
-    points = np.concatenate((probes, receivers[keep]+.006*facing))
+def floodlight(origin, matrix, samples, box, sizes):
+    # Trace the desktop and compact probe centres together. The two
+    # fits share the same independent measurements on real surfaces.
+    count = 1536
+    receivers_at, facing = receivers(scene, fixed_points, fixed_faces, sphere(32), box)
+    reach = (receivers_at+.13*facing-box[:3])/box[3]
+    grids = []
+    for nx, ny, nz in sizes:
+        spacing = np.float32(box[3])/np.float32([nx//2, ny, nz])
+        grids.append(lattice(nx//2, ny, nz, spacing, box[:3]))
+    probes = np.concatenate(grids)
+    points = np.concatenate((probes, receivers_at+.006*facing))
     basis = np.float32(matrix).reshape(3, 3)
     sources = np.float32(origin) + np.float32(samples) @ basis[:, :2].T
     field = np.zeros((len(probes), 4), np.float32)
@@ -140,11 +140,23 @@ def floodlight(origin, matrix, samples, box, receivers, normals, obstruction, si
         field[at[free]] += energy[free, None]*np.append(2*u, 1.)
         surface_ids = at[~free]-len(probes)
         target[surface_ids] += 4.*energy[~free]*np.maximum(0., np.sum(facing[surface_ids]*u, axis=1))
-    volume = field.reshape(nz, ny, width, 4)
-    smooth([volume], hits.reshape(nz, ny, width)/count, .392)
-    fit_flood(volume, (reach[keep]+.5)*[width, ny, nz]-.5, facing, target)
-    volume[volume[..., 3] < .00005] = 0
-    return volume
+    volumes = []
+    first = 0
+    for grid, (nx, ny, nz) in zip(grids, sizes):
+        width = nx//2
+        section = slice(first, first+len(grid))
+        first += len(grid)
+        volume = field[section].reshape(nz, ny, width, 4)
+        smooth([volume], hits[section].reshape(nz, ny, width)/count, .392)
+        # Keep each fit inside its half of the texture. The mobile grid
+        # needs a slightly wider margin around the packing boundary.
+        keep = np.max(np.abs(reach), axis=1)<.5-1./nx
+        coords = (reach[keep]+.5)*[width, ny, nz]-.5
+        fit_flood(volume, coords, facing[keep], target[keep])
+        volume[volume[..., 3] < .00005] = 0
+        volumes.append(volume)
+    return volumes
+
 
 # Trace the same sources at two sets of locations. Free-space probes
 # store moments of all incoming directions. Receivers on the hardware
@@ -227,19 +239,21 @@ def trace(points, count, facing=None):
 
 
 from surface_fit import ProbeGrid, receivers, calibrate, fit_flood
-# Reuse the surface measurements for both resolutions, but trace and
-# fit each lattice at its own sample positions, including the two lamps.
+sizes = [layout['grid'], layout['compactGrid']]
+reflected = []
+for i, fixture in enumerate(fixtures):
+    print('Reflected floodlight', i+1, flush=True)
+    reflected.append(floodlight(*fixture, sizes))
 p, n = receivers(scene, fixed_points, fixed_faces, sphere(32))
 light, disc, obstruction = trace(p+.006*n, 768, n)
-for suffix, size in [('', layout['grid']), ('-small', layout['compactGrid'])]:
+for suffix, size, pair in zip(('', '-small'), sizes, zip(*reflected)):
     nx, ny, nz = size
     grid = ProbeGrid(size, layout['probeBox'])
     field, occlusion = trace(grid.positions(), 1024)
     field = field.reshape(len(field), nz, ny, nx, 4)
     smooth(field, occlusion.reshape(nz, ny, nx), .435)
     calibrate(field, grid, p, n, light, disc, obstruction)
-    print('Reflected floodlights', size, flush=True)
-    lamps = np.concatenate([floodlight(*f, p, n, obstruction, size) for f in fixtures], axis=2)
+    lamps = np.concatenate(pair, axis=2)
     field = np.concatenate([field, lamps[None]])
 
     # RGB is the signed first moment and alpha is its directionless mean.
