@@ -3,6 +3,8 @@ import {Matrix3,Vector3} from 'three'
 export const service='https://services.swpc.noaa.gov/json/ovation_aurora_latest.json'
 export const columns=360,rows=181
 export const bins=256
+// Typical peak height in km of the green oxygen and blue nitrogen lines.
+export const greenHeight=114
 export interface Forecast{
   observation:number
   forecast:number

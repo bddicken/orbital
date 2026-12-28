@@ -28,7 +28,7 @@ const resolution=Number(process.env.SCALE??100)
 const quality=({low:'fast',medium:'auto',high:'ultra',ultra:'max'})[process.env.QUALITY??'medium']
 const scale=Math.min(resolution/100,Math.sqrt(pixelBudget/(width*height)))
 const expected=[width,height].map(n=>Math.max(1,Math.floor(n*scale)))
-const all=['orbit',...visiting.map(s=>'ship/'+s.id),...Object.keys(sorties).map(id=>'eva/'+id),'eva/arm',
+const all=['orbit','aurora',...visiting.map(s=>'ship/'+s.id),...Object.keys(sorties).map(id=>'eva/'+id),'eva/arm',
   ...cabins.map(room=>room.id),...windowIds.map(id=>'window/'+id)]
 const views=process.argv.length>2?process.argv.slice(2):process.env.ALL_VIEWS==='1'?all:
   ['orbit','eva/truss','kibo','cupola','window/worf','destiny','unity']
@@ -131,6 +131,7 @@ async function open(renderer){
           if(s.suit.astronaut)s.suit.astronaut.balance.clock=0
           if(view==='orbit')s.overview.home(s.frame)
           const correct=ship?s.mode==='orbit'&&s.inspected?.id===ship.id:view==='orbit'?s.mode==='orbit':
+            view==='aurora'?s.mode==='eva'&&Math.abs(s.frame.lat)>11&&s.frame.sun.y<-.23:
             view.startsWith('eva/')?s.mode==='eva'&&s.sortie===view.slice(4):s.mode==='inside'&&s.pilot.room.id===room
           if(!correct)throw Error('Wrong destination '+view)
           s.snap=true
@@ -211,6 +212,7 @@ async function open(renderer){
         return {png,calls,triangles,geometry,offscreen,prepass}
       },{view,ship,room,frames,index:rows.size,epoch,program,helmet:process.env.HELMET_LIGHT==='1',
         grip:process.env.GRIP==='1'})
+      if(view==='aurora')await page.evaluate(verifyAurora)
       assert.deepEqual(errors,[])
       assert.ok(data.calls>0&&data.triangles>0&&data.geometry>0,'Empty view '+view)
       const png=Buffer.from(data.png.split(',')[1],'base64')
@@ -240,6 +242,49 @@ async function open(renderer){
   }catch(error){
     await browser.close()
     throw error
+  }
+}
+
+// Fly for long enough to repaint several skies in bands. Interrupt a
+// banded image with a different lens to exercise the shared render target.
+function verifyAurora(){
+  const s=window.sim,{space,renderer}=s,{aurora,screen}=space
+  const render=renderer.render,camera=s.camera.clone(),other=camera.clone()
+  other.rotateY(.8)
+  other.updateMatrixWorld()
+  const images=new Set()
+  let painted,draws=0,strips=0,interrupted=false
+  renderer.render=function(scene,lens){
+    if(scene===aurora.sky){
+      painted=lens.matrixWorld.clone()
+      if(lens!==other)draws++
+    }
+    if(scene===screen&&!space.material.uniforms.uReflection.value){
+      const u=space.material.uniforms
+      if(!(u.uAurora.value>0)||!painted?.equals(lens.matrixWorld)||
+        !aurora.material.uniforms.uEye.value.equals(u.uPosition.value))throw Error('Aurora belongs to another sky')
+      images.add(u.uPosition.value)
+      strips++
+    }
+    return render.call(this,scene,lens)
+  }
+  try{
+    space.sky.forget()
+    const start=performance.now()
+    for(let i=0;i<25;i++){
+      const dt=1000*i/60,frame=s.orbit.frame(s.frame.when+dt)
+      const before=strips
+      space.render(frame,camera,start+dt,false,'live',false)
+      if(!interrupted&&strips-before>1){
+        aurora.render(frame,other,aurora.update(frame,start+dt))
+        interrupted=true
+      }
+    }
+    if(!interrupted||strips<=draws||draws!==images.size+1)
+      throw Error('Expected one aurora per sky plus one repair after changing lenses')
+  }finally{
+    renderer.render=render
+    space.sky.forget()
   }
 }
 

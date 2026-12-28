@@ -182,7 +182,7 @@ float lunarLight(vec3 n){
 // SEA
 // RELIEF
 
-vec3 groundColor(vec3 p,vec3 ray,vec3 sun,float footprint,float elevation,float haze) {
+vec3 groundColor(vec3 p,vec3 ray,vec3 sun,float footprint,float elevation,float haze,vec3 curtain) {
   vec3 n=normalize(p*polarScale);
   float mu=dot(n,sun);
   vec2 uv=lonLat(p);
@@ -238,7 +238,7 @@ vec3 groundColor(vec3 p,vec3 ray,vec3 sun,float footprint,float elevation,float 
     color=mix(color,ocean,water);
   }
   vec3 nightFill=mix(albedo*vec3(.022,.036,.062),vec3(.0003,.0007,.0015),water)+vec3(.00071,.0018,.0038);
-  color+=night*(nightFill*.67+(albedo+.046)*vec3(.026,.037,.052)*moon);
+  color+=night*(curtain*(.1+1.31*albedo)+nightFill*.67+(albedo+.046)*vec3(.026,.037,.052)*moon);
   if(night>0.){
     // The dimmest nonzero measurement is one quantization step above
     // black. Roll it off to avoid hard blocks over country and water.
@@ -284,6 +284,11 @@ void main(){
     vec3 up=normalize(vec3(0.,1.,0.)-local.y*local);
     beyond=normalize(local-bend*up);
   }
+  // The Earthshine map uses a different projection. Only sample the
+  // screen-space emission and diffuse lighting in their own view.
+  vec4 wash=vec4(0.);
+  if(uAurora>.0001&&!uReflection)wash=textureLod(uCurtain,screenUV,4.2);
+  vec3 curtain=vec3(.018,.083,.044)*(uAurora*min(1.,wash.a));
   vec3 color=ground?vec3(0.):heavens(beyond,uSun,width,tangentHeight);
   vec3 backdrop=ground?vec3(0.):vec3(1.);
   if(along<0. && perp2<sq(R+112.)){
@@ -297,10 +302,10 @@ void main(){
     if(ground)elevation=raiseGround(ro,ray,footprint,stop);
     float haze=hazeAt(lonLat(ro+ray*stop));
     if(ground){
-      color=groundColor(ro+ray*stop,ray,sun,footprint,elevation,haze);
+      color=groundColor(ro+ray*stop,ray,sun,footprint,elevation,haze,curtain);
     }
     else atmosphere(ro,ray,sun,-along,air.y,true,haze,color,backdrop);
-    clouds(ro,ray,sun,along,perp2,footprint,ground,haze,color,stop);
+    clouds(ro,ray,sun,along,perp2,footprint,ground,haze,curtain,color,stop);
     atmosphere(ro,ray,sun,stop,air.x,false,haze,color,backdrop);
   }
   if(along<0.&&perp2<sq(R+334.)){
@@ -314,10 +319,12 @@ void main(){
     return;
   }
   if(uAurora>.0001){
-    vec3 emission=textureLod(uCurtain,screenUV,.0).rgb;
-    vec3 halo=textureLod(uCurtain,screenUV,2.7).rgb;
-    vec3 wash=textureLod(uCurtain,screenUV,4.7).rgb;
-    color+=uAurora*(.31*emission+.35*halo+.375*wash);
+    vec3 emission=textureLod(uCurtain,screenUV,.78).rgb;
+    vec3 halo=textureLod(uCurtain,screenUV,2.52).rgb;
+    // Bound the energy of subpixel folds by their wider footprint.
+    halo=min(halo,2.1*wash.rgb+vec3(.001));
+    emission=min(emission,halo*1.34+vec3(.001));
+    color+=uAurora*(.57*emission+.281*halo+.207*wash.rgb);
   }
   // Optical spread occurs at the eye, after atmospheric attenuation.
   color+=solarHalo(local,uAppSun,uBeam);

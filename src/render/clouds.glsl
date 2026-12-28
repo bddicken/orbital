@@ -23,7 +23,7 @@ float cloudShade(vec3 p,vec3 sun,float footprint,float mu,float h){
 // follows a concentric shell, so its length naturally grows at the limb.
 // Direct sunlight is attenuated inside each bank and by the clouds beyond.
 void clouds(vec3 ro,vec3 ray,vec3 sun,float along,float perp2,
-            float footprint,bool ground,float haze,inout vec3 color,inout float stop){
+            float footprint,bool ground,float haze,vec3 curtain,inout vec3 color,inout float stop){
   if(uClear||perp2>=sq(R+16.916))return;
   float midDist=shell(along,perp2,6.).x;
   vec3 p=ro+ray*midDist;
@@ -51,7 +51,7 @@ void clouds(vec3 ro,vec3 ray,vec3 sun,float along,float perp2,
   float moon=lunarLight(n);
   vec3 moonDir=frame*normalize((uWorldToEarth*uMoon)*polarScale);
   float twilight=smoothstep(-.146,-.039,mu);
-  vec3 nightSky=vec3(.0015,.00245,.0043)+moon*vec3(.0105,.0132,.0172);
+  vec3 nightSky=.78*curtain+vec3(.0015,.00245,.0043)+moon*vec3(.0105,.0132,.0172);
   vec3 sky=mix(nightSky,vec3(.046,.074,.116),day)+diffuseAt(airUV(2.,mu))*.691;
   vec3 directLo=solar(1.93,mu,haze);
   vec3 directHi=solar(10.8,mu,haze);

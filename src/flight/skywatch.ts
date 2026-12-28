@@ -1,8 +1,11 @@
 import {MathUtils,Vector3} from 'three'
 import type {Orbit,OrbitFrame} from '../orbit'
-import {bins,charts,oval,type Forecast} from '../weather/aurora'
+import {equator} from '../earth'
+import {bins,charts,greenHeight,oval,type Forecast} from '../weather/aurora'
 import {sorties,type Sortie} from './pilot'
 import type {Hull} from './collision'
+
+const radius=equator+greenHeight
 
 interface Arc {position:Vector3; strength:number}
 interface SkyView {
@@ -23,7 +26,7 @@ function locations(values:Uint8Array){
       if(strength<7)continue
       const a=i*Math.PI*2/bins,r=field[i*4]
       const position=new Vector3(Math.cos(a)*Math.sin(r),Math.sin(a)*Math.sin(r),Math.cos(r))
-        .applyMatrix3(pole).multiplyScalar(6498.137)
+        .applyMatrix3(pole).multiplyScalar(radius)
       position.z/=1.00336409
       list.push({position,strength})
     }
@@ -40,7 +43,7 @@ function view(frame:OrbitFrame,arcs:Arc[]):SkyView|undefined{
   let total=0,peak=0
   for(const arc of arcs){
     const {position,strength}=arc
-    const dark=1-MathUtils.smoothstep(position.dot(sun)/6498,-.206,.023)
+    const dark=1-MathUtils.smoothstep(position.dot(sun)/radius,-.206,.023)
     if(dark<.02)continue
     d.subVectors(position,origin)
     const length=d.length()

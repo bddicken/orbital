@@ -16,6 +16,7 @@ import {raster} from '../raster'
 import {loadRelief,modelHeight} from './relief'
 import reliefSource from './relief.glsl?raw'
 import weatherSource from './weather.glsl?raw'
+import beam from './air-beam.glsl?raw'
 import atmosphereSource from './atmosphere.glsl?raw'
 import {Celestial} from './celestial'
 import {CloudField} from './cloud-field'
@@ -46,6 +47,7 @@ const float loftedScale=${loftedScale};
 const float loftedFraction=${loftedFraction};
 const float aerosolAlbedo=${aerosolAlbedo};
 ${weatherSource}
+${beam}
 ${atmosphereSource}`
 
 // Everything the planet's shader reads that changes from frame to frame.
@@ -173,11 +175,11 @@ export class Space {
   get parts(){return [this.screen,this.scene,this.sky.mesh]}
   async init(){
     const uniforms=this.material.uniforms
-    const detail=turbulence(this.limited)
+    const detail=turbulence(this.limited),airTable=loadAir()
     const [map,night,sky,noise,moon,air,relief]=await Promise.all([
       loadTexture('day.webp',this.limited),lightField(this.limited),loadTexture('sky.webp',this.limited),
-      detail,loadTexture('moon.webp'),loadAir(),loadRelief(this.limited),this.celestial.init(this.scene),this.clouds.init(),detail.then(t=>this.field.init(t)),
-      detail.then(t=>this.aurora.init(t)),
+      detail,loadTexture('moon.webp'),airTable,loadRelief(this.limited),this.celestial.init(this.scene),
+      this.clouds.init(),detail.then(t=>this.field.init(t)),this.aurora.init(detail,airTable),
     ])
     uniforms.uAir.value=air
     uniforms.uRelief.value=relief
@@ -234,7 +236,7 @@ export class Space {
       detail,view==='photo')
     const paint=(lens:PerspectiveCamera,shift=this.center)=>{
       u.uShift.value=shift
-      u.uAurora.value=this.aurora.render(frame,lens)
+      u.uAurora.value=this.aurora.render(frame,lens,blend)
       this.renderer.render(this.screen,lens)
     }
     if((view==='live'||view==='window')&&!monitor){
@@ -245,6 +247,7 @@ export class Space {
       // lighting. Keep this frame's values and put the current ones back
       // after each band.
       const hold=()=>{
+        const layer=Symbol()
         const kept=held.map(name=>u[name].value)
         kept[held.indexOf('uScenePlace')]=this.regional.placement.clone()
         return (lens:PerspectiveCamera,shift:Vector2,angle:Vector2,pose:Matrix3)=>{
@@ -256,7 +259,7 @@ export class Space {
           uAngle.value=angle
           uCamera.value=pose
           try{
-            uAurora.value=this.aurora.render(frame,lens)
+            uAurora.value=this.aurora.render(frame,lens,blend,layer)
             this.material.uniformsNeedUpdate=true
             this.renderer.render(this.screen,lens)
           }finally{
