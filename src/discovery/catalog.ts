@@ -232,7 +232,7 @@ export const exhibits:Exhibit[]=[
     source:['CSA','https://www.asc-csa.gc.ca/eng/multimedia/search/video/17831']},
   {id:'cupola-cameras',name:'Earth cameras',topic:'Views',
     zones:[{room:'cupola',min:[-1.05,-1.3,-.6],max:[1.05,-.28,.2],face:1}],
-    text:'Cameras with long lenses are always within reach here. Crews have taken millions of photographs of Earth, and all of them are free to view online. They record cities, volcanoes and storms, and help teams respond to floods and fires. Photographers track the ground by hand to keep each shot sharp.',
+    text:'Crews photograph cities, volcanoes and storms from these windows. Their pictures also help teams respond to floods and fires. To keep a shot sharp, photographers follow the ground by hand. Try the camera at window 5. Select the screen to magnify, the upper right grip to shoot and the picture to save.',
     source:['NASA','https://eol.jsc.nasa.gov/']},
   {id:'beam-tanks',name:'Tank mounts',topic:'Structure',
     zones:[end('beam',[.96,1.6],[-.79,.79],[-.79,.79])],

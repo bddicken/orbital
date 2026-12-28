@@ -1,4 +1,5 @@
 import type {WebGPUContext} from './render/webgpu/context'
+import {develop,type Exposure} from './station/camera-photo'
 import {DisplaySize,screenHeight} from './render/display-size'
 import {ACESFilmicToneMapping,Color,MathUtils,PCFShadowMap,PerspectiveCamera,Vector3,Vector4,WebGLRenderer,type ColorSpace,type Material,type Mesh,type Object3D,type Scene} from 'three'
 import {Orbit,FlightTime,type OrbitFrame} from './orbit'
@@ -988,7 +989,11 @@ export class Simulation {
           camera:this.avatar.active?this.avatar.camera.framing():undefined,
         }
       }
-      if(!this.passage&&this.mode==='inside')this.lastRoom=this.pilot.room.id
+      if(this.mode==='inside'){
+        if(!this.passage)this.lastRoom=this.pilot.room.id
+        // Outside the cabin there is no instrument refresh to retire a still.
+        this.interior.workstations?.dismissPhoto()
+      }
       this.pilot.stop()
       this.windowSeat=undefined
       if(mode!=='orbit'&&this.cameraRequest!==undefined)this.avatar.enabled=this.cameraRequest
@@ -1367,7 +1372,9 @@ export class Simulation {
       const panel=displays?.resolve(p.position,aim,id,hull)
       if(panel)return {label:displays!.label(panel),perform:()=>{
         this.audio.equipment?.control(panel,displays!.control(panel))
-        this.announcements(displays!.next(panel))
+        const photo=displays!.picture(panel)
+        if(photo)void this.saveExposure(photo)
+        else this.announcements(displays!.next(panel))
       }}
       const lighting=this.interior.lighting
       const key=lighting.resolve(id,p.position,aim,hull)
@@ -1801,12 +1808,22 @@ export class Simulation {
     this.updated(now,true)
   }
   get resolution(){return this.display.size.clone()}
+  private async saveExposure(photo:Exposure){
+    try{
+      const canvas=await develop(this.renderer,photo)
+      this.downloadPhoto(canvas,'Cupola',photo.when)
+    }catch{this.announcements('Photo failed')}
+    finally{photo.target.dispose()}
+  }
   private savePhoto(){
     this.capture=false
-    const name='Orbital-'+this.label.replaceAll(' ','-')+'-'+new Date(this.frame.when).toISOString().replaceAll(':','-').slice(0,19)+'Z.png'
     this.backend?.present()
     const photo=this.display.photo(this.canvas)
     if(!photo){this.announcements('Photo failed');return}
+    this.downloadPhoto(photo,this.label,this.frame.when)
+  }
+  private downloadPhoto(photo:HTMLCanvasElement,label:string,when:number){
+    const name='Orbital-'+label.replaceAll(' ','-')+'-'+new Date(when).toISOString().replaceAll(':','-').slice(0,19)+'Z.png'
     photo.toBlob(blob=>{
       if(!blob){this.announcements('Photo failed');return}
       const link=document.createElement('a')

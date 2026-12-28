@@ -1,7 +1,7 @@
 import {Vector3} from 'three'
 import {Site} from '../flight/site'
 import {identify} from '../station/components'
-import {modules,type RoomId} from '../station/layout'
+import {bodyRadius,modules,type RoomId} from '../station/layout'
 import type {Simulation} from '../simulation'
 import {exhibits,moduleText,type Exhibit,type Zone} from './catalog'
 import {exhibitAt,exteriorExhibit,facing,vantage,type Vantage} from './finder'
@@ -176,16 +176,24 @@ export class Discovery {
     // Prefer the example in the room the visitor is already in.
     const zone=exhibit.zones.find(z=>sim.mode==='inside'&&z.room===pilot.room.id)??exhibit.zones[0]
     if(!await this.arrive(zone.room))return
-    const view=vantage(exhibit,pilot.fixtures.get(zone.room)!,zone,pilot.crew.get(zone.room)?.profile)
+    const hull=pilot.fixtures.get(zone.room)!
+    if(id==='cupola-cameras'){
+      const camera=sim.interior.workstations?.cameraView(sim.camera.aspect)
+      if(camera&&!hull.near(camera.eye,bodyRadius)){
+        this.stand(camera,camera.zoom)
+        return
+      }
+    }
+    const view=vantage(exhibit,hull,zone,pilot.crew.get(zone.room)?.profile)
     if(view)this.stand(view)
   }
-  private stand({eye,attitude}:Vantage){
+  private stand({eye,attitude}:Vantage,zoom=1){
     const {pilot}=this.sim
     pilot.stop()
     pilot.position.copy(eye)
     pilot.target.copy(attitude)
     pilot.attitude.copy(attitude)
-    pilot.zoom=pilot.zoomTarget=1
+    pilot.zoom=pilot.zoomTarget=zoom
   }
   /** Find the part from the outside. Wings, radiators and the arm move,
    * so widen the search around the usual spot until a ray lands on it. */

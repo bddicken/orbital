@@ -1,3 +1,4 @@
+import {cabinFov} from '../src/flight/cabin-arrival'
 import {crewModel,stationOperators} from './crew-asset'
 import { before, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -12,6 +13,7 @@ import {Interior} from '../src/station/interior'
 import {lightPoses} from '../src/station/cabin-assets'
 import {serviceLid} from '../src/station/service-window'
 import {feed} from '../src/station/lab-feed'
+import {placeRelease,releaseHit,shootingPosition} from '../src/station/camera-photo'
 import {alignViewfinder,verticalAngle} from '../src/station/viewfinder'
 import {windowsOf} from '../src/station/window-layout'
 import {poiskGlass,poiskShade} from '../src/station/poisk'
@@ -1219,8 +1221,29 @@ test('the mounted camera can be reached and its optical axis clears both edges o
   panel.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(up.clone().cross(n),up,n))
   panel.scale.set(screen.width,screen.height,1)
   const camera=new PerspectiveCamera(verticalAngle,1.5,.009,187)
-  alignViewfinder(camera,panel)
   const hull=pilot.fixtures.get(room.id)!
+  const button=new Mesh()
+  placeRelease(button,panel)
+  for(const aspect of [.49,1,1.6]){
+    const view=shootingPosition(panel,aspect)
+    assert.equal(hull.near(view.eye,bodyRadius),undefined)
+    assert.ok(accessible(view.eye))
+    const point=(at:Vector3)=>new Raycaster(view.eye,at.clone().sub(view.eye).normalize())
+    assert.ok(releaseHit(button,point(button.position),hull))
+    assert.ok(!releaseHit(button,point(panel.position),hull))
+    camera.position.copy(view.eye)
+    camera.quaternion.copy(view.attitude)
+    camera.fov=cabinFov(aspect)
+    camera.aspect=aspect
+    camera.zoom=view.zoom
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    for(const p of [panel.position,button.position]){
+      const screen=p.clone().project(camera)
+      assert.ok(Math.abs(screen.x)<.87&&Math.abs(screen.y)<.7)
+    }
+  }
+  alignViewfinder(camera,panel)
   const eye=panel.position.clone().addScaledVector(n,.264)
   assert.equal(hull.near(eye,bodyRadius),undefined)
   const aim=camera.getWorldDirection(new Vector3())

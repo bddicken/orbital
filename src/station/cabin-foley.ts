@@ -12,6 +12,7 @@ import type {QuarterDoor} from './quarters'
 
 export const cabinCues={
   pawl:14,wheel:15,detent:16,catch:17,hinge:18,latch:19,rollers:20,seat:21,switch:22,stop:23,belt:32,
+  curtain:106,curtainReturn:107,
   key:33,return:34,membrane:35,selector:36,rocker:37,relay:38,
   screw:39,index:40,jaw:41,clamp:42,fold:43,strip:44,press:45,wheels:46,glide:47,stage:48,basket:49,snap:50,
 }
@@ -41,6 +42,7 @@ export class CabinFoley {
   private operatorTime=-Infinity
   private depressed:(Vector3|undefined)[]=[undefined,undefined]
   private key=0
+  private exposures=0
   private wheel={range:Infinity,from:0,to:0,point:at.clone()}
   constructor(private pilot:Pilot,private play:StartVoice<Cue>){}
   shutter(index:number,from:number,to:number){
@@ -109,6 +111,7 @@ export class CabinFoley {
     const gain=1/Math.max(1,.45+.61*at.distanceTo(this.pilot.position))
     const side=pan(this.pilot,at)
     if(kind==='keyboard')this.play(this.key++%2?'return':'key',.96*gain,side,1,false,undefined,at)
+    else if(kind==='curtain')this.play(this.exposures++%2?'curtainReturn':'curtain',.86*gain,side,1,false,undefined,at)
     else this.play(kind,(kind==='relay'?.66:.83)*gain,side,1,false,undefined,at)
   }
   // Read the same fingertip travel as the hand solver. Seed silently

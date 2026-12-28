@@ -63,8 +63,8 @@ export function help(){
       ${note('Free drift','Turn off movement assist in the menu to keep floating when you let go.')}`,touch)}
     ${section('Inside','Box',`
       ${note('Hatches',point+' an opening to float through. On the map, Glide follows a route across several modules.')}
-      ${note('Harmony',point+' a crew door to open it, then the opening to go in.')}
-      ${note('Cupola',point+' a black knob to turn its shutter.')}
+      ${note('Harmony',point+' a crew door to open it, then the opening to go in. The dial between the grilles adjusts the fans.')}
+      ${note('Cupola',point+' a black knob to turn its shutter. At window 5, use the camera screen to magnify, the upper right grip to shoot and the picture to save.')}
       ${note('Destiny',point+' the black handwheel beside the WORF window to open or close the shutter.')}
       ${note('Kibo',point+' the red handwheel below either window to open or close its shutter.')}
       ${note('Zvezda','Float back from the floor window. '+point+' the green lid to swing it open or closed.')}

@@ -9,6 +9,7 @@ import type {DisplayGlass} from '../render/display-glass'
 import {recorded,ScreenMeter,type ScreenField} from '../render/screen-meter'
 import {feed as lab,type LabFeed,type InstrumentView} from './lab-feed'
 import {Furnace} from './furnace'
+import {placeRelease,releaseHit,shootingPosition} from './camera-photo'
 import {Viewfinder} from './viewfinder'
 import {Rendezvous} from './rendezvous'
 import {WorkLight} from './work-light'
@@ -139,6 +140,10 @@ export class Workstations {
         display.receiveShadow=true
       }
       group.add(panel)
+      if(finder){
+        placeRelease(finder.release,panel)
+        group.add(finder.release)
+      }
       this.meshes.push(panel)
       yield
     }
@@ -157,6 +162,9 @@ export class Workstations {
   }
   resolve(pos:Vector3,direction:Vector3,room:RoomId,hull?:Hull){
     ray.set(pos,direction)
+    const finder=this.viewfinder
+    if(finder&&finder.screen.userData.room===room&&!finder.busy&&releaseHit(finder.release,ray,hull))
+      return finder.release
     ray.far=1.46
     for(const key of this.video.keys){
       if(key.userData.room!==room)continue
@@ -167,7 +175,7 @@ export class Workstations {
     for(const [panel,lamp] of this.lights)if(panel.userData.room===room&&lamp.hit(ray,hull))return panel
     ray.far=2.12
     for(const panel of this.meshes){
-      if(panel.userData.room!==room)continue
+      if(panel.userData.room!==room||finder?.busy&&panel===finder.screen)continue
       const contact=ray.intersectObject(panel,false)[0]
       if(!contact)continue
       if(hull?.raycast(pos,direction,contact.distance-.019))continue
@@ -176,7 +184,8 @@ export class Workstations {
   }
   label(panel:Mesh){
     if(this.lights.has(panel))return 'Work light'
-    if(panel===this.viewfinder?.screen)return 'Magnify'
+    if(panel===this.viewfinder?.release)return 'Take photo'
+    if(panel===this.viewfinder?.screen)return this.viewfinder.reviewing?'Save photo':'Magnify'
     const experiment=this.experiments.get(panel)
     if(experiment)return experiment.label
     const {control,monitor}=panel.userData
@@ -189,7 +198,8 @@ export class Workstations {
   // physical controls for its instrument, even on an indirect camera view.
   control(panel:Mesh){
     if(this.lights.has(panel))return 'rocker'
-    if(this.viewfinder&&panel===this.viewfinder.screen)return 'selector'
+    if(panel===this.viewfinder?.release)return 'curtain'
+    if(panel===this.viewfinder?.screen)return this.viewfinder.reviewing?'membrane':'selector'
     const {control,monitor}=panel.userData
     if(control||monitor!==undefined)return 'membrane'
     const feed=this.experiments.get(panel)
@@ -197,7 +207,18 @@ export class Workstations {
     if(feed instanceof BenchCamera)return 'selector'
     return feed?'membrane':'keyboard'
   }
+  cameraView(aspect:number){
+    if(this.viewfinder)return shootingPosition(this.viewfinder.screen,aspect)
+  }
+  dismissPhoto(){this.viewfinder?.dismiss()}
+  picture(panel:Mesh){
+    if(panel===this.viewfinder?.screen)return this.viewfinder.take()
+  }
   next(panel:Mesh){
+    if(panel===this.viewfinder?.release){
+      this.viewfinder.shoot()
+      return 'Photo taken · Select the camera screen to save'
+    }
     const light=this.lights.get(panel)
     if(light)return light.toggle()
     if(this.viewfinder&&panel===this.viewfinder.screen)return this.viewfinder.next()
@@ -258,7 +279,9 @@ export class Workstations {
     const feed=live&&!fresh&&now-this.lastRefresh>=(this.limited||slow?2100:575)&&
       Math.abs(frame.when-this.lastTime)>=480?this.lastRefresh:Infinity
     const finder=this.viewfinder
-    const cameraDue=finder&&this.showing.has(finder.screen)?finder.due(exterior,frame,now,slow):Infinity
+    finder?.advance(now)
+    if(finder?.busy)this.animated=true
+    const cameraDue=finder&&(finder.exposing||this.showing.has(finder.screen))?finder.due(exterior,frame,now,slow):Infinity
     const video=this.video.update(renderer,exterior,sky,frame,now,slow,Math.min(feed,cameraDue),turning)
     const capture=!video&&finder&&cameraDue<Infinity&&cameraDue<=feed
     if(capture)finder.update(renderer,exterior,sky,frame,now)

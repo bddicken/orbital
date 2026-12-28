@@ -2,6 +2,7 @@
 // mechanisms. Run with npm run test:audio [-- chromium|webkit].
 import {chromium,webkit} from 'playwright'
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import {packaged} from './packaged.mjs'
 
 const serve=await packaged()
@@ -76,12 +77,12 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
       const buffer=sim.audio.contacts
       const samples=buffer.getChannelData(0),rate=buffer.sampleRate
       // The bell spans two seconds and each strum spans three.
-      const slots=[...Array(59).keys(),60,61,62,65,68,71,...Array.from({length:32},(_,i)=>74+i)]
+      const slots=[...Array(59).keys(),60,61,62,65,68,71,...Array.from({length:34},(_,i)=>74+i)]
       for(const i of slots){
         if(!samples.subarray(rate*i,rate*(i+1)).some(x=>Math.abs(x)>.05))return false
       }
       return true
-    }),'all 97 cues decode')
+    }),'all 99 cues decode')
     const hits=await page.evaluate(()=>{
       const {contacts}=sim.audio
       const pcm=contacts.getChannelData(0),rate=contacts.sampleRate
@@ -208,6 +209,54 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.evaluate(()=>sim.exterior.shutters.set(1,.55))
     await wait(()=>sim.exterior.shutters.open[1]===.55&&!sim.audio.playing.size)
     assert.deepEqual(await cues(),[14,15],'partial rotation has no stop')
+    await page.evaluate(()=>sim.discovery.visit('cupola-cameras'))
+    // The Guide places the pilot immediately. Project through the
+    // displayed view only after the camera has followed on the next frame.
+    await wait(()=>sim.interior.workstations.viewfinder?.lastDraw>0&&sim.action==='Magnify'&&
+      sim.camera.position.distanceTo(sim.pilot.position)<.001&&sim.camera.quaternion.angleTo(sim.pilot.attitude)<.001)
+    const cameraKey=async key=>{
+      const [x,y]=await page.evaluate(key=>{
+        const finder=sim.interior.workstations.viewfinder
+        const v=finder[key].getWorldPosition(sim.pilot.position.clone()).project(sim.camera)
+        return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2]
+      },key)
+      await page.mouse.click(x,y)
+    }
+    const finder=()=>page.evaluate(()=>{
+      const f=sim.interior.workstations.viewfinder
+      return [f.camera.zoom,f.reviewing,f.screen.material.map===f.image.texture]
+    })
+    await cameraKey('screen')
+    await wait(()=>sim.interior.workstations.viewfinder.camera.zoom===2)
+    assert.deepEqual(await cues(),[36],'live magnification click')
+    await cameraKey('release')
+    await wait(()=>sim.action==='Save photo')
+    assert.deepEqual(await cues(),[106],'one curtain cycle')
+    assert.deepEqual(await finder(),[2,true,false])
+    const [photo]=await Promise.all([page.waitForEvent('download'),cameraKey('screen')])
+    assert.match(photo.suggestedFilename(),/^Orbital-Cupola-.*Z\.png$/)
+    const {width,height}=await sharp(await photo.path()).metadata()
+    const full=await page.evaluate(()=>!sim.limited)
+    assert.deepEqual([width,height],full?[1536,1024]:[960,640])
+    await photo.delete()
+    assert.deepEqual(await cues(),[35],'confirmation button')
+    assert.deepEqual(await finder(),[2,false,true])
+    await cameraKey('release')
+    await wait(()=>sim.action==='Save photo')
+    assert.deepEqual(await cues(),[107],'the next exposure has its own return')
+    await wait(()=>sim.action==='Magnify')
+    assert.deepEqual(await finder(),[2,false,true],'live view returns after review')
+    await cameraKey('release')
+    await wait(()=>sim.action==='Save photo')
+    assert.deepEqual(await cues(),[106])
+    const released=await page.evaluate(async()=>{
+      let count=0
+      sim.interior.workstations.viewfinder.shot.target.addEventListener('dispose',()=>count++)
+      await sim.go('orbit')
+      return count
+    })
+    assert.equal(released,1,'a departure releases a still immediately')
+    assert.deepEqual(await finder(),[2,false,true])
     await page.evaluate(()=>sim.go('window/worf'))
     await wait(()=>!sim.waiting&&sim.interior.ready('destiny'))
     assert.equal(await page.evaluate(()=>{
@@ -505,6 +554,6 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>sim.audio.context.state==='suspended')
     assert.ok(await page.evaluate(()=>!sim.audio.ventilation.current))
     assert.deepEqual(errors,[])
-    console.log(target,'Clothing, EMU and Orlan fans, audio suspension, drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
+    console.log(target,'Camera shutter, clothing, EMU and Orlan fans, audio suspension, drift contacts, berth fan speeds, cabin reflections, ventilation, pump cover, bell, guitar, chess, Int-Ball, cabin controls, crew keys, sample exchange, EVA hatches, gloves, helmet lamp, tether, foot restraint and mute passed')
   }finally{await browser.close()}
 }
