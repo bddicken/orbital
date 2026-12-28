@@ -39,6 +39,7 @@ test('cabin depth uses the visible runs once, in the main camera only',()=>{
     passes.push(group)
   }
   const renderer={
+    info:{render:{triangles:0}},
     renderLists:{get:()=>({opaque})},renderBufferDirect:draw,
     render(){
       before(mirror)
@@ -74,18 +75,24 @@ test('WebGPU prefills racks and labels while streamed fittings write depth with 
   depth.include(ink)
   const opaque=[wall,run,label].map(object=>({object,geometry:object.geometry,material:object===label?ink:metal,group:null}))
   const passes:unknown[]=[]
-  const direct:WebGLRenderer['renderBufferDirect']=(_view,_scene,_g,_m,object)=>passes.push(object)
+  const direct:WebGLRenderer['renderBufferDirect']=(_view,_scene,g,_m,object)=>{
+    passes.push(object)
+    renderer.info.render.triangles+=g.index!.count/3
+  }
   const renderer={
+    info:{render:{triangles:0}},
     renderLists:{get:()=>({opaque})},renderBufferDirect:direct,
     render(){metal.onBeforeRender(renderer,scene,camera,wall.geometry,wall,new Group())},
   } as unknown as WebGLRenderer
   depth.draw(renderer,scene,camera,true,true)
   assert.deepEqual(passes,[wall,label])
+  assert.equal(depth.prefilled,24)
   assert.deepEqual(opaque.map(item=>item.object),[wall,run,label])
   assert.ok(run.visible&&rail.material.depthWrite)
   passes.length=0
   depth.draw(renderer,scene,camera,true,false)
   assert.deepEqual(passes,[wall,run,label])
+  assert.equal(depth.prefilled,24+36)
 })
 
 test('surfaces with different silhouette, depth or render behaviour keep their own path',()=>{

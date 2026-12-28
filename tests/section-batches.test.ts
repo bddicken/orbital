@@ -48,11 +48,15 @@ for(const ArrayType of [Uint16Array,Uint32Array])test('disjoint cabin runs share
       for(let i=0;i<n;i++)gl.drawElements(mode,counts[c+i],type,offsets[o+i])
     },
   }
-  function first({start,count}:GeometryGroup){calls.push([start,count])}
+  const render={triangles:0}
+  function first({start,count}:GeometryGroup){
+    calls.push([start,count])
+    render.triangles+=count/3
+  }
   const opaque:{object:Mesh;geometry:BufferGeometry;material:MeshStandardMaterial;group:GeometryGroup}[]=[]
   const renderer={
     getContext:()=>gl,extensions:{has:()=>multi,get:()=>gl},
-    info:{update:(count:number)=>stats.push(count)},
+    info:{render,update:(count:number)=>{stats.push(count);render.triangles+=count/3}},
     renderLists:{get:()=>({opaque})},
     renderBufferDirect(...args:unknown[]){first(args[5] as GeometryGroup)},
     render(){
@@ -73,7 +77,9 @@ for(const ArrayType of [Uint16Array,Uint32Array])test('disjoint cabin runs share
 
   for(multi of [true,false]){
     batches=calls.length=stats.length=0
+    const before=depth.prefilled
     depth.draw(renderer,scene,camera,true)
+    assert.equal(depth.prefilled-before,[0,2,4,6].reduce((n,i)=>n+spans[i].count/3,0))
     const order=[1,3,5,0,2,4,6,0,2,4,6]
     assert.deepEqual(calls,order.map(i=>[spans[i].start,spans[i].count]))
     assert.equal(batches,multi?3:0)

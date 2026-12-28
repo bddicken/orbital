@@ -18,6 +18,8 @@ export class CabinDepth {
   private readonly depth=new MeshDepthMaterial({side:DoubleSide,colorWrite:false})
   private camera?:Camera
   private webgpu=false
+  /** Cumulative depth-only triangles, including disjoint section runs. */
+  prefilled=0
   /** For linking in advance. */
   readonly parts=new Group()
   constructor(){
@@ -49,6 +51,7 @@ export class CabinDepth {
   private readonly start=(renderer:WebGLRenderer,scene:Scene,camera:Camera)=>{
     if(this.camera!==camera)return
     this.camera=undefined
+    const before=renderer.info.render.triangles
     for(const {object,geometry,material,group} of renderer.renderLists.get(scene,0).opaque){
       if(!geometry||material.onBeforeRender!==this.start||!object.layers.test(camera.layers))continue
       // Sparse hardware hides little of the cabin. WebGPU gains from
@@ -61,5 +64,6 @@ export class CabinDepth {
       renderer.renderBufferDirect(camera,scene,geometry,this.depth,object,group as unknown as GeometryGroup)
       if(group instanceof SectionBatch)group.submit(renderer)
     }
+    this.prefilled+=renderer.info.render.triangles-before
   }
 }

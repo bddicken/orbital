@@ -162,15 +162,20 @@ async function open(renderer){
         }
         // Earthshine uses the pilot camera to refresh two offscreen maps.
         // Count only the canvas and the pilot's HDR target as the view.
-        // Timed batches below still include every camera and target.
-        let geometry=0,offscreen=0
+        // The backends draw the same fittings, but only WebGL draws all
+        // of them twice. Separate the measured prepass from scene detail.
+        const depth=s.interior.depth
+        let geometry=0,offscreen=0,prepass=0
         const render=s.renderer.render
         s.renderer.render=function(scene,camera){
-          const before=this.info.render.triangles,target=this.getRenderTarget()
+          const before=this.info.render.triangles,target=this.getRenderTarget(),start=depth.prefilled
           render.call(this,scene,camera)
           if(camera!==s.camera)return
           const count=this.info.render.triangles-before
-          if(!target||target===s.optics.full)geometry+=count
+          if(!target||target===s.optics.full){
+            prepass+=depth.prefilled-start
+            geometry+=count-(depth.prefilled-start)
+          }
           else offscreen+=count
         }
         try{
@@ -192,6 +197,7 @@ async function open(renderer){
           s.loop(frameTime+5*interval+batch++*panTime)
           await drain()
           let total=0
+          const start=depth.prefilled
           const begin=performance.now()
           for(let i=0;i<frames;i++){
             s.controls.look.x+=1.5*Math.sin((i+.5)*2*Math.PI/frames)
@@ -200,9 +206,9 @@ async function open(renderer){
             total+=s.renderer.info.render.triangles
           }
           await drain()
-          return {cost:(performance.now()-begin)/frames,total}
+          return {cost:(performance.now()-begin)/frames,total,prepass:depth.prefilled-start}
         }
-        return {png,calls,triangles,geometry,offscreen}
+        return {png,calls,triangles,geometry,offscreen,prepass}
       },{view,ship,room,frames,index:rows.size,epoch,program,helmet:process.env.HELMET_LIGHT==='1',
         grip:process.env.GRIP==='1'})
       assert.deepEqual(errors,[])
@@ -215,19 +221,20 @@ async function open(renderer){
       // should not hide a missing surface or a lighting regression.
       const pixels=await source.resize(128).removeAlpha().raw().toBuffer()
       assert.ok(pixels.some((value,i)=>Math.abs(value-pixels[i%3])>12),'Flat frame '+view)
-      const {calls,triangles,geometry,offscreen}=data
-      rows.set(view,{png,pixels,calls,triangles,geometry,offscreen,times:[],totals:[]})
-      if(!frames)console.log(JSON.stringify({renderer,view,calls,triangles,geometry,offscreen}))
+      const {calls,triangles,geometry,offscreen,prepass}=data
+      rows.set(view,{png,pixels,calls,triangles,geometry,offscreen,prepass,times:[],totals:[],passes:[]})
+      if(!frames)console.log(JSON.stringify({renderer,view,calls,triangles,geometry,offscreen,prepass}))
     }
     const pan=async(view,warm)=>{
       await page.bringToFront()
-      const {cost,total}=await page.evaluate(()=>window.pan())
+      const {cost,total,prepass}=await page.evaluate(()=>window.pan())
       assert.deepEqual(errors,[])
-      assert.ok(total>0,'No frames drawn in '+view)
+      assert.ok(total>prepass&&prepass>=0,'No frames drawn in '+view)
       if(warm)return
       const row=rows.get(view)
       row.times.push(cost)
       row.totals.push(total)
+      row.passes.push(prepass)
     }
     return {prepare,pan,browser}
   }catch(error){
@@ -366,9 +373,9 @@ if(frames){
       }
       for(const renderer of order){
         const row=results.get(renderer).get(view)
-        const {calls,triangles,geometry,offscreen,times,totals}=row
+        const {calls,triangles,geometry,offscreen,prepass,times,totals,passes}=row
         const ms=row.middle=times.slice().sort((a,b)=>a-b)[3]
-        console.log(JSON.stringify({renderer,view,calls,triangles,geometry,offscreen,ms,times,totals}))
+        console.log(JSON.stringify({renderer,view,calls,triangles,geometry,offscreen,prepass,ms,times,totals,passes}))
       }
     }
   }finally{for(const session of sessions)await session.browser.close()}
@@ -399,7 +406,9 @@ for(const view of views){
   assert.ok(native<3,'Check fine detail in '+view)
   assert.ok(difference<2,'Check lighting, geometry and camera in '+view)
   assert.ok(Math.abs(a.geometry-b.geometry)<.02*a.geometry,'Unequal scene detail in '+view)
-  for(const [i,total] of a.totals.entries())
-    assert.ok(Math.abs(total-b.totals[i])<.02*total,'Unequal timed work in '+view)
+  for(const [i,total] of a.totals.entries()){
+    const gl=total-a.passes[i],gpu=b.totals[i]-b.passes[i]
+    assert.ok(Math.abs(gl-gpu)<.02*gl,'Unequal timed scene detail in '+view)
+  }
 }
 if(!frames)await recovery()
