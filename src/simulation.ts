@@ -1629,6 +1629,7 @@ export class Simulation {
     exterior.nearby.update(camera,exterior.sun,eva||
       mode==='orbit'&&!this.overview.following&&camera.position.length()<70,
       eva&&!walker&&this.suit.showHands&&!this.suit.focus,eva&&!!pilot.ride,this.suit.focus,lighting>0)
+    this.space.clockRate=this.time.rate
     this.space.clear=!!pilot.tracking?.pass.clear
     const room=inside?pilot.room:modules.unity
     // A new neighbour can enter the view before the fittings update.

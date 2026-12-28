@@ -21,6 +21,8 @@ import {Celestial} from './celestial'
 import {CloudField} from './cloud-field'
 import seaSource from './sea.glsl?raw'
 import airglowSource from './airglow.glsl?raw'
+import {Lightning} from './lightning'
+import volume from './cloud-volume.glsl?raw'
 import cloudSource from './clouds.glsl?raw'
 import {opticalDepth,Weather} from '../weather/weather'
 import { Terrain } from './terrain'
@@ -97,6 +99,8 @@ export class Space {
   private look=new Vector3()
   readonly material:ShaderMaterial
   readonly celestial=new Celestial()
+  private readonly lightning=new Lightning()
+  clockRate=1
   private readonly renderer:WebGLRenderer
   readonly clouds:Weather
   private column=(lat:number,lon:number)=>{
@@ -151,12 +155,14 @@ export class Space {
     this.aurora=new Aurora(renderer,limited)
     this.field=new CloudField(renderer,limited)
     this.material=new ShaderMaterial({
-      vertexShader:vertex,fragmentShader:fragment.replace('// ATMOSPHERE',atmosphere+solarHalo).replace('// CLOUDS',cloudSource).replace('// SEA',seaSource).replace('// AIRGLOW',airglowSource).replace('// RELIEF',reliefSource),
+      vertexShader:vertex,fragmentShader:fragment.replace('// ATMOSPHERE',atmosphere+solarHalo).replace('// CLOUDS',volume+cloudSource).replace('// SEA',seaSource).replace('// AIRGLOW',airglowSource).replace('// RELIEF',reliefSource),
       depthWrite:false,depthTest:false,
       defines:limited?{...limbCorrection,LOW:1}:limbCorrection,
       uniforms:Object.fromEntries(('uCurtain uAurora uAir uCamera uAngle uPosition uSun uMoon uSunRadius uAppSun uBeam uWorldToEarth uWorldToStars uLunarAxes uMap uNight uSky uWind uNoise uLunar uRegion uScenePlace uPages uAtlas uRelief uHeights uSize uMoonRadius uClock uExposure uStarGain uDetailed uMonitor uClear uReflection').split(' ').map(k=>[k,{value:null}])),
     })
     this.field.bind(this.material)
+    this.field.bind(this.lightning.mesh.material)
+    this.scene.add(this.lightning.mesh)
     this.material.uniforms.uShift={value:this.center}
     this.material.uniforms.uCurtain.value=this.aurora.texture
     const quad=this.screen=new Mesh(new PlaneGeometry(2,2),this.material)
@@ -176,6 +182,7 @@ export class Space {
     uniforms.uAir.value=air
     uniforms.uRelief.value=relief
     this.field.relief=relief
+    this.lightning.prepare(this.clouds.current.convection,relief)
     uniforms.uLunarAxes.value=this.celestial.axes
     uniforms.uMap.value=map
     uniforms.uNight.value=night.map
@@ -261,6 +268,10 @@ export class Space {
       }
       this.sky.draw(frame,camera,this.cameraMatrix,this.angle,{key,fade,now},paint,hold)
     }else paint(camera)
+    // A cached globe can take several frames to repaint. Project short
+    // emissions into the current view, with the same cloud volume.
+    this.lightning.update(frame,camera,this.clouds.current.convection,u.uRelief.value,
+      this.clear||Math.abs(this.clockRate)>1,monitor,u.uExposure.value)
     this.renderer.render(this.scene,camera)
   }
 }
