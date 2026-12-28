@@ -8,6 +8,7 @@ import {HandClearance} from '../src/crew/hand-clearance'
 import {FlightSpace} from '../src/flight/clearance'
 import {EvaMotion,HandContact} from '../src/flight/eva-motion'
 import {ChestDisplay} from '../src/crew/dcm'
+import {Balance,flightEye} from '../src/crew/emu-balance'
 import type {Controls} from '../src/flight/controls'
 
 const controls=(...keys:string[])=>({
@@ -44,6 +45,55 @@ test('the collar stops a fast downward swipe at the display without restricting 
   pilot.tick(down,1/60)
   for(let i=0;i<26;i++)pilot.tick(idle,1/60)
   assert.ok(pilot.forward.z>0&&pilot.forward.y<-.97)
+})
+
+test('fast free-flight swipes keep both chest timers in reach and the shoulders behind the eye',()=>{
+  const displays=[true,false].map(orlan=>new ChestDisplay(orlan).mesh.position.clone().sub(flightEye))
+  for(const hz of [16,30,60,120,144])for(const [x,y] of [[960,0],[-880,424],[0,665],[0,-665]]){
+    const pilot=outside(),body=new Balance(),input=controls()
+    const dt=1/hz,steps=Math.round(hz*2/15)
+    body.align(pilot,dt,true)
+    let peak=0
+    for(let i=0;i<hz;i++){
+      input.look.set(i<steps?x/steps:0,i<steps?y/steps:0)
+      pilot.tick(input,dt)
+      pilot.evaMotion.sample(pilot.position,pilot.attitude,pilot.velocity,dt)
+      const eye=pilot.attitude.clone()
+      body.align(pilot,dt,false)
+      assert.deepEqual(pilot.attitude,eye,'the body never redirects the view')
+      const gaze=pilot.forward.applyQuaternion(body.pose.clone().invert())
+      const angle=Math.acos(-gaze.z)
+      assert.ok(angle<=(x?1.221:1.012),'sightline inside the helmet')
+      if(angle>peak&&x===0&&y>0&&angle>.8){
+        for(const point of displays)assert.ok(gaze.angleTo(point)<.54,'LCD in frame')
+      }
+      peak=Math.max(peak,angle)
+    }
+    assert.ok(peak>(x===0&&y>0?.8:.72),'retain head movement ahead of the torso')
+    assert.ok(pilot.attitude.angleTo(body.pose)<.12,'body settles after the turn')
+  }
+})
+
+test('head roll and a fixed look on push-off never whip the body around',()=>{
+  const pilot=outside(),body=new Balance(),dt=1/60
+  body.align(pilot,dt,true)
+  pilot.attitude.setFromAxisAngle(new Vector3(0,0,1),2.8)
+  const before=body.pose.clone()
+  body.align(pilot,dt,false)
+  assert.ok(before.angleTo(body.pose)<3.72*dt)
+  pilot.attitude.identity()
+  const bank=new Group()
+  bank.userData.spans=[[-340,0,-610,340,0,-610]]
+  pilot.handrails.load(bank)
+  assert.ok(pilot.grab())
+  body.align(pilot,dt,true)
+  pilot.attitude.setFromAxisAngle(new Vector3(0,1,0),2.84)
+  for(let i=0;i<60;i++){
+    if(i===15)pilot.stop()
+    before.copy(body.pose)
+    body.align(pilot,dt,false)
+    assert.ok(before.angleTo(body.pose)<3.72*dt,'no jump as grip releases')
+  }
 })
 
 test('the live 12-character chest readout updates only on elapsed second boundaries',()=>{

@@ -31,6 +31,27 @@ export class Balance {
   private bank=0
   private phase=0
   private drift=0
+  private sight=new Vector3()
+
+  // A quick swipe can outrun the shoulders. Keep the sightline in the
+  // helmet opening as the body follows, leaving room to read the timer
+  // below the visor. Only swing the suit, never twist it with head roll.
+  private followLook(look:Vector3){
+    direction.copy(look).applyQuaternion(relative.copy(this.pose).invert())
+    if(direction.z<-.75)return
+    axle.set(direction.y,-direction.x,0)
+    const sine=axle.length()
+    if(sine<1e-6)axle.set(0,1,0)
+    else axle.divideScalar(sine)
+    const swing=Math.atan2(sine,-direction.z)
+    const limit=1.22-.21*axle.x*axle.x
+    if(swing<=limit-.27)return
+    // Ease into the stop. A release or a change of hull clearance can
+    // leave a large error with a stationary eye. Never snap to catch up.
+    const travel=this.sight.angleTo(look)
+    const extra=Math.max(swing-limit,.5*travel*smoothstep(swing,limit-.27,limit))
+    this.pose.multiply(turn.setFromAxisAngle(axle,Math.min(extra,travel)))
+  }
 
   private clear(pilot:Pilot,q:Quaternion){
     const at=pilot.position
@@ -83,6 +104,7 @@ export class Balance {
     this.nearby=false
     if(ride){
       this.pose.copy(ride.arm.orientation).multiply(ride.bend)
+      this.sight.set(0,0,-1).applyQuaternion(pilot.attitude)
       this.tuck=0
       return
     }
@@ -118,6 +140,9 @@ export class Balance {
         if(d>goal+.19)this.pose.rotateTowards(target,Math.min(1.46*dt,(d-goal-.19)*.57))
       }
     }
+    step.set(0,0,-1).applyQuaternion(pilot.attitude)
+    if(!wake&&!pilot.grip&&this.phase<.02&&(!this.nearby||facing.angleTo(target)<.08))this.followLook(step)
+    this.sight.copy(step)
   }
   get gripBlend(){return this.phase}
 }
