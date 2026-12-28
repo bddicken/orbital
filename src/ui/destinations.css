@@ -1,56 +1,48 @@
 /* One size for every tab. The map fills it and longer lists scroll. */
 [data-panel=station] .panel{height:620px;display:flex;flex-direction:column}
-[data-panel=station] .panel-header{flex:none;padding-block:12px;border-bottom:1px solid var(--line);margin-bottom:12px}
-.chooser.station-tabs{min-width:0;margin-left:-14px;background:none;border:0;padding:0;overflow-x:auto;scrollbar-width:none}
-.station-tabs button[aria-pressed=true]{background:#a7ede41c;color:var(--accent);box-shadow:none}
+[data-panel=station] .panel-header{flex:none;padding-block:12px;margin-bottom:6px}
+.chooser.station-tabs{min-width:0;margin-left:-14px;background:none;padding:0;overflow-x:auto;scrollbar-width:none}
 .explore{flex:1 0 auto;display:flex;flex-direction:column}
 .explore>*{flex:none}
 
-.deck{
-  --hull:#9fb6cf;container-type:size;flex:1 0 300px;margin:4px 0 0;position:relative;isolation:isolate;overflow:hidden;
-  border:1px solid #a9ccf01c;border-radius:15px;
-  background:radial-gradient(ellipse 85% 34% at 50% 111%,#3d8ed95e,#1b4f8c2e 55%,transparent 76%),
-    radial-gradient(circle,#9cc4ee24 .8px,transparent 1.2px) 0 0/22px 22px,
-    radial-gradient(ellipse 80% 90% at 55% 45%,#12263d,#070d17)
-}
+.deck{container-type:size;flex:1 0 300px;margin:4px 0 0;position:relative;isolation:isolate}
 .deck>svg{width:100%;height:100%;position:absolute;inset:0;z-index:-1;fill:none}
 .deck :is(line,path){vector-effect:non-scaling-stroke}
-.tunnel{stroke:#7189a3;stroke-width:13}
-.bore{stroke:#101b2a;stroke-width:9}
-.route{stroke:#8ff5e6;stroke-width:3;stroke-dasharray:3 7;stroke-linecap:round;opacity:0}
+.tunnel{stroke:#8a8a8a;stroke-width:13}
+.bore{stroke:#262626;stroke-width:9}
+.route{stroke:var(--accent);stroke-width:3;stroke-dasharray:3 7;stroke-linecap:round;opacity:0}
 .route.path{opacity:1;animation:route .7s linear infinite}
 @keyframes route{to{stroke-dashoffset:-10}}
 
 .deck>button{
-  position:absolute;transform:translate(-50%,-50%);top:var(--y);left:var(--x);width:var(--w);height:var(--h);
+  position:absolute;transform:translate(-50%,-50%);top:var(--y);left:var(--x);width:var(--w);height:min(var(--h),25cqw);
   flex-direction:column;gap:1px;isolation:isolate;color:#fff;
   font-size:13px;line-height:1.3;letter-spacing:-.012em;font-weight:590;text-shadow:0 1px 3px #000d,0 0 9px #000b
 }
 /* Docking collars show at each end, behind the hull. */
-.deck>button::before{content:"";position:absolute;z-index:-2;inset:22% -5px;border-radius:3px;background:linear-gradient(#cad8e6,#667b92 55%,#36485c)}
-.deck>.upright::before{inset:-4px 28%;background:linear-gradient(90deg,#36485c,#cad8e6 40%,#566b82)}
+.deck>button::before{content:"";position:absolute;z-index:-2;inset:22% -5px;border-radius:3px;background:linear-gradient(#dadada,#777 55%,#484848)}
+.deck>.upright::before{inset:-4px 28%;background:linear-gradient(90deg,#484848,#dadada 40%,#666)}
 .deck>.round{width:min(18cqh,18cqw);height:auto;aspect-ratio:1}
 .deck>.round::before{display:none}
-.hull{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:10px;border:1.5px solid var(--hull);background:#1b2a3c;transition:border-color .18s,box-shadow .18s}
+.hull{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:12px;background:#292929;box-shadow:0 3px 10px #0006;transition:box-shadow .18s}
 .round .hull{border-radius:50%}
 [data-room=bishop] .hull{border-radius:44% 44% 9px 9px/62% 62% 9px 9px}
 [data-room=beam] .hull{border-radius:24px/50%}
-.hull img{display:block;width:100%;height:100%;object-fit:cover;filter:brightness(.5) saturate(.75);transition:filter .2s,transform .3s}
+.hull img{display:block;width:100%;height:100%;object-fit:cover;filter:brightness(.65) saturate(.72);transition:filter .2s,transform .3s}
 /* Light falls across the cylinder, whichever way it points. */
-.hull::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 62% 44% at 50% 52%,#050b14a8,transparent),linear-gradient(#e8f4ff42,transparent 24%,#04091247 58%,#040912b8)}
-.upright .hull::after{background:radial-gradient(ellipse 62% 40% at 50% 52%,#050b14a8,transparent),linear-gradient(90deg,#040912a8,transparent 30%,#e8f4ff24 44%,transparent 64%,#040912b8)}
-.round .hull::after{background:radial-gradient(ellipse 70% 34% at 50% 52%,#050b14a8,transparent),radial-gradient(circle at 36% 28%,#e8f4ff45,transparent 42%,#040912bd)}
-.deck>button.path .hull{border-color:#8ff5e6}
-.deck>button:is(:hover,:focus-visible){z-index:2;outline:none}
-.deck>button:is(:hover,:focus-visible) .hull{border-color:#d3fff9;box-shadow:0 0 0 2px #8ff5e64d,0 0 22px #5fe3d580}
+.hull::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 9px #ffffff3b;border-radius:inherit;background:radial-gradient(ellipse 62% 44% at 50% 52%,#0009,transparent),linear-gradient(#fff3,transparent 24%,#0003 58%,#0009)}
+.upright .hull::after{background:radial-gradient(ellipse 62% 40% at 50% 52%,#0009,transparent),linear-gradient(90deg,#0008,transparent 30%,#ffffff1a 44%,transparent 64%,#0009)}
+.round .hull::after{background:radial-gradient(ellipse 70% 34% at 50% 52%,#0009,transparent),radial-gradient(circle at 36% 28%,#fff3,transparent 42%,#0009)}
+.deck>button.path .hull{box-shadow:0 0 11px #fffa}
+.deck>button:is(:hover,:focus-visible){z-index:2}
+.deck>button:is(:hover,:focus-visible) .hull{box-shadow:0 0 12px #fffa}
 .deck>button:is(:hover,:focus-visible) img{filter:brightness(.95);transform:scale(1.07)}
-.deck>button[aria-current=location] .hull{border-color:#a5f7ec;box-shadow:0 0 0 2px #8ff5e640,0 0 20px #5fe3d573;animation:beacon 2.4s ease-in-out infinite}
-@keyframes beacon{50%{box-shadow:0 0 0 5px #8ff5e61f,0 0 30px #5fe3d5a6}}
+.deck>button[aria-current=location] .hull{box-shadow:0 0 13px 2px #fffa}
 .deck-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:36px;margin-top:14px}
 #room-detail{display:flex;align-items:baseline;gap:10px;min-width:0;white-space:nowrap}
 #room-detail b{font-size:15px;font-weight:590;letter-spacing:-.02em}
-#room-detail span{color:#a7b5c8;font-size:13px;overflow:hidden;text-overflow:ellipsis}
-#room-detail small{color:#a6e6dc;font-size:13px}
+#room-detail span{color:var(--faint);font-size:13px;overflow:hidden;text-overflow:ellipsis}
+#room-detail small{color:var(--accent);font-size:13px}
 .deck-bar .chooser{flex:none;padding:2px}
 .deck-bar .chooser button{min-height:30px;padding:5px 13px;font-size:12px}
 
@@ -64,7 +56,7 @@
   .tunnel{stroke-width:10}.bore{stroke-width:7}
 }
 @media(max-width:380px){
-  .station-tabs button{padding-inline:6px;font-size:11.5px}
+  .station-tabs button{padding-inline:clamp(4px,calc(7vw - 19px),6px);font-size:clamp(10.5px,3.2vw,11.5px)}
   #room-detail span{display:none}
 }
 @media(max-width:700px) and (orientation:portrait),(max-width:535px){
