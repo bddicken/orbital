@@ -1,4 +1,4 @@
-import {test} from 'node:test'
+import {describe,test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
@@ -14,10 +14,12 @@ import {connections} from './attachments'
 import {checkHatchGlove} from './hatch-glove'
 import {railDistance} from './rail-contact'
 
-const bytes=await readFile('public/models/eva-glove.glb')
+for(const suit of ['eva','orlan']){
+const bytes=await readFile('public/models/'+suit+'-glove.glb')
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const {scene}=await loader.parseAsync(new Uint8Array(bytes).buffer,'')
 scene.updateMatrixWorld()
+describe(suit==='orlan'?'Orlan':'EMU',()=>{
 
 // Evaluate the delivered, quantized mesh with the same morphs as flight.
 // Put the centre of the shaft at the origin in all poses.
@@ -37,12 +39,12 @@ function pose(...weights:number[]){
   return {points,indices}
 }
 
-test('the tab, seams, folded cuff and pads remain attached as the glove closes',()=>{
-  let printed=false
+test('the wrist hardware, seams, folded cuff and pads remain attached as the glove closes',()=>{
+  let wrist=false
   scene.traverse(m=>{
-    if(m instanceof Mesh&&m.material.name==='glove-print')printed=true
+    if(m instanceof Mesh&&m.material.name===(suit==='eva'?'glove-print':'glove-optical'))wrist=true
   })
-  assert.ok(printed)
+  assert.ok(wrist)
   for(const weights of [[0,0,0,0],[1,0,0,0],[0,0,1,0],[0,1,0,0],[0,1,0,1]]){
     const {points,indices}=pose(...weights)
     const root=connections(points,indices)
@@ -53,7 +55,7 @@ test('the tab, seams, folded cuff and pads remain attached as the glove closes',
 test('the worn cuff and finger shadows follow the open, opposed and compressed glove',async()=>{
   const hand=new Gauntlet(scene,new Texture(),()=>{}).root
   const levels=new ExteriorLevels()
-  levels.read(new Uint8Array(inflateSync(await readFile('public/models/exterior-levels.bin'))).buffer)
+  levels.read(new Uint8Array(inflateSync(await readFile('public/models/'+(suit==='eva'?'exterior':'orlan')+'-levels.bin'))).buffer)
   levels.install(hand)
   const world=new Scene().add(hand),depth=new MeshDepthMaterial(),group=new Group()
   const camera=new OrthographicCamera(-1.66,1.66,1.66,-1.66,.05,204)
@@ -140,7 +142,9 @@ test('the closed glove seats on the lips of the standard rail at every roll angl
   }
 })
 
-test('the glove turns the Quest crank, pulls the door and clears the crew lock',()=>checkHatchGlove(scene))
+if(suit==='eva')test('the glove turns the Quest crank, pulls the door and clears the crew lock',()=>checkHatchGlove(scene))
 test('the glove turns each Poisk key and follows its pull clear of both plugs',async()=>{
   for(const side of [-1,1])await checkHatchGlove(scene,side)
 })
+})
+}

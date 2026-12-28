@@ -6,8 +6,12 @@ import {execFileSync} from 'node:child_process'
 import fs from 'node:fs'
 import {padTravel,palmToBar} from '../src/station/rail-section'
 import {pressureGlove} from './interior/pressure-glove'
+import {orlanCuff} from './orlan/cuff'
 
-const base=pressureGlove(.02),poses=[pressureGlove(.494),pressureGlove(1),pressureGlove(1,true)]
+const orlan=process.argv.includes('--orlan')
+const file=orlan?'orlan-glove':'eva-glove'
+const glove=(grasp:number,open=false)=>pressureGlove(grasp,open,orlan?orlanCuff:undefined)
+const base=glove(.02),poses=[glove(.494),glove(1),glove(1,true)]
 // Intersect each diameter with the actual edges of the closed glove.
 // A nearest-vertex estimate changes when the rib pitch or the number
 // of samples around a finger changes. Opposite ray directions share
@@ -77,11 +81,11 @@ scene.addChild(doc.createNode('Right glove').setMesh(mesh).setExtras({aperture:a
 const buffer=doc.createBuffer()
 fs.mkdirSync('.work',{recursive:true})
 fs.mkdirSync('public/models',{recursive:true})
-const stream=fs.openSync('.work/eva-glove.bin','w')
+const stream=fs.openSync('.work/'+file+'.bin','w')
 for(const [key,data] of base.batches){
   const attr=(values:number[])=>doc.createAccessor().setBuffer(buffer).setType('VEC3').setArray(new Float32Array(values))
-  const material=doc.createMaterial('glove-'+key).setDoubleSided(true).setMetallicFactor(key==='metal'?.58:key==='rubber'?0:.042)
-    .setRoughnessFactor(key==='soft'||key==='print'?.93:key==='rubber'?.337:.42)
+  const material=doc.createMaterial('glove-'+key).setDoubleSided(true).setMetallicFactor(key==='optical'?.96:key==='metal'?.58:key==='rubber'?0:.042)
+    .setRoughnessFactor(key==='optical'?.09:key==='soft'||key==='print'?.93:key==='rubber'?.337:.42)
   const prim=doc.createPrimitive().setMaterial(material).setAttribute('POSITION',attr(data.positions))
     .setAttribute('NORMAL',attr(data.normals)).setAttribute('COLOR_0',attr(data.colors))
     .setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(new Uint32Array(data.indices)))
@@ -108,8 +112,8 @@ for(const [key,data] of base.batches){
   for(const blob of [new Int32Array([pos.getCount(),index.getCount()]),enlarged,normal.getArray()!,new Uint32Array(index.getArray()!)])fs.writeSync(stream,blob)
 }
 fs.closeSync(stream)
-execFileSync(process.env.PYTHON||'.work/venv/bin/python',['tools/bake-ao.py','.work/eva-glove'],{stdio:'inherit'})
-const ao=fs.readFileSync('.work/eva-glove.ao')
+execFileSync(process.env.PYTHON||'.work/venv/bin/python',['tools/bake-ao.py','.work/'+file],{stdio:'inherit'})
+const ao=fs.readFileSync('.work/'+file+'.ao')
 let k=0
 for(const primitive of mesh.listPrimitives()){
   const color=primitive.getAttribute('COLOR_0')!.getArray()!
@@ -121,5 +125,5 @@ for(const primitive of mesh.listPrimitives()){
 if(k!==ao.length)throw Error('Glove lighting data mismatch')
 await doc.transform(prune({keepAttributes:true}),meshopt({encoder:MeshoptEncoder,level:'medium',quantizePosition:16,quantizeNormal:12,quantizeColor:8}))
 const out=process.argv.includes('--stage')?'.work':'public/models'
-await io.write(out+'/eva-glove.glb',doc)
+await io.write(out+'/'+file+'.glb',doc)
 

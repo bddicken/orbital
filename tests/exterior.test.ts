@@ -469,7 +469,8 @@ for(const id of Object.keys(paths) as (keyof typeof paths)[]){
  assert.ok(position.distanceTo(original)<.02,id+' returned')
  assert.equal(tether.bends,0,id+' line straight again')
 }
-await t.test('suit, grips, restraint and follow camera stay aligned in flight',()=>spacewalk(load,pilot,arm))
+for(const orlan of [false,true])await t.test((orlan?'Orlan':'EMU')+' suit, grips, restraint and follow camera stay aligned in flight',
+  ()=>spacewalk(load,pilot,arm,orlan))
 checkArm(arm,pilot)
 checkLandings(pilot,meshes,assembly,drive!)
 await t.test('every roll-out beam and support grip accepts a glove and tether after tracking',()=>{

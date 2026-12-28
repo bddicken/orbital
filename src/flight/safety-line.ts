@@ -14,13 +14,14 @@ const next=new Vector3(),delta=new Vector3(),bias=new Vector3()
 export class SafetyLine {
   object=new Group()
   readonly fabric={value:null as Texture|null}
+  readonly orlan={value:0}
   private shape=new TetherTube(steps+1)
   private points=Array.from({length:steps+1},()=>new Vector3())
   private lead=new Harness(steps+1)
   private loose=new TetherMotion()
   readonly fittings=new TetherFittings()
   constructor(){
-    const line=new Mesh(this.shape,tetherFinish(this.fabric))
+    const line=new Mesh(this.shape,tetherFinish(this.fabric,this.orlan))
     line.frustumCulled=false
     line.receiveShadow=true
     this.object.add(line,this.fittings.object)

@@ -1,8 +1,9 @@
 import {
-  CanvasTexture,Group,MathUtils,Mesh,MeshStandardMaterial,PerspectiveCamera,
+  CanvasTexture,Group,MathUtils,Mesh,MeshStandardMaterial,PerspectiveCamera,type Texture,
   SRGBColorSpace,TextureLoader,Vector3,
 } from 'three'
 import {SafetyLine} from './safety-line'
+import {ExteriorLevels} from '../render/levels'
 import {fabricSurface,sleeveDepth} from '../render/surfaces'
 import {model,type Exterior} from '../station/exterior'
 import {Pilot} from './pilot'
@@ -15,7 +16,7 @@ import type {Interior} from '../station/interior'
 const next=new Vector3()
 // The two views share one body from this revision onward. In older
 // cached files the helmet could not be hidden independently.
-const pressureSuit=()=>model('crew/emu',2)
+const pressureSuit=(orlan:boolean)=>orlan?model('crew/orlan',1):model('crew/emu',2)
 
 function wristTag(side:number) {
   const canvas=document.createElement('canvas')
@@ -54,15 +55,50 @@ function glove(grip:Group,side:number) {
   })
   return arm
 }
+
+// The models have their own skin, glove morphs and hatch hand. The
+// physical tether, elapsed time and fabric texture follow the pilot.
+class Equipment {
+  readonly line=new SafetyLine()
+  elapsed=0
+  showHands=true
+  private loading?:Promise<Texture>
+  constructor(private exterior:Exterior){
+    exterior.nearby.crew.add(this.line.object)
+    this.line.object.visible=false
+    this.line.object.traverse(o=>{
+      if(o instanceof Mesh)exterior.nearby.receive(o.material,'suit')
+    })
+  }
+  load(){
+    return this.loading??=this.install().catch(error=>{
+      this.loading=undefined
+      throw error
+    })
+  }
+  private async install(){
+    const [texture,hardware]=await Promise.all([
+      new TextureLoader().loadAsync('./interior/fabrics.png'),model('tether'),
+    ])
+    this.line.fabric.value=texture
+    this.line.fittings.install(hardware.scene)
+    this.line.fittings.object.traverse(o=>{
+      if(!(o instanceof Mesh))return
+      o.receiveShadow=true
+      if(o.material.name==='exterior-print')o.material.map=this.exterior.markings
+      this.exterior.suitSurface(o.material)
+    })
+    return texture
+  }
+}
+
 export class Suit {
   hatchHand?:HatchGlove
   private preparingHatch?:Promise<void>
-  private line=new SafetyLine()
   private hands:Group[]=[]
   private aperture:number[]=[]
-  private cloth!:Awaited<ReturnType<TextureLoader['loadAsync']>>
+  private cloth!:Texture
   private astronaut?:Spacewalker
-  private elapsed=0
   private loading?:Promise<Spacewalker>
   get focus(){return this.astronaut?.model.visible?this.astronaut.chest:undefined}
   get outline(){return this.astronaut?.model.visible?this.astronaut.outline:undefined}
@@ -72,31 +108,28 @@ export class Suit {
     return (this.astronaut?.arms??this.gestures)[hand].contact.squeeze
   }
   private rig=new Group()
-  private exterior:Exterior
   private waking=true
-  showHands=true
-  constructor(exterior:Exterior) {
-    this.exterior=exterior
-    exterior.nearby.crew.add(this.rig,this.line.object)
-    this.line.object.traverse(o=>{
-      if(o instanceof Mesh)exterior.nearby.receive(o.material,'suit')
-    })
-    this.rig.visible=this.line.object.visible=false
+  private levels:ExteriorLevels
+  get showHands(){return this.equipment.showHands}
+  set showHands(value:boolean){this.equipment.showHands=value}
+  get elapsed(){return this.equipment.elapsed}
+  get walker(){return this.astronaut}
+  private get line(){return this.equipment.line}
+  constructor(private exterior:Exterior,readonly orlan=false,private equipment=new Equipment(exterior)){
+    this.levels=orlan?new ExteriorLevels():exterior.levels
+    exterior.nearby.crew.add(this.rig)
+    this.rig.visible=false
+  }
+  forPoisk(){
+    return new Suit(this.exterior,true,this.equipment)
   }
   async init(){
-    const [gloveModel,texture,hardware,body]=await Promise.all([
-      model('eva-glove',4),new TextureLoader().loadAsync('./interior/fabrics.png'),model('tether'),
-      pressureSuit().catch(()=>undefined),
+    const [gloveModel,texture,body]=await Promise.all([
+      this.orlan?model('orlan-glove',1):model('eva-glove',4),this.equipment.load(),
+      pressureSuit(this.orlan).catch(()=>undefined),
+      this.orlan?this.levels.load('./models/orlan-levels.bin?rev=1'):undefined,
     ])
     this.cloth=texture
-    this.line.fabric.value=texture
-    this.line.fittings.install(hardware.scene)
-    this.line.fittings.object.traverse(o=>{
-      if(!(o instanceof Mesh))return
-      o.receiveShadow=true
-      if(o.material.name==='exterior-print')o.material.map=this.exterior.markings
-      this.exterior.suitSurface(o.material)
-    })
     const hand=gloveModel.scene
     hand.traverse(o=>{
       if(o instanceof Mesh)(o.material as MeshStandardMaterial).color.setScalar(1.093)
@@ -128,12 +161,12 @@ export class Suit {
       return meshes
     })
     this.rig.add(...this.hands)
-    this.exterior.levels.install(this.rig)
+    this.levels.install(this.rig)
   }
   private install(scene:Group){
     const gloves=this.hands.map(hand=>new Gauntlet(hand,this.cloth,this.exterior.suitSurface))
-    const body=new Spacewalker(scene,gloves)
-    body.prepare(this.exterior,this.cloth)
+    const body=new Spacewalker(scene,gloves,this.orlan)
+    body.prepare(this.exterior,this.cloth,this.levels)
     return this.astronaut=body
   }
   prepareHatch(interior:Interior,room:'crewlock'|'poisk'){
@@ -151,7 +184,7 @@ export class Suit {
   }
   async pressure(){
     if(this.astronaut)return this.astronaut
-    return this.loading??=pressureSuit().then(({scene})=>{
+    return this.loading??=pressureSuit(this.orlan).then(({scene})=>{
       if(!scene.getObjectByName('HelmetAndPack'))throw Error('Outdated suit model')
       return this.install(scene)
     }).catch(error=>{
@@ -160,11 +193,17 @@ export class Suit {
     })
   }
   startClock(){
-    this.elapsed=0
+    this.equipment.elapsed=0
   }
   advanceClock(dt:number){
-    this.elapsed+=dt
+    this.equipment.elapsed+=dt
     this.astronaut?.display.update(this.elapsed)
+  }
+  hide(){
+    if(this.astronaut)this.astronaut.model.visible=false
+    if(this.hatchHand)this.hatchHand.model.visible=false
+    this.rig.visible=false
+    this.line.object.visible=false
   }
   resetPose(){
     this.astronaut?.reset()
@@ -181,6 +220,7 @@ export class Suit {
     const seated=pilot.ride?.arm
     if(walker&&!body)walker.model.visible=enabled&&this.showHands&&reveal>0
     this.line.object.visible=enabled
+    this.line.orlan.value=this.orlan?1:0
     this.exterior.nearby.helmet.floods=walker?.floods
     lamp.intensity=enabled&&pilot.lamp?2*reveal:0
     if(!enabled||!walker)work.shadow()

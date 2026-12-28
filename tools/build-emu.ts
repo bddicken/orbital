@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
-import {Document,NodeIO,type Node} from '@gltf-transform/core'
+import {Document,NodeIO,type Node,type TypedArray} from '@gltf-transform/core'
 import {ALL_EXTENSIONS,EXTTextureWebP} from '@gltf-transform/extensions'
 import {meshopt,weldPrimitive} from '@gltf-transform/functions'
 import {MeshoptEncoder} from 'meshoptimizer'
@@ -11,26 +11,34 @@ import {lower} from './emu/lower'
 import {torso} from './emu/torso'
 import {helmet} from './emu/helmet'
 import {lifeSupport} from './emu/pack'
+import {orlan} from './orlan/suit'
 
 const suit=new Garment()
 const housing=new Garment()
-await drawPatches()
-housing.add('HUT',lifeSupport)
-housing.add('HUT',helmet)
-torso(suit)
-lower(suit)
-sleeves(suit)
+const russian=process.argv.includes('--orlan')
+const id=russian?'orlan':'emu'
+const name=russian?'Orlan-MKS':'EMU'
+fs.mkdirSync('.work',{recursive:true})
+if(russian)orlan(suit,housing)
+else{
+  await drawPatches()
+  housing.add('HUT',lifeSupport)
+  housing.add('HUT',helmet)
+  torso(suit)
+  lower(suit)
+  sleeves(suit)
+}
 
 await MeshoptEncoder.ready
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
 const doc=new Document()
-const scene=doc.createScene('EMU')
+const scene=doc.createScene(name)
 const buffer=doc.createBuffer()
-const texture=doc.createTexture('Flight markings').setMimeType('image/webp').setImage(await art())
+const texture=doc.createTexture('Flight markings').setMimeType('image/webp').setImage(await art(id))
 doc.createExtension(EXTTextureWebP).setRequired(true)
 const skeletonNodes=new Map<string,Node>()
 const matrices:number[]=[]
-const skin=doc.createSkin('EMU joints')
+const skin=doc.createSkin(name+' joints')
 for(const [name,parent,origin] of skeleton){
   const bone=doc.createNode(name)
   if(parent){
@@ -46,13 +54,13 @@ for(const [name,parent,origin] of skeleton){
   skin.addJoint(bone)
   matrices.push(1,0,0,0, 0,1,0,0, 0,0,1,0,-origin[0],-origin[1],-origin[2],1)
 }
-const attr=(type:'VEC2'|'VEC3'|'VEC4'|'SCALAR'|'MAT4',array:Uint16Array|Float32Array|Uint32Array)=>
+const attr=(type:'VEC2'|'VEC3'|'VEC4'|'SCALAR'|'MAT4',array:TypedArray)=>
   doc.createAccessor().setBuffer(buffer).setType(type).setArray(array)
 skin.setInverseBindMatrices(attr('MAT4',new Float32Array(matrices)))
-const stream=fs.openSync('.work/emu.bin','w')
+const stream=fs.openSync('.work/'+id+'.bin','w')
 let count=0
 // The wearer and the chase camera share one skeleton. Hide the outer
-// bubble and PLSS from the eyes alone, keeping them in the solar depth pass.
+// bubble and life support pack from the eyes alone, keeping them in the solar depth pass.
 for(const [name,pieces] of [['FlightSuit',suit],['HelmetAndPack',housing]] as const){
   const mesh=doc.createMesh(name)
   scene.addChild(doc.createNode(name).setSkin(skin).setMesh(mesh))
@@ -82,8 +90,8 @@ for(const [name,pieces] of [['FlightSuit',suit],['HelmetAndPack',housing]] as co
 }
 fs.closeSync(stream)
 if(!process.argv.includes('--fast')){
-  execFileSync(process.env.PYTHON||'.work/venv/bin/python',['tools/bake-ao.py','.work/emu'])
-  const ao=fs.readFileSync('.work/emu.ao')
+  execFileSync(process.env.PYTHON||'.work/venv/bin/python',['tools/bake-ao.py','.work/'+id])
+  const ao=fs.readFileSync('.work/'+id+'.ao')
   let k=0
   for(const mesh of doc.getRoot().listMeshes())for(const prim of mesh.listPrimitives()){
     const color=prim.getAttribute('COLOR_0')!.getArray()!
@@ -94,11 +102,11 @@ if(!process.argv.includes('--fast')){
       for(let c=0;c<3;c++)color[j++]*=light
     }
   }
-  if(k!==ao.length)throw Error('EMU AO count mismatch')
+  if(k!==ao.length)throw Error(name+' AO count mismatch')
 }
 await doc.transform(meshopt({encoder:MeshoptEncoder,level:'medium',quantizationVolume:'scene',
   quantizePosition:16,quantizeNormal:12,quantizeColor:8,quantizeWeight:8,quantizeTexcoord:15}))
-const out=process.argv.includes('--stage')?'.work/emu.glb':'public/models/crew/emu.glb'
+const out=(process.argv.includes('--stage')?'.work/':'public/models/crew/')+id+'.glb'
 fs.mkdirSync('public/models/crew',{recursive:true})
 await io.write(out,doc)
 console.log(out,count,'triangles',Math.round(fs.statSync(out).size/1024),'KiB')

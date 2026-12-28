@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {Build,TAU,X,Y,Z,type XYZ,type Rect} from '../interior/mesh'
+import {Build,X,Y,Z,type XYZ,type Rect} from '../interior/mesh'
 import {patch,idTag} from './insignia'
 import {
   O,white,thread,foam,nylon,ivory,red,alu,dark,steel,black,oring,teflon,

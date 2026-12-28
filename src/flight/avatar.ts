@@ -3,7 +3,6 @@ import {cabinModel} from '../render/cabin-model'
 import {CrewRig} from '../crew/rig'
 import {FloatBody} from '../crew/float'
 import type {Spacewalker} from '../crew/emu'
-import type {Suit} from './suit'
 import {Profile} from './profile'
 import {FlightSpace} from './clearance'
 import {ChaseCamera} from './chase'
@@ -34,10 +33,6 @@ export class Avatar {
         this.loading=undefined
         throw error
       })
-  }
-
-  async prepareSuit(suit:Suit){
-    this.outside=await suit.pressure()
   }
 
   reset(){

@@ -107,6 +107,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await wait(()=>!sim.passage&&sim.mode==='eva')
     assert.deepEqual(await cues(),[],'skipping cannot play queued impacts')
     assert.ok(await page.evaluate(()=>sim.suit.elapsed<1),'a new departure resets the timer and skips only the animation')
+    assert.ok(await page.evaluate(()=>!sim.suit.walker.orlan&&!sim.orlan),'Quest loads only the EMU')
     await page.evaluate(()=>sim.go('poisk'))
     await wait(()=>!sim.waiting&&sim.interior.ready('poisk'))
     const side=target==='chromium'?1:-1
@@ -119,6 +120,11 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     await page.evaluate(()=>sim.interact())
     await wait(()=>!sim.waiting&&!sim.passage&&sim.mode==='eva')
     assert.deepEqual(await cues(),[24,8,27,28,9,25,29,26,10],'Poisk key, rollers, handle, plug and hook')
+    assert.ok(await page.evaluate(()=>{
+      const {walker,hatchHand,elapsed}=sim.suit
+      return walker.orlan&&walker.display.last===Math.floor(elapsed)&&!sim.emu.walker.model.visible&&
+        sim.avatar.outside===walker&&hatchHand.meshes.some(m=>m.material.name==='glove-optical')
+    }),'Poisk uses the Orlan clock, body and hatch glove')
     assert.deepEqual(await page.evaluate(()=>[sim.pilot.openPoisk,sim.pilot.tether.onRail,sim.interior.poiskInboard.visible,sim.action]),
       [side,true,true,'Enter Poisk'])
     await page.evaluate(()=>sim.interact())
@@ -127,7 +133,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.deepEqual(await page.evaluate(()=>[sim.pilot.openPoisk,sim.interior.poiskInboard.visible,sim.audio.mode]),[0,false,'inside'])
     await page.emulateMedia({reducedMotion:'reduce'})
     await page.evaluate(side=>sim.go('eva/poisk',side,true),side)
-    assert.ok(await page.evaluate(()=>!sim.passage&&sim.mode==='eva'&&!sim.pilot.openPoisk))
+    assert.ok(await page.evaluate(()=>!sim.passage&&sim.mode==='eva'&&!sim.pilot.openPoisk&&sim.suit.walker.orlan))
     assert.deepEqual(await cues(),[],'reduced motion bypasses the latch sequence')
     await page.emulateMedia({reducedMotion:'no-preference'})
     // Skip after the hook is seated, during the turn back to the hatch.
@@ -148,6 +154,7 @@ for(const target of process.argv.length>2?process.argv.slice(2):['chromium','web
     assert.deepEqual(await cues(),[24,8,27,28,9,25,29,26,10],'no extra contact when skipping the turn')
     await page.evaluate(()=>sim.go('eva/rail'))
     await wait(()=>!sim.waiting&&sim.audio.left===false&&sim.pilot.handrailAt(sim.pilot.forward))
+    assert.ok(await page.evaluate(()=>sim.suit.walker.orlan),'moving to a rail preserves the current suit')
     await page.evaluate(()=>sim.pilot.grab())
     await wait(()=>sim.suit.squeeze(0)>.9&&sim.suit.squeeze(1)>.9)
     assert.deepEqual(await cues(),[8,8],'one contact per glove')

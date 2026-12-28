@@ -12,7 +12,7 @@ const canvas=createCanvas(512,512)
 const tags=new Map<string,Rect>()
 let x=0,y=0,step=0
 
-function tile(id:string,w:number,h:number,draw:(c:SKRSContext2D)=>void){
+export function tile(id:string,w:number,h:number,draw:(c:SKRSContext2D)=>void){
   const rect=tags.get(id)
   if(rect)return rect
   if(x+w+12>size){x=0;y+=step;step=0}
@@ -32,7 +32,7 @@ function tile(id:string,w:number,h:number,draw:(c:SKRSContext2D)=>void){
   return r
 }
 
-function stitch(g:SKRSContext2D,w:number,h:number,edge=4){
+export function stitch(g:SKRSContext2D,w:number,h:number,edge=4){
   g.strokeStyle='#978e7d'
   g.lineWidth=1.54
   g.strokeRect(edge,edge,w-edge*2,h-edge*2)
@@ -156,8 +156,8 @@ export function placard(text:string,lines:number,red=false){
   })
 }
 
-export async function art(){
+export async function art(id='emu'){
   const png=paper.toBuffer('image/png')
-  fs.writeFileSync('.work/emu-patches.png',png)
+  fs.writeFileSync('.work/'+id+'-patches.png',png)
   return sharp(png).webp({quality:98,smartSubsample:true}).toBuffer()
 }

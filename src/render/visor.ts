@@ -44,7 +44,8 @@ export class Visor {
   private size:number
   private float:boolean
   private surroundings:{value:Texture|null}={value:null}
-  constructor(private body:Spacewalker,private exterior:Exterior,renderer:WebGLRenderer,limited:boolean,like?:MainView){
+  private prepared=new WeakSet<Spacewalker>()
+  constructor(private exterior:Exterior,renderer:WebGLRenderer,limited:boolean,like?:MainView){
     this.size=limited?144:256
     this.float=renderer.extensions.has('EXT_color_buffer_float')
     this.match(renderer,like)
@@ -53,13 +54,19 @@ export class Visor {
     this.cube=new CubeCamera(.249,182,this.target)
     this.cube.coordinateSystem=WebGLCoordinateSystem
     this.cube.updateCoordinateSystem()
+  }
+  // A second suit can finish loading while the first is still flying.
+  // Share the probe but always render it from the active helmet.
+  prepare(body:Spacewalker){
+    if(this.prepared.has(body))return
+    this.prepared.add(body)
     const m=body.visor!.material as MeshStandardMaterial
     const setup=m.onBeforeCompile
     m.customProgramCacheKey=()=> 'EMU gold outer shield'
     m.onBeforeCompile=(shader,renderer)=>{
       setup.call(m,shader,renderer)
       shader.uniforms.uLocalScene=this.surroundings
-      shader.uniforms.uOrbitalDisc={value:exterior.earthshine}
+      shader.uniforms.uOrbitalDisc={value:this.exterior.earthshine}
       shader.uniforms.uVisorGain=this.gain
       shader.fragmentShader=shader.fragmentShader
         .replace('void main() {',glass+'\nvoid main() {')
@@ -111,8 +118,8 @@ export class Visor {
     renderer.state.unbindTexture()
   }
 
-  update(renderer:WebGLRenderer,camera:Camera,now:number,fast:boolean,force=false){
-    const {body,cube,exterior,target}=this
+  update(body:Spacewalker,renderer:WebGLRenderer,camera:Camera,now:number,fast:boolean,force=false){
+    const {cube,exterior,target}=this
     const at=body.visorCenter
     if(!body.model.visible)return
     const distance=sight.subVectors(camera.position,at).length()

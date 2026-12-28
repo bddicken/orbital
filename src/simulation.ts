@@ -90,7 +90,9 @@ export class Simulation {
   private display=new DisplaySize()
   private windowRect=new Vector4()
   private priorScissor=new Vector4()
-  readonly suit:Suit
+  private readonly emu:Suit
+  private orlan?:Suit
+  suit:Suit
   readonly discovery:Discovery
   private reflection?:Visor
   private sunGlare=new SunGlare()
@@ -344,7 +346,7 @@ export class Simulation {
   private snap=true
   private last=0
   private graphicsLost=false
-  private evaReady?:Promise<void>
+  private evaReady=new Map<Suit,Promise<void>>()
   private ahead=new Vector3()
   private cabinStream:CabinStream
   private programs:CabinPrograms
@@ -427,7 +429,7 @@ export class Simulation {
       this.awaitedAt=performance.now()
       this.cabinStream.waiting(id)
     }
-    this.suit=new Suit(this.exterior)
+    this.suit=this.emu=new Suit(this.exterior)
     this.discovery=new Discovery(this)
     // Begin where most hardware holds every frame and climb from there.
     // Starting at the top made the first seconds of every visit drop
@@ -587,20 +589,31 @@ export class Simulation {
     }finally{shadowMap.enabled=enabled}
     return Promise.all([local,this.programs.prepare(nearby.proxies(root,true),scene,true)])
   }
-  private prepareEva(){
-    return this.evaReady??=Promise.all([
-      this.pilot.hull.prepare(this.exterior.meshes),this.suit.init(),
-    ]).then(()=>this.prepareSuit())
+  private prepareEva(suit:Suit){
+    let ready=this.evaReady.get(suit)
+    if(!ready){
+      ready=Promise.all([
+        this.pilot.hull.prepare(this.exterior.meshes),suit.init(),
+      ]).then(()=>this.prepareSuit(suit)).catch(error=>{
+        this.evaReady.delete(suit)
+        throw error
+      })
+      this.evaReady.set(suit,ready)
+    }
+    return ready
   }
   // The gloves share a model with the whole suit, so the third-person
   // figure is already here. Give it its mirror now, link its programs and
   // send each of its materials once through a target like the main view.
   // Linking alone leaves the GPU's own pipelines to the first frame that
   // shows the figure, which then held the picture for over a second.
-  private async prepareSuit(){
+  private async prepareSuit(suit:Suit){
     const {scene,nearby}=this.exterior
-    const walker=await this.suit.pressure().catch(()=>undefined)
-    if(walker?.visor)this.reflection??=new Visor(walker,this.exterior,this.renderer,this.limited,this.mainView)
+    const walker=await suit.pressure().catch(()=>undefined)
+    if(walker?.visor){
+      this.reflection??=new Visor(this.exterior,this.renderer,this.limited,this.mainView)
+      this.reflection.prepare(walker)
+    }
     await this.warmExterior(nearby.crew)
     await this.pipelines.prepare(nearby.crew,scene,this.optics.active?this.optics.sampleCount:'canvas',false)
   }
@@ -902,6 +915,14 @@ export class Simulation {
     const stop=resume&&mode!=='orbit'?this.parked[mode]:undefined
     const fromOrbit=this.mode==='orbit'&&mode==='inside'
     const poisk=destination==='poisk'||destination==='eva/poisk'
+    // A named airlock chooses the pressure suit. Keep wearing it while
+    // flying to a handrail or resuming an excursion. Prepare it offstage
+    // so a superseded trip cannot change the live hands or camera.
+    let suit=this.suit
+    if(mode==='eva'&&!stop){
+      if(poisk)suit=this.orlan??=this.emu.forPoisk()
+      else if(destination==='eva/quest'||this.mode!=='eva'&&(destination!=='eva'||site))suit=this.emu
+    }
     const crossing=through&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&
       (!poisk||mode==='eva'||poiskApproach(this.pilot.position,side,this.pilot.hull))
     this.revealingCabin=false
@@ -925,12 +946,12 @@ export class Simulation {
         if(this.pending!==token)return
       }
       if(mode==='inside')await this.prepareInterior(room,view,stop)
-      if(mode==='eva')await this.prepareEva()
-      if(crossing)await this.suit.prepareHatch(this.interior,poisk?'poisk':'crewlock')
+      if(mode==='eva')await this.prepareEva(suit)
+      if(crossing)await suit.prepareHatch(this.interior,poisk?'poisk':'crewlock')
       if(this.otherView?.inside===(mode==='inside'))await this.otherView.ready
       if(this.pending!==token)return
       if((this.cameraRequest??this.avatar.enabled)&&mode!=='orbit'){
-        try{await this.prepareBody(mode)}
+        try{await this.prepareBody(mode,suit)}
         catch(error){
           if(this.pending!==token)return
           this.cameraRequest=false
@@ -975,6 +996,11 @@ export class Simulation {
       this.reflection?.reset()
       this.inspected=mode==='orbit'&&resume?this.lastShip:undefined
       if(this.passage)this.endPassage()
+      if(this.suit!==suit){
+        this.suit.hide()
+        this.suit=suit
+      }
+      if(mode==='eva')this.avatar.outside=suit.walker
       const opened=this.pilot.openPoisk
       if(opened){
         this.pilot.openPoisk=0
@@ -1060,7 +1086,6 @@ export class Simulation {
     }catch(e){
       if(this.pending!==token)return
       console.error(e)
-      if(mode==='eva')this.evaReady=undefined
       this.announcements('This view could not load')
     }finally{
       clearTimeout(loading)
@@ -1071,10 +1096,10 @@ export class Simulation {
       }
     }
   }
-  private async prepareBody(mode:Mode){
+  private async prepareBody(mode:Mode,suit=this.suit){
     if(mode==='eva'){
-      await this.avatar.prepareSuit(this.suit)
-      return this.prepareSuit()
+      await suit.pressure()
+      return this.prepareSuit(suit)
     }
     await this.avatar.prepare(this.interior.scene)
     await this.interior.preparePerson(this.avatar.cabin!.rig)
@@ -1097,6 +1122,7 @@ export class Simulation {
       if(revision!==this.cameraChange||this.passage)return
       avatar.enabled=third
       avatar.reset()
+      if(this.mode==='eva')avatar.outside=this.suit.walker
       this.refresh.wake()
       if(third)this.pilot.zoom=this.pilot.zoomTarget=1
     }catch(e){
@@ -1703,10 +1729,9 @@ export class Simulation {
     else if(!enhanced)this.clearCabin(shaded)
     if(!inside){
       this.space.render(frame,camera,now,false,this.capture?'photo':'live')
-      if(walker?.visor){
-        this.reflection??=new Visor(walker,exterior,renderer,this.limited,this.mainView)
+      if(walker?.visor&&this.reflection){
         this.reflection.match(renderer,this.mainView)
-        this.reflection.update(renderer,camera,now,lighting===0,this.capture)
+        this.reflection.update(walker,renderer,camera,now,lighting===0,this.capture)
       }
       if(enhanced)this.optics.begin(camera,false,exterior.nearby.shadows.value)
       renderer.render(exterior.scene,camera)

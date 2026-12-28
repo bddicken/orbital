@@ -1,8 +1,14 @@
 import {BufferGeometry,Float32BufferAttribute,MathUtils,Matrix4,Vector3} from 'three'
-import {Build,TAU,palette as p, type Paint, type Finish, type XYZ} from './mesh'
+import {Build,TAU,palette as p, type Paint, type XYZ} from './mesh'
 
-const porcelain=0xe5e4df,protective=0xc8c4b7,palm=0x81878a,grip=0x92989a,thread=0xd4cbb7
-const covering=(color:Paint):Finish=>color===palm||color===grip?'rubber':'soft'
+const porcelain=0xe5e4df,protective=0xc8c4b7,thread=0xd4cbb7
+export interface GlovePattern {
+  palm:number
+  grip:number
+  cloth:number
+  cuff:(b:Build)=>void
+}
+const emu:GlovePattern={palm:0x81878a,grip:0x92989a,cloth:porcelain,cuff:gauntlet}
 const {smoothstep}=MathUtils
 const sq=(a:number)=>a*a
 const bell=(t:number,w:number)=>Math.exp(-sq(t/w))
@@ -23,7 +29,7 @@ const sheet=(columns:number,lines:number,point:(u:number,v:number)=>XYZ)=>
 // Right hand in its own frame. -Z runs down the fingers and +Y faces out
 // of the back of the hand. The left hand is reflected at runtime. All
 // poses use the same topology, including fabric and the silicone ridges.
-function finger(b:Build,grasp:number,k:number,openRail:boolean,depth:(v:Vector3)=>number){
+function finger(b:Build,grasp:number,k:number,openRail:boolean,depth:(v:Vector3)=>number,{palm,grip,cloth:backing}:GlovePattern){
   const thumb=k===4
   const baseX=[-.0425,-.0137,.0151,.0414,-.029][k]
   const wrap=smoothstep(grasp,.58,1)
@@ -105,8 +111,8 @@ function finger(b:Build,grasp:number,k:number,openRail:boolean,depth:(v:Vector3)
       if((thumb?Math.abs(t-.147)<.009:t<.063)||Math.abs(t-.41)<.015||Math.abs(t-.672)<.012)return thread
       return palm
     }
-    return porcelain
-  },covering,undefined,grip)
+    return backing
+  },color=>color===palm||color===grip?'rubber':'soft',undefined,grip)
   // Trace the moving junction with the lower palm pad. Join each
   // rib to the binding, including when the thumb is opposed.
   if(thumb){
@@ -138,7 +144,7 @@ function finger(b:Build,grasp:number,k:number,openRail:boolean,depth:(v:Vector3)
   }
 }
 
-function hand(b:Build,curl:number){
+function hand(b:Build,curl:number,{palm,cloth:porcelain}:GlovePattern){
   const m=36,pitch=.00655
   const cut=(x:number)=>.0514-.022*x-.0027*Math.sin(3*x+1.13)
   const length=(x:number)=>.139-.012*x*x-.005*x
@@ -203,7 +209,7 @@ function hand(b:Build,curl:number){
   skin.setAttribute('position',new Float32BufferAttribute(points,3))
   skin.setIndex([...faces.values()].flat())
   skin.computeVertexNormals()
-  for(const [color,indices] of faces)b.piece(skin.setIndex(indices),new Matrix4(),color,covering(color))
+  for(const [color,indices] of faces)b.piece(skin.setIndex(indices),new Matrix4(),color,color===palm?'rubber':'soft')
   skin.dispose()
   for(const side of [-1,1]){
     const seam:XYZ[]=[]
@@ -328,11 +334,11 @@ function gauntlet(b:Build){
   b.loft(rows(118,48,sleeve),(i,j)=>i===13||i===62||i===63||j===7||j===31?0xcdcbbf:0xe3e3de)
   for(const j of [4,27])b.cable(Array.from({length:51},(_,i)=>sleeve(i/50,TAU*j/48)),.0023,0xd9d5c9,'soft',77)
 }
-export function pressureGlove(grasp:number,openRail=false){
+export function pressureGlove(grasp:number,openRail=false,pattern=emu){
   const b=new Build()
-  const depth=hand(b,openRail?0:smoothstep(grasp,.22,1))
-  for(let i=0;i<5;i++)finger(b,grasp,i,openRail,depth)
-  gauntlet(b)
+  const depth=hand(b,openRail?0:smoothstep(grasp,.22,1),pattern)
+  for(let i=0;i<5;i++)finger(b,grasp,i,openRail,depth,pattern)
+  pattern.cuff(b)
   return b
 }
 

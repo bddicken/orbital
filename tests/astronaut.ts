@@ -114,14 +114,16 @@ export function cabinTravel(scene:Group,pilot:Pilot,idle:Controls,hz:number,aspe
   }
 }
 
-export async function spacewalk(load:(id:string)=>Promise<Group>,pilot:Pilot,arm:Canadarm){
-  const [scene,glove,hardware]=await Promise.all([load('crew/emu'),load('eva-glove'),load('tether')])
+export async function spacewalk(load:(id:string)=>Promise<Group>,pilot:Pilot,arm:Canadarm,orlan=false){
+  const [scene,glove,hardware]=await Promise.all([
+    load(orlan?'crew/orlan':'crew/emu'),load(orlan?'orlan-glove':'eva-glove'),load('tether'),
+  ])
   const body=new Spacewalker(scene,[-1,1].map(side=>{
     const g=new Group()
     g.add(glove.clone())
     g.scale.x=side
     return new Gauntlet(g,new Texture(),()=>{})
-  }))
+  }),orlan)
   const space=new FlightSpace(),chase=new ChaseCamera()
   const camera=new PerspectiveCamera(65.7,1.612,.046,800)
   const dt=1/30

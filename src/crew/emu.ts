@@ -11,6 +11,7 @@ import {PressureLeg,waistClip} from './emu-leg'
 import {PressureArm} from './emu-arm'
 import {Balance,flightEye} from './emu-balance'
 import {ChestDisplay} from './dcm'
+import {orlanHelmet} from './orlan'
 import type {Gauntlet} from './gauntlet'
 
 const a=new Vector3(),b=new Vector3(),c=new Vector3(),d=new Vector3()
@@ -35,11 +36,12 @@ export class Spacewalker {
   readonly meshes:SkinnedMesh[]=[]
   readonly lights:MeshStandardMaterial[]=[]
   private readonly shell:SkinnedMesh[]=[]
-  readonly display=new ChestDisplay()
+  readonly display:ChestDisplay
   private wearing=false
   visor?:SkinnedMesh
   private waking=true
-  constructor(readonly model:Group,gloves:Gauntlet[]){
+  constructor(readonly model:Group,gloves:Gauntlet[],readonly orlan=false){
+    this.display=new ChestDisplay(orlan)
     model.traverse(o=>{
       if(o instanceof Bone)this.bones[o.name]=o
       if(!(o instanceof SkinnedMesh))return
@@ -58,7 +60,7 @@ export class Spacewalker {
     model.add(...gloves.map(g=>g.root),this.display.mesh)
     model.visible=false
   }
-  prepare(exterior:Exterior,cloth:Texture){
+  prepare(exterior:Exterior,cloth:Texture,levels=exterior.levels){
     const prepared=new Set<MeshStandardMaterial>()
     for(const mesh of this.meshes){
       const material=mesh.material as MeshStandardMaterial
@@ -69,7 +71,7 @@ export class Spacewalker {
       exterior.suitSurface(material)
     }
     exterior.nearby.receive(this.display.mesh.material,'suit')
-    exterior.levels.install(this.model)
+    levels.install(this.model)
     for(const mesh of this.meshes)if(!this.shell.includes(mesh))trimSuit(mesh)
     exterior.nearby.crew.add(this.model)
   }
@@ -109,12 +111,20 @@ export class Spacewalker {
     for(const arm of this.arms)arm.pose(model,pilot,balance.clock,balance.speed,dt,first,balance.nearby,reveal)
     model.updateMatrixWorld(true)
     this.harness.copy(waistClip).applyMatrix4(bones.Waist.matrixWorld)
-    this.point(this.lamp,0,1.673,-.291)
-    // One origin just ahead of each lens pair in tools/emu/helmet.ts.
+    // One origin just ahead of each lens pair on the active helmet.
     // The virtual lamp above the visor is also the common aiming point.
-    this.point(this.floods[0],-.23,1.639,-.173)
-    this.point(this.floods[1], .23,1.639,-.173)
-    this.point(this.visorCenter,0,1.578,-.046)
+    if(this.orlan){
+      const {y,z,temple,lensHeight,lensDepth}=orlanHelmet
+      this.point(this.lamp,0,y+.103,z-.289)
+      this.point(this.floods[0],-temple,y+lensHeight,z-lensDepth-.01)
+      this.point(this.floods[1],temple,y+lensHeight,z-lensDepth-.01)
+      this.point(this.visorCenter,0,y,z-.09)
+    }else{
+      this.point(this.lamp,0,1.673,-.291)
+      this.point(this.floods[0],-.23,1.639,-.173)
+      this.point(this.floods[1], .23,1.639,-.173)
+      this.point(this.visorCenter,0,1.578,-.046)
+    }
     this.point(this.chest,0,1.16,.021)
     this.forward.set(0,0,-1).applyQuaternion(balance.pose)
     // Aim in helmet axes. Allow a small downward cant in free flight

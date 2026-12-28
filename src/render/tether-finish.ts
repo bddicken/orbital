@@ -2,17 +2,18 @@ import {DoubleSide,MeshStandardMaterial,type Texture} from 'three'
 
 // Metres from the waist socket and turns around the line. Keep the
 // insulating sleeve fixed on the suit side while the reel pays out.
-export function tetherFinish(fabric:{value:Texture|null}){
+export function tetherFinish(fabric:{value:Texture|null},orlan:{value:number}){
   const m=new MeshStandardMaterial({side:DoubleSide,roughness:.47,metalness:.62})
   m.name='Safety tether'
   m.customProgramCacheKey=()=>m.name
   m.onBeforeCompile=shader=>{
     shader.uniforms.uTetherCloth=fabric
+    shader.uniforms.uOrlan=orlan
     shader.vertexShader='varying vec2 vCord;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vCord=uv;
     `)
-    shader.fragmentShader='varying vec2 vCord;\nuniform sampler2D uTetherCloth;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec2 vCord;\nuniform sampler2D uTetherCloth;\nuniform float uOrlan;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         float dist=vCord.x;
         float px=max(.00017,fwidth(dist)*.5);
@@ -25,7 +26,8 @@ export function tetherFinish(fabric:{value:Texture|null}){
         float fold=dist*48.+.095*sin(vCord.y*6.2831853+dist*53.);
         float ridge=cos(6.2831853*fold)*(1.-smoothstep(.15,.6,fwidth(fold)));
         float binding=1.-smoothstep(.002-px,.002+px,abs(dist-.176));
-        vec3 cloth=vec3(.805,.773,.701)*(.96+.365*fabric.r+.238*fabric.g+.041*ridge-.163*binding);
+        vec3 sleeve=mix(vec3(.805,.773,.701),vec3(.51,.022,.039),uOrlan);
+        vec3 cloth=sleeve*(.96+.365*fabric.r+.238*fabric.g+(.041+.164*uOrlan)*ridge-.163*binding);
         diffuseColor.rgb=mix(finish,cloth,jacket);
       `)
       .replace('#include <roughnessmap_fragment>',`

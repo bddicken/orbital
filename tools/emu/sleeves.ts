@@ -3,8 +3,8 @@ import {Build,TAU,type XYZ} from '../interior/mesh'
 import {patch,idTag} from './insignia'
 import {armDimensions,type Garment} from './assembly'
 import {
-  O,white,thread,foam,nylon,ivory,alu,dark,steel,oring,teflon,plug,
-  cover,edge,panel,rivet,gauss,lerp,smoothstep,
+  O,white,thread,foam,nylon,ivory,alu,steel,teflon,
+  edge,panel,rivet,gauss,lerp,smoothstep,
 } from './textile'
 
 const {sin,cos,PI}=Math
@@ -153,7 +153,7 @@ function wrist(b:Build,s:number){
   })
 }
 
-export function sleeves(out:Garment){
+export function sleeves(out:Garment,cut=sleeve,cuff=wrist,bearing:'Elbow'|'Wrist'='Elbow'){
   for(const s of [-1,1]){
     const id=s===1?'R':'L'
     const shoulder='Shoulder'+id,elbow='Elbow'+id,w='Wrist'+id
@@ -172,7 +172,7 @@ export function sleeves(out:Garment){
       if(a<.113)return [shoulder,elbow,smoothstep(a,-.111,.113)]
       const b=delta.subVectors(v,pose.wrist).dot(approach)
       return [elbow,w,.88*smoothstep(b,-.116,.008)]
-    },b=>sleeve(b,s))
-    out.add(elbow,b=>wrist(b,s))
+    },b=>cut(b,s))
+    out.add(bearing+id,b=>cuff(b,s))
   }
 }

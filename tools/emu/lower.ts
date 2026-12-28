@@ -1,7 +1,7 @@
 import {Vector3} from 'three'
 import {Build,TAU,Y,Z,type XYZ} from '../interior/mesh'
 import {boot,leg} from '../exterior/rider'
-import type {Garment} from './assembly'
+import type {Bind,Garment} from './assembly'
 import {O,white,thread,ivory,nylon,alu,oring,steel,sgnPow,smoothstep,rivet,edge} from './textile'
 
 const {sin,cos,PI}=Math
@@ -56,21 +56,26 @@ function heel(b:Build){
   }
 }
 
+export function trouserFit(id:string):Bind{
+  const thigh='Hip'+id,knee='Knee'+id,ankle='Ankle'+id
+  return p=>{
+    const h=p.y
+    if(h<.258)return [ankle,knee,smoothstep(h,.146,.258)]
+    if(h<.424)return knee
+    if(h<.598)return [knee,thigh,smoothstep(h,.418,.598)]
+    return [thigh,'Waist',.772*smoothstep(h,.753,.875)]
+  }
+}
+
 export function lower(out:Garment){
   for(const s of [-1,1]){
     const id=s<0?'L':'R'
-    const thigh='Hip'+id,knee='Knee'+id,ankle='Ankle'+id
+    const ankle='Ankle'+id
     out.add(ankle,b=>b.at([s*.126,0,0],()=>{
       boot(b)
       heel(b)
     },[0,-s*.102,0]))
-    out.add(p=>{
-      const h=p.y
-      if(h<.258)return [ankle,knee,smoothstep(h,.146,.258)]
-      if(h<.424)return knee
-      if(h<.598)return [knee,thigh,smoothstep(h,.418,.598)]
-      return [thigh,'Waist',.772*smoothstep(h,.753,.875)]
-    },b=>b.at([s*.126,0,0],()=>{
+    out.add(trouserFit(id),b=>b.at([s*.126,0,0],()=>{
       leg(b,s)
       // Lateral tension tapes disappear below the thigh sizing ring.
       for(const angle of [PI/2-.303*s,1.5*PI+.321*s]){

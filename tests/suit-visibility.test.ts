@@ -12,7 +12,7 @@ import {Pilot} from '../src/flight/pilot'
 import {ExteriorLevels} from '../src/render/levels'
 import {trimSuit} from '../src/render/suit-visibility'
 
-test('all clipped suit triangles are outside the current view, including bent elbow and knee seams',async()=>{
+for(const orlan of [false,true])test((orlan?'Orlan':'EMU')+' clips only suit triangles outside the view, including elbow and knee seams',async()=>{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   loader.register(parser=>{
     parser.json.materials=parser.json.materials.map((m:{name:string})=>({name:m.name}))
@@ -22,21 +22,21 @@ test('all clipped suit triangles are outside the current view, including bent el
     const file=await readFile('public/models/'+id+'.glb')
     return (await loader.parseAsync(new Uint8Array(file).buffer,'')).scene
   }
-  const [model,glove]=await Promise.all([load('crew/emu'),load('eva-glove')])
+  const [model,glove]=await Promise.all([load(orlan?'crew/orlan':'crew/emu'),load(orlan?'orlan-glove':'eva-glove')])
   const body=new Spacewalker(model,[-1,1].map(sign=>{
     const g=new Group().add(glove.clone())
     g.scale.x=sign
     return new Gauntlet(g,new Texture(),()=>{})
-  }))
+  }),orlan)
   const levels=new ExteriorLevels()
-  levels.read(new Uint8Array(inflateSync(await readFile('public/models/exterior-levels.bin'))).buffer)
+  levels.read(new Uint8Array(inflateSync(await readFile(orlan?'public/models/orlan-levels.bin':'public/models/exterior-levels.bin'))).buffer)
   levels.install(model)
   const camera=new PerspectiveCamera(73,1.6,.04,800),scene=new Scene().add(model)
   body.helmetView(true)
   const suit=body.meshes.filter(m=>m.layers.test(camera.layers))
   for(const m of suit)trimSuit(m)
   const pilot=new Pilot(),depth=new MeshDepthMaterial(),group=new Group()
-  pilot.exit('quest')
+  pilot.exit(orlan?'poisk':'quest')
   const renderer={getRenderTarget:()=>null,getDrawingBufferSize:()=>new Vector2(4096,4096)} as unknown as WebGLRenderer
   const frustum=new Frustum(),v=new Vector3(),clip=new Matrix4()
   const fractions:number[]=[]

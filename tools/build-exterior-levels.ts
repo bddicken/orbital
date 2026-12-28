@@ -343,7 +343,9 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:Fixture
   // The small drum arms lose their through pins before the much
   // larger blanket boxes reach their most distant level.
   const glove=mat==='glove-soft'||mat==='glove-rubber'
-  const tolerances=mat==='glove-soft'?[.00047,.0015]:mat==='glove-rubber'?[.00036,.0034]:
+  // The fingertip albedo also contributes to the simplifier's cost.
+  // Keep the lighter Orlan pads within 1 mm when compressed on a rail.
+  const tolerances=mat==='glove-soft'?[.00047,.0015]:mat==='glove-rubber'?[orlan?.00022:.00036,.0034]:
     shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:
     housing?.startsWith('Roll-out ')?[.004,.0082]:
     housing?[.004,.0082,.0135]:
@@ -533,8 +535,12 @@ if(process.argv.includes('--stage-hardware'))inputs.push('hardware')
 if(process.argv.includes('--stage-visitors'))inputs.push('visitors')
 if(process.argv.includes('--stage-truss'))inputs.push('truss')
 const staging=process.argv.includes('--stage')
-for(const file of ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove','truss']){
-  const suit=file==='crew/emu'||file==='eva-glove'
+// Flight gear for a Russian EVA loads with that suit alone.
+const orlan=process.argv.includes('--orlan')
+const files=orlan?['crew/orlan','orlan-glove']:
+  ['station','worksites','visitors','hardware','cooling','pvr','service','cupola','crew/emu','eva-glove','truss']
+for(const file of files){
+  const suit=orlan||file==='crew/emu'||file==='eva-glove'
   const root=staging&&inputs.includes(file)?'.work/':'public/models/'
   const {scene}=await loader.parseAsync(new Uint8Array(await readFile(root+file+'.glb')).buffer,'')
   scene.updateMatrixWorld()
@@ -584,5 +590,5 @@ const header=Buffer.from(JSON.stringify(manifest))
 const size=Buffer.alloc(4)
 size.writeUInt32LE(header.byteLength)
 const packed=deflateSync(Buffer.concat([size,header,...chunks]),{level:9})
-await writeFile((staging?'.work/':'public/models/')+'exterior-levels.bin',packed)
+await writeFile((staging?'.work/':'public/models/')+(orlan?'orlan-levels.bin':'exterior-levels.bin'),packed)
 console.log({sources:Object.keys(manifest).length,total,bytes,header:header.byteLength,packed:packed.byteLength})
