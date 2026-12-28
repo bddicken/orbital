@@ -1,6 +1,6 @@
 import {Vector3, type PerspectiveCamera,type Scene} from 'three'
 import {cabinModel} from '../render/cabin-model'
-import {CrewRig} from '../crew/rig'
+import {CrewRig,crewFile} from '../crew/rig'
 import {FloatBody} from '../crew/float'
 import type {Spacewalker} from '../crew/emu'
 import {Profile} from './profile'
@@ -24,9 +24,10 @@ export class Avatar {
   active=false
 
   prepare(interior:Scene){
-    return this.loading??=cabinModel('./models/crew/flight.glb?rev=1')
+    const file=crewFile('flight')
+    return this.loading??=cabinModel(file)
       .then(scene=>{
-        this.cabin=new FloatBody(new CrewRig(scene))
+        this.cabin=new FloatBody(new CrewRig(scene,file))
         scene.visible=false
         interior.add(scene)
       }).catch(error=>{

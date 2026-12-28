@@ -1,12 +1,56 @@
 import {
-  Color,DoubleSide,HalfFloatType,LinearMipmapLinearFilter,MathUtils,Matrix4,
+  BufferGeometry,Color,DoubleSide,HalfFloatType,LinearMipmapLinearFilter,MathUtils,Matrix4,
   PerspectiveCamera,Scene,ShaderMaterial,Vector3,Vector4,WebGLRenderTarget,
-  type Texture,type WebGLRenderer,
+  type Mesh,type Texture,type WebGLRenderer,
 } from 'three'
+import {releaseBuffer} from '../buffers'
+import {retiredGeometry,retireGeometry} from './cabin-buffers'
+import {cabinLevels,type CabinLevels} from './cabin-levels'
 import {CrewEmitters,projectors} from './crew-emitters'
 import {bendSleeve} from './surfaces'
 import type {Profile} from '../flight/profile'
 import type {Occupant,OccupantLight} from './occupant-light'
+
+// Switch between frames, leaving all colour, Sun and contact geometry
+// intact. An eviction can finish while the optional index file is loading.
+function reduce(casters:{source:Mesh;proxy:Mesh}[],levels:CabinLevels){
+  let full=0,light=0
+  const changes=[]
+  for(const {source,proxy} of casters){
+    const g=source.geometry
+    if(retiredGeometry(g)||!g.index)return false
+    const index=levels.attach(g,1)?.tiers[0]
+    full+=g.index.count
+    light+=index?.count??g.index.count
+    if(index)changes.push({g,proxy,index})
+  }
+  // Only refresh twice as often if two passes are cheaper than one.
+  if(2*light>=full)return false
+  for(const {g,proxy,index} of changes){
+    const reduced=new BufferGeometry()
+    reduced.attributes=g.attributes
+    reduced.morphAttributes=g.morphAttributes
+    reduced.morphTargetsRelative=g.morphTargetsRelative
+    reduced.boundingSphere=g.boundingSphere
+    reduced.boundingBox=g.boundingBox
+    reduced.index=index
+    proxy.geometry=reduced
+    g.addEventListener('dispose',()=>{
+      // Device recovery drops GPU resources but keeps the live indices.
+      if(retiredGeometry(g)){
+        retireGeometry(reduced)
+        releaseBuffer(index.array.buffer)
+      }else reduced.dispose()
+    })
+  }
+  return true
+}
+
+interface ShadowModel {
+  scene:Scene
+  reduction?:Promise<void>
+  update():boolean
+}
 
 function pool<T>(create:()=>T){
   return {value:Array.from({length:projectors},create)}
@@ -36,7 +80,7 @@ void main(){
 `
 
 /** Depth moments of the current pose, viewed from the strongest real
- * emitters. Geometry and the skeleton are shared with the colour pass.
+ * emitters. The skeleton and vertices are shared with the colour pass.
  * Each atlas region has its own projection and emitter aperture. */
 export class CrewShadow {
   readonly uniforms={
@@ -51,7 +95,7 @@ export class CrewShadow {
   private eye=new PerspectiveCamera(76,1,.022,8)
   private mid={value:0}
   private depth=new ShaderMaterial({vertexShader,fragmentShader,side:DoubleSide,uniforms:{uMiddle:this.mid}})
-  private proxy=new WeakMap<Occupant,{scene:Scene;update:()=>void}>()
+  private proxy=new WeakMap<Occupant,ShadowModel>()
   private old=new Color()
   private y=new Vector3()
   private z=new Vector3()
@@ -79,11 +123,22 @@ export class CrewShadow {
       scene.add(proxy)
       return {source,proxy}
     })
-    const update=()=>{
-      rig.model.updateMatrixWorld(true)
-      for(const {source,proxy} of casters)proxy.matrix.copy(source.matrixWorld)
+    let compact=false
+    const model:ShadowModel={
+      scene,
+      update(){
+        // Compilation alone can prepare a neighbour we never see. Start
+        // this request only when a lamp actually needs the person's pose.
+        if(!model.reduction&&'file' in rig&&rig.file){
+          model.reduction=cabinLevels(rig.file).then(levels=>{
+            if(levels)compact=reduce(casters,levels)
+          })
+        }
+        rig.model.updateMatrixWorld(true)
+        for(const {source,proxy} of casters)proxy.matrix.copy(source.matrixWorld)
+        return compact
+      },
     }
-    const model={scene,update}
     this.proxy.set(rig,model)
     return model
   }
@@ -148,11 +203,11 @@ export class CrewShadow {
     u.uFill.value=emitters.fill
     if(!count)return
     const {scene,update}=this.model(rig)
-    update()
-    // Drawing the whole figure once for every lamp cost four times its
-    // triangles on every frame. Redraw a cell when its lamp was replaced
-    // or the figure has drifted from where the cell saw it, and otherwise
-    // one cell a frame in turn, two while the figure is travelling.
+    const compact=update()
+    // With the reduced silhouette two lamps per frame keep a typing
+    // hand within one frame of its shadow. At full detail refresh one
+    // at a time unless the figure is travelling. A new source or a
+    // large movement always refreshes its own cell immediately.
     const due:number[]=[]
     // During a crank stroke the fingers move several centimetres per
     // frame. Refresh both crew-lock fixtures together to keep contact.
@@ -165,7 +220,7 @@ export class CrewShadow {
       drift=Math.max(drift,moved)
       if(fresh||cell.source!==emitters.sources[i]||moved>.12**2)due.push(i)
     }
-    for(let n=drift>.012**2?2:1;n>0&&due.length<count;n--){
+    for(let n=compact||drift>.012**2?2:1;n>0&&due.length<count;n--){
       for(let tries=0;tries<count;tries++){
         const i=this.turn++%count
         if(!due.includes(i)){due.push(i);break}

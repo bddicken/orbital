@@ -8,6 +8,7 @@ import {tissue} from './skin'
 import {Cornea} from './cornea'
 import {Wristwatch} from './watch'
 import {Reach} from './reach'
+import type {Specialist} from './station'
 import type {ArmPose,CrewPose,LegPose} from './pose'
 
 const v=new Vector3(),armTurn=new Quaternion(),wrist=new Quaternion()
@@ -125,6 +126,10 @@ class Limb {
   }
 }
 
+export function crewFile(id:Specialist|'flight',compact=false){
+  return `./models/crew/${id}${compact?'-compact':''}.glb?rev=1`
+}
+
 export class CrewRig {
   readonly model:Group
   readonly bones:Bones={}
@@ -140,7 +145,7 @@ export class CrewRig {
   /** Reference point halfway between the eyes in head coordinates. */
   private eye=new Vector3()
 
-  constructor(scene:Group){
+  constructor(scene:Group,readonly file?:string){
     this.model=scene
     scene.traverse(node=>{
       if(node instanceof Bone)this.bones[node.name]=node

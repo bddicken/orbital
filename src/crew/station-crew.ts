@@ -6,7 +6,7 @@ import type {Pilot} from '../flight/pilot'
 import type {OccupantLight} from '../render/occupant-light'
 import type {Interior} from '../station/interior'
 import {modules,type RoomId} from '../station/layout'
-import {CrewRig} from './rig'
+import {CrewRig,crewFile} from './rig'
 import {CrewStation,type Specialist,type WorkSite} from './station'
 import {Operator} from './operator'
 
@@ -14,7 +14,7 @@ const bounds=new Sphere(undefined,1.17)
 const frustum=new Frustum(),view=new Matrix4()
 const phase={mina:2.91,rae:8.17,lev:5.96}
 function loadModel(id:Specialist,compact:boolean){
-  return cabinModel(`./models/crew/${id}${compact?'-compact':''}.glb?rev=1`)
+  return cabinModel(crewFile(id,compact))
 }
 
 interface Assignment {
@@ -80,7 +80,7 @@ export class StationCrew {
     let rig:CrewRig|undefined
     try{
       const model=await this.load(desk.person,compact)
-      rig=new CrewRig(model)
+      rig=new CrewRig(model,crewFile(desk.person,compact))
       if(this.assignments.get(id)!==task){release(rig);return}
       if(interior.prepare){
         await interior.preparePerson(rig)
