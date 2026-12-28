@@ -7,6 +7,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {ExteriorLevels} from '../src/render/levels'
 import {checkJemSun,checkJemWindows} from './jem-window'
+import {checkJemStraps} from './jem-equipment'
 import {checkLabWindow} from './lab-window'
 import {Hull} from '../src/flight/collision'
 import {ShieldHardware} from '../src/station/shield-hardware'
@@ -392,7 +393,7 @@ test('machined surfaces retain normals, per-vertex visibility and finish after c
 
 test('shared grapple pins keep their own contact IDs, including the two radiator beams',async()=>{
   const {solids,hull}=await worksites
-  const mounts=solids.filter(m=>m.userData.sourceElement!==undefined)
+  const mounts=solids.filter(m=>m.userData.worksite?.endsWith(' grapple'))
   assert.equal(mounts.length,46)
   assert.equal(new Set(mounts.map(m=>m.geometry)).size,2)
   // Two different plates on Tranquility, both PMA-2 grips and one
@@ -410,6 +411,32 @@ test('shared grapple pins keep their own contact IDs, including the two radiator
     const touch=hull.contact(tip.clone().addScaledVector(axis,.042),axis.negate(),.06)
     assert.equal(touch?.element,id)
     assert.ok(touch!.point.distanceTo(tip)<.00013)
+  }
+})
+
+test('all eight Kibo covers have intact retaining bands',async()=>{
+  checkJemStraps((await worksites).solids)
+})
+
+test('each tool socket on Kibo’s exposed facility has a recessed pin and an open crown',async()=>{
+  const {solids,hull}=await worksites
+  const sockets=solids.filter(m=>m.userData.worksite==='Kibo tool sockets')
+  assert.equal(sockets.length,16)
+  assert.equal(new Set(sockets.map(m=>m.geometry)).size,1)
+  const down=new Vector3(0,-1,0)
+  for(const m of sockets){
+    const at=new Vector3().setFromMatrixPosition(m.matrixWorld)
+    // Nominal zenith face of the ORUs, independent of the origin shift
+    // used by the GLB's normalised position accessor.
+    at.y=-5.5765
+    for(const [radius,level] of [[.005,.034],[.035,.026],[.061,.058]]){
+      const direction=new Vector3(0,radius>.055?-1:1,0).transformDirection(m.matrixWorld)
+      const start=at.clone().addScaledVector(direction,radius).addScaledVector(down,-.127)
+      const hit=hull.contact(start,down,.13)
+      assert.equal(hit?.element,195)
+      assert.equal(hit!.mesh,m)
+      assert.ok(Math.abs(hit!.point.y-at.y-level)<.002)
+    }
   }
 })
 

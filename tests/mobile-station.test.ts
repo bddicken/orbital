@@ -5,6 +5,7 @@ import {inflateSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import revisions from '../src/render/mobile-assets.json'
 import {checkJemWindows} from './jem-window'
+import {checkJemStraps} from './jem-equipment'
 import {checkLabWindow} from './lab-window'
 import {checkLabHarness} from './lab-harness'
 import {Mesh} from 'three'
@@ -66,6 +67,7 @@ test('compact models retain station attachments, original signs and valid sectio
       const parts=model.scene.children.filter((m):m is Mesh=>m instanceof Mesh)
       checkLabWindow(parts)
       checkJemWindows(parts)
+      checkJemStraps(parts)
       checkLabHarness(parts.find(m=>m.userData.worksite==='Destiny rigid umbilical'&&m.userData.layer==='solid')!)
     }
     const seen=new Set()

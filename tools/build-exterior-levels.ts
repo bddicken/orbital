@@ -12,6 +12,7 @@ import {meshKey,minIndices,type Manifest,type Section} from '../src/render/level
 import {fittedCuff} from '../src/crew/gauntlet'
 import {junction} from '../src/station/mast-layout'
 import {worf,worfPin} from '../src/station/worf'
+import {socketEdge} from './exterior/jem-equipment'
 import {jemPorts} from '../src/station/kibo-shutters'
 import {kiboGlass} from '../src/station/window-layout'
 import {opaqueRegion} from './hardware-mask'
@@ -363,7 +364,13 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:Fixture
   const glove=mat==='glove-soft'||mat==='glove-rubber'
   // The fingertip albedo also contributes to the simplifier's cost.
   // Keep the lighter Orlan pads within 1 mm when compressed on a rail.
+  const socket=fixture?.worksite==='Kibo tool sockets'
   const tolerances=mat==='glove-soft'?[.00047,.0015]:mat==='glove-rubber'?[orlan?.00022:.00036,.0034]:
+    // The small guide openings and the seams in the fitted blankets
+    // stay in view from Kibo's windows. Reduce them before the long
+    // truss and grapple steps become safe at this viewing distance.
+    fixture?.worksite==='Kibo exchange units'?[.00068,.0014,.0027,.0059,.011,.022,.026]:
+    socket?[.00061,.00112,.00194,.00313,.00488,.0092,.017,.031]:
     shared?[.00069,.0019,.0048,.0092,.017,.031,.057]:
     housing?.startsWith('Roll-out ')?[.004,.0082]:
     housing?[.004,.0082,.0135]:
@@ -386,7 +393,8 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:Fixture
   const texture=lead?.003:truss||deck?.105:paint?.12:small?.076:.046
   // Rails store the mount tag in slot 3 and visibility in slot 4.
   // Never collapse a shoe into a grip that can be replaced separately.
-  const weights=rail?[.0012,.0012,.0012,1,.09]:shared?[.14,.14,.14,.042,.042,.15,.27]:
+  const weights=rail?[.0012,.0012,.0012,1,.09]:socket?[.052,.052,.052,.03,.03,.084,.122]:
+    shared?[.14,.14,.14,.042,.042,.15,.27]:
     fixture?[.049,.049,.049,.046,.046,.31,.23]:[direction,direction,direction,texture,texture]
   if(paint)weights.push(.24)
   if(hull)weights.push(.027)
@@ -434,7 +442,10 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:Fixture
       if(color.getX(j)<.02&&Math.abs(pos[3*j+1])>.136&&n.getZ(j)>.95)lock[j]=1
     }
   }
-  if(shared&&lock)for(let j=0;j<p.count;j++)if(highest-pos[j*3+2]<.0006)lock[j]=1
+  if(shared&&lock)for(let j=0;j<p.count;j++){
+    const depth=highest-pos[3*j+2]
+    if(socket?socketEdge(pos[3*j],pos[3*j+1],depth):depth<.0006)lock[j]=1
+  }
   // The short grips on the beta assembly meet their stems end to
   // end. Preserve the contact before reducing bars and feet separately.
   if(rail&&seam)keepJoints(pos,orig,seam)
@@ -521,9 +532,16 @@ function build(geometry:BufferGeometry,scale:number,suit:boolean,fixture:Fixture
     // Stay below the 6.3 mm radius of the leads. At larger tolerances
     // the jackets break up, even across otherwise straight spans.
     const harness=fixture?.worksite==='Destiny rigid umbilical'&&high.some(i=>uv.getX(i)>.75)
-    const bands=harness?tolerances.filter(t=>t<.0063):profile?.steps??tolerances
+    // Trim is packed by region. Use finer steps on sections made up
+    // entirely of the straps and stitches on IGOAL elements 195 and 196.
+    const unitTrim=fixture?.layer==='trim'&&high.every(i=>{
+      const id=geometry.attributes._element.getX(i)-1
+      return id===195||id===196
+    })
+    const bands=unitTrim?[.00093,.00188,.00285,.0059,.011,.022,.026]:
+      harness?tolerances.filter(t=>t<.0063):profile?.steps??tolerances
     for(const [step,tolerance] of bands.entries()){
-      const distant=shared?step>=2:tolerance>.022
+      const distant=shared?tolerance>=.0048:tolerance>.022
       const [reduced,error]=rails?rails(tolerance,distant):reduce(high,tolerance,distant)
       const idx=filter?filter(reduced,Math.min(.00045,tolerance*.1)):reduced
       // Keep useful intermediate steps, especially on the rails, but
@@ -575,7 +593,7 @@ for(const file of files){
     const mat=o.material.name
     if(['emu-visor','exterior-ceramic','Lettering_1'].includes(mat))return
     if(mat.endsWith(' blanket')||mat==='exterior-peeled'||mat==='Truss'&&o.name.includes('BETA_ROT'))return
-    // One source mesh is reused at every matching grapple mount.
+    // One mesh is reused at every matching grapple or tool socket mount.
     const shared=o.userData.sourceElement!==undefined
     if(shared&&seen.has(o.geometry))return
     if(shared)seen.add(o.geometry)

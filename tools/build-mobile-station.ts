@@ -125,7 +125,11 @@ for(const name of ['station','worksites']){
     if(!parts)continue
     delete manifest[key]
     matched.set(id,parts)
-    reduce(p,parts,name==='station'?.012:.006)
+    // Kibo's straps are only 22 mm across and the raised alignment
+    // marks are a few millimetres wide. Keep the first reduction at
+    // arm's length. The more distant index sets are still available.
+    const unit=mesh.getName()==='Kibo tool sockets solid'||mesh.getName()==='Kibo exchange units solid'
+    reduce(p,parts,unit?.00073:name==='station'?.012:.006)
   }
   assert.ok(matched.size>10,'Stale exterior levels for '+name)
   for(const attr of model.listAccessors())if(attr.listParents().length===1)attr.dispose()

@@ -7,7 +7,7 @@ const size=2048,depth=3072,step=128,pad=12
 const texture=createCanvas(size,depth)
 const pen=texture.getContext('2d')
 const known=new Map<string,Rect>()
-let x=0,y=0
+const used=new Uint16Array(depth/step)
 function text(value:string,left:number,top:number,w:number,h:number,ink:string,mono=false){
   pen.save()
   pen.font=mono?'bold 92px Menlo, monospace':'bold 92px Helvetica, sans-serif'
@@ -29,8 +29,12 @@ export function marking(value:string,kind:Mark):Rect{
   const w=kind==='badge'?126:kind==='stripe'?512:kind==='serial'?428:
     Math.min(650,Math.max(112,52*value.length+18))
   const h=step-2*pad
-  if(x+w+pad*2>size){y+=step;x=0}
-  if(y+step>depth)throw Error('Worksite label atlas full')
+  // Let small plates use the ends of earlier rows. Each entry keeps its
+  // padding on both sides, including where two plates share a mip level.
+  const span=w+2*pad,row=used.findIndex(start=>start+span<=size)
+  if(row<0)throw Error('Worksite label atlas full')
+  const x=used[row],y=step*row
+  used[row]+=span
   pen.save()
   pen.translate(x+pad,y+pad)
   const dark=kind==='engraved',light=kind==='port'
@@ -112,7 +116,6 @@ export function marking(value:string,kind:Mark):Rect{
   pen.restore()
   const rect:Rect=[(x+pad)/size,(y+pad)/depth,w/size,h/depth]
   known.set(key,rect)
-  x+=w+2*pad
   return rect
 }
 

@@ -40,12 +40,13 @@ import {worf} from '../src/station/worf'
 import {jemPanels} from './worksites/jem-panels'
 import {jemAirlock} from './worksites/jem-airlock'
 import {jemWindows} from './worksites/jem-window'
+import {exchangeUnits,toolSockets} from './worksites/jem-oru'
 import {jemPorts} from '../src/station/kibo-shutters'
 
 const jemLids=new Map(jemPorts.map(({lid},i)=>[lid,i]))
 const work=[grapple(),umbilicals(),carriage(false),carriage(true),trussMounts(),forwardBank(),
   ...insulation(),avionics(1),avionics(-1),...receptacles(),...covers(),exitRail(),...zenith(),...porch(),...antennas(),...stowage(),...zvezda(),...nauka(),...zarya(),...bays(),...poisk(),poiskEquipment(),poiskRails(),...strela(),equipmentLock(),gasTanks(),...kibo(),...labWindow(),labHarness(),
-  jemAirlock(),...jemWindows(),jemPanels()]
+  jemAirlock(),...jemWindows(),jemPanels(),exchangeUnits()]
 const prefix='.work/worksites'
 const destination=process.argv.includes('--stage')?'.work':'public/models'
 mkdirSync('.work',{recursive:true})
@@ -62,13 +63,15 @@ const surfaces=new Map<string,[number,number]>([
   ['metal',[.354,.76]],['machined',[.261,.84]],['paint',[.538,.25]],
   ['anodized',[.459,.59]],['soft',[.779,.025]],['rubber',[.605,.046]],
   ['braid',[.593,.26]],['print',[.59,.08]],['tape',[.779,.028]],
+  ['taut',[.739,.025]],['tautTape',[.739,.028]],
   ['window',[.104,.061]],
 ])
 
-const occluders:Primitive[]=[]
+const occluders:{prim:Primitive;copies:number}[]=[]
 const stream=openSync(prefix+'.bin','w')
 
-function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mount[]){
+let prototypes=0
+function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Omit<Mount,'powered'>[],mounted=false){
   const positions:number[]=[],normals:number[]=[],colors:number[]=[],index:number[]=[],ids:number[]=[],uv:number[]=[]
   const print=layer==='lettering'
   for(const b of site.fixtures){
@@ -134,15 +137,31 @@ function assemble(site:Worksite,layer:'solid'|'trim'|'lettering',placements?:Mou
     // Resolve creases and the shadow beneath washers at a finer scale
     // than on the full assembly. Alpha stores visibility independently
     // of the metal's colour and the shadow from the directional light.
-    occluders.push(prim)
-    // Bake each shared mesh by itself. Neither of the two prototypes
-    // at the local origin should occlude a neighbour in the station.
-    const shift=placements?(placements[0].powered?40:36):0
+    // The Kibo sockets are mounted on the covers in this same file.
+    // Trace all sixteen in place, then average the samples in local
+    // vertex order. The cloth keeps the individual contact shadows.
+    const poses=mounted?placements:undefined
+    occluders.push({prim,copies:poses?.length??1})
+    // The grapple bases are in a different file. Bake those prototypes
+    // in isolation, away from the model and from one another.
+    const shift=placements&&!poses?36+4*prototypes++:0
     // Tape lies within a millimetre or two of the cloth and must not shade it.
     const finish=prim.getAttribute('TEXCOORD_0')!.getArray()!,flat=surfaces.get('tape')![1]
     const enlarged=Float32Array.from(pos.getArray()!,(x,i)=>(x+(i%3===0?shift+(Math.abs(finish[2*(i/3|0)+1]-flat)<.0005?900:0):0))*10)
-    for(const v of [new Int32Array([pos.getCount(),idx.getCount()]),enlarged,normal.getArray()!,Uint32Array.from(idx.getArray()!)])
-      writeSync(stream,v)
+    const header=new Int32Array([pos.getCount(),idx.getCount()]),faces=Uint32Array.from(idx.getArray()!)
+    const vectors=normal.getArray()! as Float32Array
+    if(poses){
+      const point=new Vector3(),xyz=new Float32Array(enlarged.length),n=new Float32Array(vectors.length)
+      for(const {matrix} of poses){
+        const pose=new Matrix4().fromArray(matrix)
+        pose.setPosition(point.setFromMatrixPosition(pose).multiplyScalar(10))
+        for(let i=0;i<xyz.length;i+=3){
+          point.fromArray(enlarged,i).applyMatrix4(pose).toArray(xyz,i)
+          point.fromArray(vectors,i).transformDirection(pose).toArray(n,i)
+        }
+        for(const v of [header,xyz,n,faces])writeSync(stream,v)
+      }
+    }else for(const v of [header,enlarged,vectors,faces])writeSync(stream,v)
   }
 }
 // Combine nearby trim and ink, keeping the source IDs on each triangle.
@@ -181,6 +200,8 @@ for(const {site} of groups){
   assemble(site,'lettering')
 }
 for(const {site,placements} of grappleFixtures())assemble(site,'solid',placements)
+const sockets=toolSockets()
+assemble(sockets.site,'solid',sockets.placements,true)
 closeSync(stream)
 if(!process.argv.includes('--fast')){
   execFileSync(process.env.PYTHON||'.work/venv/bin/python',['tools/bake-ao.py',prefix],{
@@ -188,9 +209,14 @@ if(!process.argv.includes('--fast')){
   })
   const ao=readFileSync(prefix+'.ao')
   let cursor=0
-  for(const p of occluders){
-    const tint=p.getAttribute('COLOR_0')!.getArray()!
-    for(let i=3;i<tint.length;i+=4)tint[i]=ao[cursor++]/255
+  for(const {prim,copies} of occluders){
+    const color=prim.getAttribute('COLOR_0')!,tint=color.getArray()!,stride=color.getCount()
+    for(let i=0;i<stride;i++){
+      let sum=0
+      for(let j=0;j<copies;j++)sum+=ao[cursor+i+j*stride]
+      tint[i*4+3]=sum/(255*copies)
+    }
+    cursor+=stride*copies
   }
   if(cursor!==ao.length)throw Error('Incorrect hardware occlusion size')
 }

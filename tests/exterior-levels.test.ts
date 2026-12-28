@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {inflateSync} from 'node:zlib'
-import {Box3,BoxGeometry,BufferGeometry,CubeCamera,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Scene,Vector2,Vector3,Vector4,WebGLCubeRenderTarget,WebGLRenderTarget,type WebGLRenderer} from 'three'
+import {Box3,BoxGeometry,BufferGeometry,CubeCamera,DoubleSide,Frustum,InstancedMesh,Matrix4,MeshStandardMaterial,Group,Mesh,MeshDepthMaterial,OrthographicCamera,PerspectiveCamera,Ray,Scene,Vector2,Vector3,Vector4,WebGLCubeRenderTarget,WebGLRenderTarget,type WebGLRenderer} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {ArrayDrive} from '../src/station/arrays'
 import {connections} from './attachments'
@@ -977,7 +977,38 @@ test('close instances use the visible prefix only for the colour draw',()=>{
 })
 
 
-test('each grapple uses one visible level and a fixed Sun batch on its own joint',async()=>{
+test('Kibo tool sockets keep their locating pins, recessed guides and mounting flanges at every level',async()=>{
+  const {scene,indices}=await materialEdges('worksites')
+  const socket=scene.children.find(o=>o.userData.worksite==='Kibo tool sockets')
+  assert.ok(socket instanceof Mesh)
+  const parts=indices(socket)
+  const center=new Vector3().setFromMatrixPosition(socket.matrixWorld)
+  const local=socket.matrixWorld.clone().invert(),ray=new Ray()
+  // The GLB origin includes the translation of its quantized positions.
+  // Probe from 10 cm above the first cover, in the station frame.
+  center.y=-5.5766
+  assert.ok(parts.length>=4)
+  for(const [i,list] of parts.entries()){
+    const mesh=new BufferGeometry().setAttribute('position',socket.geometry.attributes.position).setIndex(list)
+    const tree=new MeshBVH(mesh,{indirect:true})
+    const height=(r:number,a:number):number=>{
+      ray.origin.set(r*Math.cos(a),.1,r*Math.sin(a)).add(center)
+      ray.direction.set(0,-1,0)
+      const hit=tree.raycastFirst(ray.applyMatrix4(local),DoubleSide)
+      assert.ok(hit,'gap in Kibo socket at level '+i)
+      return hit.point.applyMatrix4(socket.matrixWorld).y-center.y
+    }
+    for(let j=0;j<3;j++){
+      const angle=Math.PI*(.5+2*j/3)
+      assert.ok(height(.061,angle)>.056,'missing bridge at level '+i)
+      assert.ok(height(.005,angle)>.031,'missing pin at level '+i)
+      assert.ok(height(.013,angle+Math.PI/3)<.025,'filled recess at level '+i)
+    }
+    for(let k=0;k<36;k++)assert.ok(height(.07,Math.PI*k/18)>.001,'missing flange at level '+i)
+  }
+})
+
+test('each shared grapple and Kibo socket uses one visible level and a fixed Sun batch on its joint',async()=>{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   loader.register(parser=>{
     parser.json.materials=parser.json.materials.map((m:{name:string})=>({name:m.name}))
@@ -989,6 +1020,9 @@ test('each grapple uses one visible level and a fixed Sun batch on its own joint
   await MeshoptDecoder.ready
   levels.read(data.buffer)
   const mounts=scene.children.filter((o):o is Mesh=>o instanceof Mesh&&o.userData.sourceElement!==undefined)
+  const sockets=mounts.filter(m=>m.userData.sourceElement===195)
+  assert.equal(sockets.length,16)
+  assert.equal(mounts.length-sockets.length,46)
   for(const m of mounts)m.castShadow=true
   const world=new Group(),radiators=new Radiators(world)
   world.add(scene)
@@ -1004,8 +1038,8 @@ test('each grapple uses one visible level and a fixed Sun batch on its own joint
   const groups:InstancedMesh[]=[]
   world.traverse(o=>{if(o instanceof InstancedMesh)groups.push(o)})
   const sunlight=groups.filter(m=>m.castShadow)
-  assert.equal(sunlight.length,4)
-  assert.equal(sunlight.reduce((s,m)=>s+m.count,0),46)
+  assert.equal(sunlight.length,5)
+  assert.equal(sunlight.reduce((s,m)=>s+m.count,0),mounts.length)
   assert.ok(sunlight.every(m=>m.layers.mask===1<<castSections))
   const camera=new PerspectiveCamera(49,1.62,.025,350)
   const size=new Vector2(1440,874)
@@ -1023,9 +1057,12 @@ test('each grapple uses one visible level and a fixed Sun batch on its own joint
     const pending=new Set(mounts.filter(m=>frustum.intersectsObject(m)))
     const draws=groups.filter(m=>!m.castShadow&&m.visible)
     if(!near){
-      assert.equal(draws.length,4)
-      assert.equal(pending.size,46)
-      assert.ok(draws.reduce((n,m)=>n+m.count*m.geometry.index!.count/3,0)<15500)
+      assert.equal(draws.length,5)
+      assert.equal(pending.size,mounts.length)
+      const socket=draws.find(m=>m.geometry.attributes.position===sockets[0].geometry.attributes.position)!
+      assert.equal(socket.count,16)
+      assert.ok(socket.geometry.index!.count<.15*sockets[0].geometry.index!.count)
+      assert.ok(draws.filter(m=>m!==socket).reduce((n,m)=>n+m.count*m.geometry.index!.count/3,0)<15500)
     }
     for(const batch of draws){
       assert.ok(batch.count>0)
@@ -1035,14 +1072,14 @@ test('each grapple uses one visible level and a fixed Sun batch on its own joint
         batch.getMatrixAt(i,pose)
         pose.premultiply(batch.matrixWorld)
         const m=[...pending].find(mount=>pose.elements.every((q,j)=>Math.abs(q-mount.matrixWorld.elements[j])<.00001))
-        assert.ok(m,'unexpected or duplicate grapple')
+        assert.ok(m,'unexpected or duplicate fitting')
         assert.equal(m.geometry.attributes.position,g.attributes.position)
         if(near===m)assert.equal(g.index,m.geometry.index)
         pending.delete(m)
       }
     }
     assert.equal(pending.size,0)
-    assert.equal(sunlight.reduce((s,m)=>s+m.count,0),46)
+    assert.equal(sunlight.reduce((s,m)=>s+m.count,0),mounts.length)
   }
   frame()
   const swivel=mounts.find(m=>m.userData.sourceElement===498)!
@@ -1052,4 +1089,5 @@ test('each grapple uses one visible level and a fixed Sun batch on its own joint
     frame()
   }
   for(const item of mounts.filter(m=>m.userData.sourceElement===319))frame(item)
+  frame(sockets[0])
 })

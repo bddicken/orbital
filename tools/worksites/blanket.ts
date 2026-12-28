@@ -8,7 +8,7 @@ import {V,aluminum,brass,silver,steel,type Fixture,type XYZ} from './machine'
 export const cloth=0xdcd9cf
 export interface Opening {axis:number;sign:number;u:[number,number];v:[number,number]}
 export interface Cut {
-  size:XYZ;round?:number;puff?:number;crease?:number;seed?:number;color?:number;step?:number
+  size:XYZ;taut?:boolean;round?:number;puff?:number;crease?:number;seed?:number;color?:number;step?:number
   // Seam positions along each axis, from the centre.
   seams?:number[][]
   open?:Opening[]
@@ -17,7 +17,7 @@ export interface Cut {
 }
 // Tape lies on the cloth. It has its own finish so the occlusion bake can
 // leave it out instead of drawing a dark line under every seam.
-export const tapeFinish='tape' as Finish
+export const tapeFinish:Finish='tape'
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 const ease=(t:number)=>{const x=Math.min(1,Math.max(0,t));return x*x*(3-2*x)}
 function hash(x:number,y:number,z:number){
@@ -134,7 +134,7 @@ export class Blanket {
     mesh.setAttribute('color',new Float32BufferAttribute(tint,3))
     mesh.setIndex(index)
     mesh.computeVertexNormals()
-    b.piece(mesh,new Matrix4(),cut.color??cloth,'soft')
+    b.piece(mesh,new Matrix4(),cut.color??cloth,cut.taut?'taut':'soft')
   }
   // Tape sewn over a seam, following the drawn cloth.
   tape(b:Fixture,axis:number,sign:number,along:'u'|'v',at:number,from:number,to:number,width=.024,color=0xe6e4dc,lift=.0022){
@@ -147,7 +147,7 @@ export class Blanket {
     for(let i=1;i<=n;i++){
       const q:[XYZ,XYZ,XYZ,XYZ]=[left[i-1],left[i],right[i],right[i-1]]
       if((along==='u')!==(sign>0))q.reverse()
-      b.quad(...q,color,tapeFinish)
+      b.quad(...q,color,this.cut.taut?'tautTape':tapeFinish)
     }
   }
   // Seam tapes over every quilted line of one face, and the lacing buttons

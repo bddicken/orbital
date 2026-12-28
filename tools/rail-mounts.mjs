@@ -4,6 +4,7 @@ import {Vector3,BufferAttribute,BufferGeometry,DoubleSide,Ray} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {components} from './islands.mjs'
 import {lockSeats} from './exterior/lock-rails.mjs'
+import {handleSeats} from './exterior/jem-equipment.ts'
 import {equipmentSeats} from './exterior/quest-mounts.ts'
 
 const point=(src,i)=>new Vector3().fromArray(src,3*i)
@@ -419,6 +420,7 @@ export function fitSupports(doc,parts,pieces,spans){
       let seats
       if(s0&&!r.feet[0].style)seats=installWells(r,holes,wells,blanket,distance)
       if(source===0&&!r.feet[0].style)seats=equipmentSeats(r)
+      if(source===181&&!r.feet[0].style)seats=handleSeats(r.ends[0].position,r.ends[1].position)
       if(!seats&&group==='habitat')seats=lockSeats(r)
       const lift=seats?.lift??(truss?insulationLift(r,covers.get(group),distance):0)
       if(lift>.0005){

@@ -19,9 +19,12 @@ void fitSurface(inout vec3 tint,inout vec3 n,inout float roughness,inout float m
       // Insulation over flexible lines has soft wrinkles and a coarser
       // weave than the locking sleeves and molded rubber on either end.
       float cavities;
-      folds=.663*blanketRelief(1.78,range,cavities);
-      rough+=.193*cavities-.126;
-      contrast+=.555*cavities;
+      // The close-fitting covers on rigid boxes have shallower folds
+      // than loose thermal blankets. Their roughness is .739 vs .779.
+      float slack=mix(.34,1.,smoothstep(.74,.776,roughness));
+      folds=(.663*slack)*blanketRelief(1.78,range,cavities);
+      rough+=.193*slack*cavities-.126;
+      contrast+=.555*slack*cavities;
     }
     tint*=max(.3,1.+strength*contrast);
     n=reliefNormal(n,strength*(folds+vec2(dFdx(height),dFdy(height))));

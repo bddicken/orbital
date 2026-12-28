@@ -34,6 +34,11 @@ const swaps=new Map([
   ['193/JEM_EF.Payload',[4,[1,2,3]]],
   ['194/JEM_EF.Payload',[1,[0]]],
   ['194/JEM_EF_Payload03',[12,[2,3,8,10,11]]],
+  // The eight replaceable units, their sockets and lower guides.
+  // Preserve the base plates, spare berth and handholds on element 181.
+  ['195/ELC_Base',[320,[...range(0,151),...range(168,319)]]],
+  ['195/JEM_EF_Diffuse',[232,range(8,231)]],
+  ['196/JEM_EF_Diffuse',[17,range(1,8).map(i=>2*i)]],
   ['208/STP-H9',[44,[36,38,39,43]]],
   ['186/ISS_iSEEP2',[9,[0]]],
   ['188/ISS_iSEEP2',[9,[0]]],

@@ -385,6 +385,42 @@ await t.test('Kibo’s panel sockets clear the grips around the exposed facility
       'glove clearance on Kibo rail '+i)
   }
 })
+await t.test('all eight Kibo equipment handles sit on the covers with room behind them for a glove',()=>{
+  const up=new Vector3(0,1,0)
+  // The near rail profile gets its depth from the far mesh. A generic
+  // 86 mm support buries its flange and arches inside the insulation.
+  const base=new Map<number,number>(),p=new Vector3()
+  for(const mesh of meshes){
+    if(mesh.parent?.name!=='habitat')continue
+    const {position,_mount}=mesh.geometry.attributes
+    if(!_mount)continue
+    for(let k=0;k<position.count;k++){
+      const id=_mount.getX(k)
+      if(!id)continue
+      p.fromBufferAttribute(position,k).applyMatrix4(mesh.matrixWorld)
+      base.set(id,Math.min(base.get(id)??Infinity,p.y))
+    }
+  }
+  for(const i of [188,198,207,210,246,249,250,252]){
+    const a=new Vector3().fromArray(spans[i]).multiplyScalar(.001)
+    const b=new Vector3().fromArray(spans[i],3).multiplyScalar(.001)
+    const mid=a.clone().lerp(b,.5)
+    assert.ok(pilot.handrails.shaft(mid,.001))
+    const face=hull.contact(mid.clone().addScaledVector(up,-.02),up.clone().negate(),.075,0)
+    assert.equal(face?.element,196)
+    assert.ok(face!.point.distanceTo(mid)>.07)
+    for(const id of [2*i+1,2*i+2]){
+      const height:number=base.get(id)!-face!.point.y
+      assert.ok(height>-.0036&&height<.0003,'seating of Kibo post '+id)
+    }
+    for(const f of [.3,.5,.7]){
+      const at=a.clone().lerp(b,f)
+      const start=at.clone().addScaledVector(up,-.025)
+      const end=at.clone().addScaledVector(up,-.061)
+      assert.ok(!hull.obstruction(start,end,.008),'glove clearance on Kibo handle '+i)
+    }
+  }
+})
 // The line bridging Unity and Destiny used to cross both approach
 // paths. Check the pilot's clearance and the reach to each bar.
 for(const [x,y,z,gy,gz] of [

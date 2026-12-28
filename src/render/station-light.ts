@@ -90,7 +90,7 @@ export class StationLight {
   async load(limited=false){
     try{
       const [w,h,d]=limited?compactGrid:grid
-      const response=await fetch(limited?'./models/station-light-small.bin?rev=9':'./models/station-light.bin?rev=24')
+      const response=await fetch(limited?'./models/station-light-small.bin?rev=10':'./models/station-light.bin?rev=25')
       if(!response.ok)return
       const field=await inflatedResponse(response)
       if(field.length!==w*h*d*4*layers)return
